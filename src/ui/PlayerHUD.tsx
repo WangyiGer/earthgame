@@ -1,0 +1,126 @@
+import { useGame } from '../store/useStore'
+import { BUILDINGS, BUILDING_MAP } from '../game/constants'
+
+/**
+ * 第二阶段 HUD：FPS_ACTIVE / FPS_BUILD / MACRO 三种状态各自只显示所属信息。
+ * FPS 建造蓝图通过 1-9 选择，避免 PointerLock 状态下再弹可点击 UI。
+ *
+ * T4-10：WALK 是 cameraMode 叠加层，本组件在 FPS_ACTIVE 下仍会挂载并画一套
+ * 建造态准星 / 交互提示条。两个根节点都带 data-walk-hide，由 M3 的
+ * body.walk-mode 全局 CSS 统一隐藏，把 WALK 的准星与提示条让给 WalkReticle，
+ * 避免双准星、双提示条；纯 CSS 显隐，不动 gameState 逻辑。
+ */
+export default function PlayerHUD() {
+  const started = useGame((s) => s.started)
+  const view = useGame((s) => s.view)
+  const playerMode = useGame((s) => s.playerMode)
+  const gameState = useGame((s) => s.gameState)
+  const planet = useGame((s) => s.planet)
+  const chapter = useGame((s) => s.chapter)
+  const mode = useGame((s) => s.mode)
+  const techTree = useGame((s) => s.techTree)
+  const buildDefId = useGame((s) => s.buildDefId)
+  const ghost = useGame((s) => s.buildGhost)
+  const playerPrompt = useGame((s) => s.playerPrompt)
+
+  if (!started || !playerMode || gameState === 'PAUSED' || (view !== 'game' && view !== 'station')) return null
+  // 登舰/飞行/换景期间交给过场遮罩与字幕，常规 HUD 全部让位。
+  if (
+    gameState === 'ROCKET_BOARDING' ||
+    gameState === 'ROCKET_FLIGHT' ||
+    gameState === 'ROCKET_COCKPIT' ||
+    gameState === 'ROCKET_APPROACH' ||
+    gameState === 'ROCKET_DOCKING' ||
+    gameState === 'SCENE_TRANSITION'
+  )
+    return null
+
+  if (gameState === 'MACRO') {
+    return (
+      <div data-walk-hide className="absolute inset-0 z-20 pointer-events-none select-none">
+        <div className="absolute top-[104px] left-1/2 -translate-x-1/2 holo-panel holo-cut px-5 py-2 text-center">
+          <div className="text-[9px] tracking-[0.4em] text-[#7fd8ef]">MACRO OBSERVATION</div>
+          <div className="text-[12px] font-semibold tracking-[0.15em] text-white mt-0.5">宏观观察 · 玩家位置已冻结</div>
+        </div>
+        <div className="absolute left-1/2 bottom-8 -translate-x-1/2 holo-panel holo-cut px-4 py-2 text-center">
+          <div className="text-[9px] tracking-[0.25em] text-[#7fd8ef]">MAP CONTROLS</div>
+          <div className="text-[10px] text-[#9fb8cc] mt-0.5">右键拖拽平移 · 中键拖拽旋转 · 滚轮缩放 · 按 M 返回第一人称</div>
+        </div>
+      </div>
+    )
+  }
+
+  const build = gameState === 'FPS_BUILD'
+  const unlockedChapter = mode === 'sandbox' ? 7 : chapter
+  const options = BUILDINGS.filter(
+    (b) =>
+      b.planet === planet &&
+      b.unlockChapter <= unlockedChapter &&
+      (!b.requiresTech || techTree.unlockedTechs.includes(b.requiresTech)),
+  ).slice(0, 9)
+  const def = buildDefId ? BUILDING_MAP[buildDefId] : null
+  const crosshairColor = build && ghost ? (ghost.valid ? '#7cffb2' : '#ff5a5a') : '#dff6ff'
+  const promptText = gameState === 'FPS_ACTIVE' && playerPrompt ? playerPrompt.replace(/^\[E\]\s*/, '') : null
+
+  return (
+    <div data-walk-hide className="absolute inset-0 z-20 pointer-events-none select-none">
+      {/* 准星：建造模式按 Ghost 合法性变绿/红 */}
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5">
+        <div className="absolute left-1/2 top-0 bottom-0 w-px" style={{ background: crosshairColor, opacity: 0.9 }} />
+        <div className="absolute top-1/2 left-0 right-0 h-px" style={{ background: crosshairColor, opacity: 0.9 }} />
+        <div
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full border"
+          style={{ borderColor: crosshairColor, boxShadow: `0 0 6px ${crosshairColor}` }}
+        />
+      </div>
+
+      {promptText && (
+        <div
+          data-testid="interact-prompt"
+          className="absolute left-1/2 top-[calc(50%+44px)] -translate-x-1/2 flex items-center gap-2 rounded border border-[#7fe9ff55] bg-[#04121a]/80 px-3 py-1.5 backdrop-blur-sm"
+        >
+          <span className="font-mono-num text-[11px] leading-none text-[#04121a] bg-[#7fe9ff] rounded px-1.5 py-0.5">E</span>
+          <span className="text-[12px] tracking-[0.12em] text-[#dff6ff] whitespace-nowrap">{promptText}</span>
+        </div>
+      )}
+
+      <div className="absolute left-4 bottom-5 holo-panel holo-cut px-3.5 py-2">
+        <div className="text-[9px] tracking-[0.3em] text-[#35e0ff]">
+          {build ? 'FPS_BUILD · CONSTRUCTION' : 'FPS_ACTIVE · FIRST PERSON'}
+        </div>
+        <div className="text-[10px] text-[#9fb8cc] mt-1 tracking-[0.08em]">
+          {build
+            ? '1-9 选蓝图 · 左键/F 建造 · B 退出建造 · M 宏观 · ESC 暂停'
+            : 'WASD 移动 · 鼠标观察 · B 建造 · F 挖掘（按住连续） · Tab 地图 · ESC 暂停'}
+        </div>
+        {build && def && (
+          <div className="text-[10px] text-[#ffd9a0] mt-1">
+            {def.name} · ₵{def.cost.credits ?? 0} · 合金{def.cost.alloy ?? 0}
+          </div>
+        )}
+      </div>
+
+      {build && (
+        <div className="absolute right-4 top-[104px] w-[250px] holo-panel holo-cut scanlines px-3 py-2.5">
+          <div className="holo-title pb-1.5 border-b border-[#35e0ff22]">CONSTRUCTION · 1-9</div>
+          <div className="space-y-1 mt-1.5">
+            {options.map((b, i) => {
+              const selected = buildDefId === b.id
+              return (
+                <div
+                  key={b.id}
+                  className={`flex items-center gap-2 rounded px-1.5 py-1 ${selected ? 'bg-[#35e0ff1f] text-white' : 'text-[#9fb8cc]'}`}
+                >
+                  <span className={`font-mono-num text-[9px] w-4 ${selected ? 'text-[#7cffb2]' : 'text-[#5f8299]'}`}>[{i + 1}]</span>
+                  <span className="text-[11px] flex-1">{b.name}</span>
+                  <span className="font-mono-num text-[9px] text-[#ffd9a0]">₵{b.cost.credits ?? 0}</span>
+                </div>
+              )
+            })}
+          </div>
+          {!options.length && <div className="text-[10px] text-[#ff9a9a] py-2">当前章节暂无可建蓝图</div>}
+        </div>
+      )}
+    </div>
+  )
+}

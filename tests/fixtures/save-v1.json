@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "savedAt": "2026-10-18T09:24:00.000Z",
+  "planet": "luna",
+  "view": "game",
+  "day": 12,
+  "difficulty": "normal",
+  "resources": {
+    "power": 420,
+    "water": 180,
+    "food": 260,
+    "oxygen": 340,
+    "regolith": 900,
+    "metal": 150,
+    "electronics": 40,
+    "he3": 12
+  },
+  "capacities": {
+    "power": 1200,
+    "water": 600,
+    "food": 800,
+    "oxygen": 1000,
+    "regolith": 2000,
+    "metal": 500,
+    "electronics": 200,
+    "he3": 100
+  },
+  "facilities": [],
+  "population": 18,
+  "morale": 62,
+  "crew": { "engineers": 6, "workers": 10, "scientists": 2 },
+  "flags": { "tutorialDone": true, "firstLaunchDone": false },
+  "missions": [],
+  "research": [],
+  "logs": [
+    "DAY 12 · 月面基地进入稳定供电",
+    "DAY 12 · 氦三提炼厂完成第一次满负荷运行"
+  ]
+}

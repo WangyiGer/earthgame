@@ -26,6 +26,10 @@ npm test           # vitest 核心纯函数单测
 开发工具（模型展示间 / NASA 馆 / 无限资源）默认**不**出现在正式 HUD，
 仅 `?tools=1`（或 dev 构建）启用，见 `src/lib/devTools.ts`。
 
+桌面版：Tauri 2 打包，`?view=port` 港区与月面/空间站同在主流程内；
+模型单一真源为 `public/models`（350 文件 / 0.97 GB），dev 与 build 都读这里。
+安装包与打包参数见 `README-desktop.md`。
+
 ## 操作说明
 
 | 输入 | 作用 |
@@ -38,6 +42,8 @@ npm test           # vitest 核心纯函数单测
 | E | 交互（登舰 / 气闸 / 电梯） |
 | M | 月面小地图开关（第一人称） |
 | 空格 / 1 / 2 / 4 | 时间暂停 / 1× / 2× / 4× |
+| 顶栏「⚓ 港区」或 `?view=port` | 进入地球港区独立视图（轨道观察） |
+| 港区 E | 发射工位 10 m 内启动/中止 20 秒发射时序；升降梯旁返回轨道 |
 
 玩法要点：
 - **空间博弈**：光伏贴工业、打印贴矿有邻接加成；工业远距电源输电效率衰减，可建变电站延伸；月尘区/陨石坑禁建。
@@ -77,14 +83,14 @@ docs/        GDD / 玩法设计 / 评审与验收
 
 - TypeScript `strict: true` 全量开启，0 错、0 `any`、0 `@ts-ignore`。
 - ESLint 0 错（经典 hooks 门禁）+ Prettier 配置；`npm run lint` / `npm run ci`。
-- 单测 106 条，`src/game/` 行覆盖 ≥80%（`npm run test:coverage`）。
+- 单测 150 条，`src/game/` 行覆盖 ≥80%（`npm run test:coverage`）。
 - CI：`.github/workflows/ci.yml`（typecheck + lint + 单测覆盖 + build）。
 - 回归矩阵 40+ 套 e2e（`node scripts/regression.mjs`）；性能基线 `perf-baseline.json`。
 
 ## 已完成里程碑（路线图 M0–M6）
 
 - M0 基线封存（性能基线/存档夹具/视觉锚点/文档归档）。
-- M1 失败状态：断供链/月尘/士气/坏结局 + 三级预警 + 存档迁移 + 计划/紧急双维修。
+- M1 失败状态：断供链/月尘/士气/坏结局 + 三级预警 + 存档迁移 + 计划/紧急双维修；§286 起坏结局为**驻留终局屏**，带 CH.5 停转前检查点重试。
 - M2 空间约束：禁建区硬约束 + 簇加成 + 变电站可投资。
 - M3 美术统一：材质库 + 月壤碎屑(InstancedMesh) + 火箭姿态灯。
 - M4 资产/性能：opt 模型已 meshopt 压缩；LOD/Instancing 在位；复测无退化。

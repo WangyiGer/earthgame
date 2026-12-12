@@ -1,0 +1,77 @@
+# 构建产物
+dist/
+release/
+*.log
+coverage/
+
+# Windows 重定向误生成的保留名空文件（勿入库）
+nul
+
+# ── 资产补传阶段（2026-11-19）：运行时资产与项目模型目录恢复入库 ──
+# reference-models/ 与 mimoclaw/ 为可再生下载缓存（见上方原有约定），保持不入库
+.sketchfab-profile/
+
+# 工具链与打包输出（大文件，勿入版本库）
+_toolchain/
+发布/
+screenshots/
+
+# 第三方参考仓库（只读研究，勿入版本库）
+外部参考/
+
+# 依赖
+node_modules/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 记忆/缓存
+.workbuddy/
+# Agent 工作树与临时检出（含 1GB 级模型副本，勿入版本库）
+.agents/
+# Rust 编译产物
+crates/*/target/
+
+# 临时验证产物 / 增量编译缓存（可随时重建）
+.tmp/
+.vite/
+*.tsbuildinfo
+
+# 可再生的资产产物与下载缓存（由 Blender 管线 / download-* 脚本重建）
+电影还原工坊/产出/
+电影还原工坊/产出-baseline-1028/
+外部资产/
+
+# 项目搬迁遗留的旧版备份（停更于 2026-10-14，确认无用；勿入版本库）
+earthgame-旧版备份-20261024/
+
+# 注：public/models/ 是运行时资产，保留入库；如需纳入工坊产出或外部资产，
+#     请先评估 Git LFS（单目录 0.4–1.3GB，直接入库会显著膨胀 .git）。
+
+# ── N-09 补遗（2026-11-06）：二进制资产库与临时产物 ──
+# 原始高保真模型库（下载缓存 + 改前备份，均由 download-* 脚本与工坊管线重建）
+reference-models/
+# mimoclaw 工作区归档与未完成下载（历史合并材料，非源码）
+mimoclaw/
+# Playwright 运行残留（e2e 会话产物，可随时重跑生成）
+test-results/
+playwright-report/
+
+# ── T8-05/T2-33 补遗（2026-11-28）：dev 服务器镜像与探针残留 ──
+# 根级 models/ 是 public/models 的硬链镜像（Vite dev 不服务启动后新增文件；重启 dev 后可删）
+models/
+.codely-cli/
+perf-after-visual.json
+
+# ── 工作树收口补遗（2026-11-28）：用户工作目录与一次性探针页（勿入版本库） ──
+videos/
+参考资料/
+高模备份_20261126/
+设计系统/
+源文件/
+导出/
+原型/
+public/iss-test.html
+public/iss-test2.html
+public/iss-test3.html

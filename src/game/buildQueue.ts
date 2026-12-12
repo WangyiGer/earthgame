@@ -1,0 +1,375 @@
+// 建造队列纯逻辑：调度、推进、取消/暂停、UI 派生视图
+import {
+  BUILDING_MAP,
+  BUILD_ALLOY_PER_STAGE,
+  BUILD_COMPONENTS_PER_STAGE,
+  PRINTER_DISCOUNT,
+  LOG_LIMIT,
+} from './constants'
+import { freeWorkers, isFacilityComplete } from './workforce'
+import type {
+  BuildQueueResult,
+  BuildSpend,
+  BuildTask,
+  BuildingDef,
+  Facility,
+  GameState,
+  PlanetId,
+} from './types'
+
+export type BuildTaskUiStatus =
+  | 'active'
+  | 'awaiting_workers'
+  | 'awaiting_materials'
+  | 'awaiting_repair'
+  | 'repairing'
+  | 'paused'
+
+export interface BuildTaskView {
+  task: BuildTask
+  name: string
+  enName: string
+  progress: number
+  assignedWorkers: number
+  missingWorkers: number
+  status: BuildTaskUiStatus
+  missingAlloy: number
+  missingComponents: number
+}
+
+/**
+ * UI 派生视图的最小输入（N-01）：BuildQueuePanel 只需订阅这三个切片，
+ * 不必 `useGame()` 全量订阅导致每个 tick / 每次无关状态变化都重渲染。
+ * GameState 结构化兼容本接口，engine / tickBuildQueue 的既有调用不受影响。
+ */
+export interface BuildTaskViewInput {
+  facilities: Facility[]
+  buildQueue: BuildTask[]
+  resources: Pick<GameState['resources'], 'alloy' | 'components'>
+}
+
+/** L0=1 / L1=2 / L2=3 个施工队 */
+export function workersRequiredFor(defId: string): number {
+  const def = BUILDING_MAP[defId]
+  return 1 + (def?.tier ?? 0)
+}
+
+function hasPrinter(state: BuildTaskViewInput): boolean {
+  return state.facilities.some((f) => {
+    const def = BUILDING_MAP[f.defId]
+    return f.defId === 'luna_printer' && !!def && isFacilityComplete(f, def)
+  })
+}
+
+/** uid → 设施下标；每轮调用建一次，替代每任务一次 O(n) find */
+function facilityIndex(state: BuildTaskViewInput): Map<string, number> {
+  const index = new Map<string, number>()
+  for (let i = 0; i < state.facilities.length; i++) index.set(state.facilities[i].uid, i)
+  return index
+}
+
+/** 当前队列的工位分配（按顺序 + 分星球空闲工位推导，不落库） */
+export function planBuildAssignments(state: BuildTaskViewInput): Record<string, number> {
+  const assigned: Record<string, number> = {}
+  const free: Record<PlanetId, number> = {
+    luna: freeWorkers(state, 'luna'),
+    earth: freeWorkers(state, 'earth'),
+  }
+
+  const uids = new Set(state.facilities.map((f) => f.uid))
+  const facilityByUid = new Map(state.facilities.map((f) => [f.uid, f]))
+  for (const task of state.buildQueue) {
+    if (task.status === 'paused') continue
+    if (!uids.has(task.facilityUid)) continue
+    // 受损设施的建造/升级任务先让位给维修队；否则会把工位占住，维修永远排不上。
+    const facility = facilityByUid.get(task.facilityUid)
+    if (facility?.damaged && task.actionType !== 'repair') continue
+    const need = Math.max(1, task.workersRequired)
+    if (free[task.planet] < need) continue
+    assigned[task.id] = need
+    free[task.planet] -= need
+  }
+  return assigned
+}
+
+/** 每推进 days 天需投入的材料（build 任务才消耗；upgrade 完工时才改等级，不耗料） */
+function materialNeed(def: BuildingDef, task: BuildTask, days: number, discount: number) {
+  if (task.actionType !== 'build') return { alloy: 0, components: 0 }
+  return {
+    alloy: (def.cost.alloy ?? 0) * BUILD_ALLOY_PER_STAGE * discount * days,
+    components: (def.cost.components ?? 0) * BUILD_COMPONENTS_PER_STAGE * days,
+  }
+}
+
+/**
+ * 队列推进。state 为 tick 传入的工作副本：
+ * facilities / buildQueue 采用写时复制（COW），只在真正写入时替换数组元素或任务对象，
+ * 未变化时保持与调用方 prev 同一引用。resources / stats 可直接写（tick 已克隆）。
+ */
+export function tickBuildQueue(
+  state: GameState,
+  dtDays: number,
+  events: string[],
+): string[] {
+  const completed: string[] = []
+  const index = facilityIndex(state)
+
+  // 清理指向已拆除设施的僵尸任务（不返还，设施拆除时已单独结算）
+  if (state.buildQueue.some((task) => !index.has(task.facilityUid))) {
+    state.buildQueue = state.buildQueue.filter((task) => index.has(task.facilityUid))
+  }
+
+  // 打印站折扣每轮算一次，不再每任务扫一遍设施表
+  const discount = hasPrinter(state) ? PRINTER_DISCOUNT : 1
+  const assignments = planBuildAssignments(state)
+
+  // 写时复制句柄
+  let facilities = state.facilities
+  const patchFacility = (uid: string, patch: Partial<Facility>) => {
+    const i = index.get(uid)
+    if (i === undefined) return
+    if (facilities === state.facilities) facilities = state.facilities.slice()
+    facilities[i] = { ...facilities[i], ...patch }
+  }
+  let queue = state.buildQueue
+  const commitTask = (i: number, task: BuildTask) => {
+    if (queue === state.buildQueue) queue = state.buildQueue.slice()
+    queue[i] = task
+  }
+
+  const remove = new Set<string>()
+
+  for (let i = 0; i < queue.length; i++) {
+    const task = queue[i]
+    if (task.status === 'paused') continue
+    const assigned = assignments[task.id] ?? 0
+    if (assigned < task.workersRequired) continue
+
+    const fi = index.get(task.facilityUid)
+    if (fi === undefined) continue
+    const facility = facilities[fi]
+    const def = BUILDING_MAP[facility.defId]
+    if (!def) continue
+    // 建造/升级：目标设施受损 → 任务留在原位暂停，维修后下一帧自动恢复。
+    // 维修任务：必须允许在 damaged=true 的设施上推进，这正是它的工作对象。
+    if (facility.damaged && task.actionType !== 'repair') continue
+
+    const remain = task.workRequired - task.workDone
+
+    // 完工结算（含“进度已达标”的兜底路径：坏存档/浮点边界不再吞掉已投入）
+    const finish = () => {
+      if (task.actionType === 'build') {
+        patchFacility(task.facilityUid, { phase: def.phases ?? 1 })
+        state.stats.builtCount += 1
+        completed.push(def.id)
+        events.push(`${def.name} 完工投产`)
+      } else if (task.actionType === 'repair') {
+        patchFacility(task.facilityUid, { damaged: false })
+        events.push(`计划维修完成：${def.name} 恢复运转`)
+      } else {
+        const level = task.targetLevel ?? ((facility.level + 1) as 2 | 3)
+        patchFacility(task.facilityUid, { level })
+        events.push(`${def.name} 升级 L${level}`)
+      }
+      remove.add(task.id)
+    }
+
+    if (remain <= 1e-6) {
+      finish()
+      continue
+    }
+
+    const advance = Math.min(dtDays, remain)
+    let spent = task.spent
+    if (task.actionType === 'build') {
+      const need = materialNeed(def, task, advance, discount)
+      if (state.resources.alloy < need.alloy || state.resources.components < need.components) {
+        continue
+      }
+      state.resources.alloy = Math.max(0, state.resources.alloy - need.alloy)
+      state.resources.components = Math.max(0, state.resources.components - need.components)
+      spent = {
+        credits: spent.credits,
+        alloy: spent.alloy + need.alloy,
+        components: spent.components + need.components,
+      }
+    }
+
+    const workDone = Math.min(task.workRequired, task.workDone + advance)
+    if (workDone >= task.workRequired - 1e-6) {
+      finish()
+    } else {
+      if (workDone !== task.workDone || spent !== task.spent) {
+        commitTask(i, { ...task, workDone, spent })
+      }
+      if (task.actionType === 'build') {
+        patchFacility(task.facilityUid, { phase: workDone })
+      }
+    }
+  }
+
+  if (remove.size) {
+    queue = queue.filter((t) => !remove.has(t.id))
+    state.buildQueue = queue
+  } else if (queue !== state.buildQueue) {
+    state.buildQueue = queue
+  }
+  if (facilities !== state.facilities) {
+    state.facilities = facilities
+  }
+  return completed
+}
+
+/** UI 唯一状态口径：进度、工位、缺料都从这里派生 */
+export function buildTaskViews(state: BuildTaskViewInput): BuildTaskView[] {
+  const assignments = planBuildAssignments(state)
+  const index = facilityIndex(state)
+  const discount = hasPrinter(state) ? PRINTER_DISCOUNT : 1
+  return state.buildQueue.flatMap((task) => {
+    const fi = index.get(task.facilityUid)
+    const facility = fi === undefined ? undefined : state.facilities[fi]
+    if (!facility) return []
+    const def = BUILDING_MAP[facility.defId]
+    if (!def) return []
+    const need = materialNeed(def, task, Math.min(1, task.workRequired - task.workDone), discount)
+    const missingAlloy = Math.max(0, need.alloy - state.resources.alloy)
+    const missingComponents = Math.max(0, need.components - state.resources.components)
+    const assigned = assignments[task.id] ?? 0
+    let status: BuildTaskUiStatus = 'active'
+    if (task.status === 'paused') status = 'paused'
+    else if (task.actionType === 'repair') {
+      if (!facility.damaged) status = 'paused'
+      else if (assigned < task.workersRequired) status = 'awaiting_workers'
+      else status = 'repairing'
+    } else if (facility.damaged) status = 'awaiting_repair'
+    else if (assigned < task.workersRequired) status = 'awaiting_workers'
+    else if (missingAlloy > 0 || missingComponents > 0) status = 'awaiting_materials'
+
+    return [
+      {
+        task,
+        name: def.name,
+        enName: def.enName,
+        progress: Math.min(1, task.workDone / Math.max(task.workRequired, 1e-6)),
+        assignedWorkers: assigned,
+        missingWorkers: Math.max(0, task.workersRequired - assigned),
+        status,
+        missingAlloy,
+        missingComponents,
+      },
+    ]
+  })
+}
+
+function refundOf(spent: BuildSpend): BuildSpend {
+  return {
+    credits: Math.floor(spent.credits * 0.5),
+    alloy: Math.floor(spent.alloy * 0.5),
+    components: Math.floor(spent.components * 0.5),
+  }
+}
+
+/** 取消任务：按“已实际投入”返还 50%；build 同时删除设施 */
+export function cancelBuildTask(
+  prev: GameState,
+  taskId: string,
+): { state: GameState; result: BuildQueueResult } {
+  const task = prev.buildQueue.find((t) => t.id === taskId)
+  if (!task) return { state: prev, result: { ok: false, reason: 'task_not_found' } }
+  const facility = prev.facilities.find((f) => f.uid === task.facilityUid)
+  if (!facility) return { state: prev, result: { ok: false, reason: 'facility_missing' } }
+  const def = BUILDING_MAP[facility.defId]
+  const refund = refundOf(task.spent)
+  const resources = {
+    ...prev.resources,
+    credits: prev.resources.credits + refund.credits,
+    alloy: prev.resources.alloy + refund.alloy,
+    components: prev.resources.components + refund.components,
+  }
+  const facilities =
+    task.actionType === 'build'
+      ? prev.facilities.filter((f) => f.uid !== task.facilityUid)
+      : prev.facilities
+  const queue = prev.buildQueue.filter((t) => t.id !== taskId)
+  return {
+    state: {
+      ...prev,
+      resources,
+      facilities,
+      buildQueue: queue,
+      selectedUid:
+        task.actionType === 'build' && prev.selectedUid === task.facilityUid ? null : prev.selectedUid,
+      log: [
+        {
+          t: prev.day,
+          text: `取消施工：${def?.name ?? task.facilityUid}（返还 ${refund.credits}₵ / ${refund.alloy} 合金 / ${refund.components} 组件）`,
+          level: 'warn' as const,
+        },
+        ...prev.log,
+      ].slice(0, LOG_LIMIT),
+    },
+    result: { ok: true, refund },
+  }
+}
+
+/** 暂停/继续：保持原队列位置，恢复后由调度器重新分配工位 */
+export function toggleBuildTaskPause(
+  prev: GameState,
+  taskId: string,
+): { state: GameState; result: BuildQueueResult } {
+  const task = prev.buildQueue.find((t) => t.id === taskId)
+  if (!task) return { state: prev, result: { ok: false, reason: 'task_not_found' } }
+  const facility = prev.facilities.find((f) => f.uid === task.facilityUid)
+  if (!facility) return { state: prev, result: { ok: false, reason: 'facility_missing' } }
+  const def = BUILDING_MAP[facility.defId]
+  const nextStatus = task.status === 'paused' ? 'queued' : 'paused'
+  return {
+    state: {
+      ...prev,
+      buildQueue: prev.buildQueue.map((t) => (t.id === taskId ? { ...t, status: nextStatus } : t)),
+      log: [
+        {
+          t: prev.day,
+          text: `${nextStatus === 'paused' ? '暂停' : '继续'}施工：${def?.name ?? task.facilityUid}`,
+          level: 'info' as const,
+        },
+        ...prev.log,
+      ].slice(0, LOG_LIMIT),
+    },
+    result: { ok: true },
+  }
+}
+
+/** 找出某设施正在排队的任务（用于升级防重复/拆除联动） */
+export function findTaskForFacility(state: GameState, uid: string): BuildTask | undefined {
+  return state.buildQueue.find((t) => t.facilityUid === uid)
+}
+
+/** 兼容旧存档：把已开工未完工的设施补成队列任务 */
+export function legacyTasksFromFacilities(state: GameState): BuildTask[] {
+  const out: BuildTask[] = []
+  for (const f of state.facilities) {
+    const def = BUILDING_MAP[f.defId]
+    if (!def) continue
+    const total = def.phases ?? 1
+    if (f.phase <= 0 || f.phase >= total) continue
+    out.push({
+      id: `b${out.length + 1}`,
+      facilityUid: f.uid,
+      planet: f.planet,
+      actionType: 'build',
+      targetLevel: null,
+      workDone: f.phase,
+      workRequired: total,
+      workersRequired: 1 + def.tier,
+      status: 'queued',
+      spent: {
+        credits: def.cost.credits ?? 0,
+        alloy: (def.cost.alloy ?? 0) * BUILD_ALLOY_PER_STAGE * f.phase,
+        components: (def.cost.components ?? 0) * BUILD_COMPONENTS_PER_STAGE * f.phase,
+      },
+      queuedDay: state.day,
+    })
+  }
+  return out
+}

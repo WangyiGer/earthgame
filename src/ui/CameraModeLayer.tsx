@@ -1,0 +1,148 @@
+/**
+ * M1 输入接入 + 模式徽标 / M2「进入行走」按钮（PLAYER_VIEW_SPEC.md §3 / §6）
+ * ================================================================
+ * 只调用 store actions，不直接 set state。
+ * ESC 必须用 capture 阶段抢在 PlayerController.tsx:318（暂停/退建造）与
+ * App.tsx:75（取消建造）之前；且只在 WALK 生效，ORBIT 下完全不干预既有行为。
+ * V 键全项目此前无监听，可安全注册。
+ *
+ * M2 Onboarding：右下角按钮与 V 键共用同一个 toggleCameraMode() Action，
+ * 状态机只有一处入口，避免「键盘一套、按钮一套」的转移逻辑漂移。
+ * WALK 下按钮仍可点击返回俯瞰，也保留 ESC / V 两种快捷退出方式。
+ *
+ * M3 HUD 降级：WALK 时给 document.body 挂类，由全局 CSS 隐藏经营 HUD。
+ * 纯 DOM 副作用，不改 App.tsx 的渲染条件（主架构线红线），组件树不卸载，
+ * 因此不会触发场景懒加载重挂载 / useGLTF 重新申请显存。
+ *
+ * T4-10：本组件是 App.tsx 里唯一已挂载的 UI 线入口，准星 / 提示条作为子组件
+ * 挂在这里，避免为了一个 HUD 小件去改主架构线的顶层 import（§7.1 文件锁）。
+ */
+import { useEffect } from 'react'
+import { useGame } from '../store/useStore'
+import WalkReticle from './WalkReticle'
+
+/** 相机模式切换的唯一 Action：V 键、右下角按钮都只调它 */
+
+/**
+ * §259：预热（`bootWarm`）没 ready 之前，按 V 只登记意图。
+ * 原因：实测预热启动时场景只挂到 693/1316 个网格，晚挂的 LOD 代理没编过程序，
+ * 玩家若在预热窗口里切人，那 6 个 program 会在过渡帧里现编，单帧 900ms+。
+ * 排队后等 ready 自动进入 —— 玩家体感是「按了 V，镜头随后切过去」，不再卡。
+ */
+let pendingWalk = false
+
+export function toggleCameraMode() {
+  const s = useGame.getState()
+  if (s.cameraMode === 'TRANSITION') return
+  if (s.cameraMode === 'ORBIT') {
+    // DEV 不做排队：开发态整场 compile 动辄数秒，排到 ready 会把 e2e 的
+    // 8000ms 窗口吃满；生产包由 LaunchPrewarm 在 1.6s 内 ready。
+    if (!import.meta.env.DEV && s.bootWarm !== 'ready') {
+      pendingWalk = true
+      return
+    }
+    s.enterWalk()
+  } else if (s.cameraMode === 'WALK') s.exitWalk()
+}
+
+export default function CameraModeLayer() {
+  const mode = useGame((s) => s.cameraMode)
+  const degraded = useGame((s) => s.pointerLockDegraded)
+  const view = useGame((s) => s.view)
+  const planet = useGame((s) => s.planet)
+  const bootWarm = useGame((s) => s.bootWarm)
+
+  // §259：预热结束后补执行排队中的 V（见 toggleCameraMode 注释）
+  useEffect(() => {
+    if (bootWarm !== 'ready' || !pendingWalk) return
+    pendingWalk = false
+    if (useGame.getState().cameraMode === 'ORBIT') useGame.getState().enterWalk()
+  }, [bootWarm])
+
+  // M3：WALK 下隐藏经营 HUD，只做 DOM 副作用，不碰 App.tsx 的渲染条件。
+  // 两个类名同时挂载，兼容 SPEC §2 的 body-walk-mode 与 e2e §3 的 walk-mode
+  // 两种口径；退出 WALK（含 TRANSITION）立即移除，cleanup 保证组件卸载不残留。
+  useEffect(() => {
+    const body = document.body
+    const on = mode === 'WALK'
+    body.classList.toggle('walk-mode', on)
+    body.classList.toggle('body-walk-mode', on)
+    return () => {
+      body.classList.remove('walk-mode')
+      body.classList.remove('body-walk-mode')
+    }
+  }, [mode, view])
+
+  useEffect(() => {
+    const onEscapeCapture = (e: KeyboardEvent) => {
+      const s = useGame.getState()
+      if (s.cameraMode !== 'WALK' || e.code !== 'Escape') return
+      e.preventDefault()
+      // 阻止 bubble 阶段的既有 ESC 处理把游戏踢进 PAUSED
+      e.stopImmediatePropagation()
+      s.exitWalk()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (view === 'polar') return
+      if (e.repeat || e.code !== 'KeyV') return
+      e.preventDefault()
+      toggleCameraMode()
+    }
+    window.addEventListener('keydown', onEscapeCapture, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onEscapeCapture, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [view])
+
+  if (view === 'polar') return null
+  // 地球只保留轨道/行星视角：不提供 WALK 按钮，避免进入无地表空间的相机模式。
+  // 例外：view='port' 是独立的 1:1 港区场景（有地面），需要准星/方位 HUD。
+  if (planet === 'earth' && view !== 'port') return null
+
+  // 太阳系星图已并入游戏内天幕，不再有独立观察视图需要跳过相机徽标。
+
+  return (
+    <>
+      {/* T4-10：WALK 专属准星 + 提示条，组件内部自行按 cameraMode 判显隐 */}
+      <WalkReticle />
+
+      <div className={mode === 'ORBIT' ? 'hidden' : 'pointer-events-none fixed left-1/2 top-2 z-[90] -translate-x-1/2 select-none'}>
+        <div
+          data-testid="camera-mode"
+          className="holo-panel holo-cut px-3 py-1 text-[10px] font-bold tracking-[0.3em] text-[#7fd8ef]"
+        >
+          {mode === 'ORBIT' ? '俯瞰 ORBIT' : mode === 'WALK' ? '行走 WALK' : '视角切换中'}
+        </div>
+        {degraded && (
+          <div data-testid="camera-lock-degraded" className="mt-1 text-center text-[9px] tracking-[0.2em] text-[#ffb066]">
+            POINTER LOCK UNAVAILABLE · 拖拽转视角
+          </div>
+        )}
+      </div>
+
+      {/* M2 新玩家引导：视线扫到右下角即可发现，不必先知道 V 键。
+          注意：WALK 时按钮需保持可见（M3 P7），故不挂 data-walk-hide。 */}
+      <div className="pointer-events-none fixed bottom-5 right-5 z-[95] select-none text-right">
+        <button
+          type="button"
+          data-testid="camera-walk-toggle"
+          onClick={toggleCameraMode}
+          disabled={mode === 'TRANSITION'}
+          className={
+            'holo-panel holo-cut pointer-events-auto px-4 py-2 text-[11px] font-bold tracking-[0.18em] transition-colors ' +
+            (mode === 'TRANSITION'
+              ? 'cursor-default text-[#6b8792] opacity-70'
+              : 'text-[#7fd8ef] hover:text-[#baf3ff] cursor-pointer')
+          }
+        >
+          {mode === 'ORBIT'
+            ? bootWarm === 'ready' || import.meta.env.DEV ? '进入行走 · V' : '预热中 · 即将可进入'
+            : mode === 'TRANSITION' ? '视角切换中…' : '返回俯瞰 · V'}
+        </button>
+      </div>
+    </>
+  )
+}
+

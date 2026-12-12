@@ -1,0 +1,315 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useGame } from './store/useStore'
+import BootOverlay from './ui/BootOverlay'
+import { isSlowBoot } from './three/boot/flags'
+import { markBootClick, resetBootTrace } from './three/boot/bootTrace'
+import TopBar from './ui/TopBar'
+import BuildMenu from './ui/BuildMenu'
+import CornerPanels from './ui/CornerPanels'
+import FacilityPanel from './ui/FacilityPanel'
+import BottomBar from './ui/BottomBar'
+import StartScreen from './ui/StartScreen'
+import CenterHud from './ui/CenterHud'
+import CinematicOverlay from './ui/CinematicOverlay'
+import SceneCanvas from './three/SceneCanvas'
+import LunaMinimap from './ui/LunaMinimap'
+import WalkTutorial from './ui/WalkTutorial'
+import EventTutorial from './ui/EventTutorial'
+import SystemPanel from './ui/SystemPanel'
+import EndingPanel from './ui/EndingPanel'
+import ShowroomUI from './ui/ShowroomUI'
+import NasaShowroomUI from './ui/NasaShowroomUI'
+import PolarOutpostUI from './ui/PolarOutpostUI'
+import PortViewUI from './ui/PortViewUI'
+import ElevatorRideButton from './ui/ElevatorRideButton'
+import ElevatorRideHUD from './ui/ElevatorRideHUD'
+import StationUI from './ui/StationUI'
+import PlayerHUD from './ui/PlayerHUD'
+import FacilityAlerts from './ui/FacilityAlerts'
+import CockpitHud from './ui/CockpitHud'
+import MoonFlightOverlay from './ui/MoonFlightOverlay'
+import TravelOverlay from './ui/TravelOverlay'
+import PauseOverlay from './ui/PauseOverlay'
+import SceneTransitionOverlay from './ui/SceneTransitionOverlay'
+import ApproachFlash from './ui/ApproachFlash'
+import StationResumeHint from './ui/StationResumeHint'
+import OfflineReportOverlay from './ui/OfflineReportOverlay'
+import BuildQueuePanel from './ui/BuildQueuePanel'
+import ModelResourceGuard from './ui/ModelResourceGuard'
+import HoloPanel from './ui/HoloPanel'
+import SoundBridge from './audio/SoundBridge'
+// §167 电台叙事桥 + 字幕条（AAA 红牌7：叙事有人物）
+import RadioBridge from './ui/RadioBridge'
+import RadioPanel from './ui/RadioPanel'
+import ChoicePanel from './ui/ChoicePanel'
+import PressurePanel from './ui/PressurePanel'
+// 互动效果桥（订阅桥接，同 SoundBridge 模式）：飘字 / 危险 Vignette / 模式淡入淡出
+import ResourceFloaters from './ui/fx/ResourceFloaters'
+import DangerVignette from './ui/fx/DangerVignette'
+import ModeFadeOverlay from './ui/fx/ModeFadeOverlay'
+import LaunchHaze from './ui/fx/LaunchHaze'
+import CameraModeLayer from './ui/CameraModeLayer'
+
+// ===== 场景懒加载：主菜单不再提前加载任何 3D 场景 chunk =====
+// React.lazy 只在组件首次渲染时才拉取对应 chunk 并执行模块代码，
+// 让模块顶部的 useGLTF.preload() 也在该场景真正需要时才开火。
+const LunaScene = lazy(() => import('./three/LunaScene'))
+const EarthScene = lazy(() => import('./three/EarthScene'))
+const ModelShowroom = lazy(() => import('./three/ModelShowroom'))
+const PortScene = lazy(() => import('./three/PortScene'))
+const NasaShowroom = lazy(() => import('./three/NasaShowroom'))
+const StationInterior = lazy(() => import('./three/StationInterior'))
+const PolarOutpost = lazy(() => import('./three/polar/PolarOutpost'))
+
+/**
+ * Canvas 内的 Suspense fallback 必须是 R3F 元素：返回 DOM <div> 会让 R3F 抛
+ * "Div is not part of the THREE namespace" 并整棵 Canvas 树崩溃（HMR / 冷缓存
+ * 下 lazy chunk 稍慢即触发）。加载提示由 Canvas 外的 LoadingOverlay 负责。
+ */
+function SceneFallback() {
+  return null
+}
+
+export default function App() {
+  const speed = useGame((s) => s.speed)
+  const advance = useGame((s) => s.advance)
+  const planet = useGame((s) => s.planet)
+  const setPlanet = useGame((s) => s.setPlanet)
+  const view = useGame((s) => s.view)
+  const setView = useGame((s) => s.setView)
+  const started = useGame((s) => s.started)
+  const cinematic = useGame((s) => s.cinematic)
+  /** 演出期间隐藏常规经营 HUD，只留演出层与 3D */
+  const cinematicActive = !!cinematic
+  const rideActive = useGame((s) => s.elevatorRide)
+  const playerMode = useGame((s) => s.playerMode)
+  const travel = useGame((s) => s.travel)
+  const moonFlight = useGame((s) => s.moonFlight)
+  const gameState = useGame((s) => s.gameState)
+  /** 登舰/飞行/座舱/交会/对接/换景：隐藏常规 HUD，只保留过场遮罩与座舱仪表 */
+  const inFlight =
+    gameState === 'ROCKET_BOARDING' ||
+    gameState === 'ROCKET_FLIGHT' ||
+    gameState === 'ROCKET_COCKPIT' ||
+    gameState === 'ROCKET_APPROACH' ||
+    gameState === 'ROCKET_DOCKING' ||
+    gameState === 'SCENE_TRANSITION'
+  const [showDefId, setShowDefId] = useState('earth_engine')
+  const [nasaAssetId, setNasaAssetId] = useState('iss-full')
+  const [showExploded, setShowExploded] = useState(false)
+  const [showPartCount, setShowPartCount] = useState(0)
+
+  // 打开方式：支持 ?view=showroom&model=<defId> 直接进入工业档案，
+  // 也允许 ?view=nasa / ?view=station 从外部链接落位；不改变默认标题屏流程。
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const nextView = params.get('view')
+    if (nextView === 'showroom' || nextView === 'nasa' || nextView === 'station' || nextView === 'polar' || nextView === 'port') {
+      setView(nextView)
+      // 港区是地球侧场景：planet 同步成 earth，港区方位 HUD / 侧栏才按地球口径渲染
+      if (nextView === 'port') setPlanet('earth')
+    }
+    const nextModel = params.get('model')
+    if (nextModel) setShowDefId(nextModel)
+  }, [setView, setPlanet])
+
+  // P1-12 进局空窗：标题屏空闲期预热月面/地球场景 chunk。
+  // 用 idle 回调（降级 setTimeout）异步 import，模块顶层的 useGLTF.preload() 随之提前开火；
+  // 不阻塞主菜单首屏。失败静默——预热只是优化，进局时 chunk 仍会按需拉取。
+  // ?slowBoot=1 跳过预热，回到 §237 的按需懒加载旧行为（回滚对照硬约定）。
+  useEffect(() => {
+    if (isSlowBoot()) return
+    const idle: (cb: () => void) => number =
+      'requestIdleCallback' in window
+        ? (cb) => window.requestIdleCallback(cb, { timeout: 1500 })
+        : (cb) => window.setTimeout(cb, 1200)
+    const cancel: (h: number) => void =
+      'cancelIdleCallback' in window
+        ? (h) => window.cancelIdleCallback(h)
+        : (h) => window.clearTimeout(h)
+    let alive = true
+    const handle = idle(() => {
+      if (!alive) return
+      void Promise.allSettled([import('./three/LunaScene'), import('./three/EarthScene')])
+    })
+    return () => {
+      alive = false
+      cancel(handle)
+    }
+  }, [])
+
+  // P1-12 探针：started 边沿记录点击时刻。
+  // 注意：子场景 mount effect（markChunkLoaded）先于本父级 effect 执行，
+  // 所以不能在进局边沿 reset（会把已记下的 chunkLoadedAt 清掉）；改为回到标题屏时清零。
+  const startedRef = useRef(started)
+  useEffect(() => {
+    if (started) {
+      if (!startedRef.current) markBootClick()
+    } else if (startedRef.current) {
+      resetBootTrace()
+    }
+    startedRef.current = started
+  }, [started])
+
+  // 游戏时钟：仅游戏视图、已开局、非暂停且无过场时运行（250ms 一帧；1 游戏天 = 2 现实秒）
+  useEffect(() => {
+    if (view !== 'game' || speed === 0 || !started || cinematic) return
+    const timer = setInterval(() => {
+      advance((0.25 / 2) * speed)
+    }, 250)
+    return () => clearInterval(timer)
+  }, [speed, advance, view, started, cinematic])
+
+  // ESC 取消建造 / 取消选中（仅游戏视图）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const s = useGame.getState()
+      if (s.view !== 'game') return
+      if (s.buildDefId) s.setBuildDef(null)
+      else if (s.selectedUid) s.select(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-[#03050a]">
+      {/* 模型资源缺失兜底红框（桌面成品；缺失时覆盖全屏提示） */}
+      <ModelResourceGuard />
+      {/* 音效桥：状态变化 → 合成音效；首次手势解锁 AudioContext */}
+      <SoundBridge />
+      {/* §167 电台叙事桥：章节/里程碑 → 角色台词 */}
+      <RadioBridge />
+      <RadioPanel />
+      {/* §174 停转窗口两难选择（永久后果+牺牲） */}
+      <ChoicePanel />
+      {/* M1 相机模式：V/ESC 输入 + 顶部模式徽标 */}
+      <CameraModeLayer />
+      {/* 资源增量飘字桥：资源增加 → HUD 数字处向上飘 +N（青色） */}
+      <ResourceFloaters />
+      {view === 'nasa' ? (
+        <>
+          <SceneCanvas cameraPosition={[0, 6.2, 16]} target={[0, 1.6, 0]} minDistance={5} maxDistance={48}>
+            <Suspense fallback={<SceneFallback />}><NasaShowroom assetId={nasaAssetId} /></Suspense>
+          </SceneCanvas>
+          <NasaShowroomUI assetId={nasaAssetId} onChange={setNasaAssetId} />
+        </>
+      ) : view === 'showroom' ? (
+        <>
+          <SceneCanvas cameraPosition={[0, 4.3, 5.2]} target={[0, 2.0, 0]} minDistance={3} maxDistance={18}>
+            <Suspense fallback={<SceneFallback />}>
+              <ModelShowroom
+                defId={showDefId}
+                exploded={showExploded}
+                onToggleExplode={() => setShowExploded((v) => !v)}
+                onPartCount={setShowPartCount}
+              />
+            </Suspense>
+          </SceneCanvas>
+          <ShowroomUI
+            defId={showDefId}
+            exploded={showExploded}
+            partCount={showPartCount}
+            onToggleExplode={() => setShowExploded((v) => !v)}
+            onChange={(id) => {
+              setShowDefId(id)
+              setShowExploded(false)
+              setShowPartCount(0)
+            }}
+          />
+        </>
+      ) : view === 'station' ? (
+        <>
+          <SceneCanvas cameraPosition={[4.3, 0.26, 0]} target={[0, 0.3, 0]} minDistance={0.8} maxDistance={7}>
+            <Suspense fallback={<SceneFallback />}><StationInterior /></Suspense>
+          </SceneCanvas>
+          {gameState === 'FPS_ACTIVE' && <StationUI />}
+          <PlayerHUD />
+          <StationResumeHint />
+          <HoloPanel />
+        </>
+      ) : view === 'port' ? (
+        <>
+          <SceneCanvas cameraPosition={[64, 30, 64]} target={[6, 2, -34]} minDistance={18} maxDistance={340} far={900}>
+            <Suspense fallback={<SceneFallback />}><PortScene /></Suspense>
+          </SceneCanvas>
+          <PortViewUI />
+        </>
+      ) : view === 'polar' ? (
+        <>
+          <SceneCanvas cameraPosition={[0, 9.5, 58]} target={[0, 4, -16]} minDistance={12} maxDistance={150}>
+            <Suspense fallback={<SceneFallback />}><PolarOutpost /></Suspense>
+          </SceneCanvas>
+          <PolarOutpostUI />
+        </>
+      ) : (
+        <>
+          {/* T2-16 指挥官俯瞰视角：默认 42m 高 / 37° 俯角（参考城市建造类默认机位），
+              缩放 14…130m——旧机位 7.5m 高 / 俯角 7.3° 读作「站在楼群里」。 */}
+          {planet === 'luna' ? (
+            <SceneCanvas cameraPosition={[0, 42, 54]} target={[0, 2, 0]} minDistance={14} maxDistance={130} far={14000}>
+              <Suspense fallback={<SceneFallback />}><LunaScene /></Suspense>
+            </SceneCanvas>
+          ) : (
+            <SceneCanvas key="earth" cameraPosition={[0, 15, 46]} target={[0, 0, 0]} minDistance={20} maxDistance={130}>
+              <Suspense fallback={<SceneFallback />}><EarthScene /></Suspense>
+            </SceneCanvas>
+          )}
+          {/* P1-12 启动遮罩：Canvas 之上 / HUD 之下，首帧后自动淡出；纯 CSS poster 兜底非黑 */}
+          {started && <BootOverlay planet={planet} />}
+          {!travel && !moonFlight && !inFlight && !cinematicActive && !rideActive && <TopBar />}
+          {!playerMode && !cinematicActive && !rideActive && <BuildMenu />}
+          {!playerMode && !cinematicActive && !rideActive && <CornerPanels />}
+          {!playerMode && !cinematicActive && !rideActive && <FacilityPanel />}
+          {!playerMode && !cinematicActive && !rideActive && <BuildQueuePanel />}
+          {!playerMode && !cinematicActive && !rideActive && <BottomBar />}
+          {!playerMode && !cinematicActive && !rideActive && <PressurePanel />}
+          {/* 地球电梯建成后：乘坐太空电梯触发（乘梯过场） */}
+          {!playerMode && !cinematicActive && !rideActive && <ElevatorRideButton />}
+          <PlayerHUD />
+          {/* 行走态设施告警：TopBar 隐藏后仍能在屏幕顶部看到停摆/受损 */}
+          {playerMode && (planet === 'luna' || planet === 'earth') && (
+            <div className="pointer-events-none absolute left-1/2 top-[132px] z-30 -translate-x-1/2">
+              <FacilityAlerts compact />
+            </div>
+          )}
+          {/* T2-15：月面小地图（第一人称下 M 键切换，四区+地标+设施+玩家朝向） */}
+          {playerMode && (planet === 'luna' || planet === 'earth') && <LunaMinimap planet={planet} />}
+          {/* T2-19：系统面板（产量统计 / 设置） */}
+          <SystemPanel />
+          {/* T2-18：首次 WALK 教学浮层 + 新家园纪元结算画面 */}
+          {playerMode && <WalkTutorial />}
+          {/* C1：首次突发事件引导浮层（战役第一次出现预警/激活事件时弹一次） */}
+          <EventTutorial />
+          {planet === 'luna' && <EndingPanel />}
+          {/* 座舱段：速度/高度/推进剂/推力遥测 */}
+          <CockpitHud />
+          {moonFlight && <MoonFlightOverlay />}
+          {/* 电影暗角氛围层：四周压暗聚焦中心（镜头感，不影响交互） */}
+          <div className="vignette" />
+          {/* 玩法层 HUD：任务面板 + 事件预警（居中列） */}
+          {!travel && !inFlight && !cinematicActive && !rideActive && <CenterHud />}
+          {/* 全屏过场演出：章节横幅 / 点火 / 停转 / 万机 / 启航 */}
+          <CinematicOverlay />
+          {/* 标题屏（盖在场景与 HUD 之上） */}
+          {!started && <StartScreen />}
+        </>
+      )}
+      {travel && <TravelOverlay />}
+      {/* 乘梯过场 HUD：遥测 / 阶段字幕 / 进度 / 跳过（跨场景常驻，仅在乘梯时渲染） */}
+      <ElevatorRideHUD />
+      {/* 发射远景渐隐：只糊 Canvas，不糊 HUD；中心箭体保持锐利 */}
+      <LaunchHaze />
+      <SceneTransitionOverlay />
+      {/* §201 交会白闪：月面 → 地球轨道航段转场（座舱段结束的COCKPIT→APPROACH 边沿） */}
+      <ApproachFlash />
+      <PauseOverlay />
+      <OfflineReportOverlay />
+      {/* 高危红色 Vignette 呼吸灯：陨石/电力赤字等危险态屏幕边缘红色呼吸 */}
+      <DangerVignette />
+      {/* 模式切换淡入淡出：MACRO↔FPS、进出 CINEMATIC 的硬切遮罩 */}
+      <ModeFadeOverlay />
+    </div>
+  )
+}

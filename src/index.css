@@ -1,0 +1,689 @@
+@import "tailwindcss" source(none);
+@source "../src/**/*.{ts,tsx,html}";
+@source "../index.html";
+
+/* ============ 设计令牌 Design Tokens ============ */
+:root {
+  /* 主色：青蓝全息 + 金色点缀 */
+  --holo-cyan: #35e0ff;
+  --holo-cyan-dim: rgba(53, 224, 255, 0.28);
+  --holo-gold: #ffd9a0;
+  --holo-gold-dim: rgba(255, 217, 160, 0.3);
+  --holo-green: #7cffb2;
+  --holo-red: #ff9a9a;
+
+  /* 电影橙红警示色（流浪地球标志性的工业警示橙） */
+  --warn-orange: #ff6a1a;
+  --warn-orange-dim: rgba(255, 106, 26, 0.35);
+
+  /* 背景 */
+  --bg-deep: #03050a;
+  --bg-panel-from: rgba(12, 34, 52, 0.72);
+  --bg-panel-to: rgba(5, 11, 22, 0.78);
+
+  /* 文字色阶 */
+  --tx-bright: #ffffff;
+  --tx-primary: #dff6ff;
+  --tx-body: #cfeefc;
+  --tx-secondary: #8fb8cc;
+  --tx-muted: #7fb4cc;
+  --tx-faint: #7ca2b8;
+  --tx-ghost: #6e93a9;
+
+  /* 字体 */
+  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: "Consolas", "SFMono-Regular", monospace;
+
+  /* 面板尺寸令牌（随屏宽缩放，见底部媒体查询） */
+  --panel-w: 248px;
+  --panel-w-sm: 226px;
+  --ui-scale: 1;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-deep);
+  color: var(--tx-body);
+  font-family: var(--font-ui);
+  overflow: hidden;
+}
+
+/* ============ 组件层（优先级低于 Tailwind utilities，不冲突） ============ */
+@layer components {
+/* ============ 字体工具 ============ */
+.font-mono-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 玻璃拟态全息面板 ============ */
+.holo-panel {
+  background: linear-gradient(135deg, var(--bg-panel-from), var(--bg-panel-to));
+  border: 1px solid var(--holo-cyan-dim);
+  box-shadow: 0 0 0 1px rgba(53, 224, 255, 0.05), 0 8px 32px rgba(0, 0, 0, 0.55),
+    inset 0 0 24px rgba(53, 224, 255, 0.05);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 8px;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+/* 面板 hover 反馈：边界提亮 + 外发光增强（不动 layout，只换绘制） */
+.holo-panel:hover {
+  border-color: rgba(53, 224, 255, 0.42);
+  box-shadow: 0 0 0 1px rgba(53, 224, 255, 0.08), 0 8px 32px rgba(0, 0, 0, 0.55),
+    0 0 22px rgba(53, 224, 255, 0.16), inset 0 0 26px rgba(53, 224, 255, 0.08);
+}
+
+.holo-panel-gold {
+  border-color: var(--holo-gold-dim);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 0 24px rgba(255, 217, 160, 0.05);
+}
+.holo-panel-gold:hover {
+  border-color: rgba(255, 217, 160, 0.5);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), 0 0 22px rgba(255, 217, 160, 0.16),
+    inset 0 0 26px rgba(255, 217, 160, 0.08);
+}
+
+.holo-title {
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  color: var(--holo-cyan);
+  text-transform: uppercase;
+  user-select: none;
+}
+
+/* 角标装饰 */
+.holo-corner {
+  position: relative;
+}
+.holo-corner::before,
+.holo-corner::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: var(--holo-cyan);
+  border-style: solid;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.holo-corner::before {
+  top: -1px;
+  left: -1px;
+  border-width: 1px 0 0 1px;
+}
+.holo-corner::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 1px 1px 0;
+}
+
+/* ============ 按钮 ============ */
+.holo-btn {
+  border: 1px solid rgba(53, 224, 255, 0.3);
+  background: rgba(53, 224, 255, 0.06);
+  color: #bfeeff;
+  /* 只过渡绘制属性 + transform（不做 layout 过渡） */
+  transition: transform 0.13s ease, box-shadow 0.18s ease, background-color 0.18s ease,
+    border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+  cursor: pointer;
+  user-select: none;
+}
+.holo-btn:hover:not(:disabled) {
+  background: rgba(53, 224, 255, 0.18);
+  box-shadow: 0 0 12px rgba(53, 224, 255, 0.45);
+  color: #fff;
+  /* hover 手感：轻微上浮 + 放大 */
+  transform: translateY(-1px) scale(1.02);
+}
+/* 按下反馈：下沉 + 收缩 + 光芒内收 */
+.holo-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.965);
+  transition-duration: 60ms;
+  box-shadow: 0 0 6px rgba(53, 224, 255, 0.3), inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.holo-btn.active {
+  background: rgba(53, 224, 255, 0.22);
+  box-shadow: 0 0 14px rgba(53, 224, 255, 0.55);
+  color: #fff;
+}
+.holo-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+/* 键盘可达性：焦点环 */
+.holo-btn:focus-visible {
+  outline: 1px solid var(--holo-cyan);
+  outline-offset: 1px;
+}
+
+.holo-btn-gold {
+  border-color: rgba(255, 217, 160, 0.35);
+  background: rgba(255, 217, 160, 0.06);
+  color: #ffe7c4;
+}
+.holo-btn-gold:hover:not(:disabled) {
+  background: rgba(255, 217, 160, 0.18);
+  box-shadow: 0 0 12px rgba(255, 217, 160, 0.4);
+}
+.holo-btn-gold:focus-visible {
+  outline-color: var(--holo-gold);
+}
+
+/* 危险操作（拆除等） */
+.holo-btn-danger {
+  border-color: rgba(255, 122, 122, 0.4);
+  background: rgba(255, 122, 122, 0.05);
+  color: var(--holo-red);
+}
+.holo-btn-danger:hover:not(:disabled) {
+  background: rgba(255, 122, 122, 0.15);
+  box-shadow: 0 0 12px rgba(255, 122, 122, 0.4);
+  color: #ffc9c9;
+}
+
+/* ============ 小组件 ============ */
+/* 数据行标签/值 */
+.holo-label { color: var(--tx-muted); letter-spacing: 0.05em; }
+.holo-value { color: var(--tx-primary); }
+
+/* 分隔线 */
+.holo-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(53, 224, 255, 0.25), transparent);
+  border: none;
+}
+
+/* 进度条轨道 */
+.holo-track {
+  height: 4px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+/* 状态点 */
+.holo-dot-on { color: var(--holo-green); }
+.holo-dot-off { color: #ff7a7a; }
+
+/* 扫描线纹理 */
+.scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(53, 224, 255, 0.04) 0px,
+    rgba(53, 224, 255, 0.04) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+@keyframes holo-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.holo-pulse { animation: holo-pulse 2s ease-in-out infinite; }
+
+/* ============ 标题屏轨道卫星点（StartScreen）============
+ * 环形容器自带 translate(-50%,-50%) 居中，旋转必须合并进关键帧，
+ * 否则动画帧会清掉居中位移。两环反向巡行，营造深空导航感。 */
+@keyframes title-orbit-cw {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes title-orbit-ccw {
+  from { transform: translate(-50%, -50%) rotate(360deg); }
+  to { transform: translate(-50%, -50%) rotate(0deg); }
+}
+.title-orbit-cw { animation: title-orbit-cw 110s linear infinite; }
+.title-orbit-ccw { animation: title-orbit-ccw 140s linear infinite; }
+
+/* ============ 太阳系星图天体标签（SolarSystemScene Html）============
+ * 贴图/星球本身是 3D；标签用 DOM 保持像素级可读，避免小行星上文字随距离糊成点。 */
+.solar-label {
+  padding: 1px 5px;
+  border: 1px solid rgba(53, 224, 255, 0.22);
+  border-radius: 2px;
+  background: rgba(3, 10, 18, 0.72);
+  color: rgba(191, 234, 255, 0.82);
+  font-size: 9px;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  text-shadow: 0 0 8px rgba(53, 224, 255, 0.35);
+  user-select: none;
+}
+.solar-label.is-selected {
+  border-color: rgba(255, 217, 160, 0.75);
+  background: rgba(31, 22, 12, 0.82);
+  color: #ffe7c4;
+  box-shadow: 0 0 12px rgba(255, 217, 160, 0.18);
+}
+.solar-label.is-earth {
+  margin-top: -18px;
+}
+
+/* 全息投影字幕：外发光 + 轻微亮度呼吸（过场航线字幕用） */
+@keyframes holo-caption-breathe {
+  0%, 100% { opacity: 0.94; text-shadow: 0 0 10px rgba(127, 216, 240, 0.55), 0 0 24px rgba(53, 224, 255, 0.28); }
+  50% { opacity: 1; text-shadow: 0 0 14px rgba(127, 216, 240, 0.85), 0 0 34px rgba(53, 224, 255, 0.42); }
+}
+.holo-caption {
+  animation: holo-caption-breathe 3.4s ease-in-out infinite;
+}
+.holo-caption-title {
+  text-shadow: 0 0 12px rgba(127, 216, 240, 0.7), 0 0 28px rgba(53, 224, 255, 0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .holo-caption { animation: none; }
+}
+
+/* ============ 电影级组件（流浪地球视觉体系） ============ */
+
+/** 45° 切角面板：电影指挥舱面板的标志性切割角（clip-path 左上/右下斜切） */
+.holo-cut {
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+/** 切角面板外描边：用背景渐变画边框线（clip-path 会吃掉 border，改用双层背景） */
+.holo-cut-frame {
+  position: relative;
+  background: linear-gradient(135deg, rgba(53, 224, 255, 0.5), rgba(53, 224, 255, 0.18));
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  padding: 1px;
+}
+.holo-cut-frame > .holo-cut-inner {
+  background: linear-gradient(135deg, rgba(9, 24, 38, 0.88), rgba(4, 9, 18, 0.92));
+  clip-path: inherit;
+  height: 100%;
+}
+
+/** 警示条纹（电影标志性的橙黑斜纹，用于标题装饰/警告区底纹） */
+.hazard-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--warn-orange) 0px,
+    var(--warn-orange) 6px,
+    #14100a 6px,
+    #14100a 12px
+  );
+}
+/** 警示条纹边线版（细条装饰，用在标题块上下缘） */
+.hazard-edge {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--warn-orange) 0px,
+    var(--warn-orange) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+  background-color: rgba(20, 16, 10, 0.6);
+  opacity: 0.85;
+}
+
+/** 数字辉光：电影读数的等宽数字 + 发光质感 */
+.num-glow {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px currentColor;
+}
+.num-glow-strong {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 6px currentColor, 0 0 18px currentColor;
+}
+
+/** 电影式标题块：中文主标 + 英文超宽字距副标 + 警示条纹缘 */
+.holo-title-block {
+  position: relative;
+}
+.holo-title-block::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 3px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--warn-orange) 0px,
+    var(--warn-orange) 5px,
+    transparent 5px,
+    transparent 10px
+  );
+  opacity: 0.55;
+}
+
+/** 电影刻度线（面板边缘的细密刻度，工程仪表感） */
+.holo-ticks {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(53, 224, 255, 0.28) 0px,
+    rgba(53, 224, 255, 0.28) 1px,
+    transparent 1px,
+    transparent 12px
+  );
+  background-size: 100% 6px;
+  background-repeat: no-repeat;
+}
+
+/** 全息噪点（面板背景细颗粒，投影质感） */
+.holo-noise {
+  background-image: radial-gradient(rgba(53, 224, 255, 0.07) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+
+/** 暗角氛围层（全局：四周压暗，聚焦画面中心，电影镜头感） */
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(2, 4, 8, 0.42) 100%);
+  z-index: 15;
+}
+
+/** 开机扫描线：面板载入时自上而下的亮线扫过（全息投影启动感） */
+@keyframes boot-scan {
+  0% { top: -12%; opacity: 0; }
+  12% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { top: 112%; opacity: 0; }
+}
+.holo-boot {
+  position: relative;
+  overflow: hidden;
+}
+.holo-boot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--holo-cyan), transparent);
+  box-shadow: 0 0 12px var(--holo-cyan);
+  animation: boot-scan 0.9s ease-out 1;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/** 全息闪烁入场（投影不稳定→稳定的两段闪） */
+@keyframes holo-flicker {
+  0% { opacity: 0; }
+  8% { opacity: 0.9; }
+  16% { opacity: 0.3; }
+  26% { opacity: 1; }
+  34% { opacity: 0.55; }
+  46%, 100% { opacity: 1; }
+}
+.holo-flicker { animation: holo-flicker 0.55s steps(1) 1; }
+
+/** 琥珀脉冲（事件预警，已有引用点；此处统一注册） */
+@keyframes holo-pulse-amber {
+  0%, 100% { box-shadow: 0 0 0 rgba(255, 176, 102, 0.35), inset 0 0 12px rgba(255, 176, 102, 0.1); }
+  50% { box-shadow: 0 0 18px rgba(255, 176, 102, 0.55), inset 0 0 20px rgba(255, 176, 102, 0.2); }
+}
+.holo-pulse-amber { animation: holo-pulse-amber 1.6s ease-in-out infinite; }
+
+/** 数据流竖条（装饰性动态指示，标题/面板侧） */
+@keyframes data-flow {
+  0% { transform: translateY(0); opacity: 0.2; }
+  50% { opacity: 0.9; }
+  100% { transform: translateY(6px); opacity: 0.2; }
+}
+.data-flow-dot { animation: data-flow 1.4s ease-in-out infinite; }
+
+/* ============ 互动反馈与 UI Juice（互动效果优化） ============ */
+
+/* --- 建造菜单三态：可建 / 缺拨款 / 锁定 --- */
+.holo-btn-ready {
+  border-color: rgba(53, 224, 255, 0.5);
+  background: rgba(53, 224, 255, 0.1);
+}
+.holo-btn-ready:hover:not(:disabled) {
+  background: rgba(53, 224, 255, 0.2);
+  box-shadow: 0 0 16px rgba(53, 224, 255, 0.55), inset 0 0 12px rgba(53, 224, 255, 0.12);
+}
+/* 缺拨款：暗但带琥珀警示边，hover 不上浮（明确“还不可用”） */
+.holo-btn-need {
+  border-color: rgba(255, 106, 26, 0.5);
+  color: #ffb089;
+}
+.holo-btn-need:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.holo-btn-need:hover:disabled {
+  transform: none;
+  box-shadow: 0 0 8px rgba(255, 106, 26, 0.25);
+}
+/* 章节/科技锁定：去饱和锁灰，hover 无反馈 */
+.holo-btn-locked {
+  filter: saturate(0.3);
+}
+.holo-btn-locked:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.holo-btn-locked:hover:disabled {
+  transform: none;
+  box-shadow: none;
+}
+
+/* --- 数字跳动（AnimatedNumber）：inline-block 才能 scale 弹跳 --- */
+.anim-num {
+  display: inline-block;
+}
+@keyframes num-pop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+.num-pop {
+  animation: num-pop 0.32s ease-out;
+}
+
+/* --- 资源增量青色飘字（ResourceFloaters） --- */
+.float-text {
+  position: absolute;
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 700;
+  color: #7ff3ff;
+  text-shadow: 0 0 8px rgba(53, 224, 255, 0.85), 0 0 18px rgba(53, 224, 255, 0.4);
+  opacity: 0;
+  /* 居中 + 动画分离：transform 留给定位，位移用 translate/scale 独立属性 */
+  transform: translateX(-50%);
+  will-change: translate, scale, opacity;
+  animation: float-up-fade 1.15s ease-out forwards;
+}
+@keyframes float-up-fade {
+  0% { translate: 0 0; scale: 0.92; opacity: 0; }
+  12% { translate: 0 -6px; scale: 1; opacity: 1; }
+  100% { translate: 0 -52px; scale: 1; opacity: 0; }
+}
+
+/* --- 设施名称标签（DOM 投影层，G5） --- */
+.facility-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border: 1px solid rgba(53, 224, 255, 0.4);
+  border-radius: 3px;
+  background: rgba(3, 10, 18, 0.62);
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+.facility-label-text {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-size: 11px;
+  text-shadow: 0 0 8px currentColor;
+}
+
+/* --- 高危红色 Vignette 呼吸灯（DangerVignette） --- */
+.danger-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+.danger-vignette.is-on {
+  opacity: 1;
+}
+.danger-vignette-core {
+  position: absolute;
+  inset: 0;
+  opacity: 0.8;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 46%,
+    rgba(255, 32, 24, 0.3) 82%,
+    rgba(255, 24, 18, 0.48) 100%
+  );
+  animation: danger-breathe 2.6s ease-in-out infinite;
+}
+/* 高危：更红 + 呼吸更快 */
+.danger-vignette-high .danger-vignette-core {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 40%,
+    rgba(255, 32, 24, 0.42) 78%,
+    rgba(255, 20, 14, 0.64) 100%
+  );
+  animation-duration: 1.7s;
+}
+@keyframes danger-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+
+/* --- 模式切换淡入淡出暗幕（ModeFadeOverlay） --- */
+.mode-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+  background: var(--bg-deep);
+  opacity: 0; /* 动画不播时保持不可见 */
+  animation: mode-fade-dip 0.42s ease-out forwards;
+}
+.mode-fade-deep {
+  animation-name: mode-fade-dip-deep;
+  animation-duration: 0.6s;
+}
+@keyframes mode-fade-dip {
+  0% { opacity: 0; }
+  32% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+@keyframes mode-fade-dip-deep {
+  0% { opacity: 0; }
+  30% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+} /* end @layer components */
+
+/* 模型资源缺失兜底红框（桌面成品） */
+.model-guard {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9999;
+  max-width: 520px;
+  padding: 22px 26px;
+  background: linear-gradient(180deg, rgba(60, 8, 8, 0.96), rgba(30, 4, 4, 0.96));
+  border: 1px solid #ff5b5b;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(255, 90, 90, 0.25), 0 18px 50px rgba(0, 0, 0, 0.6);
+  color: #ffd9d9;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  text-align: center;
+}
+.model-guard__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ff7676;
+  margin-bottom: 10px;
+  letter-spacing: 0.05em;
+}
+.model-guard__body {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #ffe3e3;
+}
+.model-guard code {
+  background: rgba(0, 0, 0, 0.35);
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #ffb3b3;
+  font-size: 13px;
+}
+
+/* 尊重系统减弱动效设置 */
+@media (prefers-reduced-motion: reduce) {
+  .holo-pulse { animation: none; }
+  .holo-btn { transition: none; }
+  .holo-btn:hover:not(:disabled), .holo-btn:active:not(:disabled) { transform: none; }
+  .holo-panel, .holo-panel:hover { transition: none; }
+  .holo-pulse-amber, .holo-boot::before, .holo-flicker, .data-flow-dot { animation: none; }
+  /* 互动效果：飘字只淡入淡出不上浮；危险灯静态；模式幕缩短 */
+  .float-text { animation-name: float-fade-only; }
+  .num-pop { animation: none; }
+  .danger-vignette-core { animation: none; opacity: 0.8; }
+  .mode-fade { animation-duration: 0.2s; }
+  .mode-fade-deep { animation-duration: 0.25s; }
+}
+@keyframes float-fade-only {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ============ 滚动条 ============ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgba(53, 224, 255, 0.05); }
+::-webkit-scrollbar-thumb { background: rgba(53, 224, 255, 0.3); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(53, 224, 255, 0.5); }
+
+/* ============ 响应式：窄屏缩放 ============ */
+/* 中屏（笔记本 1366 以下）：略缩面板 */
+@media (max-width: 1440px) {
+  :root { --panel-w: 232px; --panel-w-sm: 212px; }
+}
+/* 窄屏：整体 UI 缩放 + 字号微调 */
+@media (max-width: 1100px) {
+  :root { --panel-w: 216px; --panel-w-sm: 200px; }
+  .holo-title { font-size: 9px; letter-spacing: 0.26em; }
+}
+
+/* ============ M3 · WALK 经营 HUD 降级（body class 驱动） ============ */
+/*
+ * CameraModeLayer 在 WALK 时给 document.body 挂 walk-mode / body-walk-mode，
+ * 这里统一隐藏经营 HUD（顶栏资源 / 建造菜单 / 任务面板 / 设施与队列等）。
+ * 纯 CSS 显隐：React 组件树不卸载，因此不触发场景懒加载 chunk 重挂载，
+ * 也不会重新申请 GLB 贴图显存（主架构线内存优化红线）。App.tsx 一行未改。
+ * !important 用于压过 Tailwind 的 flex / absolute 等同类 display 声明。
+ */
+body.walk-mode [data-walk-hide],
+body.body-walk-mode [data-walk-hide] { display: none !important; }
+/* §166 Hero Shot：抬头见地球演出期间隐藏经营 HUD，保证电影构图（纯 CSS，不卸载组件） */
+body.hero-shot [data-walk-hide] { display: none !important; }
+
+/* ============ 发射远景渐隐（LaunchHaze） ============ */
+/*
+ * 只对 Canvas 做 backdrop blur；HUD 在同层之上，保持锐利。
+ * 径向遮罩把画面中心的箭体/尾焰留清，四周远景逐渐化开。
+ */
+.launch-haze-mask {
+  -webkit-mask-image: radial-gradient(ellipse at 50% 42%, transparent 0%, transparent 30%, rgba(0, 0, 0, 0.55) 58%, #000 84%);
+  mask-image: radial-gradient(ellipse at 50% 42%, transparent 0%, transparent 30%, rgba(0, 0, 0, 0.55) 58%, #000 84%);
+}

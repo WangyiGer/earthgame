@@ -1,0 +1,8 @@
+dist
+.tmp
+node_modules
+screenshots
+public
+外部参考
+src-tauri/target
+package-lock.json

@@ -1,0 +1,57 @@
+/**
+ * T4-10 · WALK 交互提示条
+ * 数据源优先级：store.playerPrompt（既有 [E] 交互提示） > 射线命中名（本任务新增探测）。
+ * 只做「探测与提示」，不实现任何按 E 的业务逻辑。
+ * 保留 walk-hint 作为兼容探针，承载完整可见文本与 data-interact。
+ */
+const IDLE_HINT = 'WASD 移动 · Shift 疾走 · 空格跳跃 · C 蹲下 · V / ESC 返回'
+const DEGRADED_HINT = 'WASD 移动 · 按住鼠标拖拽转视角 · V / ESC 返回'
+
+interface Props {
+  interact: boolean
+  label: string | null
+  degraded: boolean
+  /** 射线命中的距离，仅用于文本展示，不参与任何逻辑判定 */
+  hitDistance?: number
+  /** S0：该标签已登记设施档案，按 E 有真实动作（追加提示，不改既有「按 E 交互」判据） */
+  info?: boolean
+}
+
+export default function InteractPrompt({ interact, label, degraded, hitDistance, info }: Props) {
+  const flag = interact ? 'true' : 'false'
+
+  return (
+    <div
+      data-testid="walk-interact-prompt"
+      data-interact={flag}
+      className="pointer-events-none absolute left-1/2 top-[calc(50%+46px)] max-w-[min(680px,calc(100vw-32px))] -translate-x-1/2 rounded border border-[#7fe9ff55] bg-[#04121a]/80 backdrop-blur-sm"
+      aria-live="polite"
+    >
+      <span
+        data-testid="walk-hint"
+        data-interact={flag}
+        className="flex items-center gap-2 px-3 py-1.5"
+      >
+        {label ? (
+          <>
+            <span
+              className="rounded px-1.5 py-0.5 font-mono-num text-[11px] leading-none text-[#04121a]"
+              style={{ background: interact ? '#7cffb2' : '#ffd9a0' }}
+            >
+              {interact ? 'E' : '!'}
+            </span>
+            <span className="whitespace-nowrap text-[12px] tracking-[0.12em] text-[#dff6ff]">
+              {label}
+              {interact ? ` (按 E 交互${info ? ' · 查看设施档案' : ''})` : ''}
+              {hitDistance !== undefined ? ` · ${hitDistance.toFixed(1)}m` : ''}
+            </span>
+          </>
+        ) : (
+          <span className="whitespace-nowrap text-[10px] tracking-[0.14em] text-[#9fb8cc]">
+            {degraded ? DEGRADED_HINT : IDLE_HINT}
+          </span>
+        )}
+      </span>
+    </div>
+  )
+}

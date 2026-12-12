@@ -1,0 +1,89 @@
+import { motion } from 'framer-motion'
+import { useGame } from '../store/useStore'
+import TechTreePanel from './station/TechTreePanel'
+
+/**
+ * 空间站内部 UI（station 视图）：到站横幅 + 返回月球基地 + 操作提示。
+ * §223 Astroneer 画风：暖白舱体上叠深海军全息面板，面板带青绿 box-shadow 发光
+ * （DOM 不受 Bloom 影响，用阴影做「全息发光感」），点缀色统一橙/青绿 Token。
+ */
+const HOLO_GLOW = 'shadow-[0_0_14px_rgba(47,196,178,0.28),0_0_2px_rgba(47,196,178,0.5)]'
+export default function StationUI() {
+  const startRocket = useGame((s) => s.startRocket)
+  const setSystemOpen = useGame((s) => s.setSystemOpen)
+  const day = useGame((s) => s.day)
+
+  const openTechTree = () => {
+    setSystemOpen(true)
+    // 面板接管输入所有权；真实指针锁由 UI 侧主动释放，等关闭后玩家再点画布锁定。
+    document.exitPointerLock?.()
+  }
+
+  return (
+    <>
+      {/* 到站横幅（顶部居中，入场动画） */}
+      <motion.div
+        initial={{ y: -30, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.6 }}
+        className="absolute top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none"
+      >
+        <div className={`rounded border border-[#5fe0d0]/40 bg-[#132437]/75 backdrop-blur px-6 py-2.5 text-center ${HOLO_GLOW}`}>
+          <div className="text-[10px] tracking-[0.45em] text-[#7fe0d4]">NAVIGATOR ARK · DOCKING BAY</div>
+          <div className="text-[15px] font-bold tracking-[0.3em] text-white mt-0.5">
+            领航员号空间站 · 已到站
+          </div>
+          <div className="text-[10px] text-[#bfe9ff] mt-0.5">T+{day}d · 同步轨道 · 环形中庭</div>
+        </div>
+      </motion.div>
+
+      {/* 地球地表空间已删除：不再提供经地球场景中转的穿梭入口 */}
+
+      {/* 全息科技树（底部居中；systemOpen 打开后输入所有权自动归 none） */}
+      <motion.button
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.38 }}
+        onClick={openTechTree}
+        className={`holo-panel holo-cut absolute left-1/2 -translate-x-1/2 bottom-[110px] z-20 flex items-center gap-2.5 px-4 py-2.5 cursor-pointer hover:brightness-125 transition max-lg:left-1/2 max-lg:bottom-[100px] ${HOLO_GLOW}`}
+        title="打开空间站全息科技树"
+      >
+        <span className="text-base leading-none text-[#5fe0d0]">◇</span>
+        <span className="flex flex-col items-start leading-tight">
+          <span className="holo-title text-[10px] tracking-[0.3em] text-[#7fe0d4]">STATION RESEARCH</span>
+          <span className="text-[13px] font-semibold text-[#dff6ff]">全息科技树 · 研发</span>
+        </span>
+      </motion.button>
+
+      {/* 返回月球基地（右下偏左）：复用 ROCKET_BOARDING / FLIGHT 状态机 */}
+      <motion.button
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.34 }}
+        onClick={() => startRocket('station-luna')}
+        className={`holo-panel holo-cut absolute right-5 bottom-[168px] z-20 flex items-center gap-2.5 px-4 py-2.5 cursor-pointer hover:brightness-125 transition max-lg:right-3 max-lg:bottom-[158px] ${HOLO_GLOW}`}
+        title="登船返回月球基地（可装载合金/组件）"
+      >
+        <span className="text-base leading-none text-[#ff7a2f]">☾</span>
+        <span className="flex flex-col items-start leading-tight">
+          <span className="holo-title text-[10px] tracking-[0.3em] text-[#ff9a5c]">RETURN TO LUNA</span>
+          <span className="text-[13px] font-semibold text-[#ffe9c8]">返回月球基地</span>
+        </span>
+      </motion.button>
+
+      {/* 地球地表空间已删除：不再提供「返回地球指挥部」入口 */}
+
+      {/* 操作提示（底部居中，几秒后淡出） */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0] }}
+        transition={{ duration: 7, times: [0, 0.15, 0.8, 1] }}
+        className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
+      >
+        <div className="text-[11px] tracking-[0.35em] text-[#9fd9ef]/80">DRAG TO LOOK · SCROLL TO ZOOM</div>
+      </motion.div>
+
+      <TechTreePanel />
+    </>
+  )
+}

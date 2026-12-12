@@ -1,0 +1,243 @@
+import { useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useGame } from '../store/useStore'
+import { missionView } from '../game/objectives'
+import { BUILDING_MAP } from '../game/constants'
+import { gridToWorld, heightAt } from './terrainMath'
+
+/**
+ * CH.1 任务目标 · 世界空间引导信标（C1 新手引导收尾）
+ * ----------------------------------------------------------------
+ * 背景：建造菜单已高亮推荐建筑（BuildMenu.tsx），但玩家在 3D 场景里
+ * 不知道往哪放。本组件在当前任务推荐建筑的「建议放置区」上空立一根
+ * 全息光柱 + 悬浮菱形 + 底面脉冲圈，让新手一眼看到该去哪建。
+ *
+ * 行为口径：
+ *   · 只在战役模式 CH.1–2 且 missionView 的 next.step 带 highlightBuild
+ *     时显示（条件组合保守，老玩家/沙盒/地球端一律不打扰）；
+ *   · defId → 建议放置区映射见 GUIDE_SPOTS（读 BUILDING_MAP 的
+ *     category/placement 特性推导，坐标均已避开四区已排布资产）；
+ *   · 该 defId 的设施已开工/建成（facilities 里有且 phase>=1）→ 信标
+ *     淡出（opacity 目标 0，保留节点避免闪挂闪卸）；
+ *   · 纯装饰件：RAYCAST_OFF 全关、不注册碰撞，不参与任何拾取/交互。
+ *   · DEV 下把当前显示状态写 window.__missionGuide 供 e2e 探针。
+ */
+
+/** 装饰件不参与拾取（与 StationInteriorFX 同款局部常量模式） */
+const RAYCAST_OFF = () => null
+/** 琥珀色：与 BuildMenu 推荐高亮（outline-[#ffb545]/bg-[#ffb545]）同色系 */
+const AMBER = '#ffd9a0'
+/** 光柱高度（米）：从 40m 外一眼可见，又不压过 80m 土星五号的天际线地位 */
+const COLUMN_H = 26
+const COLUMN_R = 1.1
+/** 顶端菱形悬浮高度（相对地面）与半径 */
+const DIAMOND_Y = COLUMN_H + 2.2
+const DIAMOND_R = 1.6
+
+/**
+ * defId → 建议放置区映射表（月面）。
+ * ----------------------------------------------------------------
+ * 推导原则（对照 constants.ts BUILDING_MAP 的 category / placement）：
+ *   · power / megastructure → 核心起降区边缘空地：发电与弹射轴线贴着核心区，
+ *     蓄电池/太阳毯/变电站/质量加速器都往起降区侧放，电网半径天然覆盖；
+ *   · industry / mining     → 工业加工区：打印/仓储/斗轮/炮塔归重工业带；
+ *   · habitat               → 生活居住区：居住舱/穹顶城市贴生活区连廊；
+ *   · placement:'polar'     → 极区冰盖：luna_drill 只允许 |gy|>=26 建造
+ *     （LUNA_POLAR_MIN_GY），信标必须落在真正可建的格点上。
+ * 网格坐标 gx/gy 经 gridToWorld 转世界 XZ（1 格 = 2m，gy=0 → z=-6）；
+ * 下列落点已逐一避开 lunaBaseLayout 的 BASE_ASSETS 占位矩形与 LUNA_LANDMARKS 散件。
+ * 地球端（CH.3+ 的 earth_*）暂不映射 → 查不到落点即隐藏。
+ */
+const GUIDE_SPOTS: Record<string, { zone: string; gx: number; gy: number }> = {
+  // —— 能源类：核心起降区西北空地（场坪坡脚外、六足底盘与运输车之间） ——
+  luna_solar: { zone: '核心起降区', gx: -12, gy: 20 },
+  luna_battery: { zone: '核心起降区', gx: -12, gy: 20 },
+  luna_substation: { zone: '核心起降区', gx: -12, gy: 20 },
+  luna_relay: { zone: '核心起降区', gx: -12, gy: 20 },
+  luna_shield: { zone: '核心起降区', gx: -12, gy: 20 },
+  luna_fusion: { zone: '核心起降区', gx: -12, gy: 20 },
+  // —— 工业/采矿类：工业区东北空地（冶炼塔东侧、储罐群以北的空带） ——
+  luna_printer: { zone: '工业加工区', gx: 40, gy: -17 },
+  luna_storage: { zone: '工业加工区', gx: 40, gy: -17 },
+  luna_dampener: { zone: '工业加工区', gx: 40, gy: -17 },
+  luna_shipyard: { zone: '工业加工区', gx: 40, gy: -17 },
+  luna_turret: { zone: '工业加工区', gx: 40, gy: -17 },
+  luna_drone: { zone: '工业加工区', gx: 40, gy: -17 },
+  luna_excavator: { zone: '工业加工区', gx: 40, gy: -17 },
+  luna_he3_refinery: { zone: '工业加工区', gx: 40, gy: -17 },
+  // —— 居住类：生活居住区中段空地（连廊东侧） ——
+  luna_habitat: { zone: '生活居住区', gx: -20, gy: -27 },
+  luna_dome: { zone: '生活居住区', gx: -20, gy: -27 },
+  // —— 巨构类：起降区轴线旁（质量加速器沿发射轴布置） ——
+  luna_massdriver: { zone: '核心起降区', gx: 7, gy: 23 },
+  luna_superconductor: { zone: '核心起降区', gx: 7, gy: 23 },
+  luna_engine: { zone: '核心起降区', gx: 7, gy: 23 },
+  // —— 极区限定（placement:'polar'，gy=39 ≥ 26 合法）：北极冠东缘 ——
+  luna_drill: { zone: '极区冰盖', gx: 22, gy: 39 },
+}
+
+/** e2e 探针数据形态（DEV only） */
+interface MissionGuideProbe {
+  visible: boolean
+  defId: string | null
+  pos: [number, number, number] | null
+}
+
+/** 单个信标目标：任务推荐建筑 + 建议放置区世界坐标 + 是否该淡出 */
+interface GuideTarget {
+  /** step:defId —— 变化时才需要挪位/换色 */
+  key: string
+  defId: string
+  zone: string
+  /** 世界坐标（含 heightAt 贴地 y） */
+  pos: [number, number, number]
+  /** 该建筑已开工/建成（facilities 里有且 phase>=1）→ 信标淡出 */
+  faded: boolean
+}
+
+export default function MissionGuideMarker() {
+  const mode = useGame((s) => s.mode)
+  const chapter = useGame((s) => s.chapter)
+  const planet = useGame((s) => s.planet)
+  const facilities = useGame((s) => s.facilities)
+  const missions = useGame((s) => s.missions)
+
+  const group = useRef<THREE.Group>(null)
+  const diamond = useRef<THREE.Mesh>(null)
+  const ring = useRef<THREE.Mesh>(null)
+  const columnMat = useRef<THREE.MeshBasicMaterial>(null)
+  const diamondMat = useRef<THREE.MeshBasicMaterial>(null)
+  const ringMat = useRef<THREE.MeshBasicMaterial>(null)
+  /** 淡入淡出强度 0..1（目标 1 = 显示 / 0 = 隐藏或已建成） */
+  const strength = useRef(0)
+  /** DEV 探针去重：数据不变不重写 window */
+  const probeKey = useRef('')
+
+  /**
+   * 求当前信标目标。missionView 是纯读函数（BuildMenu 同款用法），
+   * 依赖切片覆盖其全部输入：chapter / missions.done / facilities。
+   */
+  const target = useMemo<GuideTarget | null>(() => {
+    // 保守显示门：仅战役模式 CH.1–2、月面视角（地球端 CH.3+ 先不做）
+    if (mode !== 'campaign' || chapter > 2 || planet !== 'luna') return null
+    const view = missionView(useGame.getState())
+    const step = view.next?.step
+    if (!step?.highlightBuild?.length) return null
+    for (const defId of step.highlightBuild ?? []) {
+      const def = BUILDING_MAP[defId]
+      const spot = GUIDE_SPOTS[defId]
+      // 地球端（CH.3+ 的 earth_*）暂不映射 → 查不到落点即隐藏；月面建筑按表落点
+      if (!def || def.planet !== 'luna' || !spot) continue
+      const [wx, wz] = gridToWorld(spot.gx, spot.gy)
+      const built = facilities.some((f) => f.defId === defId && f.phase >= 1)
+      return {
+        key: `${step.id}:${defId}`,
+        defId,
+        zone: spot.zone,
+        pos: [wx, heightAt(wx, wz), wz],
+        faded: built,
+      }
+    }
+    return null
+  }, [mode, chapter, planet, facilities, missions])
+
+  // DEV 探针：组件卸载（切地球/空间站）时清掉，避免残留脏数据
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    return () => {
+      delete (window as unknown as { __missionGuide?: MissionGuideProbe }).__missionGuide
+    }
+  }, [])
+
+  useFrame((state, delta) => {
+    const g = group.current
+    if (!g) return
+    const t = state.clock.elapsedTime
+    const want = target && !target.faded ? 1 : 0
+    // 强度向目标值缓动（淡入/淡出都走同一条曲线，≈1s 收敛）
+    strength.current += (want - strength.current) * Math.min(1, delta * 3.2)
+    const k = strength.current
+    // 挪位始终跟随目标（信标在强度 0 时不可见，挪位无跳变观感）
+    if (target) g.position.set(target.pos[0], target.pos[1], target.pos[2])
+    // 强度收敛到 ~0 后关渲染但保留节点（避免闪挂闪卸）
+    g.visible = k > 0.02
+
+    if (g.visible) {
+      // 光柱：轻微呼吸闪烁，模拟全息投影的电源波动
+      if (columnMat.current) columnMat.current.opacity = 0.25 * k * (0.86 + 0.14 * Math.sin(t * 3.1))
+      // 菱形：自转 + 上下悬浮
+      if (diamond.current) {
+        diamond.current.rotation.y += delta * 1.4
+        diamond.current.position.y = DIAMOND_Y + Math.sin(t * 1.7) * 0.9
+      }
+      if (diamondMat.current) diamondMat.current.opacity = 0.9 * k
+      // 底面脉冲圈：半径扩散 + 亮度同步呼吸
+      if (ring.current) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 2.3)
+        ring.current.scale.setScalar(1 + 0.3 * pulse)
+      }
+      if (ringMat.current) ringMat.current.opacity = k * (0.3 + 0.24 * (0.5 + 0.5 * Math.sin(t * 2.3)))
+    }
+
+    // DEV 探针：写显示状态供 e2e 断言（visible 为逻辑态，与淡出动画解耦）
+    if (import.meta.env.DEV) {
+      const visible = !!target && !target.faded
+      const nextKey = `${target?.key ?? '-'}|${visible}`
+      if (nextKey !== probeKey.current) {
+        probeKey.current = nextKey
+        ;(window as unknown as { __missionGuide?: MissionGuideProbe }).__missionGuide = {
+          visible,
+          defId: visible && target ? target.defId : null,
+          pos: target ? [...target.pos] : null,
+        }
+      }
+    }
+  })
+
+  return (
+    <group ref={group} name="mission-guide-marker" visible={false}>
+      {/* 竖直全息光柱：底粗顶细的锥管，additive 半透明 0.25（开口无端盖） */}
+      <mesh position={[0, COLUMN_H / 2, 0]} raycast={RAYCAST_OFF}>
+        <cylinderGeometry args={[COLUMN_R, COLUMN_R * 1.4, COLUMN_H, 24, 1, true]} />
+        <meshBasicMaterial
+          ref={columnMat}
+          color={AMBER}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+      {/* 顶端悬浮菱形（useFrame 自转 + 浮动） */}
+      <mesh ref={diamond} position={[0, DIAMOND_Y, 0]} raycast={RAYCAST_OFF}>
+        <octahedronGeometry args={[DIAMOND_R, 0]} />
+        <meshBasicMaterial
+          ref={diamondMat}
+          color={AMBER}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+      {/* 底面脉冲圈：贴地 0.14 防 z-fighting（与 FacilityMarkers 施工环同口径） */}
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.14, 0]} raycast={RAYCAST_OFF}>
+        <ringGeometry args={[2.1, 2.7, 48]} />
+        <meshBasicMaterial
+          ref={ringMat}
+          color={AMBER}
+          transparent
+          opacity={0}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  )
+}

@@ -1,0 +1,93 @@
+/**
+ * PortViewUI —— 港区视图的 DOM 层
+ * =================================================================
+ * 两种模式：
+ *   1) 轨道观察（默认）：拖动旋转 / 滚轮缩放，底部可播 20 s 发射时序；
+ *   2) 第一人称步行：点「步行进入港区」后进入 WALK，WASD 移动、E 触发发射台/升降梯。
+ * 3D 在 PortScene（含 FirstPersonController area='port'）。
+ */
+import { useEffect, useState } from 'react'
+import { portLaunchBus } from '../lib/portLaunchBus'
+import { useGame } from '../store/useStore'
+
+export default function PortViewUI() {
+  const setView = useGame((s) => s.setView)
+  const setPlanet = useGame((s) => s.setPlanet)
+  const playerMode = useGame((s) => s.playerMode)
+  const setPlayerMode = useGame((s) => s.setPlayerMode)
+  const enterWalk = useGame((s) => s.enterWalk)
+  const exitWalk = useGame((s) => s.exitWalk)
+  const [launching, setLaunching] = useState(false)
+
+  useEffect(() => portLaunchBus.subscribe(setLaunching), [])
+  useEffect(() => {
+    setLaunching(portLaunchBus.active)
+    return () => portLaunchBus.stop()
+  }, [])
+
+  return (
+    <>
+      <div className="pointer-events-none absolute left-4 top-4 z-30 w-[300px]">
+        <div className="holo-panel holo-cut px-4 py-3">
+          <div className="text-[10px] tracking-[0.35em] text-[#7fb4cc]">UEG EARTH PORT</div>
+          <div className="mt-0.5 text-[15px] font-bold tracking-[0.25em] text-white">地球港区 · 海边发射场</div>
+          <div className="mt-2 text-[11px] leading-5 text-[#9fd9ef]">
+            {playerMode ? (
+              <>
+                <span className="text-[#ffd9a0]">WASD</span> 移动 · <span className="text-[#ffd9a0]">Shift</span> 疾行 ·
+                <span className="text-[#ffd9a0]"> 空格</span> 跳跃
+                <br />
+                走到发射工位按 <span className="text-[#ffd9a0]">E</span> 播发射时序；升降梯按 E 回轨道。
+              </>
+            ) : (
+              <>
+                质量驱动器轨道、十类 1:1 港区建筑与 20 秒发射时序。
+                <br />
+                拖动旋转视角 · 滚轮缩放。
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="absolute bottom-6 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2">
+        <button
+          className="holo-btn rounded px-4 py-2 text-xs tracking-[0.25em]"
+          onClick={() => {
+            if (playerMode) {
+              setPlayerMode(false)
+              exitWalk()
+            } else {
+              setPlayerMode(true)
+              enterWalk()
+            }
+          }}
+          title={playerMode ? '退出第一人称，回到轨道机位' : '进入 1:1 港区地面（WASD 行走）'}
+        >
+          {playerMode ? '⏏ 退出步行' : '🚶 步行进入港区'}
+        </button>
+        <button
+          className="holo-btn rounded px-4 py-2 text-xs tracking-[0.25em]"
+          onClick={() => (launching ? portLaunchBus.stop() : portLaunchBus.start())}
+          title="播放 20 秒发射全流程（摆臂撤收 → 点火 → 离台 → 升空）"
+        >
+          {launching ? '■ 中止发射' : '▲ 播放发射时序'}
+        </button>
+        <button
+          className="holo-btn rounded px-4 py-2 text-xs tracking-[0.25em]"
+          onClick={() => {
+            portLaunchBus.stop()
+            if (playerMode) {
+              setPlayerMode(false)
+              exitWalk()
+            }
+            setView('game')
+            setPlanet('earth')
+          }}
+        >
+          ↩ 返回地球轨道
+        </button>
+      </div>
+    </>
+  )
+}
