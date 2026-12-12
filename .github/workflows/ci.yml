@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # 工程门禁（AAA 报告 §7.5）：strict TS 0 错 + ESLint 0 错 + 单测覆盖≥80%
+      - run: npm run ci
+      # 构建验证（不含 e2e：无头浏览器门禁由本地 regression.mjs 承担）
+      - run: npx vite build --outDir .tmp/dist-ci --emptyOutDir
