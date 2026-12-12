@@ -1,0 +1,13 @@
+# 音频素材许可（public/audio/）
+
+全部 10 个 .ogg 样本来自 Kenney（kenney.nl），CC0 1.0 Universal（公共领域，可商用、可修改、免署名）。
+
+- interface 类（click / error / confirmation / bong）：Kenney "Interface Sounds" 包
+  来源：https://opengameart.org/content/interface-sounds（Kenney 本尊上传，页面标注 CC0）
+  原文件：click_002.ogg / error_004.ogg / confirmation_001.ogg / bong_001.ogg
+- scifi 类（laser / explosion / thruster / impactMetal / spaceEngine）：Kenney "Sci-Fi Sounds" 包
+  来源：https://opengameart.org/content/sci-fi-sounds（Kenney 本尊上传，页面标注 CC0）
+  原文件：laserSmall_002.ogg / explosionCrunch_003.ogg / thrusterFire_003.ogg / impactMetal_001.ogg / spaceEngineLarge_000.ogg / spaceEngineLow_002.ogg
+
+meteor_warning 保留程序合成（三连警报音更适合预警语义，无合适样本）。
+原始包备份：.tmp/audio-src/（zip + 解包，随仓库 .gitignore 排除）。
