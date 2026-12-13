@@ -29,7 +29,8 @@ export default function AssetUplink() {
     <div
       data-asset-uplink-root="1"
       data-testid="asset-uplink"
-      className="h-[50px] w-full select-none text-left"
+      aria-hidden="true"
+      className="pointer-events-none h-[50px] w-full select-none text-left"
     >
       <div className="flex h-[20px] items-end justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
