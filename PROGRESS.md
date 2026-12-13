@@ -5968,3 +5968,36 @@ $env:CARGO_BUILD_JOBS='1'
 - GitHub `main` 是唯一发布源；Gitee 仍停在旧提交，不作为当前版本。
 - 本地唯一工作区是 `C:\earthgame-app`；唯一桌面成品是 `%LOCALAPPDATA%\EarthGame\earthgame.exe`。
 - E 盘坏块旧工程（`E:\earthgame`、`E:\egt2`、`E:\earthgame-assets`）不再作为开发/启动入口；为避免坏块盘误操作，未做整目录删除。
+
+
+## §299 桌面版“模型缺失”黑屏修复（2026-12-13 傍晚）
+
+### 一、现象与根因
+
+- 安装版启动后首屏报 `Could not load /models/SM_SolarBlanket.glb: Failed to fetch`，
+  控制台随后出现 `SM_StationInterior.glb` 等一批 `/models/` 请求失败。
+- 不是 GLB 丢失：`public/models` 共 350 个文件，对照
+  `docs/models-manifest-20261212.csv` 缺失 0；用 XHR 直接读
+  `http://tauri.localhost/models/SM_SolarBlanket.glb`，返回 3,503,732 B，
+  与本地文件字节一致，文件头 magic 为 `glTF`。
+- 真正原因：`src/lib/tauriModelRoute.ts` 把所有 `/models/` 的 `fetch`
+  重定向到 `asset.localhost` 上的外置目录
+  `%LOCALAPPDATA%\EarthGame\models\...`。安装目录只有 exe + uninstall，
+  没有 `models/`；`tauri.conf.json` 也没有启用或配置 `assetProtocol`，
+  于是所有模型请求都落到未注册协议，报 `ERR_CONNECTION_REFUSED`。
+- `SM_SolarBlanket.glb` 只是首个被加载、首个报错的模型，不是唯一缺失文件。
+
+### 二、修复
+
+- 从 `src/main.tsx` 移除旧重定向导入，`/models/...` 直接由
+  `tauri://localhost` 提供；模型已随 `dist` 内嵌进 exe。
+- `tauriModelRoute.ts` 标记为废弃并禁止再导入，保留文件用于记录事故。
+- 桌面壳不需要额外的 `bundle.resources`，也不需要 `assetProtocol`。
+
+### 三、重建与验收
+
+- `tsc -b` 0 报错；`vite build` 9.92 秒，`dist/models` 350 个。
+- `tauri build --no-bundle` 13 分 52 秒，新 exe 774,002,176 B。
+- 已替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`；桌面快捷方式不变。
+- WebView2 验收：`canvas=1`、`pageErrors=[]`、`failed=[]`、`badResponses=[]`；
+  点击“开始远征”后资源正常推进（T+5.75d、He3 18、CREW 6），无模型失败。

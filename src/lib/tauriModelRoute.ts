@@ -1,15 +1,15 @@
 /**
- * Tauri 桌面版：/models/ 请求重定向（同步安装版，2026-10-30）
+ * 已废弃（2026-12-13）：桌面版不再使用 /models → asset 协议重定向。
  * ----------------------------------------------------------------
- * 桌面打包为「外壳内嵌 + 模型外置」架构：dist/models（~445MB GLB）不嵌入 exe，
- * 由 exe 旁 models/ 目录提供（asset 协议，tauri.conf.json scope $RESOURCE/models/**）。
+ * 现役架构：`public/models` 全量进入 `dist/models`，由 Tauri `frontendDist`
+ * 内嵌进 exe，`/models/...` 直接由 `tauri://localhost` 提供。
  *
- * ⚠️ 本模块必须在 main.tsx 中先于 `import App` 导入：
- *    模型组件（DomeArk 等）在模块求值阶段就调用 useGLTF.preload() 发起 fetch，
- *    原异步安装的补丁来不及拦截，preload 拿到 HTML 后污染 useGLTF 缓存，
- *    导致整棵 React 树崩溃黑屏（2026-10-30 修复的根因）。
- *    这里在模块求值瞬间同步替换 window.fetch，资源目录解析走懒加载 Promise。
- * 浏览器 / dev 模式不受影响（直接走 vite 静态目录）。
+ * 旧方案假定 models 是 exe 旁的外部资源目录，但当前 bundle 配置既没有
+ * `resources` 也没有 `assetProtocol.enable/scope`，安装目录里也没有 models/，
+ * 于是所有 /models 请求都打到未注册的 `asset.localhost`，报
+ * `ERR_CONNECTION_REFUSED`，首屏首个失败文件是 `SM_SolarBlanket.glb`。
+ *
+ * ⚠️ 禁止再从 main.tsx 导入本模块。保留文件仅为记录这次事故，避免回退。
  */
 import { convertFileSrc } from '@tauri-apps/api/core'
 

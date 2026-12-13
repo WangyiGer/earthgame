@@ -15,7 +15,8 @@ E 盘（`E:\earthgame`）出现硬件级坏块，原工程 `src/three` 下有一
 | 模型资产 | `public/models/` 350 个文件 / 0.96 GB，**这是唯一真源**，已随源码入库 |
 | 桌面壳 | Tauri 2，1600×900 深色窗口，NSIS 当前用户安装 |
 | 安装包 | 已清理，不保留；需要时按下方命令重打（约 10 分钟，产物约 735 MiB） |
-| 主程序 | `%LOCALAPPDATA%\EarthGame\earthgame.exe` 774,003,200 B（约 738.1 MiB），内嵌 12-13 最新前端与全部模型 |
+| 主程序 | `%LOCALAPPDATA%\EarthGame\earthgame.exe` 774,002,176 B（约 738.1 MiB），内嵌修复版前端与全部模型 |
+| 模型加载 | `/models/...` 直接由 `tauri://localhost` 的 `frontendDist` 内嵌资源提供；旧 `asset.localhost` 重定向已废弃 |
 | 构建缓存 | `src-tauri\target/` 已清理（原 4.86 GB，可重建） |
 | 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → 已安装的 `earthgame.exe` |
 
@@ -106,6 +107,14 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 4. 可离线分发、独立全屏窗口，后续能接本地存档与系统能力。
 
 要再往上提性能，得动渲染本身（LOD、实例化、后期降级、贴图压缩），那是另一条线。
+
+## 桌面模型加载（2026-12-13 修复）
+
+安装版曾把 `/models/` 重定向到 `asset.localhost` 的外置目录，但安装目录没有
+`models/`，`tauri.conf.json` 也没有配置 `assetProtocol`，导致
+`SM_SolarBlanket.glb` 等全部模型请求 `ERR_CONNECTION_REFUSED`。现在直接由
+`tauri://localhost` 提供 `frontendDist` 内嵌模型，不再需要外置目录。
+旧模块 `src/lib/tauriModelRoute.ts` 已废弃，禁止再从 `main.tsx` 导入。
 
 ## 已知限制
 

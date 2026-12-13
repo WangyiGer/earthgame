@@ -1,9 +1,10 @@
 import { StrictMode, Component, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-// ⚠️ 必须在 App 之前导入：同步安装 /models/ → asset 协议重定向，
-// 拦截模型组件模块求值阶段的 useGLTF.preload() 请求（2026-10-30 修复黑屏根因）。
-import './lib/tauriModelRoute'
+// 桌面版 models 已随 frontendDist 内嵌进 exe，/models 直接走 tauri:// 本地协议；
+// 不再重定向到 asset 协议（旧方案在未安装 models 资源、未启用 assetProtocol 时会
+// 全部报 ERR_CONNECTION_REFUSED，表现为“模型缺失”黑屏）。
+
 // ⚠️ 必须在 App 之前导入：URL 带 ?nolock 时同步替换 Pointer Lock API，
 // 保证 PlayerController 挂载前就已生效（无头截图不再锁宿主机鼠标）。
 import './lib/pointerLockNoLock'
