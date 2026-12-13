@@ -93,7 +93,7 @@ view = 'game'   →  LunaScene（planet=luna） / EarthScene（planet=earth）
 
 地月切换不是换场景文件，而是 `planet` 状态 + `TravelRoute` 状态机：`LunaToEarth / EarthToLuna / StationToLuna / EarthElevatorDescent …`，配合 `TravelOverlay`、`SceneTransitionOverlay`、`ElevatorRideVisuals` 三段分镜。
 
-**独立视图（不进主线状态机）**：`showroom`（模型档案）、`nasa`（NASA 真实资产）、`polar`（极地前哨）、`port`（地球港区）四个值直接分支 `App.tsx` 的渲染树，`SceneCanvas` 只提供相机与 OrbitControls，业务由各自的 `*UI.tsx` + 场景组件负责。`port` 是 2026-12-12 补的：`EarthPortIsland`（10 类 1:1 港区 GLB + 海面/海堤/剪影 + 发射场）此前没有任何 importer，等于死代码；现由 `PortScene.tsx`（三点光 + 雾）承载，`PortViewUI.tsx` 提供「播放/中止 20 s 发射时序」，入口为顶栏「⚓ 港区」或 `?view=port`。港区第一人称行走尚未接（`FirstPersonController` 只有 luna/earth/station 三个区域，港区地面网格名 `build-ground-port`）。
+**独立视图（不进主线状态机）**：`showroom`（模型档案）、`nasa`（NASA 真实资产）、`polar`（极地前哨）、`port`（地球港区）四个值直接分支 `App.tsx` 的渲染树，`SceneCanvas` 只提供相机与 OrbitControls，业务由各自的 `*UI.tsx` + 场景组件负责。`port` 是 2026-12-12 补的：`EarthPortIsland`（10 类 1:1 港区 GLB + 海面/海堤/剪影 + 发射场）此前没有任何 importer，等于死代码；现由 `PortScene.tsx`（三点光 + 雾）承载，`PortViewUI.tsx` 提供「播放/中止 20 s 发射时序」与港区施工面板，入口为顶栏「⚓ 港区」或 `?view=port`。港区第一人称行走已于 §291 接入（`FirstPersonController` 增加 `area='port'`，WASD + E）；§296 再补北侧三座巨构基座：走近按 E 安装能源 / 冷却 / 控制模块，三件齐活后中央主梁点亮。
 
 ---
 
@@ -185,11 +185,11 @@ src-tauri/
 
 ## 十、当前状态（必须知道）
 
-1. **源码已完整可构建**：`src/` 339 个 ts/tsx，丢失模块已全部补齐；`tsc -b` 0 报错，`vitest run` 18 个文件 / 150 条用例全过。
-2. **dist 与桌面包**：`dist/` 1.02 GB / 460 个文件，production 构建约 12 秒；安装包 `EarthGame_0.1.0_x64-setup.exe` 735.3 MiB（sha256 `B212344A…787AAD`），主程序 `earthgame.exe` 735.6 MiB。
-3. **港区是独立视图**：`?view=port`（或顶栏「⚓ 港区」）进入。支持 1:1 第一人称行走、发射工位 10 m 内按 E 播放 20 秒发射时序；港区**不支持建造**。
-4. **资产单一真源**：模型只在 `public/models`（350 文件 / 0.97 GB），`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
-5. **未验收项**：安装包尚未真机双击安装；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）图集未重绘；港区步速/眼高未真人调手感。
+1. **源码已完整可构建**：`src/` 343 个 ts/tsx，丢失模块已全部补齐；`tsc -b` 0 报错，`vitest run` 19 个文件 / 154 条用例全过。
+2. **dist 与桌面包**：`dist/` 1.01 GB / 459 个文件，production 构建约 7 秒；安装包 `EarthGame_0.1.0_x64-setup.exe` 735.3 MiB（sha256 `B212344A…787AAD`）保留为历史产物，用户 2026-12-13 明确不再重打。
+3. **港区是独立视图**：`?view=port`（或顶栏「⚓ 港区」）进入。支持 1:1 第一人称行走、发射工位 10 m 内按 E 播放 20 秒发射时序；北侧三座巨构基座按 E 安装，三件齐活后主梁点亮。
+4. **资产单一真源**：模型只在 `public/models`（350 文件 / 0.96 GB），`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
+5. **未验收项**：安装包不再重打；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被源码引用，按 dead asset 处理，不重绘；港区步速/眼高仍待真人调手感。
 
 ---
 

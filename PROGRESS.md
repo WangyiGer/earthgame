@@ -8,8 +8,8 @@
 ## 当前真相（2026-12-11 复核；§286–§287 之后）
 
 - 路线图见 `docs/ROADMAP.md`（M0→M6）。**M1 已闭环**：§286 把坏结局改成驻留终局屏，加 CH.5 停转前检查点/重试，并修正“停转时方舟必须已完工”的必输判定（改为未开工才失败）。**M2 已落地**：§176/177 邻接+电网、§181 禁建区/三连簇/变电站、§190 物流距离/中继，§287 补齐建造菜单簇规则可发现性。当前主缺口转为 M3 美术统一、M4 压缩、M5 叙事密度。
-- 已确认决策：失败状态=阶梯劣化+一个真终局；第10章保留为砍单第一级；git 已落地（§185）：9 个语义提交完成并推送 Gitee，本地 HEAD `13cf1a1`，tag `baseline-v0.6` / `gitee-code-snapshot` 打在更早的 `943e3c2`；**§245–§287 全部改动仍未提交**。
-- 工程门禁（2026-12-11 实测）：strict TS 0 错；单测 **159/159（20 files）**；`npm run build` ✓（约 2m15s）；`npm run lint` 0 error（80 条仓库既有 warning）。`e2e-campaign` 月球/地球双路径、`e2e-pressure`、`e2e-save`、`e2e-synergy` 本轮全绿。
+- 已确认决策：失败状态=阶梯劣化+一个真终局；第10章保留为砍单第一级；git 已落地（§185）：9 个语义提交完成并推送 Gitee，本地 HEAD `13cf1a1`，tag `baseline-v0.6` / `gitee-code-snapshot` 打在更早的 `943e3c2`；**§245–§296 已于 2026-12-13 提交并推送 GitHub main / Gitee `snapshot-20261213`，HEAD `60b4966`**。
+- 工程门禁（2026-12-13 实测）：strict TS 0 错；单测 **154/154（19 files）**；`npm run build` ✓（约 7 s）；`npm run lint` 0 error（仓库既有 warning 保留）。`e2e-campaign` 月球/地球双路径、`e2e-pressure`、`e2e-save`、`e2e-synergy` 历史全绿。
 - 空间博弈：邻接加成(+15%)+电网半径(下限75%)，中性=1 基线零回归（§176/177）。
 - 性能基线（headless 相对尺子，perf-baseline.json）：luna overview drawcall 1225 / 三角 1.67M / 纹理 228 / heap 278MB；earth engines drawcall 1068；station 149。M4 优化目标：首帧−30% 纹理显存−50%。
 - 视觉锚点：screenshots/baseline/（3场景×3机位）；存档夹具 tests/fixtures/save-v1.json。
