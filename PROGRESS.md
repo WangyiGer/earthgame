@@ -5864,7 +5864,7 @@ rAF 被节流，墙钟时间不可比。判据改为：
 | 改动文件 ESLint | exit 0（`FirstPersonController` 仅 4 条既有 warning） |
 | `vitest run --maxWorkers=1` | 19 files / 154 tests，exit 0 |
 | `vite build` | exit 0 |
-| 无头施工回归 `scripts/agent-port-construction.mjs` | 三座依次按 E：1/3 → 2/3 → 3/3；`errors=[]`、`failed=[]`；`ONLINE` ×3；主梁文案出现 |
+| 无头施工回归 `scripts/agent-port-construction.mjs` | 三座依次按 E：1/3 → 2/3 → 3/3；刷新后重进步行仍为 3/3；`errors=[]`、`failed=[]`；`ONLINE` ×3；主梁文案出现 |
 | 截图 | `port-construction-complete.jpg`：三座基座、冷却塔三段细节、中央主梁与“已通电”铭牌 |
 
 ### 四、边界
@@ -5876,3 +5876,4 @@ rAF 被节流，墙钟时间不可比。判据改为：
   更矮的窗口需要再做响应式收纳。
 - `__playerNearest` 在正式构建未暴露，e2e 用 HUD 进度与 toast 断言，
   不依赖该探针。
+

@@ -84,5 +84,17 @@ await page.getByRole('button', { name: /退出步行/ }).click({ timeout: 8000 }
 await page.waitForTimeout(1200)
 await page.screenshot({ path: `${OUT}\\port-construction-orbit-after.jpg`, type: 'jpeg', quality: 74 })
 
+// 刷新恢复：施工状态存 localStorage，重进步行应仍是 3/3
+await page.reload({ waitUntil: 'load' })
+await page.waitForTimeout(20000)
+await page.getByRole('button', { name: /步行进入港区/ }).click({ timeout: 8000 })
+await page.waitForTimeout(2400)
+const restored = await page.evaluate(() => ({
+  progress: document.body.innerText.match(/([0-3])\/3/)?.[0] ?? null,
+  onlineRows: (document.body.innerText.match(/ONLINE/g) ?? []).length,
+  beamText: document.body.innerText.includes('主梁点亮') || document.body.innerText.includes('主梁已通电'),
+}))
+await page.screenshot({ path: `${OUT}\\port-construction-restored.jpg`, type: 'jpeg', quality: 74 })
+
 await browser.close()
-console.log(JSON.stringify({ orbit, resetDebug, steps, final, errors, failed: failed.slice(0, 8) }, null, 2))
+console.log(JSON.stringify({ orbit, resetDebug, steps, final, restored, errors, failed: failed.slice(0, 8) }, null, 2))
