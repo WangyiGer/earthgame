@@ -110,7 +110,7 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 ## 已知限制
 
 1. 桌面旧 `启动移山计划·地月方舟.bat`、旧安装包与 `earthgame-recovery` 归档均已删除；桌面只保留 `移山计划·地月方舟.lnk`，指向已安装的 `earthgame.exe`。
-2. 清理后 C 盘可用约 17 GB；`dist` 按需重建约 1.01 GB，模型入库后 `.git` 约 1.1 GB。
+2. 清理后 C 盘可用约 15 GB；`dist` 按需重建约 1.01 GB，模型入库后 `.git` 约 0.69 GB。
 3. 单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被任何源码引用，按 dead asset 处理，未重绘。
 4. 港区步速 4.2 m/s、眼高 1.65 m 为初值，未真人调手感。
 5. Gitee 仓库体积 1.15 GB，超过 1 GB 配额；只推了 `snapshot-20261213` 分支，`master` 旧历史未合并，后续推送前需先 GC。
