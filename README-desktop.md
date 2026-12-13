@@ -37,7 +37,7 @@ C:\earthgame-app\
 2. 构建会自动把 `public/models` 全量复制进 `dist/models`，不再需要手工 `Move-Item dist\models .models-store` 那一套。
 3. `vite dev`（5190）直接由 Vite 服务 `public/models`，开发模式已能加载 GLB。
 4. 模型材质改动（本轮 50 个 GLB 的重铸 + 脏污烘焙）已随迁移落在 `public/models`，不会再因重建 dist 丢失。
-5. 资产盘点见 `docs/models-manifest-20261212.csv`（351 行：相对路径 / 字节数 / 修改时间；当前实际 350 个，少一个未被代码引用的 `iss-station.glb.bak`）。
+5. 资产盘点见 `docs/models-manifest-20261212.csv`（350 行：相对路径 / 字节数 / 修改时间，已按当前实际模型重建）。
 
 ## 开发与构建
 

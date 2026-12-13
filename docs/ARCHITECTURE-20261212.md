@@ -188,7 +188,7 @@ src-tauri/
 1. **源码已完整可构建**：`src/` 339 个 ts/tsx，丢失模块已全部补齐；`tsc -b` 0 报错，`vitest run` 18 个文件 / 150 条用例全过。
 2. **dist 与桌面包**：`dist/` 1.02 GB / 460 个文件，production 构建约 12 秒；安装包 `EarthGame_0.1.0_x64-setup.exe` 735.3 MiB（sha256 `B212344A…787AAD`），主程序 `earthgame.exe` 735.6 MiB。
 3. **港区是独立视图**：`?view=port`（或顶栏「⚓ 港区」）进入。支持 1:1 第一人称行走、发射工位 10 m 内按 E 播放 20 秒发射时序；港区**不支持建造**。
-4. **资产单一真源**：模型只在 `public/models`（351 文件 / 0.97 GB），`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
+4. **资产单一真源**：模型只在 `public/models`（350 文件 / 0.97 GB），`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
 5. **未验收项**：安装包尚未真机双击安装；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）图集未重绘；港区步速/眼高未真人调手感。
 
 ---

@@ -10,6 +10,7 @@
  */
 import { Suspense } from 'react'
 import EarthPortIsland from './EarthPortIsland'
+import PortConstruction from './port/PortConstruction'
 import { SUN_POSITION } from './earth/EarthSun'
 import FirstPersonController from './FirstPersonController'
 
@@ -40,6 +41,7 @@ export default function PortScene() {
 
       <Suspense fallback={null}>
         <EarthPortIsland />
+        <PortConstruction />
       </Suspense>
       {/* 港区步行：area='port'，出生点岛心，E 触发发射/升降梯（按 playerMode 激活） */}
       <FirstPersonController area="port" />

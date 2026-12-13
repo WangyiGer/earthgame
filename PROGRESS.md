@@ -5817,6 +5817,62 @@ rAF 被节流，墙钟时间不可比。判据改为：
 - 模型库事故：一次误判 C 盘满，尝试把 `public/models` 跨盘迁到 E；中断后
   `SM_AlloyWorks.glb`、`SM_ApproachStation.glb` 已从 E 恢复为原尺寸，
   但未使用的 `iss-station.glb.bak`（2,257,348 B，无源码引用）丢失。
-  当前 `public/models` / `dist/models` 均为 **350** 个，清单仍 351 行并已在
-  README/ARCHITECTURE 标注该差异；不要再整体迁移模型库。
+  当前 `public/models` / `dist/models` 均为 **350** 个；清单已在 §296 按实际
+  350 行重建。缺失的是未使用的 `iss-station.glb.bak`（2,257,348 B，无源码引用）。
+  不要再整体迁移模型库。
 - C 盘构建后剩余约 5.6 GB；安装包未按本轮 dist 重打。
+
+## §296 港区巨构基座三件套施工：能源 / 冷却 / 控制 + 主梁点亮（2026-12-13 上午）
+
+### 一、为什么做
+
+港区此前只有轨道环视、第一人称步行和 20 秒发射演示，玩家能看到建筑却无法
+“动手改变港区”。本轮在不触碰 `PlanetId` / 经济 / 正式存档体系的前提下，先做
+一个可闭环的建造切片：北侧三座固定基座，走近按 E 安装，三件齐活后中央主梁通电。
+
+### 二、实现
+
+- `src/game/portConstruction.ts`：纯数据三座基座
+  - 能源 `(-16, 48)`，半径 4.2 m，铭牌 `labelY=7.0`
+  - 冷却 `(0, 54)`，半径 4.6 m，铭牌 `labelY=11.8`
+  - 控制 `(16, 48)`，半径 4.2 m，铭牌 `labelY=7.4`
+  - 主梁中心 `(0, 50)`；`PORT_CONSTRUCTION_TOTAL=3`。
+- `src/lib/portConstructionBus.ts`：施工状态 + `localStorage`
+  （`earthgame.portConstruction.v1`），`build()` 幂等；Node 环境自动降级。
+- `src/three/port/PortConstruction.tsx`：
+  - 基座：混凝土台、强调色发光环、四根护柱、全息线框幽灵模块、悬浮铭牌。
+  - 三种实体模块全部 three 原语，不新增 GLB：
+    - 能源：双层筒体 + 3 道橙色环 + 8 根加强肋 + 顶部信标。
+    - 冷却：三段锥筒 + 24 根分段加强肋 + 4 道深色箍 + 3 道橙环 +
+      南侧倾斜检修梯 + 8 扇低位检修窗 + 风扇总成 + 淡排气柱。
+    - 控制：深色底座 + 冷白主体 + 三块冷白屏 + 天线 + 橙色环。
+  - 已安装模块注册圆形碰撞；幽灵线框可穿过。
+  - 三件齐活后 `MassDriverBeam` 升起 72 m 双层加法光柱 + 地面环 +
+    点光 + “巨构基座 · 已通电”铭牌。
+- `src/three/FirstPersonController.tsx`：新增 `port-build` 交互，E 安装；
+  `PORT_CONSTRUCTION_SITES` 每座 range 7.0 m。
+- `src/ui/PortViewUI.tsx`：步行左下施工面板（进度条 / ONLINE / STANDBY /
+  重置施工），上移到 `bottom-[208px]`，避开原有 `PORT BEARING` 条。
+- `src/game/__tests__/portConstruction.test.ts`：3 个用例覆盖坐标、中心点、
+  幂等安装、0→3、reset。
+
+### 三、验证
+
+| 项 | 结果 |
+| --- | --- |
+| `tsc -b` | exit 0 |
+| 改动文件 ESLint | exit 0（`FirstPersonController` 仅 4 条既有 warning） |
+| `vitest run --maxWorkers=1` | 19 files / 154 tests，exit 0 |
+| `vite build` | exit 0 |
+| 无头施工回归 `scripts/agent-port-construction.mjs` | 三座依次按 E：1/3 → 2/3 → 3/3；`errors=[]`、`failed=[]`；`ONLINE` ×3；主梁文案出现 |
+| 截图 | `port-construction-complete.jpg`：三座基座、冷却塔三段细节、中央主梁与“已通电”铭牌 |
+
+### 四、边界
+
+- 当前是固定三插槽的施工演示，不消耗资源、不排队、不进正式存档；
+  跨刷新只恢复“已安装”状态，`builtAt=0` 跳过落成动画。
+- 冷却塔近看仍是原语拼装体量，细节止于箍/肋/梯/窗；要电影级近景需换 GLB。
+- 施工面板在 1600×900 下位于 `y≈494–705`，不再压住 `PORT BEARING`；
+  更矮的窗口需要再做响应式收纳。
+- `__playerNearest` 在正式构建未暴露，e2e 用 HUD 进度与 toast 断言，
+  不依赖该探针。

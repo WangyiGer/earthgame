@@ -29,12 +29,14 @@ import type { WalkEntryPose } from './camera/walkTransition'
 import { EARTH_R, lonLatToPos, posToGrid, sinkY } from './earthMath'
 import { LUNA_PLAYER_SPAWN, LUNA_ROCKET_BOARD } from './lunarLaunch'
 import { PORT_NAV } from '../game/portNav'
+import { PORT_CONSTRUCTION_SITES, type PortModuleId } from '../game/portConstruction'
 import { portLaunchBus } from '../lib/portLaunchBus'
+import { portConstructionBus } from '../lib/portConstructionBus'
 import { walkPoseBus } from '../lib/walkPoseBus'
 
 export type PlayerArea = 'luna' | 'earth' | 'station' | 'port'
 /** 'none'：只开门不出发的互动（H1 站内气闸门）；'holotable'：打开全息台面板；'port-*'：港区互动 */
-type InteractionAction = 'luna-station' | 'earth-station' | 'station-earth' | 'station-luna' | 'none' | 'holotable' | 'port-launch' | 'port-exit'
+type InteractionAction = 'luna-station' | 'earth-station' | 'station-earth' | 'station-luna' | 'none' | 'holotable' | 'port-launch' | 'port-exit' | 'port-build'
 
 interface InteractionSpec {
   id: string
@@ -93,6 +95,15 @@ const INTERACTIONS: Record<PlayerArea, InteractionSpec[]> = {
       range: PORT_NAV.elevator.range,
       closedLabel: '乘坐升降梯 · 返回轨道', openLabel: '返回轨道', action: 'port-exit',
     },
+    /* 北侧巨构基座三件套：走近基座按 E 安装；已安装时提示改为“已就绪” */
+    ...PORT_CONSTRUCTION_SITES.map((site): InteractionSpec => ({
+      id: `port-build-${site.id}`,
+      position: [site.x, 0, site.z],
+      range: 7.0,
+      closedLabel: `安装 ${site.label}`,
+      openLabel: `${site.label} · 已就绪`,
+      action: 'port-build',
+    })),
   ],
   station: [
     {
@@ -478,6 +489,20 @@ export default function FirstPersonController({
       const spec = nearest.current
       const state = useGame.getState()
       // 港区：不走 door 前置，按其语义直接执行
+      if (spec.action === 'port-build') {
+        const id = spec.id.slice('port-build-'.length) as PortModuleId
+        const site = PORT_CONSTRUCTION_SITES.find((s) => s.id === id)
+        const installed = portConstructionBus.build(id)
+        if (installed && portConstructionBus.allBuilt) {
+          notice.current = { text: '巨构基座三件套完成 · 主梁已通电', until: performance.now() + 3600 }
+        } else {
+          notice.current = {
+            text: installed ? `已安装 ${site?.label ?? '模块'}` : `${site?.label ?? '模块'} 已就绪`,
+            until: performance.now() + 2200,
+          }
+        }
+        return
+      }
       if (spec.action === 'port-launch') {
         if (!portLaunchBus.active) portLaunchBus.start()
         return
@@ -853,9 +878,13 @@ export default function FirstPersonController({
     nearest.current = closest
     const activeNotice =
       notice.current && notice.current.until > performance.now() ? notice.current.text : null
-    const prompt = activeNotice ?? (closest
-      ? `[E] ${useGame.getState().doors[closest.id] ? closest.openLabel : closest.closedLabel}`
-      : null)
+    let prompt: string | null = activeNotice
+    if (!prompt && closest) {
+      const ready = closest.id.startsWith('port-build-')
+        ? portConstructionBus.isBuilt(closest.id.slice('port-build-'.length) as PortModuleId)
+        : useGame.getState().doors[closest.id]
+      prompt = `[E] ${ready ? closest.openLabel : closest.closedLabel}`
+    }
     useGame.getState().setPlayerPrompt(prompt)
     if (walkTmpEnabled) {
       // P01：生产包不写探针窗口变量；仅 DEV 构建保留（e2e / 诊断脚本读取）
