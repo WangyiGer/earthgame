@@ -5952,6 +5952,7 @@ $env:CARGO_BUILD_JOBS='1'
 - 删除 `dist/` 1.01 GB、`src-tauri/target/` 4.86 GB、`.agents/` 1.12 GB，以及根目录历史日志与临时文件。
 - 保留已安装成品 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（774,003,200 B / 738.1 MiB），不再保留任何安装包。
 - 桌面只保留 `移山计划·地月方舟.lnk`，目标指向最新已安装 exe，图标取该 exe。
+- 根目录 20 个历史规划/审计文档归档到 `docs/archive/2026-12-13-root-cleanup/`；根目录只保留 `README.md`、`README-desktop.md`、`PROGRESS.md`、`AGENTS.md`、`CREDITS.md`。
 
 ### 二、GitHub 变成完整可启动版本
 
