@@ -5940,3 +5940,29 @@ $env:CARGO_BUILD_JOBS='1'
   `%LOCALAPPDATA%\EarthGame\uninstall.exe`。
 - Gitee 仓库只剩 1 次推送机会，本轮打包提交只推 GitHub；Gitee 保留
   `snapshot-20261213` 上一提交，等 GC 后再补。
+
+
+## §298 项目收口：单一最新版本、完整模型入库、安装包清零（2026-12-13 下午）
+
+### 一、本地只留一版
+
+- 保留 `C:\earthgame-app` 作为唯一源码工作区：源码、`public/models`、`node_modules`、Git、`docs`。
+- 删除 `C:\Users\WYG\DoubaoWork\earthgame-recovery`（1.58 GB，含新旧两个安装包、旧截图、日志与 legacy bat）。
+- 删除 `C:\Users\WYG\DoubaoWork\earthgame-backup-20261212`（旧源码副本）。
+- 删除 `dist/` 1.01 GB、`src-tauri/target/` 4.86 GB、`.agents/` 1.12 GB，以及根目录历史日志与临时文件。
+- 保留已安装成品 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（774,003,200 B / 738.1 MiB），不再保留任何安装包。
+- 桌面只保留 `移山计划·地月方舟.lnk`，目标指向最新已安装 exe，图标取该 exe。
+
+### 二、GitHub 变成完整可启动版本
+
+- 修复 `.gitignore`：把误伤运行时资产的 `models/` 改为仅根目录 `/models/`。
+- `public/models` 350 个文件 / 0.96 GB 全部入库；最大单文件 `Valley.glb` 63.20 MB，低于 GitHub 100 MB 硬限制。
+- 提交 `7d358f9 feat(assets): 完整模型资产入库，GitHub 可直接启动 (§298)`，已推 GitHub `main`（`33e63bd..7d358f9`），推送包约 705 MiB。
+- 清理 GitHub 远程旧分支 `test-old`、`verify-ref`，只保留 `main`。
+- fresh clone 后执行 `npm install` + `npm run dev` 即可启动，不再需要额外下载模型。
+
+### 三、当前口径
+
+- GitHub `main` 是唯一发布源；Gitee 仍停在旧提交，不作为当前版本。
+- 本地唯一工作区是 `C:\earthgame-app`；唯一桌面成品是 `%LOCALAPPDATA%\EarthGame\earthgame.exe`。
+- E 盘坏块旧工程（`E:\earthgame`、`E:\egt2`、`E:\earthgame-assets`）不再作为开发/启动入口；为避免坏块盘误操作，未做整目录删除。
