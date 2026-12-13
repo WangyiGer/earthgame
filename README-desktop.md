@@ -7,24 +7,24 @@ E 盘（`E:\earthgame`）出现硬件级坏块，原工程 `src/three` 下有一
 
 | 项 | 状态 |
 |---|---|
-| 源码 | `src/` 339 个 ts/tsx，丢失模块已全部补齐，`tsc -b` 0 报错 |
-| 单元测试 | `vitest run`：18 个测试文件 / 150 条用例全部通过 |
+| 源码 | `src/` 343 个 ts/tsx，丢失模块已全部补齐，`tsc -b` 0 报错 |
+| 单元测试 | `vitest run`：19 个测试文件 / 154 条用例全部通过 |
 | 静态检查 | `eslint src`：0 error / 77 warning（多数是 fast-refresh 规则，历史存量） |
 | 覆盖率 | `vitest run --coverage`：总语句 80.16%、行 83.1% |
-| 前端产物 | `dist/` 1.02 GB / 460 个文件，production 构建通过 |
-| 模型资产 | `public/models/` 350 个文件 / 0.97 GB，**这是唯一真源**（少一个未被代码引用的 `iss-station.glb.bak` 备份） |
+| 前端产物 | `dist/` 1.01 GB / 459 个文件，production 构建通过 |
+| 模型资产 | `public/models/` 350 个文件 / 0.96 GB，**这是唯一真源**（少一个未被代码引用的 `iss-station.glb.bak` 备份） |
 | 桌面壳 | Tauri 2，1600×900 深色窗口，NSIS 当前用户安装 |
-| 安装包 | `EarthGame_0.1.0_x64-setup.exe` 735.3 MiB，已含港区步行与展示间修复 |
-| 主程序 | `earthgame.exe` 735.6 MiB（内嵌全部前端资源） |
+| 安装包 | 旧包 `EarthGame_0.1.0_x64-setup.exe` 735.3 MiB 为 2026-12-12 历史产物；用户 2026-12-13 明确不再重打，最新港区施工不在包内 |
+| 主程序 | 旧包 `earthgame.exe` 735.6 MiB（内嵌 12-12 前端资源） |
 
 ## 目录
 
 ```
 C:\earthgame-app\
 ├─ public\
-│  ├─ models\            350 个 GLB（0.97 GB，唯一真源，dev 与 build 都读这里）
+│  ├─ models\            350 个 GLB（0.96 GB，唯一真源，dev 与 build 都读这里）
 │  ├─ textures\ audio\ draco\ wasm\
-├─ src\                  339 个 ts/tsx（React 19 + R3F + Three.js）
+├─ src\                  343 个 ts/tsx（React 19 + R3F + Three.js）
 ├─ src-tauri\            Tauri 2 桌面壳（frontendDist = ../dist）
 ├─ dist\                 构建产物（勿手工改，重建会覆盖）
 ├─ scripts\              构建 / 无头验收脚本
@@ -89,7 +89,8 @@ C:\earthgame-app\
 - 「🚶 步行进入港区」切第一人称（WASD + 鼠标，Esc 释放指针）。
 - 走到发射工位 10 m 内按 **E** 启动 20 秒发射时序（摆臂撤收 → 点火 → 离台 → 升空），再按 E 中止。
 - 升降梯 4 m 内按 E 退回轨道视图。
-- 港区目前**不支持建造**（准星放置逻辑在 port 区域直接返回）。
+- 北侧三座巨构基座（能源 / 冷却 / 控制）7 m 内按 **E** 安装；三件齐活后中央主梁点亮，左下施工面板显示 `count/3` 与 ONLINE/STANDBY。
+- 施工状态存 `localStorage`（`earthgame.portConstruction.v1`），刷新后恢复；面板底部「重置施工」可清空。自由网格/资源消耗/建造队列尚未接。
 
 ## 关于“浏览器限制”的实话
 
@@ -105,8 +106,8 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 
 ## 已知限制
 
-1. 安装包尚未在真机双击安装验收（首启窗口、WebView2 缺失引导只有构建级验证）。
-2. C 盘剩余空间偏紧（当前约 2.6 GB），重打包前先确认空间。
-3. 单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）图集未重绘。
-4. 港区步速 4.0 m/s、眼高 1.65 m 为初值，未真人调手感；远景仍有几块半透明楔形剪影未定位。
-5. 安装包 735 MB，模型白名单裁剪实测只省约 69 MB，暂未做。
+1. 安装包按用户 2026-12-13 决定不再重打；旧包未包含 §296 港区施工。
+2. C 盘剩余空间约 9 GB；全量 `dist` 约 1.01 GB。
+3. 单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被任何源码引用，按 dead asset 处理，未重绘。
+4. 港区步速 4.2 m/s、眼高 1.65 m 为初值，未真人调手感。
+5. Gitee 仓库体积 1.15 GB，超过 1 GB 配额；只推了 `snapshot-20261213` 分支，`master` 旧历史未合并，后续推送前需先 GC。
