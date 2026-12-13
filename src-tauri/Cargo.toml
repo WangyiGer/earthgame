@@ -19,3 +19,10 @@ codegen-units = 16
 lto = false
 opt-level = 2
 strip = true
+
+# 1.0 GB 前端资源经 tauri::generate_context! 编成 resource.lib，release 优化
+# 会在 LLVM 里把整块静态数据反复处理，16 GB 机器上会 OOM。壳程序本身只负责
+# 开窗口与资源协议，不需要优化；单独把 earthgame 包降到 O0，依赖仍保持 O2。
+[profile.release.package.earthgame]
+opt-level = 0
+codegen-units = 1

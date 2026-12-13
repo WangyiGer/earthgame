@@ -14,8 +14,8 @@ E 盘（`E:\earthgame`）出现硬件级坏块，原工程 `src/three` 下有一
 | 前端产物 | `dist/` 1.01 GB / 459 个文件，production 构建通过 |
 | 模型资产 | `public/models/` 350 个文件 / 0.96 GB，**这是唯一真源**（少一个未被代码引用的 `iss-station.glb.bak` 备份） |
 | 桌面壳 | Tauri 2，1600×900 深色窗口，NSIS 当前用户安装 |
-| 安装包 | 旧包 `EarthGame_0.1.0_x64-setup.exe` 735.3 MiB 为 2026-12-12 历史产物；用户 2026-12-13 明确不再重打，最新港区施工不在包内 |
-| 主程序 | 旧包 `earthgame.exe` 735.6 MiB（内嵌 12-12 前端资源） |
+| 安装包 | `EarthGame_0.1.0_x64-setup.exe` 734.61 MiB，2026-12-13 13:24 重打；sha256 `17D9F792…426FD5F6`；已静默安装到当前用户 |
+| 主程序 | `%LOCALAPPDATA%\EarthGame\earthgame.exe` 774,003,200 B（约 738.1 MiB），内嵌 12-13 最新前端与全部模型 |
 
 ## 目录
 
@@ -106,8 +106,9 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 
 ## 已知限制
 
-1. 安装包按用户 2026-12-13 决定不再重打；旧包未包含 §296 港区施工。
-2. C 盘剩余空间约 9 GB；全量 `dist` 约 1.01 GB。
+1. 桌面旧 `启动移山计划·地月方舟.bat` 是 2026-10 的 E 盘开发启动器，已移到 `earthgame-recovery\legacy-launcher\`；桌面现为 `移山计划·地月方舟.lnk`，指向已安装的 `earthgame.exe`。
+2. C 盘剩余空间约 15 GB；全量 `dist` 约 1.01 GB。
 3. 单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被任何源码引用，按 dead asset 处理，未重绘。
 4. 港区步速 4.2 m/s、眼高 1.65 m 为初值，未真人调手感。
 5. Gitee 仓库体积 1.15 GB，超过 1 GB 配额；只推了 `snapshot-20261213` 分支，`master` 旧历史未合并，后续推送前需先 GC。
+

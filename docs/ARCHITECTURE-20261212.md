@@ -166,7 +166,7 @@ src-tauri/
 └── icons/
 ```
 
-**架构选择：外壳内嵌 + 前端资源全内置。** `dist`（约 1.04GB，含全部 GLB/贴图）被嵌进 exe，所以安装包 735MB、exe 771MB；好处是完全离线、不依赖本地目录。（`dist/models_backup` 178MB 已删，故比首版 866MB 小。）
+**架构选择：外壳内嵌 + 前端资源全内置。** `dist`（约 1.04GB，含全部 GLB/贴图）被嵌进 exe，所以安装包 734.6MB、exe 738.1MB；好处是完全离线、不依赖本地目录。（`dist/models_backup` 178MB 已删，故比首版 866MB 小。）
 
 `src/lib/tauriModelRoute.ts` 在 `main.tsx` 里**先于 App 导入**，同步替换 `window.fetch`，把 `/models/...` 走 `convertFileSrc` 的资源协议——必须同步装，否则模块求值阶段的 `useGLTF.preload()` 会先拿到 HTML 污染缓存（这是曾经黑屏的根因）。
 
@@ -186,10 +186,10 @@ src-tauri/
 ## 十、当前状态（必须知道）
 
 1. **源码已完整可构建**：`src/` 343 个 ts/tsx，丢失模块已全部补齐；`tsc -b` 0 报错，`vitest run` 19 个文件 / 154 条用例全过。
-2. **dist 与桌面包**：`dist/` 1.01 GB / 459 个文件，production 构建约 7 秒；安装包 `EarthGame_0.1.0_x64-setup.exe` 735.3 MiB（sha256 `B212344A…787AAD`）保留为历史产物，用户 2026-12-13 明确不再重打。
+2. **dist 与桌面包**：`dist/` 1.01 GB / 459 个文件，production 构建约 7 秒；安装包 `EarthGame_0.1.0_x64-setup.exe` 734.61 MiB（sha256 `17D9F792…426FD5F6`），2026-12-13 重打并静默安装到 `%LOCALAPPDATA%\EarthGame`。
 3. **港区是独立视图**：`?view=port`（或顶栏「⚓ 港区」）进入。支持 1:1 第一人称行走、发射工位 10 m 内按 E 播放 20 秒发射时序；北侧三座巨构基座按 E 安装，三件齐活后主梁点亮。
 4. **资产单一真源**：模型只在 `public/models`（350 文件 / 0.96 GB），`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
-5. **未验收项**：安装包不再重打；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被源码引用，按 dead asset 处理，不重绘；港区步速/眼高仍待真人调手感。
+5. **未验收项**：安装包已在当前机器静默安装并启动验证；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被源码引用，按 dead asset 处理，不重绘；港区步速/眼高仍待真人调手感。
 
 ---
 
@@ -200,3 +200,4 @@ src-tauri/
 3. 读 `engine.tick` 的前 80 行，理解「输入状态 → 输出 patch」的纯函数契约。
 4. 读 `src/three/SceneCanvas.tsx` 的 view 分发和摄像机互斥，再看 `LunaScene.tsx` 的组件装配顺序。
 5. 改 UI 只碰 `src/ui` + Tailwind class；改玩法只碰 `src/game` + `constants`；改画面只碰 `src/three`。三条边界不要越。
+

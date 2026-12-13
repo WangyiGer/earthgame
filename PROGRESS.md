@@ -5877,3 +5877,66 @@ rAF 被节流，墙钟时间不可比。判据改为：
 - `__playerNearest` 在正式构建未暴露，e2e 用 HUD 进度与 toast 断言，
   不依赖该探针。
 
+
+## §297 桌面版重打与安装：旧 bat 退场，O0 壳程序绕过 LLVM OOM（2026-12-13 中午）
+
+### 一、用户看到的问题
+
+桌面只有 `启动移山计划·地月方舟.bat`，双击不达预期。检查后确认：
+
+- 该 bat 是 2026-10-30 的旧入口，调用 `E:\earthgame\scripts\launch.ps1`；
+- 脚本优先找 `E:\earthgame\发布\移山计划·地月方舟\移山计划·地月方舟.exe`，
+  找不到就回退到 E 盘 Vite 开发模式；
+- E 盘工程已损坏/不完整，且 `C:\earthgame-app` 才是健康工作区，
+  所以 bat 要么打开浏览器开发页，要么直接失败；
+- 机器上此前**没有安装任何 EarthGame 成品**，`src-tauri\target\release` 也没有 exe。
+
+### 二、打包过程与两个坑
+
+1. **Rust 默认 host 是 GNU**：`rustup show` 为 `x86_64-pc-windows-gnu`，
+   缺少 `dlltool.exe`，首次 `tauri build` 直接报
+   `error calling dlltool`。改用环境变量
+   `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`。
+2. **1 GB 前端资源触发 LLVM OOM**：默认 release `opt-level=2`、`codegen-units=16`
+   编译 `earthgame` crate（`tauri::generate_context!` 把 1.01 GB dist 嵌成
+   resource.lib）时 `rustc-LLVM ERROR: out of memory`。
+   在 `src-tauri/Cargo.toml` 增加包级覆盖：
+
+   ```toml
+   [profile.release.package.earthgame]
+   opt-level = 0
+   codegen-units = 1
+   ```
+
+   壳程序只负责开窗与资源协议，O0 不影响游戏渲染；依赖仍保持 O2。
+   同时 `CARGO_BUILD_JOBS=1` 限并发。主 crate 编译 4m43s，NSIS 压缩约 5 分钟。
+
+### 三、命令与产物
+
+```powershell
+$env:RUSTUP_TOOLCHAIN='stable-x86_64-pc-windows-msvc'
+$env:CARGO_BUILD_JOBS='1'
+& 'D:\develop\Node.js\node.exe' 'C:\earthgame-app\node_modules\@tauri-apps\cli\tauri.js' build --bundles nsis
+```
+
+- `earthgame.exe`：774,003,200 B（约 738.1 MiB）
+- `EarthGame_0.1.0_x64-setup.exe`：734.61 MiB
+- sha256 `17D9F79245349C0C44BF7934D5CDA0A6172B66FC4DE0202EF8154B4F426FD5F6`
+- 安装：`setup.exe /S`，exit 0
+  → `C:\Users\WYG\AppData\Local\EarthGame\earthgame.exe`
+- 归档：`C:\Users\WYG\DoubaoWork\earthgame-recovery\EarthGame_0.1.0_x64-setup-20261213.exe`
+
+### 四、桌面与启动验证
+
+- 旧 bat 移到 `earthgame-recovery\legacy-launcher\启动移山计划·地月方舟.bat`；
+- 安装器生成的 `EarthGame.lnk` 改名为 `移山计划·地月方舟.lnk`，目标
+  `%LOCALAPPDATA%\EarthGame\earthgame.exe`；
+- 直接启动 exe，18 秒后进程存活、`Responding=True`、
+  窗口标题 `移山计划 · 地月方舟`，工作集约 92 MB。
+
+### 五、边界
+
+- 安装器是当前用户安装，不写 HKLM；卸载走
+  `%LOCALAPPDATA%\EarthGame\uninstall.exe`。
+- Gitee 仓库只剩 1 次推送机会，本轮打包提交只推 GitHub；Gitee 保留
+  `snapshot-20261213` 上一提交，等 GC 后再补。
