@@ -11,6 +11,7 @@ import './lib/pointerLockNoLock'
 // §195 A2 · e2e 固定步长时钟：URL ?fixedStep 时 Clock.getDelta 固定 1/60s（生产零影响）
 import './three/testClock'
 import App from './App'
+import AssetUplinkBridge from './ui/AssetUplinkBridge'
 
 /** 根级错误边界：任何渲染异常都不再黑屏，给出可读错误信息。 */
 class RootErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
@@ -66,6 +67,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <RootErrorBoundary>
       <App />
+      <AssetUplinkBridge />
     </RootErrorBoundary>
   </StrictMode>,
 )
