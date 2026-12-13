@@ -5958,6 +5958,7 @@ $env:CARGO_BUILD_JOBS='1'
 - 修复 `.gitignore`：把误伤运行时资产的 `models/` 改为仅根目录 `/models/`。
 - `public/models` 350 个文件 / 0.96 GB 全部入库；最大单文件 `Valley.glb` 63.20 MB，低于 GitHub 100 MB 硬限制。
 - 提交 `7d358f9 feat(assets): 完整模型资产入库，GitHub 可直接启动 (§298)`，已推 GitHub `main`（`33e63bd..7d358f9`），推送包约 705 MiB。
+- 修复同一忽略规则漏掉的 `src/three/models` 27 个源码模块，提交 `f9d0690`；当前 `src` 344 个文件与 Git 索引逐一对齐，clone 后不会缺源码。
 - 清理 GitHub 远程旧分支 `test-old`、`verify-ref`，只保留 `main`。
 - fresh clone 后执行 `npm install` + `npm run dev` 即可启动，不再需要额外下载模型。
 
