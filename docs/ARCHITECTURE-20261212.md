@@ -186,10 +186,10 @@ src-tauri/
 ## 十、当前状态（必须知道）
 
 1. **源码已完整可构建**：`src/` 343 个 ts/tsx，丢失模块已全部补齐；`tsc -b` 0 报错，`vitest run` 19 个文件 / 154 条用例全过。
-2. **dist 与桌面包**：`dist/` 1.01 GB / 459 个文件，production 构建约 7 秒；安装包 `EarthGame_0.1.0_x64-setup.exe` 734.61 MiB（sha256 `17D9F792…426FD5F6`），2026-12-13 重打并静默安装到 `%LOCALAPPDATA%\EarthGame`。
+2. **dist 与桌面包**：`dist/` 已清理（重建约 1.01 GB / 459 个文件，production 构建约 7 秒）；安装包不保留，已安装成品为 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（774,003,200 B），桌面入口 `移山计划·地月方舟.lnk`。
 3. **港区是独立视图**：`?view=port`（或顶栏「⚓ 港区」）进入。支持 1:1 第一人称行走、发射工位 10 m 内按 E 播放 20 秒发射时序；北侧三座巨构基座按 E 安装，三件齐活后主梁点亮。
-4. **资产单一真源**：模型只在 `public/models`（350 文件 / 0.96 GB），`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
-5. **未验收项**：安装包已在当前机器静默安装并启动验证；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被源码引用，按 dead asset 处理，不重绘；港区步速/眼高仍待真人调手感。
+4. **资产单一真源**：模型只在 `public/models`（350 文件 / 0.96 GB），已随 GitHub `main` 入库；`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
+5. **当前边界**：桌面成品已安装并启动验证；安装包、旧安装目录与构建缓存已清理；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被源码引用，按 dead asset 处理，不重绘；港区步速/眼高仍待真人调手感。
 
 ---
 

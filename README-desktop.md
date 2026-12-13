@@ -3,7 +3,7 @@
 E 盘（`E:\earthgame`）出现硬件级坏块，原工程 `src/three` 下有一批源文件无法读取。
 本工作区是在健康盘 C: 上重建的可运行副本，现在已能开发、构建、打包，署名为 **WangyiGer**。
 
-## 当前状态（2026-12-12 夜）
+## 当前状态（2026-12-13 收口）
 
 | 项 | 状态 |
 |---|---|
@@ -11,11 +11,13 @@ E 盘（`E:\earthgame`）出现硬件级坏块，原工程 `src/three` 下有一
 | 单元测试 | `vitest run`：19 个测试文件 / 154 条用例全部通过 |
 | 静态检查 | `eslint src`：0 error / 77 warning（多数是 fast-refresh 规则，历史存量） |
 | 覆盖率 | `vitest run --coverage`：总语句 80.16%、行 83.1% |
-| 前端产物 | `dist/` 1.01 GB / 459 个文件，production 构建通过 |
-| 模型资产 | `public/models/` 350 个文件 / 0.96 GB，**这是唯一真源**（少一个未被代码引用的 `iss-station.glb.bak` 备份） |
+| 前端产物 | `dist/` 已清理；需要时 `npm run build` 重建（约 1.01 GB / 459 文件） |
+| 模型资产 | `public/models/` 350 个文件 / 0.96 GB，**这是唯一真源**，已随源码入库 |
 | 桌面壳 | Tauri 2，1600×900 深色窗口，NSIS 当前用户安装 |
-| 安装包 | `EarthGame_0.1.0_x64-setup.exe` 734.61 MiB，2026-12-13 13:24 重打；sha256 `17D9F792…426FD5F6`；已静默安装到当前用户 |
+| 安装包 | 已清理，不保留；需要时按下方命令重打（约 10 分钟，产物约 735 MiB） |
 | 主程序 | `%LOCALAPPDATA%\EarthGame\earthgame.exe` 774,003,200 B（约 738.1 MiB），内嵌 12-13 最新前端与全部模型 |
+| 构建缓存 | `src-tauri\target/` 已清理（原 4.86 GB，可重建） |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → 已安装的 `earthgame.exe` |
 
 ## 目录
 
@@ -26,7 +28,7 @@ C:\earthgame-app\
 │  ├─ textures\ audio\ draco\ wasm\
 ├─ src\                  343 个 ts/tsx（React 19 + R3F + Three.js）
 ├─ src-tauri\            Tauri 2 桌面壳（frontendDist = ../dist）
-├─ dist\                 构建产物（勿手工改，重建会覆盖）
+├─ dist\                 构建产物（当前已清理，`npm run build` 重建，不入库）
 ├─ scripts\              构建 / 无头验收脚本
 └─ docs\                 架构说明与发布说明
 ```
@@ -72,16 +74,17 @@ C:\earthgame-app\
 | 项 | 值 |
 |---|---|
 | 工具链 | `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` |
-| 构建目录 | `CARGO_TARGET_DIR=E:\egt2` |
+| 构建目录 | 默认 `C:\earthgame-app\src-tauri\target`（未设置 `CARGO_TARGET_DIR`） |
 | 并发 | `CARGO_BUILD_JOBS=1`（≥2 会 `rustc-LLVM out of memory`） |
-| release | `lto=false, codegen-units=16, opt-level=2`（开 lto 会栈溢出） |
-| 产物 | `E:\egt2\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe` |
+| release | 依赖 `lto=false, codegen-units=16, opt-level=2`；`earthgame` 壳 crate 覆盖 `opt-level=0, codegen-units=1` |
+| 产物 | `src-tauri\target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe` |
+| 耗时 | 主 crate 约 4m43s + NSIS 压缩约 5 分钟 |
 
 踩坑：
 
 1. 链接期 `STATUS_STACK_BUFFER_OVERRUN (0xc0000409)` 是偶发，同配置重试一次即可。
-2. makensis 压缩约 15 分钟，期间不要重复启动打包。
-3. `Get-ChildItem E:\egt2 -Recurse` 会扫几十万文件卡死工具调用，只查具体产物路径。
+2. makensis 压缩约 5 分钟，期间不要重复启动打包。
+3. `Get-ChildItem src-tauri\target -Recurse` 会扫数万文件、拖慢工具调用，只查具体产物路径。
 
 ## 港区（`?view=port`）
 
@@ -106,8 +109,8 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 
 ## 已知限制
 
-1. 桌面旧 `启动移山计划·地月方舟.bat` 是 2026-10 的 E 盘开发启动器，已移到 `earthgame-recovery\legacy-launcher\`；桌面现为 `移山计划·地月方舟.lnk`，指向已安装的 `earthgame.exe`。
-2. C 盘剩余空间约 15 GB；全量 `dist` 约 1.01 GB。
+1. 桌面旧 `启动移山计划·地月方舟.bat`、旧安装包与 `earthgame-recovery` 归档均已删除；桌面只保留 `移山计划·地月方舟.lnk`，指向已安装的 `earthgame.exe`。
+2. 清理后 C 盘可用约 17 GB；`dist` 按需重建约 1.01 GB，模型入库后 `.git` 约 1.1 GB。
 3. 单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被任何源码引用，按 dead asset 处理，未重绘。
 4. 港区步速 4.2 m/s、眼高 1.65 m 为初值，未真人调手感。
 5. Gitee 仓库体积 1.15 GB，超过 1 GB 配额；只推了 `snapshot-20261213` 分支，`master` 旧历史未合并，后续推送前需先 GC。

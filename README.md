@@ -23,6 +23,9 @@ npm run build      # tsc -b && vite build
 npm test           # vitest 核心纯函数单测
 ```
 
+> 仓库已内置 `public/models` 全部 350 个 GLB（约 0.96 GB），clone 后不需要再单独下载模型；
+> 完整仓库约 1.1 GB，首次 clone / 首次 `npm install` 会稍慢。GitHub `main` 即完整可启动版本。
+
 开发工具（模型展示间 / NASA 馆 / 无限资源）默认**不**出现在正式 HUD，
 仅 `?tools=1`（或 dev 构建）启用，见 `src/lib/devTools.ts`。
 

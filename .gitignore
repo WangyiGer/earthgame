@@ -32,6 +32,7 @@ Thumbs.db
 .agents/
 # Rust 编译产物
 crates/*/target/
+src-tauri/target/
 
 # 临时验证产物 / 增量编译缓存（可随时重建）
 .tmp/
@@ -59,8 +60,9 @@ test-results/
 playwright-report/
 
 # ── T8-05/T2-33 补遗（2026-11-28）：dev 服务器镜像与探针残留 ──
-# 根级 models/ 是 public/models 的硬链镜像（Vite dev 不服务启动后新增文件；重启 dev 后可删）
-models/
+# 仅忽略仓库根目录的 models/：它是 public/models 的硬链镜像（Vite dev 不服务启动后新增文件；重启 dev 后可删）。
+# 不要写成 models/，那会连 public/models/ 运行时资产一起忽略，导致 clone 后缺模型、无法启动。
+/models/
 .codely-cli/
 perf-after-visual.json
 
