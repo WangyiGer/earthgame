@@ -6001,3 +6001,60 @@ $env:CARGO_BUILD_JOBS='1'
 - 已替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`；桌面快捷方式不变。
 - WebView2 验收：`canvas=1`、`pageErrors=[]`、`failed=[]`、`badResponses=[]`；
   点击“开始远征”后资源正常推进（T+5.75d、He3 18、CREW 6），无模型失败。
+
+
+
+## §300 标题屏资源加载界面：ASSET UPLINK 仪表化（2026-12-14 凌晨）
+
+### 一、动因
+
+- 用户反馈：进入游戏前的资源加载条"太垃圾"——只有一条朴素进度条和百分比。
+- e2e 契约要求 `[data-testid="asset-progress"]`、`[data-testid="save-slots"]` 与按钮文案（继续存档 / 开始远征 / 沙盒模式）保持存在，因此不重写 `StartScreen`。
+
+### 二、实现（不改原组件，portal 桥接）
+
+- 新增 `src/ui/AssetUplink.tsx`：仪表化视觉层（旋转环、17px 百分比、`164 / 350 PACKETS` 计数、10px 分段轨道、当前 GLB 文件名、UPLINK / VERIFY / BUFFER / STANDBY 阶段），根节点带 `data-testid="asset-uplink"` 与 `aria-hidden="true"`。
+- 新增 `src/ui/AssetUplinkBridge.tsx`：`createPortal` 把新 UI 注入既有 `[data-testid="asset-progress"]` 节点，靠注入 `<style>` 隐藏原节点其它子节点，250ms 轮询定位宿主。
+- `src/main.tsx` 在 `<RootErrorBoundary>` 内 `<App />` 之后挂载 `<AssetUplinkBridge />`。
+
+### 三、提交
+
+- `0bb8f4a feat(ui): 标题屏资源链路仪表化 (ASSET UPLINK)`
+- `de065ba feat(ui): 挂载标题屏 ASSET UPLINK 可视化桥接层`
+- `48b2d04 fix(ui): ASSET UPLINK 视觉层对辅助技术隐藏`
+
+### 四、验证
+
+- 无头 Chromium（限速 `/models/**`）三帧采样：25% → 74% → 99%，`base-station.glb` 等文件名正常滚动，`pageerror=0`、`console error=0`。
+- 2026-12-16 在 D 盘重打桌面版后二次复验：`assetProgress=true`、`uplink=true`、`saveSlots=true`、`errors=[]`。
+
+
+
+## §301 工作区迁移：K:\earthgame → D:\WangyiGer\EarthGame，桌面版重打（2026-12-16）
+
+### 一、K 盘阶段（2026-12-15）
+
+- 把 `K:\earthgame`（旧 `master 13cf1a1`，416 项未提交改动）快照为 commit `23a72fe` + tag `k-snapshot-20261215`，随后 `git checkout -B main origin/main` 对齐 GitHub `main`。
+- 删除 8 个旧分支死代码文件（`src/three/models/{IndustrialBaseCluster,NavigatorStationV6,StationArkUpgrade,StationBaseClusterDemo}.tsx`、`{haulerBedSide,haulerCabFront,haulerCabSide,miningHaulerTextures}.ts`）与 `public/models/iss-station.glb.bak`。
+- 新增 `scripts/build-terrain-wasm.mjs`：cargo 构建 → WASM 魔数校验 → sha256 比对 → 复制到 `public/wasm/terrain_core.wasm`，支持 `--check`。修复 `package.json` 的 `build:terrain` 指向空文件的问题。
+- `three-stdlib` 提升为直接依赖（`src/three/*` 直接 import，缺 `index.d.ts` 会 TS7016）。
+- 提交 `0b2fd85 chore(build): 补齐 build:terrain 脚本并收口工作区依赖`，推 GitHub。
+- 清理 1.13 GB 冗余（`.agents/` 旧检出 1.15 GB、181 个日志、`public/iss-test*.html`）。
+
+### 二、D 盘阶段（2026-12-16）
+
+- K 盘已从本机移除（只剩 C/D 两块分区）。`C:\earthgame-app` 停留在 `c9bda35`，是当时唯一本地副本。
+- 全量复制 `C:\earthgame-app` → `D:\WangyiGer\EarthGame`（20016 文件 / 2.1 GB），再 `git fetch github main` + `git reset --hard github/main` → `0b2fd85`。
+- `npm install`（up to date）；`tsc -b` 0 错；`vitest run` 19 files / 154 tests 全过。
+- `npx vite build` → `dist` 1.01 GB / 458 文件（8.22 s，D 盘）。
+- 重写 `README-desktop.md` 为 D 盘口径，提交 `83c9132 docs: 工作区迁至 D:\WangyiGer\EarthGame，更新桌面版说明`，推 GitHub。
+- 确认后删除 `C:\earthgame-app`，本地只留一版最新。
+- 无头 Chromium 冒烟：标题 ✓、canvas ✓、`asset-uplink` ✓、0 console error。
+
+### 三、桌面版重打（MSVC 工具链，绕开 K 盘 MinGW 工具缺失）
+
+- 环境：`C:\VSBuild\VC\Auxiliary\Build\vcvars64.bat`；`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`；`CARGO_TARGET_DIR=D:\earthgame-cargo-target`；`CARGO_BUILD_JOBS=2`。
+- 命令（cmd 内）：`call vcvars64.bat && set RUSTUP_TOOLCHAIN=... && set CARGO_TARGET_DIR=... && set CARGO_BUILD_JOBS=2 && npx tauri build --no-bundle`。
+- 结果：`Finished release profile in 6m 45s` → `earthgame.exe` 774,003,200 B（2026-12-16 15:08:46），sha256 `87E0AA515F99A85E18149816C980FC27623D43CDD095E023EAD53765AC4F3990`。
+- 已替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（新旧 sha256 一致），桌面快捷方式 `移山计划·地月方舟.lnk` 不变（指向同一路径）。
+- 备注：Tauri 把 dist 打包压缩后嵌进 exe，`findstr` 搜不到明文 `asset-uplink` 属正常。

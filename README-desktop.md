@@ -17,7 +17,7 @@
 | 模型资产 | `public/models/` 350 文件 / 0.96 GB，**唯一真源**，已随源码入库 |
 | 地形 WASM | `public/wasm/terrain_core.wasm` 34,151 B，`npm run build:terrain` 可复现（sha256 前 12 位 `960d41599a68`） |
 | 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建 |
-| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（已装版本为 2026-12-13 构建，尚未含 ASSET UPLINK 改动） |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-16 重打，774,003,200 B，含 ASSET UPLINK 加载层） |
 
 ## 目录
 
@@ -63,31 +63,28 @@ Node 侧要求 Node 22（本机实测 v22.23.2 / npm 10.9.8）。
 
 ## 打包（Tauri 2）
 
+**2026-12-16 实测可用路径 = MSVC 工具链**（K 盘移除后默认的 GNU 工具链缺 `dlltool.exe`）。在 cmd 里先加载 VS 环境再构建：
+
 ```powershell
 cd D:\WangyiGer\EarthGame
-$env:CARGO_TARGET_DIR = 'D:\earthgame-cargo-target'   # 放 D 盘，避免 C 盘空间告急
-$env:CARGO_BUILD_JOBS = '2'
-npx tauri build --no-bundle                           # 只要 exe，不要 NSIS 安装包
-# 需要安装包时把 --no-bundle 换成 --bundles nsis
+cmd /c 'call C:\VSBuild\VC\Auxiliary\Build\vcvars64.bat >nul && set RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc&& set CARGO_TARGET_DIR=D:\earthgame-cargo-target&& set CARGO_BUILD_JOBS=2&& npx tauri build --no-bundle'
+# 只要 exe，不要 NSIS 安装包；需要安装包时把 --no-bundle 换成 --bundles nsis
 ```
 
 | 项 | 值 |
 |---|---|
-| Rust 工具链 | 默认 `stable-x86_64-pc-windows-gnu`，另装有 `stable-x86_64-pc-windows-msvc` |
-| MSVC 组件 | `C:\VSBuild`（VS Build Tools，含 `link.exe`） |
+| Rust 工具链 | 默认 `stable-x86_64-pc-windows-gnu`，另装有 `stable-x86_64-pc-windows-msvc`（打包用这个） |
+| MSVC 组件 | `C:\VSBuild`（VS Build Tools，含 `link.exe` 与 `vcvars64.bat`） |
 | MinGW 组件 | **当前缺失**：原先依赖 `K:\earthgame\_toolchain\mingw64\bin`（dlltool.exe 等），随 K 盘移除已不可用 |
 | 产物 | `%CARGO_TARGET_DIR%\release\earthgame.exe`（内嵌 `dist` 全部前端与模型，约 0.74 GB） |
+| 实测耗时 | 冷编译 6 分 45 秒（`CARGO_BUILD_JOBS=2`，MSVC） |
 | 安装目录 | `%LOCALAPPDATA%\EarthGame\`（NSIS `installMode: currentUser`） |
-
-打包前要先解决链接器环境（二选一）：
-
-1. 走 MSVC：`$env:RUSTUP_TOOLCHAIN='stable-x86_64-pc-windows-msvc'`，并确保 VS 的 link.exe 在 PATH（`C:\VSBuild\VC\Tools\MSVC\*\bin\Hostx64\x64`）。**迁到 D 盘后尚未实跑验证。**
-2. 走 GNU：重新装一份 MinGW-w64，把带 `dlltool.exe` 的 `bin` 前置到 PATH，再用默认工具链。
+| 替换方式 | 产物直接覆盖 `%LOCALAPPDATA%\EarthGame\earthgame.exe`，快捷方式无需改动 |
 
 踩坑记录：
 
 1. 复用旧 target 目录时曾报 `os error 3 / os error 433（指定不存在的设备）`，是陈旧指纹与失效路径导致，**换干净的 `CARGO_TARGET_DIR` 即可**，不是磁盘故障。
-2. 报 `error calling dlltool.exe: program not found` 说明 MinGW 的 `bin` 没进 PATH。
+2. 报 `error calling dlltool.exe: program not found` 说明默认 GNU 工具链缺 MinGW 的 `bin`——改用上面的 MSVC 路径，或重装 MinGW-w64 并把 `bin` 前置到 PATH。
 3. `CARGO_BUILD_JOBS` 不宜太大，内存紧张时降为 1（历史出现过 `rustc-LLVM out of memory`）。
 4. 链接期 `STATUS_STACK_BUFFER_OVERRUN (0xc0000409)` 属偶发，同配置重试一次即可。
 5. `Get-ChildItem` 递归扫 target 目录会扫数万文件、拖慢命令，只查具体产物路径。
