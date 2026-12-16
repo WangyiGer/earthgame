@@ -6185,3 +6185,11 @@ $env:CARGO_BUILD_JOBS='1'
 - 出生点从 (0,2.4) 挪到 (6,16)；`PORT_SPAWN` 常量（岛心挂载锚）未动。`?view=port` 深链直接进入时 `started=false`，返回地球轨道落回开始界面属预期；从局内进港再返回则回轨道玩法（已验证）。
 - 无头 SwiftShader 在「月面 → 港区 → 地球」三场景连切时偶发一次 Draco 解码 worker `Aborted()`（同流程随后复跑 2 次均 0 错、地球正常渲染），按无头软件渲染内存抖动记录，未改代码。
 - 桌面版 exe 尚落后于本次源码，见 §307。
+
+## §307 桌面版增量重打：同步 §306（2026-12-16）
+
+- 命令：同 §303 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=D:\earthgame-cargo-target`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild306.log`。
+- 首跑失败：`CARGO_BUILD_JOBS=2` 时 rustc 在 `earthgame` bin crate 上 `handle_alloc_error`（0xc0000409，当时系统可用内存约 4.7 GB）；改 `CARGO_BUILD_JOBS=1` 重跑成功：`Finished release profile [optimized] target(s) in 1m 32s`。
+- 结果：`earthgame.exe` 774,012,928 B（2026-12-16 23:14:30），sha256 `C6A42B6D01D60A11EE8DE26BC8CFBEE5904378696AF54B9E9C9C44516CB19841`。
+- 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致）；桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。内含 §306 港区玩家视角改动。
+- 未启动桌面 exe（避免抢占屏幕），验收以 `vite preview :4173` 生产包无头 Chromium 为准（见 §306）。
