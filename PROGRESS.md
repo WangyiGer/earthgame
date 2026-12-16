@@ -6101,3 +6101,39 @@ $env:CARGO_BUILD_JOBS='1'
 - 结果：`Finished release profile in 1m 07s` → `earthgame.exe` 774,003,712 B（2026-12-16 15:26:47），sha256 `02733677801F5176A01AAE6F4C26E4CDEBB08EB9BE3F2023C1DF9DF91C1BEC6B`。
 - 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致），桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。
 - 与 §301 旧 exe 相比只含 §302 源码 / 新 dist（港区施工扣费）；未实际启动桌面 exe 验证（避免抢占屏幕），功能验收以 `vite preview` 生产包无头 Chromium 为准。
+
+
+## §304 港区外观强化：黄昏天空 / 反射海面 / 完整港区恢复（2026-12-16）
+
+### 一、背景
+
+- 用户反馈「里边的外观太差了」——`?view=port` 港区视图外观单薄：纯色深蓝半球天空、纯色圆盘海面、十几个深色方块剪影；同时 §275 的「地球主场景移除静态建筑群」也把港区视图一并砍成了只剩气闸 / 发射台 / 发射工位三件设施。
+
+### 二、改动
+
+- `src/three/EarthPortIsland.tsx`
+  - 新增 `full?: boolean` prop（默认 `false`）：为 `true` 时渲染 `PORT_BUILDINGS` 全部 11 项（tank/dome/hangar/tower/shed 等 GLB 静态建筑）与 `PortUegBase`（UEG 基地核心区，自注册 `ueg:` 碰撞）；`usePortCollisions(origin, full)` 同步放开全部建筑足迹。
+  - 默认行为不变：地球宏观场景仍按 §275 只留功能设施。
+- `src/three/PortScene.tsx`
+  - `<EarthPortIsland full />`；背景 `#0b1626`、雾 `['#3d4660', 150, 560]`；黄昏布光：`hemisphereLight('#a6c0dd','#2b2f3a',0.68)` + `ambientLight(0.27,'#86a3c6')` + 低角度暖橙主光 `intensity 1.7 / '#ffd3a4'`（原 2.6 会把白墙/停机坪在 ACES 下曝成一片白）。
+- `src/three/PortEnvironment.tsx`（整文件重写，+470 行左右）
+  - 共享 GLSL `SKY_COMMON`：value noise / fbm、`sunAzimuthWeight(dir)`、`skyBase(dir)`（天顶深靛 → 中层蓝灰 → 地平线，朝日为暖橙、背日为冷青，含日晕）；天空穹顶用 `ShaderMaterial`（`BackSide`，半径 780，向下多包 0.14 rad 遮住海天缝，`fog:false`、`raycast=null`、`frustumCulled=false`），片元叠加低空云带（受余晖打亮）、高空星点、日面。
+  - 海面：半径 762 圆盘，同一 `skyBase` 做菲涅尔天空反射 + 四组解析波法线（随距离衰减防闪烁）+ 太阳高光带；距离雾化保留 0.82 亮度差，留一道可见海天分界线（完全融进天空时远景剪影会像悬空贴片）。
+  - `useFrame` 驱动 `uTime`（云/波/星闪烁）并让天空球水平跟随相机。
+  - 远景天际线：26 组确定性工业剪影（仓库/烟囱/冷却塔/储罐/门机/桅杆塔，吃场景雾）+ 每个地标周围 4–8 个低矮厂房方块（共 154 个，`InstancedMesh` 单 draw call），把孤立剪影串成连续工业岸线。
+  - 近景三座塔吊：平衡臂/配重/塔帽补全；半径从 120 外推到 232（原位置距轨道机位 [64,30,64] 只有 35 m，60 m 塔身像贴在镜头前的「T」形剪纸），并加混凝土墩台。
+
+### 三、验证（2026-12-16，D 盘）
+
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 77 warning（与基线持平）；`npx vitest run` 19 files / **157 passed**；`npx vite build` 成功。
+- 无头 Chromium 迭代对比（dev `:5190`，脚本 `.tmp/shot-port.mjs`，`PREFIX=env1..env7`）：共 7 轮（仅开建筑群 → 新环境/旧光 → 三轮调光 → 剪影储罐改锥顶+塔吊外推 → 海天分界线 → 实例化剪影群）。最终版：
+  - 轨道：上图为 `.tmp/env7-orbit.png`，步行 spawn/north/pad/base 四视角正常；白墙不过曝、阴影不满黑、落日高光带与远岸剪影可读。
+  - 中途否掉的两方案：连续「远岸线」圆环（`cylinderGeometry(452,456,8)`）像一条深色横杠压在天空上；半球顶储罐被近景遮挡后误读成漂浮圆盘 → 改锥顶。
+- 生产包（`vite preview :4173`，`?view=port`）：`window.__r3info()` = **693 calls / 131,274 tris / 679 geo / 16 tex**（剪影群 154 实例合并为 1 draw call）；`console error = 0`、`pageerror = 0`；场景节点 `port-environment`、`port-far-skyline`（27 子节点）存在。
+- 归档截图：`screenshots/port-304-before-orbit.png`（强化前）、`port-304-orbit-release.png`（生产包轨道）、`port-304-walk-spawn.png` / `port-304-walk-north.png` / `port-304-walk-base.png`。
+
+### 四、边界与后续
+
+- 本次只改港区视图（`?view=port`）；地球宏观轨道场景未动（仍按 §275 不放建筑群）。若要回退：去掉 `PortScene` 的 `full` 即可恢复三件设施版本。
+- 海面暂时没有真实反射/阴影投影（平面反射在低端 GPU 上代价高）；后续若加，走「分段混合反射」而不是全屏 Reflector。
+- 已装桌面 exe 落后于本次源码，见 §305。

@@ -45,6 +45,10 @@ const GOLD = '#ffd9a0'
  * 地球主场景不再放静态建筑群：tank / dome / hangar / tower / shed 只保留在展示间。
  * 仅保留太空电梯气闸与发射工位这些功能设施；港区地面和动态设施不变。
  * 需要回看整组建筑时，把下面开关改回 true。
+ *
+ * §304：独立的港区观察视图（`?view=port`，PortScene）通过 `full` 开关恢复全部
+ * 静态建筑 + UEG 基地核心区——那才是港区原本的完整外观；地球宏观轨道场景仍
+ * 维持 §275 的「主场景不放建筑群」。
  */
 const SHOW_PORT_STATIC_BUILDINGS = false
 const PORT_FUNCTIONAL_BUILDINGS = new Set(['airlock', 'pad', 'pad-launch'])
@@ -909,12 +913,12 @@ function BuildingNode({ b }: { b: PortBuilding }): ReactNode {
  * 若直接用局部 b.x/b.z 注册，查询与注册会错位：气闸挡不住、远处建筑反而误挡。
  * 故把局部足迹平移 origin 后再注册；渲染仍使用局部坐标（group 已完成定位）。
  */
-function usePortCollisions(origin: [number, number, number]) {
+function usePortCollisions(origin: [number, number, number], full = false) {
   const ox = origin[0]
   const oz = origin[2]
   useLayoutEffect(() => {
     for (const b of PORT_BUILDINGS) {
-      if (!SHOW_PORT_STATIC_BUILDINGS && !PORT_FUNCTIONAL_BUILDINGS.has(b.id)) continue
+      if (!SHOW_PORT_STATIC_BUILDINGS && !full && !PORT_FUNCTIONAL_BUILDINGS.has(b.id)) continue
       const id = `port:${b.id}`
       const wx = ox + b.x
       const wz = oz + b.z
@@ -934,7 +938,7 @@ function usePortCollisions(origin: [number, number, number]) {
     return () => {
       for (const b of PORT_BUILDINGS) collisionRegistry.unregister(`port:${b.id}`)
     }
-  }, [ox, oz])
+  }, [ox, oz, full])
 }
 
 function usePortActiveProbe() {
@@ -959,10 +963,15 @@ function PortHeartbeat() {
   return null
 }
 
-/** @param origin 岛 group 的世界坐标（EarthScene 传入 earthSpawn.position），用于碰撞足迹平移 */
+/** @param origin 岛 group 的世界坐标（EarthScene 传入 earthSpawn.position），用于碰撞足迹平移
+ *  @param full §304 完整港区外观：渲染全部静态建筑（tank/dome/hangar/tower/shed）与 UEG 基地核心区；
+ *              `?view=port`（PortScene）传 true，地球宏观场景沿用默认 false。 */
 const PORT_ISLAND_ORIGIN: [number, number, number] = [0, 0, 0]
-export default function EarthPortIsland({ origin = PORT_ISLAND_ORIGIN }: { origin?: [number, number, number] } = {}) {
-  usePortCollisions(origin)
+export default function EarthPortIsland({
+  origin = PORT_ISLAND_ORIGIN,
+  full = false,
+}: { origin?: [number, number, number]; full?: boolean } = {}) {
+  usePortCollisions(origin, full)
   usePortActiveProbe()
   // §261 港区方位 HUD：把岛的世界落点发布给 DOM 层（纯平移，无 yaw）
   // 依赖必须拆成标量：origin 默认值是字面量数组时每次渲染都是新引用，
@@ -1018,15 +1027,15 @@ export default function EarthPortIsland({ origin = PORT_ISLAND_ORIGIN }: { origi
       {/* 港区边缘生态：树列 / 绿篱，给硬质码头一条宜居边界 */}
       <PortVegetation />
 
-      {PORT_BUILDINGS.filter((b) => SHOW_PORT_STATIC_BUILDINGS || PORT_FUNCTIONAL_BUILDINGS.has(b.id)).map((b) => (
+      {PORT_BUILDINGS.filter((b) => full || SHOW_PORT_STATIC_BUILDINGS || PORT_FUNCTIONAL_BUILDINGS.has(b.id)).map((b) => (
         <BuildingNode key={b.id} b={b} />
       ))}
 
       {/* 南侧轨道发射工位：发射台 / 火箭 / 脐带塔 / 泛光灯 / 燃料与水塔 / 运输车 */}
       <PortLaunchSite position={[PORT_LAUNCH_PAD_LOCAL[0], 0, PORT_LAUNCH_PAD_LOCAL[1]]} />
 
-      {/* UEG 地球基地核心区：静态建筑已移入展示间，主场景不再渲染 */}
-      {SHOW_PORT_STATIC_BUILDINGS && <PortUegBase origin={origin} />}
+      {/* UEG 地球基地核心区：地球宏观场景不渲染（§275）；§304 起 `?view=port` 完整港区恢复 */}
+      {(full || SHOW_PORT_STATIC_BUILDINGS) && <PortUegBase origin={origin} />}
     </group>
   )
 }
