@@ -8,7 +8,11 @@
  *
  * 位置刻意放在北侧 z≈48–54，避开停机坪（z=30、半径 13）与所有静态建筑
  * 足迹，同时落在 82 m 可行走软墙内。
+ *
+ * §302：每座基座带一次性施工费用（credits / alloy / components），
+ * 由 store.spendResources 扣费；资源不足时按 E 只提示、不安装。
  */
+import type { Cost, ResourceKey } from './types'
 
 export type PortModuleId = 'energy' | 'cooling' | 'control'
 
@@ -31,6 +35,8 @@ export interface PortConstructionSite {
   labelZ: number
   /** 基座/模块强调色 */
   accent: string
+  /** §302 一次性施工费用（credits / alloy / components） */
+  cost: Cost
 }
 
 export const PORT_CONSTRUCTION_SITES: readonly PortConstructionSite[] = [
@@ -45,6 +51,7 @@ export const PORT_CONSTRUCTION_SITES: readonly PortConstructionSite[] = [
     labelY: 7.0,
     labelZ: 3.2,
     accent: '#ffb45e',
+    cost: { credits: 120, alloy: 40 },
   },
   {
     id: 'cooling',
@@ -57,6 +64,7 @@ export const PORT_CONSTRUCTION_SITES: readonly PortConstructionSite[] = [
     labelY: 11.8,
     labelZ: 3.4,
     accent: '#7fe8c9',
+    cost: { credits: 100, alloy: 30, components: 15 },
   },
   {
     id: 'control',
@@ -69,6 +77,7 @@ export const PORT_CONSTRUCTION_SITES: readonly PortConstructionSite[] = [
     labelY: 7.4,
     labelZ: 3.2,
     accent: '#9fd9ef',
+    cost: { credits: 140, components: 30 },
   },
 ] as const
 
@@ -77,3 +86,25 @@ export const PORT_CONSTRUCTION_CENTER = { x: 0, z: 50 } as const
 
 /** 施工点总数，UI / e2e 共用 */
 export const PORT_CONSTRUCTION_TOTAL = PORT_CONSTRUCTION_SITES.length
+
+/** 资源库存里与施工费用相关的子集（Partial 便于单测/局部对象传入） */
+export type PortResourceStock = Partial<Record<ResourceKey, number>>
+
+/** §302 资源是否足够支付该基座的一次性施工费 */
+export function canAffordPortSite(resources: PortResourceStock, site: PortConstructionSite): boolean {
+  const { credits = 0, alloy = 0, components = 0 } = site.cost
+  return (
+    (resources.credits ?? 0) >= credits &&
+    (resources.alloy ?? 0) >= alloy &&
+    (resources.components ?? 0) >= components
+  )
+}
+
+/** §302 面板 / 提示用的费用文案，例如「₵120 · 合金40」或「₵100 · 合金30 · 组件15」 */
+export function portSiteCostText(site: PortConstructionSite): string {
+  const parts: string[] = []
+  if (site.cost.credits) parts.push(`₵${site.cost.credits}`)
+  if (site.cost.alloy) parts.push(`合金${site.cost.alloy}`)
+  if (site.cost.components) parts.push(`组件${site.cost.components}`)
+  return parts.join(' · ')
+}

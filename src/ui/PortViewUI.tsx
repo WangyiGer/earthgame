@@ -9,7 +9,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { portLaunchBus } from '../lib/portLaunchBus'
 import { portConstructionBus } from '../lib/portConstructionBus'
-import { PORT_CONSTRUCTION_SITES, PORT_CONSTRUCTION_TOTAL } from '../game/portConstruction'
+import {
+  PORT_CONSTRUCTION_SITES,
+  PORT_CONSTRUCTION_TOTAL,
+  canAffordPortSite,
+  portSiteCostText,
+} from '../game/portConstruction'
 import { useGame } from '../store/useStore'
 
 export default function PortViewUI() {
@@ -19,6 +24,7 @@ export default function PortViewUI() {
   const setPlayerMode = useGame((s) => s.setPlayerMode)
   const enterWalk = useGame((s) => s.enterWalk)
   const exitWalk = useGame((s) => s.exitWalk)
+  const resources = useGame((s) => s.resources)
   const [launching, setLaunching] = useState(false)
   const construction = useSyncExternalStore(
     portConstructionBus.subscribe,
@@ -80,13 +86,22 @@ export default function PortViewUI() {
             <div className="mt-2 space-y-1">
               {PORT_CONSTRUCTION_SITES.map((site) => {
                 const done = construction.built[site.id]
+                const affordable = canAffordPortSite(resources, site)
                 return (
-                  <div key={site.id} className="flex items-center gap-2 text-[11px]">
+                  <div key={site.id} className="flex items-center gap-2 text-[11px]" data-testid={`port-site-row-${site.id}`}>
                     <span
                       className="inline-block h-1.5 w-1.5 rounded-full"
                       style={{ backgroundColor: done ? site.accent : '#48606c', boxShadow: done ? `0 0 6px ${site.accent}` : 'none' }}
                     />
                     <span className={done ? 'text-[#d8f6ff]' : 'text-[#8aa7b5]'}>{site.label}</span>
+                    {!done && (
+                      <span
+                        className={`text-[9px] tracking-[0.04em] ${affordable ? 'text-[#7fb4cc]' : 'text-[#ff8a7a]'}`}
+                        title={affordable ? '资源足够，走近按 E 安装并扣费' : '资源不足，无法安装'}
+                      >
+                        {portSiteCostText(site)}
+                      </span>
+                    )}
                     <span className="ml-auto text-[9px] tracking-[0.16em] text-[#6f8f9e]">
                       {done ? 'ONLINE' : 'STANDBY'}
                     </span>
@@ -97,13 +112,13 @@ export default function PortViewUI() {
             <div className="mt-2 text-[10px] leading-4 text-[#9fd9ef]">
               {construction.allBuilt
                 ? '三件套已闭合 · 中央主梁点亮，港区具备巨构施工能力。'
-                : '走到北侧基座按 E 安装；三件齐活后主梁通电。'}
+                : '走到北侧基座按 E 安装并扣一次资源；三件齐活后主梁通电。'}
             </div>
             <button
               className="mt-2 text-[9px] tracking-[0.16em] text-[#6f8f9e] underline decoration-dotted underline-offset-2 hover:text-[#9fd9ef]"
               onClick={() => portConstructionBus.reset()}
               data-testid="port-construction-reset"
-              title="清空三座基座，回到待施工状态"
+              title="清空三座基座，回到待施工状态（不退还已扣资源）"
             >
               重置施工
             </button>

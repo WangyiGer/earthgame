@@ -29,7 +29,12 @@ import type { WalkEntryPose } from './camera/walkTransition'
 import { EARTH_R, lonLatToPos, posToGrid, sinkY } from './earthMath'
 import { LUNA_PLAYER_SPAWN, LUNA_ROCKET_BOARD } from './lunarLaunch'
 import { PORT_NAV } from '../game/portNav'
-import { PORT_CONSTRUCTION_SITES, type PortModuleId } from '../game/portConstruction'
+import {
+  PORT_CONSTRUCTION_SITES,
+  canAffordPortSite,
+  portSiteCostText,
+  type PortModuleId,
+} from '../game/portConstruction'
 import { portLaunchBus } from '../lib/portLaunchBus'
 import { portConstructionBus } from '../lib/portConstructionBus'
 import { walkPoseBus } from '../lib/walkPoseBus'
@@ -492,14 +497,29 @@ export default function FirstPersonController({
       if (spec.action === 'port-build') {
         const id = spec.id.slice('port-build-'.length) as PortModuleId
         const site = PORT_CONSTRUCTION_SITES.find((s) => s.id === id)
+        if (!site) return
+        if (portConstructionBus.isBuilt(id)) {
+          notice.current = { text: `${site.label} 已就绪`, until: performance.now() + 2200 }
+          return
+        }
+        // §302 施工费用：资源不足时只提示、不安装、不扣费
+        if (!canAffordPortSite(state.resources, site)) {
+          notice.current = {
+            text: `资源不足：${site.label} 需要 ${portSiteCostText(site)}`,
+            until: performance.now() + 3000,
+          }
+          return
+        }
         const installed = portConstructionBus.build(id)
-        if (installed && portConstructionBus.allBuilt) {
+        if (!installed) {
+          notice.current = { text: `${site.label} 已就绪`, until: performance.now() + 2200 }
+          return
+        }
+        state.spendResources(site.cost)
+        if (portConstructionBus.allBuilt) {
           notice.current = { text: '巨构基座三件套完成 · 主梁已通电', until: performance.now() + 3600 }
         } else {
-          notice.current = {
-            text: installed ? `已安装 ${site?.label ?? '模块'}` : `${site?.label ?? '模块'} 已就绪`,
-            until: performance.now() + 2200,
-          }
+          notice.current = { text: `已安装 ${site.label}`, until: performance.now() + 2200 }
         }
         return
       }

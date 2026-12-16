@@ -39,6 +39,7 @@ import { applyTechUnlock, canUnlockTech, getLaunchCostMultiplier } from '../game
 import type {
   BuildQueueResult,
   CinematicKind,
+  Cost,
   Facility,
   FxQuality,
   GameMode,
@@ -344,6 +345,8 @@ interface GameActions {
   scheduleRepair: (uid: string) => void
   /** §179 M1-B 吹扫月尘：复位光伏效率（消耗合金） */
   sweepDust: () => void
+  /** §302 通用一次性扣费：资源不足时不改状态并返回 false（港区巨构基座施工用） */
+  spendResources: (cost: Cost) => boolean
   chooseMorale: (c: 'overtime' | 'evacuate' | 'sacrifice') => void
   toggleEvents: () => void
   /** 设施名称标签（DOM 投影层）开关 */
@@ -592,6 +595,23 @@ export const useGame = create<
         ? { dust: 0, resources: { ...s.resources, alloy: s.resources.alloy - 20 } }
         : {},
     ),
+  // §302 通用一次性扣费：资源不足不改状态、返回 false；成功则扣减并返回 true
+  spendResources: (cost) => {
+    const r = get().resources
+    const credits = cost.credits ?? 0
+    const alloy = cost.alloy ?? 0
+    const components = cost.components ?? 0
+    if (r.credits < credits || r.alloy < alloy || r.components < components) return false
+    set({
+      resources: {
+        ...r,
+        credits: r.credits - credits,
+        alloy: r.alloy - alloy,
+        components: r.components - components,
+      },
+    })
+    return true
+  },
   // §180 M1-C 人事分支：加班/撤离/牺牲，一次性永久后果
   chooseMorale: (c) =>
     set((s) => {

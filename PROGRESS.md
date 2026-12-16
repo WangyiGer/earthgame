@@ -6058,3 +6058,38 @@ $env:CARGO_BUILD_JOBS='1'
 - 结果：`Finished release profile in 6m 45s` → `earthgame.exe` 774,003,200 B（2026-12-16 15:08:46），sha256 `87E0AA515F99A85E18149816C980FC27623D43CDD095E023EAD53765AC4F3990`。
 - 已替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（新旧 sha256 一致），桌面快捷方式 `移山计划·地月方舟.lnk` 不变（指向同一路径）。
 - 备注：Tauri 把 dist 打包压缩后嵌进 exe，`findstr` 搜不到明文 `asset-uplink` 属正常。
+
+
+## §302 港区巨构基座施工接入资源消耗（2026-12-16）
+
+### 一、背景
+
+- §296 的固定三插槽施工演示当时明确「不消耗资源、不排队、不进正式存档」。本轮先闭合「不消耗资源」这条边界：三座基座改为一次性扣费施工。
+
+### 二、改动
+
+- `src/game/portConstruction.ts`（纯数据 / 纯函数，无 React/three/DOM）
+  - `PortConstructionSite` 新增 `cost: Cost`；三座一次性费用：能源模块 `{ credits: 120, alloy: 40 }`、冷却塔 `{ credits: 100, alloy: 30, components: 15 }`、控制中枢 `{ credits: 140, components: 30 }`；三件合计 360 拨款 / 70 合金 / 45 组件，开局库存（800 / 260 / 60）足够全部支付。
+  - 新增 `canAffordPortSite(resources, site)`（三种资源逐项比较，缺键按 0）与 `portSiteCostText(site)`（如 `₵120 · 合金40`，只输出非零项）。
+- `src/store/useStore.ts`：新增 `spendResources(cost: Cost): boolean` —— 资源不足不改状态并返回 false；足够则一次性扣减 credits / alloy / components 并返回 true（不改存档格式与 save 字段）。
+- `src/three/FirstPersonController.tsx`（port-build 分支）：已建 → 「X 已就绪」；资源不足 → 提示「资源不足：X 需要 <费用>」（3 s），不安装不扣费；足够 → 先 `portConstructionBus.build(id)` 成功后再 `state.spendResources(site.cost)`，三件齐活提示「巨构基座三件套完成 · 主梁已通电」。
+- `src/ui/PortViewUI.tsx`：步行态施工面板的未建行追加费用文案（可支付 `text-[#7fb4cc]`，不足 `text-[#ff8a7a]`），行加 `data-testid="port-site-row-<id>"`；说明文案补「并扣一次资源」；「重置施工」title 注明不退还已扣资源（调试用，reset 只清施工态）。
+- 单测 `src/game/__tests__/portConstruction.test.ts` 新增 3 组（费用为正且合计不超过开局库存 / 逐资源独立判定与缺键 / 费用文案）。
+
+### 三、验证（2026-12-16，D 盘）
+
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 77 warning（与基线持平）；`npx vitest run` 19 files / **157 passed**；`npx vite build` 成功。
+- 无头 Chromium（`vite preview :4173`，`?view=port`，生产包；脚本 `.tmp/verify-port-cost.mjs`，报告 `.tmp/port-cost-report.json`）：
+  - 初始 800 / 260 / 60；面板三行显示 `₵120 · 合金40` / `₵100 · 合金30 · 组件15` / `₵140 · 组件30`。
+  - 步行 → 传送能源基座 (-16,48) 按 E：提示「已安装 能源模块」，资源 680 / 220 / 60，行 ONLINE。
+  - 冷却塔 (0,54)：580 / 190 / 45，行 ONLINE。
+  - 把拨款压到 10 → 控制中枢 (16,48) 按 E：提示「资源不足：控制中枢 需要 ₵140 · 组件30」，资源保持 10 / 190 / 45，行仍 STANDBY 且费用红字（`text-[#ff8a7a]`）。
+  - 恢复拨款 500 再按 E：360 / 190 / 15，提示「巨构基座三件套完成 · 主梁已通电」，计数 3/3。
+  - 重置施工：施工态清零（STANDBY），资源保持 360 / 190 / 15（不退款）。
+  - 全程 `console error = 0`、`pageerror = 0`；截图 `.tmp/port-cost-before.png` / `.tmp/port-cost-verify.png`。
+  - 注：生产包按 P01 规则不写 `__playerNearest` 等 walkTmp 探针，脚本以 `store.playerPrompt` 作为到达 / 反馈信号。
+
+### 四、边界与后续
+
+- 仍未做：施工队排队 / 建造耗时 / 计入正式存档（施工进度仍在 `localStorage: earthgame.portConstruction.v1`，跨会话恢复 builtAt=0）；重置不退款。
+- 改了 `src` 与 `dist` 后已装桌面 exe 会落后，需增量重打 MSVC 桌面 exe（见 §303）。
