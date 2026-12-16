@@ -1,91 +1,96 @@
-# EarthGame 桌面版工作区（C:\earthgame-app）
+# EarthGame 桌面版与工作区（D:\WangyiGer\EarthGame）
 
-E 盘（`E:\earthgame`）出现硬件级坏块，原工程 `src/three` 下有一批源文件无法读取。
-本工作区是在健康盘 C: 上重建的可运行副本，现在已能开发、构建、打包，署名为 **WangyiGer**。
+本仓库当前唯一工作区为 **`D:\WangyiGer\EarthGame`**，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
+工程沿革：`E:\earthgame`（硬件级坏块）→ `C:\earthgame-app`（2026-12-13 健康盘重建）→ `K:\earthgame`（2026-12-15 迁移）→ `D:\WangyiGer\EarthGame`（2026-12-16 起唯一工作区，K 盘已从本机移除）。
 
-## 当前状态（2026-12-13 收口）
+## 当前状态（2026-12-16 收口，D 盘实测）
 
 | 项 | 状态 |
 |---|---|
-| 源码 | `src/` 343 个 ts/tsx，丢失模块已全部补齐，`tsc -b` 0 报错 |
-| 单元测试 | `vitest run`：19 个测试文件 / 154 条用例全部通过 |
-| 静态检查 | `eslint src`：0 error / 77 warning（多数是 fast-refresh 规则，历史存量） |
-| 覆盖率 | `vitest run --coverage`：总语句 80.16%、行 83.1% |
-| 前端产物 | `dist/` 已清理；需要时 `npm run build` 重建（约 1.01 GB / 459 文件） |
-| 模型资产 | `public/models/` 350 个文件 / 0.96 GB，**这是唯一真源**，已随源码入库 |
-| 桌面壳 | Tauri 2，1600×900 深色窗口，NSIS 当前用户安装 |
-| 安装包 | 已清理，不保留；需要时按下方命令重打（约 10 分钟，产物约 735 MiB） |
-| 主程序 | `%LOCALAPPDATA%\EarthGame\earthgame.exe` 774,002,176 B（约 738.1 MiB），内嵌修复版前端与全部模型 |
-| 模型加载 | `/models/...` 直接由 `tauri://localhost` 的 `frontendDist` 内嵌资源提供；旧 `asset.localhost` 重定向已废弃 |
-| 构建缓存 | `src-tauri\target/` 已清理（原 4.86 GB，可重建） |
-| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → 已安装的 `earthgame.exe` |
+| 分支 / 提交 | `main` @ `0b2fd85`，`git status` 干净，与 GitHub 一致 |
+| 源码 | `src/` 343 个 ts/tsx，`tsc -b` 0 报错（strict） |
+| 单元测试 | `vitest run`：19 个测试文件 / **154 条用例全通过** |
+| 静态检查 | `eslint src`：**0 error** / 77 warning（fast-refresh 存量规则） |
+| 覆盖率 | `vitest run --coverage`：语句 80.07% / 分支 71.39% / 函数 85.93% / 行 83.14% |
+| 工程门禁 | `npm run ci`（tsc + eslint + coverage）整链通过 |
+| 前端产物 | `dist/` 由 `vite build` 重建（约 1.01 GB / 458 文件，2 分钟左右） |
+| 模型资产 | `public/models/` 350 文件 / 0.96 GB，**唯一真源**，已随源码入库 |
+| 地形 WASM | `public/wasm/terrain_core.wasm` 34,151 B，`npm run build:terrain` 可复现（sha256 前 12 位 `960d41599a68`） |
+| 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建 |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（已装版本为 2026-12-13 构建，尚未含 ASSET UPLINK 改动） |
 
 ## 目录
 
 ```
-C:\earthgame-app\
+D:\WangyiGer\EarthGame\
 ├─ public\
 │  ├─ models\            350 个 GLB（0.96 GB，唯一真源，dev 与 build 都读这里）
-│  ├─ textures\ audio\ draco\ wasm\
-├─ src\                  343 个 ts/tsx（React 19 + R3F + Three.js）
+│  └─ textures\ audio\ draco\ wasm\
+├─ src\
+│  ├─ game\              纯函数玩法内核（不 import DOM / React / three），单测覆盖对象
+│  ├─ store\             zustand 单一状态源
+│  ├─ three\             R3F 场景与模型装配（月面 / 地球 / 港区 / 空间站 / 方舟）
+│  └─ ui\                HUD、建造菜单、标题屏（含 ASSET UPLINK 加载层）
 ├─ src-tauri\            Tauri 2 桌面壳（frontendDist = ../dist）
-├─ dist\                 构建产物（当前已清理，`npm run build` 重建，不入库）
-├─ scripts\              构建 / 无头验收脚本
-└─ docs\                 架构说明与发布说明
+├─ crates\terrain-core\  SDF 可挖掘地形（Rust → wasm32，裸 C ABI，无 wasm-bindgen）
+├─ scripts\              构建脚本（build-terrain-wasm.mjs 等）
+├─ e2e\                  Playwright 探针
+├─ docs\                 策划 / 方案 / 验收 / 架构（ARCHITECTURE-20261212.md）
+└─ dist\                 vite 构建产物（不入库，按需重建）
 ```
+
+## 开发命令
+
+```powershell
+cd D:\WangyiGer\EarthGame
+npm install          # 首次或依赖变更后
+npm run dev          # http://localhost:5190（strictPort）
+npm run build        # tsc -b && vite build
+npm test             # vitest 纯函数单测
+npm run ci           # 门禁：tsc + eslint + 覆盖率
+npm run build:terrain            # 重建地形 wasm 并写入 public/wasm
+npm run build:terrain -- --check # 只校验产物是否为最新
+```
+
+Node 侧要求 Node 22（本机实测 v22.23.2 / npm 10.9.8）。
 
 ## 资产规则（重要）
 
 1. **只改 `public/models`**。`dist/models` 是 `vite build` 的复制产物，改了下次构建就没了。
-2. 构建会自动把 `public/models` 全量复制进 `dist/models`，不再需要手工 `Move-Item dist\models .models-store` 那一套。
-3. `vite dev`（5190）直接由 Vite 服务 `public/models`，开发模式已能加载 GLB。
-4. 模型材质改动（本轮 50 个 GLB 的重铸 + 脏污烘焙）已随迁移落在 `public/models`，不会再因重建 dist 丢失。
-5. 资产盘点见 `docs/models-manifest-20261212.csv`（350 行：相对路径 / 字节数 / 修改时间，已按当前实际模型重建）。
+2. 构建会自动把 `public/models` 全量复制进 `dist/models`。
+3. 资产盘点见 `docs/models-manifest-20261212.csv`（350 行：相对路径 / 字节数 / 修改时间），已逐条核对 **0 缺失**。
+4. `three-stdlib` 是直接依赖（`src/three/PlayerController.tsx` 等直接 import）；它缺 `index.d.ts` 会导致 `tsc` 报 TS7016，重装依赖时别删。
 
-## 开发与构建
-
-```powershell
-# 开发（5190）
-& 'D:\develop\Node.js\node.exe' node_modules\vite\bin\vite.js --port 5190 --strictPort
-
-# 类型检查
-& 'D:\develop\Node.js\node.exe' node_modules\typescript\bin\tsc -b --pretty false
-
-# 单元测试
-& 'D:\develop\Node.js\node.exe' node_modules\vitest\vitest.mjs run
-# 内存紧张时（曾出现 worker OOM）改单 worker：
-# & 'D:\develop\Node.js\node.exe' node_modules\vitest\vitest.mjs run --maxWorkers=1
-
-# 前端生产构建（自动带上 public/models）
-& 'D:\develop\Node.js\node.exe' node_modules\vite\bin\vite.js build
-
-# 预览 production dist（5191）
-& 'D:\develop\Node.js\node.exe' node_modules\vite\bin\vite.js preview --port 5191 --strictPort
-```
-
-## 打包（Tauri 2 / NSIS）
-
-不要走 `npx.cmd`：PowerShell 会把它的 stderr 当成 `NativeCommandError` 提前中止脚本，
-派生的 cargo 变成孤儿继续跑，看起来像卡死。直接调 JS 入口：
+## 打包（Tauri 2）
 
 ```powershell
-& 'D:\develop\Node.js\node.exe' 'C:\earthgame-app\node_modules\@tauri-apps\cli\tauri.js' build --bundles nsis
+cd D:\WangyiGer\EarthGame
+$env:CARGO_TARGET_DIR = 'D:\earthgame-cargo-target'   # 放 D 盘，避免 C 盘空间告急
+$env:CARGO_BUILD_JOBS = '2'
+npx tauri build --no-bundle                           # 只要 exe，不要 NSIS 安装包
+# 需要安装包时把 --no-bundle 换成 --bundles nsis
 ```
 
 | 项 | 值 |
 |---|---|
-| 工具链 | `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` |
-| 构建目录 | 默认 `C:\earthgame-app\src-tauri\target`（未设置 `CARGO_TARGET_DIR`） |
-| 并发 | `CARGO_BUILD_JOBS=1`（≥2 会 `rustc-LLVM out of memory`） |
-| release | 依赖 `lto=false, codegen-units=16, opt-level=2`；`earthgame` 壳 crate 覆盖 `opt-level=0, codegen-units=1` |
-| 产物 | `src-tauri\target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe` |
-| 耗时 | 主 crate 约 4m43s + NSIS 压缩约 5 分钟 |
+| Rust 工具链 | 默认 `stable-x86_64-pc-windows-gnu`，另装有 `stable-x86_64-pc-windows-msvc` |
+| MSVC 组件 | `C:\VSBuild`（VS Build Tools，含 `link.exe`） |
+| MinGW 组件 | **当前缺失**：原先依赖 `K:\earthgame\_toolchain\mingw64\bin`（dlltool.exe 等），随 K 盘移除已不可用 |
+| 产物 | `%CARGO_TARGET_DIR%\release\earthgame.exe`（内嵌 `dist` 全部前端与模型，约 0.74 GB） |
+| 安装目录 | `%LOCALAPPDATA%\EarthGame\`（NSIS `installMode: currentUser`） |
 
-踩坑：
+打包前要先解决链接器环境（二选一）：
 
-1. 链接期 `STATUS_STACK_BUFFER_OVERRUN (0xc0000409)` 是偶发，同配置重试一次即可。
-2. makensis 压缩约 5 分钟，期间不要重复启动打包。
-3. `Get-ChildItem src-tauri\target -Recurse` 会扫数万文件、拖慢工具调用，只查具体产物路径。
+1. 走 MSVC：`$env:RUSTUP_TOOLCHAIN='stable-x86_64-pc-windows-msvc'`，并确保 VS 的 link.exe 在 PATH（`C:\VSBuild\VC\Tools\MSVC\*\bin\Hostx64\x64`）。**迁到 D 盘后尚未实跑验证。**
+2. 走 GNU：重新装一份 MinGW-w64，把带 `dlltool.exe` 的 `bin` 前置到 PATH，再用默认工具链。
+
+踩坑记录：
+
+1. 复用旧 target 目录时曾报 `os error 3 / os error 433（指定不存在的设备）`，是陈旧指纹与失效路径导致，**换干净的 `CARGO_TARGET_DIR` 即可**，不是磁盘故障。
+2. 报 `error calling dlltool.exe: program not found` 说明 MinGW 的 `bin` 没进 PATH。
+3. `CARGO_BUILD_JOBS` 不宜太大，内存紧张时降为 1（历史出现过 `rustc-LLVM out of memory`）。
+4. 链接期 `STATUS_STACK_BUFFER_OVERRUN (0xc0000409)` 属偶发，同配置重试一次即可。
+5. `Get-ChildItem` 递归扫 target 目录会扫数万文件、拖慢命令，只查具体产物路径。
 
 ## 港区（`?view=port`）
 
@@ -94,7 +99,7 @@ C:\earthgame-app\
 - 走到发射工位 10 m 内按 **E** 启动 20 秒发射时序（摆臂撤收 → 点火 → 离台 → 升空），再按 E 中止。
 - 升降梯 4 m 内按 E 退回轨道视图。
 - 北侧三座巨构基座（能源 / 冷却 / 控制）7 m 内按 **E** 安装；三件齐活后中央主梁点亮，左下施工面板显示 `count/3` 与 ONLINE/STANDBY。
-- 施工状态存 `localStorage`（`earthgame.portConstruction.v1`），刷新后恢复；面板底部「重置施工」可清空。自由网格/资源消耗/建造队列尚未接。
+- 施工状态存 `localStorage`（`earthgame.portConstruction.v1`），刷新后恢复；面板底部「重置施工」可清空。
 
 ## 关于“浏览器限制”的实话
 
@@ -108,7 +113,7 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 
 要再往上提性能，得动渲染本身（LOD、实例化、后期降级、贴图压缩），那是另一条线。
 
-## 桌面模型加载（2026-12-13 修复）
+## 桌面模型加载
 
 安装版曾把 `/models/` 重定向到 `asset.localhost` 的外置目录，但安装目录没有
 `models/`，`tauri.conf.json` 也没有配置 `assetProtocol`，导致
@@ -118,9 +123,9 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 
 ## 已知限制
 
-1. 桌面旧 `启动移山计划·地月方舟.bat`、旧安装包与 `earthgame-recovery` 归档均已删除；桌面只保留 `移山计划·地月方舟.lnk`，指向已安装的 `earthgame.exe`。
-2. 清理后 C 盘可用约 15 GB；`dist` 按需重建约 1.01 GB，模型入库后 `.git` 约 0.69 GB。
+1. 桌面只保留 `移山计划·地月方舟.lnk`，不再有 `.bat` 假封装；安装包按需重打，不常驻。
+2. `dist` 约 1.01 GB，不入库；`.git` 约 0.69 GB（模型历史），clone 需留足空间。
 3. 单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被任何源码引用，按 dead asset 处理，未重绘。
 4. 港区步速 4.2 m/s、眼高 1.65 m 为初值，未真人调手感。
-5. Gitee 仓库体积 1.15 GB，超过 1 GB 配额；只推了 `snapshot-20261213` 分支，`master` 旧历史未合并，后续推送前需先 GC。
-
+5. Playwright 探针（`e2e/`）需要 `npx playwright install chromium` 才能跑；CI 不依赖它。
+6. Gitee 仓库体积 1.15 GB，超过 1 GB 配额，仅推过快照分支；日常同步走 GitHub。
