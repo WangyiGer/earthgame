@@ -64,8 +64,10 @@ const EYE = WALK_EYE
 function initialPlayerState(area: PlayerArea) {
   if (area === 'luna') return { x: LUNA_PLAYER_SPAWN[0], z: LUNA_PLAYER_SPAWN[2], yaw: -0.3, pitch: 0 }
   if (area === 'earth') return { x: 0, z: 1.75, yaw: 0, pitch: -0.04 }
-  // 港区：站在岛心 E-01 航站楼南侧，面向 -Z 的发射工位（原 PORT_SPAWN=[0,0]）
-  if (area === 'port') return { x: 0, z: 2.4, yaw: 0, pitch: -0.02 }
+  // §306 港区出生视角：站在主大道东侧（6,16），朝南偏东看向发射工位 —— 画面前景是
+  // 林荫大道与草坪灯，中景是 E-01 气闸楼、穹顶舱与远处 30m 高的火箭/发射塔，进港第一眼
+  // 就能看到「火箭 + 塔架 + UEG 港区」的地标构图（旧出生点 (0,2.4) 正对气闸白墙占满全屏）。
+  if (area === 'port') return { x: 6, z: 16, yaw: -0.148, pitch: 0.02 }
   // §245 站内出生点后撤到 x=2.4：原来 1.55 距气闸门只有 0.93 单位（≈3 m），
   // 落地即是半屏橙色门板；后撤后整扇门 + 门楣铭牌 + 阀轮进画面，有了「到站」的空间感。
   return { x: 2.4, z: 0.35, yaw: 1.5, pitch: -0.02 }
@@ -86,8 +88,8 @@ const INTERACTIONS: Record<PlayerArea, InteractionSpec[]> = {
   }],
   /**
    * 港区：1:1 米制，互动点坐标与 `game/portNav.ts` 同口径。
-   * 发射工位按 E 直接播 20 s 发射时序；升降梯按 E 退回轨道视角。
-   * 两处都不走"先开门、再出发"的 door 前置（岛内没有门动画）。
+   * 发射工位按 E 直接播 20 s 发射时序；升降梯按 E 回地球轨道视角（§306 港区只有玩家视角）。
+   * 三处都不走"先开门、再出发"的 door 前置（岛内没有门动画）。
    */
   port: [
     {
@@ -466,6 +468,16 @@ export default function FirstPersonController({
       yaw.current -= e.movementX * 0.0022
       pitch.current = THREE.MathUtils.clamp(pitch.current - e.movementY * 0.002, -WALK_PITCH_CLAMP, WALK_PITCH_CLAMP)
     }
+    /**
+     * §306：指针锁拿到后清掉降级提示。港区视图现在进入即 WALK（没有点击手势，
+     * 首次 requestPointerLock 可能被浏览器拒绝而置 degraded），玩家点一下画面
+     * 重新锁定后应当恢复正常提示，而不是一直挂着「点击画面锁定鼠标视角」。
+     */
+    const onLockChange = () => {
+      if (document.pointerLockElement === canvas && useGame.getState().pointerLockDegraded) {
+        useGame.getState().setPointerLockDegraded(false)
+      }
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (!active) return
       keys.current.add(e.code)
@@ -528,9 +540,9 @@ export default function FirstPersonController({
         return
       }
       if (spec.action === 'port-exit') {
+        // §306 港区只有玩家视角：升降梯按 E 直接回地球轨道视角（不再退回港区俯瞰机位）
         document.exitPointerLock()
-        state.setPlayerMode(false)
-        state.exitWalk()
+        state.leavePortToEarthOrbit()
         return
       }
       // 全息台：直接 toggle 面板，不走 door 流程
@@ -603,12 +615,14 @@ export default function FirstPersonController({
     }
     canvas.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('pointerlockchange', onLockChange)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)
     return () => {
       canvas.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('pointerlockchange', onLockChange)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)

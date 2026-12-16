@@ -6,6 +6,9 @@
  */
 const IDLE_HINT = 'WASD 移动 · Shift 疾走 · 空格跳跃 · C 蹲下 · V / ESC 返回'
 const DEGRADED_HINT = 'WASD 移动 · 按住鼠标拖拽转视角 · V / ESC 返回'
+/** §306 港区只有玩家视角：没有「V / ESC 返回俯瞰」，鼠标靠点击画面锁定 */
+const PORT_IDLE_HINT = 'WASD 移动 · Shift 疾走 · 空格跳跃 · C 蹲下 · 点击画面锁定鼠标视角'
+const PORT_DEGRADED_HINT = 'WASD 移动 · 点击画面锁定鼠标视角'
 
 interface Props {
   interact: boolean
@@ -15,10 +18,14 @@ interface Props {
   hitDistance?: number
   /** S0：该标签已登记设施档案，按 E 有真实动作（追加提示，不改既有「按 E 交互」判据） */
   info?: boolean
+  /** §306 港区视图：换成不含「V / ESC 返回」的提示文案 */
+  portView?: boolean
 }
 
-export default function InteractPrompt({ interact, label, degraded, hitDistance, info }: Props) {
+export default function InteractPrompt({ interact, label, degraded, hitDistance, info, portView = false }: Props) {
   const flag = interact ? 'true' : 'false'
+  const idleHint = portView ? PORT_IDLE_HINT : IDLE_HINT
+  const degradedHint = portView ? PORT_DEGRADED_HINT : DEGRADED_HINT
 
   return (
     <div
@@ -48,7 +55,7 @@ export default function InteractPrompt({ interact, label, degraded, hitDistance,
           </>
         ) : (
           <span className="whitespace-nowrap text-[10px] tracking-[0.14em] text-[#9fb8cc]">
-            {degraded ? DEGRADED_HINT : IDLE_HINT}
+            {degraded ? degradedHint : idleHint}
           </span>
         )}
       </span>

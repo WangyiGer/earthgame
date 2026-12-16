@@ -420,6 +420,8 @@ interface GameActions {
   /** M1 相机模式状态机：所有转移只在 actions 内实现，组件禁止直接 set 这些字段 */
   enterWalk: () => void
   exitWalk: () => void
+  /** §306 离开港区回地球轨道：港区只有玩家视角，退出时相机状态机直接收回 ORBIT */
+  leavePortToEarthOrbit: () => void
   /** 座舱进出为被动记录钩子：由 subscribe 捕获 gameState 变化后调用，不改 gameState */
   enterSeat: () => void
   exitSeat: () => void
@@ -921,6 +923,31 @@ export const useGame = create<
     const s = get()
     if (s.cameraMode !== 'WALK') return
     set({ cameraMode: 'TRANSITION', cameraTransitionTo: 'ORBIT', orbitControlsEnabled: false })
+  },
+  /**
+   * §306 港区只有玩家视角：离开港区（返回按钮 / 升降梯 E）一律直接回地球轨道，
+   * 不再经过港区轨道（上帝）视角。港区 SceneCanvas 与地球分支在 App 里是两棵
+   * 独立的树，切 view 时整块卸载重建，新 Canvas 的 cameraPosition=[0,15,46]
+   * 会重新给到标准地球轨道机位；这里只负责把 store 收回一致状态，不依赖
+   * 600ms 过渡插值（否则在入港过渡中途离开会把 cameraMode 留在 WALK）。
+   */
+  leavePortToEarthOrbit: () => {
+    set({
+      view: 'game',
+      planet: 'earth',
+      playerMode: true,
+      gameState: 'FPS_ACTIVE',
+      playerPrompt: null,
+      buildDefId: null,
+      selectedUid: null,
+      rocketRoute: null,
+      arrivalPending: false,
+      cameraMode: 'ORBIT',
+      cameraTransitionTo: null,
+      orbitControlsEnabled: true,
+      preWalkPose: null,
+      pointerLockDegraded: false,
+    })
   },
   /** 被动钩子：只记录 mode，不碰 gameState / 不重复请求指针锁（§0.1 裁决） */
   enterSeat: () => {

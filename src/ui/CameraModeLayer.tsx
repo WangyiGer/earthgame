@@ -77,13 +77,17 @@ export default function CameraModeLayer() {
     const onEscapeCapture = (e: KeyboardEvent) => {
       const s = useGame.getState()
       if (s.cameraMode !== 'WALK' || e.code !== 'Escape') return
+      // §306 港区只有玩家视角，没有可退回的俯瞰机位：ESC 交给浏览器释放指针锁，
+      // 不调用 exitWalk（否则会切到已废除的港区轨道视角）。
+      if (s.view === 'port') return
       e.preventDefault()
       // 阻止 bubble 阶段的既有 ESC 处理把游戏踢进 PAUSED
       e.stopImmediatePropagation()
       s.exitWalk()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (view === 'polar') return
+      // §306 极地 / 港区：不做 ORBIT↔WALK 切换（港区只保留玩家视角）
+      if (view === 'polar' || view === 'port') return
       if (e.repeat || e.code !== 'KeyV') return
       e.preventDefault()
       toggleCameraMode()
@@ -117,31 +121,34 @@ export default function CameraModeLayer() {
         </div>
         {degraded && (
           <div data-testid="camera-lock-degraded" className="mt-1 text-center text-[9px] tracking-[0.2em] text-[#ffb066]">
-            POINTER LOCK UNAVAILABLE · 拖拽转视角
+            {view === 'port' ? '点击画面锁定鼠标视角' : 'POINTER LOCK UNAVAILABLE · 拖拽转视角'}
           </div>
         )}
       </div>
 
       {/* M2 新玩家引导：视线扫到右下角即可发现，不必先知道 V 键。
-          注意：WALK 时按钮需保持可见（M3 P7），故不挂 data-walk-hide。 */}
-      <div className="pointer-events-none fixed bottom-5 right-5 z-[95] select-none text-right">
-        <button
-          type="button"
-          data-testid="camera-walk-toggle"
-          onClick={toggleCameraMode}
-          disabled={mode === 'TRANSITION'}
-          className={
-            'holo-panel holo-cut pointer-events-auto px-4 py-2 text-[11px] font-bold tracking-[0.18em] transition-colors ' +
-            (mode === 'TRANSITION'
-              ? 'cursor-default text-[#6b8792] opacity-70'
-              : 'text-[#7fd8ef] hover:text-[#baf3ff] cursor-pointer')
-          }
-        >
-          {mode === 'ORBIT'
-            ? bootWarm === 'ready' || import.meta.env.DEV ? '进入行走 · V' : '预热中 · 即将可进入'
-            : mode === 'TRANSITION' ? '视角切换中…' : '返回俯瞰 · V'}
-        </button>
-      </div>
+          注意：WALK 时按钮需保持可见（M3 P7），故不挂 data-walk-hide。
+          §306 港区只有玩家视角，不渲染「进入行走 / 返回俯瞰」切换按钮。 */}
+      {view !== 'port' && (
+        <div className="pointer-events-none fixed bottom-5 right-5 z-[95] select-none text-right">
+          <button
+            type="button"
+            data-testid="camera-walk-toggle"
+            onClick={toggleCameraMode}
+            disabled={mode === 'TRANSITION'}
+            className={
+              'holo-panel holo-cut pointer-events-auto px-4 py-2 text-[11px] font-bold tracking-[0.18em] transition-colors ' +
+              (mode === 'TRANSITION'
+                ? 'cursor-default text-[#6b8792] opacity-70'
+                : 'text-[#7fd8ef] hover:text-[#baf3ff] cursor-pointer')
+            }
+          >
+            {mode === 'ORBIT'
+              ? bootWarm === 'ready' || import.meta.env.DEV ? '进入行走 · V' : '预热中 · 即将可进入'
+              : mode === 'TRANSITION' ? '视角切换中…' : '返回俯瞰 · V'}
+          </button>
+        </div>
+      )}
     </>
   )
 }

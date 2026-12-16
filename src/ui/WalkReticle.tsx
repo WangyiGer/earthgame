@@ -23,6 +23,7 @@ import { lookupInteract } from './interactCatalog'
 export default function WalkReticle() {
   const mode = useGame((s) => s.cameraMode)
   const planet = useGame((s) => s.planet)
+  const view = useGame((s) => s.view)
   const prompt = useGame((s) => s.playerPrompt)
   const degraded = useGame((s) => s.pointerLockDegraded)
   const hit = useSyncExternalStore(walkInteractBus.subscribe, walkInteractBus.getSnapshot)
@@ -47,6 +48,7 @@ export default function WalkReticle() {
         degraded={degraded}
         hitDistance={storeLabel ? undefined : hit?.distance}
         info={!!info}
+        portView={view === 'port'}
       />
       {/* S1 期 1：常驻登舰方位指引 + 按 E 查看设施档案（15 条）
           只在月面显示：港区（planet=earth）里「登月火箭」在 4000 km 外，读数毫无意义 */}

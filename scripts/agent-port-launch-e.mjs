@@ -16,7 +16,7 @@ page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
 
 await page.goto(`http://127.0.0.1:${PORT}/?view=port`, { waitUntil: 'load' })
 await page.waitForTimeout(18000)
-await page.getByRole('button', { name: /步行进入港区/ }).click({ timeout: 8000 })
+await page.waitForFunction(() => window.__game.getState().cameraMode === 'WALK', null, { timeout: 60000 })
 await page.waitForTimeout(2200)
 
 // 传送到发射工位南侧 9 m，正对工位（-Z 方向）

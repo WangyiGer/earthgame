@@ -106,7 +106,7 @@ export const UEG_BASE_BUILDINGS: readonly UegBaseBuilding[] = [
 /** UEG 基地核心区中心（仅供相机/测试取景，不参与碰撞） */
 export const UEG_BASE_CENTER: [number, number, number] = [0, 0, -44]
 
-/** 玩家出生点（岛局部坐标，米） */
+/** 岛心原点锚（世界挂载用，米）。§306 起玩家出生点不再在此，见 FirstPersonController.initialPlayerState('port') = (6,16) */
 export const PORT_SPAWN: [number, number, number] = [0, 0, 0]
 
 /**

@@ -6144,3 +6144,44 @@ $env:CARGO_BUILD_JOBS='1'
 - 结果：`earthgame.exe` 774,012,928 B（2026-12-16 16:11:14），sha256 `DE590EE53BEDFED8DE137D51ED70F3A5B88D28CB9544CE073D4CB9DE6C4F2D13`。
 - 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致）；桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。内含 §304 新港区外观。
 - 未启动桌面 exe（避免抢占屏幕），验收以 `vite preview :4173` 生产包无头 Chromium 为准（见 §304）。
+
+## §306 港区只保留玩家视角：进港即第一人称 + 出生视角 / 底部按钮对比度（2026-12-16）
+
+### 一、背景
+
+- 用户：「优化一下玩家视角，不要再有上帝视角这种东西了，切换起来切换不好，就只设置玩家视角」。
+- 原状：`?view=port` 进港先是轨道俯瞰（OrbitControls 绕岛旋转），右下角有 `CameraModeLayer` 的「进入行走 · V / 返回俯瞰 · V」按钮，底部还有「🚶 步行进入港区 / ⏏ 退出步行」；V、ESC 都能在俯瞰 ↔ 步行之间来回切，模式多、切换体验乱。
+- 另有观感问题：进港出生点 (0,2.4) 正对气闸楼白墙（约 8m 外 9m 高的墙占满 50° FOV 画面）；底部「↩ 返回地球轨道」是 6% 透明底的 `.holo-btn`，叠在白色地面标线上文字发虚。
+
+### 二、改动
+
+- `src/store/useStore.ts`：新增 `leavePortToEarthOrbit()` —— 一次性把 store 收回「地球轨道」一致状态（view='game' / planet='earth' / playerMode=true / cameraMode='ORBIT' / orbitControlsEnabled=true / preWalkPose=null / pointerLockDegraded=false，并清 playerPrompt·buildDefId·selectedUid·rocketRoute·arrivalPending）。不走 `exitWalk` 的 600ms 过渡：港区与地球是两棵 Canvas 树，切 view 整块卸载重建，新 Canvas 自带 `cameraPosition=[0,15,46]`；走过渡反而可能在过渡中途离开时把 cameraMode 留在 WALK。
+- `src/three/PortScene.tsx`：新增 `PortAutoPlayerView`（排在 `<FirstPersonController area="port">` 之后，保证 `registerWalkEntry` 先登记入口位姿）——挂载即 `setPlayerMode(true)`，若 `cameraMode==='ORBIT'` 则 `enterWalk()`，相机从初始机位 600ms 平滑落到眼高。港区不再存在 ORBIT 停留态。
+- `src/ui/CameraModeLayer.tsx`：`view==='port'` 时 V 键直接 return（不 toggle）；ESC capture 直接 return（交给浏览器释放指针锁，不 `exitWalk`）；右下角「进入行走 / 返回俯瞰」按钮在 port 视图不渲染；degraded 徽标在港区改文案「点击画面锁定鼠标视角」。
+- `src/ui/PortViewUI.tsx`（整文件重写）：删除「🚶 步行进入港区 / ⏏ 退出步行」按钮与全部轨道视角文案；左上说明固定为玩家操作（WASD / Shift / 空格；E 发射工位 · 升降梯 · 北侧基座；点击画面锁定鼠标，ESC 释放鼠标）；施工面板不再用 `playerMode` 包裹，始终显示；底部只留「▲ 播放发射时序」与「↩ 返回地球轨道」（点击先 `exitPointerLock()` 再 `leavePortToEarthOrbit()`）。
+- `src/three/FirstPersonController.tsx`：
+  - `port-exit`（升降梯 E）改走 `leavePortToEarthOrbit()`；
+  - WALK 激活期间监听 `pointerlockchange`，锁到 canvas 后清 `pointerLockDegraded`（自动进 WALK 没有用户手势，首次 requestPointerLock 可能被拒）；
+  - 出生点改为 `(6,16)`、`yaw -0.148`、`pitch 0.02` —— 主大道东侧朝南偏东看发射工位：前景林荫大道与草坪灯，中景气闸楼、穹顶舱，远处 30m 火箭与发射塔，进港第一眼就是港区地标构图。
+- `src/ui/InteractPrompt.tsx` + `src/ui/WalkReticle.tsx`：新增 `portView` prop，港区提示换成 `WASD 移动 · Shift 疾走 · 空格跳跃 · C 蹲下 · 点击画面锁定鼠标视角`（degraded 时更短），不再出现「V / ESC 返回」。
+- `src/index.css`：新增 `.holo-btn-dark`（深色玻璃底 `rgba(4,16,24,.82)` + `backdrop-filter: blur(6px)` + 轻投影），`PortViewUI` 底部两个按钮挂 `holo-btn holo-btn-dark`，在亮地面 / 白标线 / 白墙前也清晰可读（`.holo-btn` 本体未动，其余面板按钮不受影响）。
+- 注释同步：`src/game/portNav.ts`、`src/three/earthPortLayout.ts`（PORT_SPAWN 仍是岛心挂载锚；WALK 出生点以 `initialPlayerState('port')` 为单一来源）。
+- `scripts/agent-port-construction.mjs` / `agent-port-hud-debug.mjs` / `agent-port-launch-e.mjs` / `agent-port-view.mjs`：去掉点击「步行进入港区 / 退出步行」步骤，改为等 `cameraMode==='WALK'`。
+
+### 三、验证（2026-12-16）
+
+- 门禁：`npx tsc -b` 0 错；`npx eslint src` 0 error / 77 warning（与基线持平）；`npx vitest run` 19 files / 157 passed；`npx vite build` 成功。
+- 生产包无头验收（`vite preview :4173`，脚本 `.tmp/verify-port-player-view.mjs`，`?view=port&nolock`，1280×720）：
+  - 进港约 2.1–2.9s 自动 `cameraMode=WALK`、`playerMode=true`、`view=port`；无 `camera-walk-toggle`；reticle / crosshair 在；提示为港区文案；`camPos [6,1.65,16]`、fov 50。
+  - 按 V、按 ESC 后仍 `WALK / playerMode true / view port`；按 W 1.5s 后 `__walk.local` 由 `[6,16]` → `[6.354,13.626]`（无碰撞阻挡）。
+  - 点「↩ 返回地球轨道」→ `{view:'game', planet:'earth', playerMode:true, cameraMode:'ORBIT', camPos:[0,15,46]}`。
+  - 主路径（脚本 `.tmp/verify-port-flow-prod.mjs`）：开局 → 顶栏「⚓ 港区」→ 4.3s 自动 WALK（`body.walk-mode` 生效、无切换按钮）→ 返回后 TopBar 在、非开始界面、ORBIT 机位 `[0,15,46]`；`console error = 0`、`pageerror = 0`。
+  - 截图：`.tmp/p306prod-spawn.png`（生产包出生视角）→ 归档 `screenshots/port-306-walk-spawn.png`；`screenshots/port-306-walk-forward.png`（W 前进 1.5s）。
+- 开发服复跑 `node scripts/agent-port-view.mjs 5190`：`errors []`、`failed []`。
+
+### 四、边界与后续
+
+- 港区轨道（上帝）视角已彻底移除，没有回退开关；若将来想要「进港先给一个落地前的环视镜头」，应做成一次性入场演出（过场相机），而不是可切换的玩家模式。
+- 出生点从 (0,2.4) 挪到 (6,16)；`PORT_SPAWN` 常量（岛心挂载锚）未动。`?view=port` 深链直接进入时 `started=false`，返回地球轨道落回开始界面属预期；从局内进港再返回则回轨道玩法（已验证）。
+- 无头 SwiftShader 在「月面 → 港区 → 地球」三场景连切时偶发一次 Draco 解码 worker `Aborted()`（同流程随后复跑 2 次均 0 错、地球正常渲染），按无头软件渲染内存抖动记录，未改代码。
+- 桌面版 exe 尚落后于本次源码，见 §307。

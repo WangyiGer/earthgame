@@ -1,5 +1,5 @@
 // 无头验收：港区北侧巨构基座三件套施工（?view=port）
-// 流程：轨道 → 步行 → 重置 → 依次传送到三座基座 → 按 E 安装 → 检查 3/3 与主梁
+// 流程：进港即玩家视角（§306）→ 重置 → 依次传送到三座基座 → 按 E 安装 → 检查 3/3 与主梁
 import { chromium } from 'playwright'
 
 const PORT = process.argv[2] ?? '5191'
@@ -34,7 +34,8 @@ const orbit = await page.evaluate(() => ({
 }))
 await page.screenshot({ path: `${OUT}\\port-construction-orbit-before.jpg`, type: 'jpeg', quality: 74 })
 
-await page.getByRole('button', { name: /步行进入港区/ }).click({ timeout: 8000 })
+// §306 港区只有玩家视角：进港即自动进入 WALK，不再点「步行进入港区」
+await page.waitForFunction(() => window.__game.getState().cameraMode === 'WALK', null, { timeout: 60000 })
 await page.waitForTimeout(2600)
 
 // 清掉可能存在的上次施工存档，保证断言从 0/3 开始
@@ -80,14 +81,14 @@ const final = await page.evaluate(() => ({
 }))
 await page.screenshot({ path: `${OUT}\\port-construction-complete.jpg`, type: 'jpeg', quality: 74 })
 
-await page.getByRole('button', { name: /退出步行/ }).click({ timeout: 8000 }).catch(() => null)
+await page.getByRole('button', { name: /返回地球轨道/ }).click({ timeout: 8000 }).catch(() => null)
 await page.waitForTimeout(1200)
 await page.screenshot({ path: `${OUT}\\port-construction-orbit-after.jpg`, type: 'jpeg', quality: 74 })
 
-// 刷新恢复：施工状态存 localStorage，重进步行应仍是 3/3
+// 刷新恢复：施工状态存 localStorage，进港即 WALK（§306）应仍是 3/3
 await page.reload({ waitUntil: 'load' })
 await page.waitForTimeout(20000)
-await page.getByRole('button', { name: /步行进入港区/ }).click({ timeout: 8000 })
+await page.waitForFunction(() => window.__game.getState().cameraMode === 'WALK', null, { timeout: 60000 })
 await page.waitForTimeout(2400)
 const restored = await page.evaluate(() => ({
   progress: document.body.innerText.match(/([0-3])\/3/)?.[0] ?? null,

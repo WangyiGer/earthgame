@@ -11,7 +11,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
 await page.goto(`http://127.0.0.1:${PORT}/?view=port`, { waitUntil: 'load' })
 await page.waitForTimeout(18000)
-await page.getByRole('button', { name: /步行进入港区/ }).click({ timeout: 8000 })
+await page.waitForFunction(() => window.__game.getState().cameraMode === 'WALK', null, { timeout: 60000 })
 await page.waitForTimeout(2500)
 const out = await page.evaluate(() => ({
   reticle: !!document.querySelector('[data-testid="walk-reticle-layer"]'),
