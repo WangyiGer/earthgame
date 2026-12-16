@@ -6093,3 +6093,11 @@ $env:CARGO_BUILD_JOBS='1'
 
 - 仍未做：施工队排队 / 建造耗时 / 计入正式存档（施工进度仍在 `localStorage: earthgame.portConstruction.v1`，跨会话恢复 builtAt=0）；重置不退款。
 - 改了 `src` 与 `dist` 后已装桌面 exe 会落后，需增量重打 MSVC 桌面 exe（见 §303）。
+
+
+## §303 桌面版增量重打：同步 §302（2026-12-16）
+
+- 命令：同 §301 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=D:\earthgame-cargo-target` + `CARGO_BUILD_JOBS=2`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild302.log`。
+- 结果：`Finished release profile in 1m 07s` → `earthgame.exe` 774,003,712 B（2026-12-16 15:26:47），sha256 `02733677801F5176A01AAE6F4C26E4CDEBB08EB9BE3F2023C1DF9DF91C1BEC6B`。
+- 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致），桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。
+- 与 §301 旧 exe 相比只含 §302 源码 / 新 dist（港区施工扣费）；未实际启动桌面 exe 验证（避免抢占屏幕），功能验收以 `vite preview` 生产包无头 Chromium 为准。
