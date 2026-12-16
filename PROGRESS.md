@@ -6137,3 +6137,10 @@ $env:CARGO_BUILD_JOBS='1'
 - 本次只改港区视图（`?view=port`）；地球宏观轨道场景未动（仍按 §275 不放建筑群）。若要回退：去掉 `PortScene` 的 `full` 即可恢复三件设施版本。
 - 海面暂时没有真实反射/阴影投影（平面反射在低端 GPU 上代价高）；后续若加，走「分段混合反射」而不是全屏 Reflector。
 - 已装桌面 exe 落后于本次源码，见 §305。
+
+## §305 桌面版增量重打：同步 §304（2026-12-16）
+
+- 命令：同 §303 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=D:\earthgame-cargo-target` + `CARGO_BUILD_JOBS=2`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild304.log`，`Finished release profile in 1m 05s`。
+- 结果：`earthgame.exe` 774,012,928 B（2026-12-16 16:11:14），sha256 `DE590EE53BEDFED8DE137D51ED70F3A5B88D28CB9544CE073D4CB9DE6C4F2D13`。
+- 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致）；桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。内含 §304 新港区外观。
+- 未启动桌面 exe（避免抢占屏幕），验收以 `vite preview :4173` 生产包无头 Chromium 为准（见 §304）。
