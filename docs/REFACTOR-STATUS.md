@@ -366,3 +366,11 @@
 - `package.json` 新增 `"capture": "node scripts/visual/capture.mjs"`。
 - 无头验收：实跑 `title port polar`、`earth ignition` 两批共 8 张图 `errors=0 warnings=0`；`title.jpg`（1600×900 标题/存档/加载条完整）、`earth-day/night.jpg`（地球直径约 58% 视口高，昼面大陆云层清晰、夜面城灯与喷流分层）、`ignition-a.jpg`（2.35:1 遮幅 + 左上点火序列面板 + 引擎塔近景）均人工 Read 复核。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：港区建筑雪檐 / 冰挂 / 穹顶积雪（2026-12-18）
+
+- 问题：`?view=port` 出生点正对太空电梯气闸楼（`port-ark-airlock`）与储罩穹顶（`port-ark-dome-b`），GLB 白墙与灰穹顶在冰原上完全无雪、无冰凌，像新建样板房；与《流浪地球》−54℃ 冰封港区质感脱节。
+- 新增 `src/three/portUegSnow.tsx`：共享雪材质（`#f2f8fc`、emissive `#a8c8dc` 0.2）与冰挂材质（半透明 `#cfe8f5`），提供 `SnowEave`（四边雪檐 + 正面雪堆球 Instances + 檐口锥形冰挂 Instances，`side` 支持 GLB 前脸朝向 ±Z）与 `SnowDome`（贴合穹壳的白色雪帽球冠 + 12 个檐边雪堆 Instances）；全部 `raycast={() => null}` 不带碰撞。
+- 接入点：`PortArk.tsx` 按 GLB 建筑类型挂接——`airlock`（w12.8 d10.2 y9.3，26 根冰挂）、`hangar`（y9.62，`side=-1`，实测檐口 z=-10m）、`shed`（y7.35）、`dome-a/b`（雪帽 cap 0.24/0.26，球心 y4.05，按 footprint 半径）；`portUegBuildings.tsx` 的 CommandCenter / Barracks / FieldHospital / OperationsAnnex / Armory 与 `portUegLogistics.tsx` 的 Warehouse 同步加雪檐，覆盖 UEG 基地核心区箱体建筑。
+- 无头验收：`node scripts/visual/capture.mjs port` `errors=0 warnings=0`；`screenshots/visual/port.jpg` 中气闸楼顶出现连续积雪层与下垂冰挂，右侧穹顶顶部出现雪帽与檐边雪堆，地面雪包—建筑屋顶—远景冰原形成连续冬季层次；冰挂不遮挡门洞与交互路径（仅 y>9m 檐口装饰）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

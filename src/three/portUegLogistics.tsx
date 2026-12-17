@@ -12,6 +12,7 @@ import { type UegBaseBuilding } from './earthPortLayout'
 import { BlinkDot } from './models/Greebles'
 import { StaticMerge, box, type Part } from './port/StaticMerge'
 import { Antenna, Floodlight, HazardBand, MAT, SearchBeam, SignMaterial, WindowStrip, getHazardMaterial } from './portUegKit'
+import { SnowEave } from './portUegSnow'
 
 export function HangarBlock({ b, name, big = false }: { b: UegBaseBuilding; name: string; big?: boolean }) {
   const w = b.size[0]
@@ -182,6 +183,7 @@ export function Warehouse({ b }: { b: UegBaseBuilding }) {
         <boxGeometry args={[w * 0.7, 0.55, d * 0.55]} />
         <primitive object={MAT.steel} attach="material" />
       </mesh>
+      <SnowEave w={w} d={d} y={h + 0.4} seed={29} icicles={16} lumps={5} />
       <BlinkDot position={[w * 0.3, h + 0.85, d / 2]} color="#ff3b30" size={0.1} speed={2.5} />
     </group>
   )

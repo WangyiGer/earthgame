@@ -11,6 +11,7 @@ import { type UegBaseBuilding } from './earthPortLayout'
 import { BlinkDot } from './models/Greebles'
 import { StaticMerge, box, cyl, sphere, type Part } from './port/StaticMerge'
 import { Antenna, FlagMaterial, Floodlight, GlowStrip, HazardBand, MAT, RADIAL_LINES, SatelliteDish, SearchBeam, SignMaterial, UegEmblemMaterial, WindowStrip, getHazardMaterial } from './portUegKit'
+import { SnowEave } from './portUegSnow'
 
 export function UegGround() {
   return (
@@ -183,6 +184,7 @@ export function CommandCenter({ b }: { b: UegBaseBuilding }) {
   return (
     <group name="ueg-command" position={[b.x, 0, b.z]} rotation={[0, b.yaw, 0]}>
       <StaticMerge parts={parts} />
+      <SnowEave w={w} d={d} y={h + 0.5} seed={11} icicles={18} lumps={6} />
       <mesh position={[0, 3.4, d / 2 + 1.28]}>
         <planeGeometry args={[6.4, 1.6]} />
         <SignMaterial />
@@ -220,6 +222,7 @@ export function Barracks({ b, label }: { b: UegBaseBuilding; label?: string }) {
         <boxGeometry args={[w * 0.86, 0.3, d * 0.82]} />
         <primitive object={MAT.steelDark} attach="material" />
       </mesh>
+      <SnowEave w={w} d={d} y={h + 0.4} seed={13} icicles={14} lumps={5} />
       {[-5.5, 0, 5.5].map((x) => (
         <mesh key={x} position={[x, h + 0.6, 0]} castShadow>
           <boxGeometry args={[1.4, 0.7, 1.0]} />
@@ -260,6 +263,7 @@ export function FieldHospital({ b }: { b: UegBaseBuilding }) {
       <mesh position={[0, h + 0.47, 0]} rotation={[-Math.PI / 2, 0, 0]} material={MAT.red} raycast={() => null}>
         <planeGeometry args={[0.8, 5.2]} />
       </mesh>
+      <SnowEave w={w} d={d} y={h + 0.4} seed={17} icicles={12} lumps={4} />
       <WindowStrip position={[0, 1.55, d / 2 + 0.03]} size={[w * 0.58, 0.7, 0.07]} />
       {/* 入口雨棚与担架坡道 */}
       <mesh position={[0, 2.2, d / 2 + 1.05]} castShadow>
@@ -301,6 +305,7 @@ export function OperationsAnnex({ b }: { b: UegBaseBuilding }) {
   return (
     <group name="ueg-operations" position={[b.x, 0, b.z]} rotation={[0, b.yaw, 0]}>
       <StaticMerge parts={parts} />
+      <SnowEave w={w} d={d} y={h + 0.42} seed={19} icicles={14} lumps={5} />
       <SatelliteDish position={[2.9, h + 0.5, -2.2]} radius={0.85} yaw={-0.7} />
       <Antenna position={[-3.6, h + 0.5, 2.0]} height={4.2} />
       <Floodlight position={[-w * 0.4, 0, d / 2 + 0.5]} height={5.8} />
@@ -337,6 +342,7 @@ export function Armory({ b }: { b: UegBaseBuilding }) {
         <boxGeometry args={[w * 0.94, 0.35, d * 0.9]} />
         <primitive object={MAT.olive} attach="material" />
       </mesh>
+      <SnowEave w={w} d={d} y={h + 0.42} seed={23} icicles={10} lumps={3} />
       <HazardBand position={[0, 1.05, d / 2 + 0.06]} size={[w * 0.72, 0.32, 0.04]} />
       <mesh position={[0, 2.25, d / 2 + 0.05]} material={MAT.glass} raycast={() => null}>
         <boxGeometry args={[2.4, 0.5, 0.06]} />

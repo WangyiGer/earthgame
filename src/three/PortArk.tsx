@@ -17,6 +17,7 @@ import { useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { PortBuilding } from './earthPortLayout'
 import type { PortBuildingModel } from './portBuildingModels'
+import { SnowDome, SnowEave } from './portUegSnow'
 
 export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuildingModel }) {
   const { scene } = useGLTF(model.glb)
@@ -55,6 +56,25 @@ export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuil
       }}
     >
       <primitive object={object} />
+      {/* 冰封港区冬季细节：GLB 机库檐口（实测檐高≈9.6m、前脸 z≈10m）与棚屋双坡檐口（≈7.3m）积雪冰挂 */}
+      {b.kind === 'airlock' && (
+        <SnowEave w={12.8} d={10.2} y={9.3} seed={47} icicles={26} lumps={7} />
+      )}
+      {b.kind === 'dome' && (
+        <SnowDome
+          rx={b.size[0] / 2 - 0.05}
+          ry={Math.max(4, b.size[1] - 3.95)}
+          baseY={4.05}
+          cap={b.id === 'dome-a' ? 0.24 : 0.26}
+          seed={b.id === 'dome-a' ? 51 : 53}
+        />
+      )}
+      {b.kind === 'hangar' && (
+        <SnowEave w={b.size[0] + 0.6} d={b.size[2] + 2.2} y={9.62} seed={41} icicles={24} lumps={8} side={-1} />
+      )}
+      {b.kind === 'shed' && (
+        <SnowEave w={b.size[0] + 0.5} d={b.size[2] + 0.6} y={7.35} seed={43} icicles={16} lumps={6} />
+      )}
     </group>
   )
 }
