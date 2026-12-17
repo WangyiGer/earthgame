@@ -346,3 +346,9 @@
 - 改法：`PLUME_LEN 0.5→0.34`、`BASE_EXTENT 0.34→0.22`（`QUAD_EXTENT 1.15→0.77`，面积约降 55%）；片元 `nightBoost mix(1.18,0.58,vDay) → mix(1.0,0.42,vDay)`、alpha 系数 `0.78→0.72`。陆地掩码采样 / 12000 点 / 900 簇 / 点火进度逻辑不变。
 - 无头验收：`shot-film-earth.mjs` `errors=0`，`film-earth-day.jpg` / `film-earth-night.jpg` / `film-earth-hud.jpg` 更新——昼面北美/南美轮廓与云层清晰，蓝白喷流退成贴着大陆的细绒；夜面城灯与喷流层次分明。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 3 续：港区低空云层改水平层状采样（2026-12-18）
+
+- `PortEnvironment.tsx` `SKY_FRAG`：薄云从透视投影采样 `dir.xz/(h+0.22)` 改为「方位角 × 仰角」`vec2(az*1.35, h*8.5)` 的 fbm 层状卷云（band 0.012–0.44，opacity 0.72→0.78）；旧采样在地平线附近被强透视拉伸成斜向浅色长条，容易被误读为镜头反光。天空底色、日晕、星点与海面反射共用函数未动。
+- 无头验收：`shot-port-check.mjs` `errors=0`，`screenshots/refactor-port.jpg` 更新——天空过渡更平顺，云层退为低空柔和层云，建筑/火箭/落位坪主体不变。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

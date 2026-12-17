@@ -101,17 +101,20 @@ void main() {
   float h = dir.y;
   vec3 col = skyBase(dir);
 
-  // 低空薄云带：朝日一侧被余晖打亮成暖橙，背日一侧压成蓝灰
-  float band = smoothstep(0.012, 0.085, h) * (1.0 - smoothstep(0.24, 0.52, h));
+  // 低空薄云带：朝日一侧被余晖打亮成暖橙，背日一侧压成蓝灰。
+  // 用「方位角 × 仰角」采样而非透视投影 dir.xz/(h+0.22)：后者近地平线被强透视拉伸，
+  // 会在天空切出斜向浅色长条（读作镜头反光/灯柱而非云）。现在云层沿水平方向成层状卷云。
+  float band = smoothstep(0.012, 0.07, h) * (1.0 - smoothstep(0.20, 0.44, h));
   if (band > 0.001) {
-    vec2 uv = dir.xz / (max(h, 0.02) + 0.22);
-    float c1 = fbm(uv * 1.30 + vec2(uTime * 0.004, 0.0));
-    float c2 = fbm(uv * 3.10 - vec2(uTime * 0.007, 3.7));
-    float dens = smoothstep(0.44, 0.72, c1) * (0.62 + 0.38 * c2);
+    float az = atan(dir.z, dir.x);
+    vec2 cuv = vec2(az * 1.35 + uTime * 0.003, h * 8.5);
+    float c1 = fbm(cuv * vec2(1.4, 1.0) + vec2(0.0, 3.1));
+    float c2 = fbm(cuv * vec2(3.6, 2.1) - vec2(uTime * 0.006, 1.7));
+    float dens = smoothstep(0.43, 0.74, c1) * (0.55 + 0.45 * c2);
     float glow = pow(sunAzimuthWeight(dir), 2.6);
     vec3 lit = mix(vec3(0.075, 0.115, 0.175), vec3(0.86, 0.42, 0.24), glow * 0.85);
     lit = mix(lit, vec3(0.92, 0.76, 0.62), pow(sunAzimuthWeight(dir), 10.0) * 0.42);
-    col = mix(col, lit, clamp(dens * band * 0.72, 0.0, 1.0));
+    col = mix(col, lit, clamp(dens * band * 0.78, 0.0, 1.0));
   }
 
   // 高空星点：只在高仰角且远离太阳处若隐若现
