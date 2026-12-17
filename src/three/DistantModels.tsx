@@ -27,7 +27,8 @@ export function DistantEngine({ rotY = 0, color = '#80c8ff', lit = true, role = 
     kRef.current += (target - kRef.current) * Math.min(1, delta * 3.2)
     const k = kRef.current
     const kc = Math.min(k, 1) // 不透明度不超 1
-    if (glowRef.current) glowRef.current.opacity = 0.55 * kc
+    // 未点火时保留 20% 待命指示灯，避免俯瞰视角下只剩一坨黑色金属
+    if (glowRef.current) glowRef.current.opacity = 0.55 * Math.max(kc, 0.2)
     if (haloRef.current) haloRef.current.opacity = 0.4 * kc
     if (coreRef.current) coreRef.current.opacity = 0.85 * kc
     // 光柱随增益过冲拉伸（0→全高暴涨 → 过冲 1.3 → 回落）
@@ -36,10 +37,10 @@ export function DistantEngine({ rotY = 0, color = '#80c8ff', lit = true, role = 
 
   return (
     <group rotation={[0, rotY, 0]}>
-      {/* 喷口基座 */}
+      {/* 喷口基座：冷灰蓝金属 + 微弱冷色自发光，远景里读作"冰原上的发动机基座"而非黑块 */}
       <mesh position={[0, 0.1, 0]}>
-        <cylinderGeometry args={[0.26, 0.42, 0.2, 8]} />
-        <meshStandardMaterial color="#3a4a55" metalness={0.75} roughness={0.4} />
+        <cylinderGeometry args={[0.22, 0.36, 0.18, 8]} />
+        <meshStandardMaterial color="#7b93a6" metalness={0.65} roughness={0.38} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.5} />
       </mesh>
       {/* 点火辉光圈 */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.22, 0]}>
@@ -117,8 +118,8 @@ export function DistantSteering({ rotY = 0, color = '#80c8ff' }: { rotY?: number
   return (
     <group rotation={[0, rotY, 0]}>
       <mesh position={[0, 0.08, 0]}>
-        <cylinderGeometry args={[0.3, 0.36, 0.16, 10]} />
-        <meshStandardMaterial color="#3a4a55" metalness={0.7} roughness={0.45} />
+        <cylinderGeometry args={[0.26, 0.32, 0.14, 10]} />
+        <meshStandardMaterial color="#7b93a6" metalness={0.65} roughness={0.4} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.5} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.18, 0]}>
         <ringGeometry args={[0.18, 0.38, 20]} />

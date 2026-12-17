@@ -55,3 +55,4 @@
 - 冰封地球贴图同步到 `rocket/ApproachEarth.tsx`（升空接近）与 `StationInteriorFX.tsx` 舷窗地球，保持全场景同一颗冰封地球；抵达运镜起点改为斜向 `(18,44,124)` 增加侧向弧线感。
 - 深空背景幕布：新增 `src/three/earth/DeepSpaceBackdrop.tsx`（半径 400 BackSide 球壳 + 程序化星云 shader：深蓝底 / 水平银河带 / 低频星云团 / 暗颗粒抖动；线性空间暗值以适配 PostFX 输出编码；depthWrite/Test 关闭、renderOrder -100、不拾取），挂载在 `EarthScene` 的 `<Stars>` 之前。
 - 极光冷蓝化：`Aurora.tsx` 太阳系极光由翠绿 `#66e8a8` 改为冷青蓝 `#5fd8ff`，两层帷幕不透明度 0.5/0.3→0.34/0.2（比邻星橙红保留），与冰封地球/蓝白喷流统一色调。
+- 远景发动机基座去黑块：`DistantModels.tsx` 中 `DistantEngine` 喷口基座与 `DistantSteering` 圆盘改为冷灰蓝金属 `#7b93a6` + 冷色自发光 `#2c6f9e`（0.5），并略微缩小；`DistantEngine` 未点火时点火辉光圈保留 20% 待命亮度，俯瞰视角不再出现一坨坨黑色金属块。
