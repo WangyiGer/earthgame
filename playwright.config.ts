@@ -11,8 +11,8 @@ export default defineConfig({
   use: {
     /** dev server（import.meta.env.DEV → __game / __playerTeleport / __r3info 调试钩子可用） */
     baseURL: 'http://127.0.0.1:5190',
-    /** 用系统已装 Chrome，跳过 playwright CDN 浏览器下载（网络不稳定时必挂） */
-    channel: 'chrome',
+    /** 用系统已装 Edge，跳过 playwright CDN 浏览器下载（网络不稳定时必挂） */
+    channel: 'msedge',
     viewport: { width: 1600, height: 900 },
     deviceScaleFactor: 2,
     trace: 'off',

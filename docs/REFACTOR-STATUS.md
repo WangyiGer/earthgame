@@ -205,3 +205,14 @@
 ### 验证（2026-12-18）
 - `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
 - 无头 Edge 1280×720（`.tmp/shot-frozen-city.mjs`，`?view=port` + `__playerTeleport(-48,-50)` + `__playerSetView(0.77,-0.02)`）：`frozenCity=true / meshes=31 / errors=0`；截图 `screenshots/frozen-city-view.jpg` 可见远处高塔、双球塔、倾斜残楼与雪丘在浅色地平线前形成冰封城市剪影。
+
+## 电影画面还原 · 阶段 7（部分）：可访问性语义回归测试 + E2E 浏览器统一（2026-12-18）
+
+- **新增 SSR 语义测试** `src/ui/__tests__/a11y-semantics.test.tsx`（4 条，零新增依赖）：用 `react-dom/server` + 轻量 mock store 验证：
+  - `HoloPanel` 具备 `data-testid="holo-panel"`、`role="dialog"`、`aria-modal`、`aria-labelledby` 与标题 id 关联、原生遮罩按钮 `aria-label="关闭轨道管理台"`，关闭态返回空串；
+  - `PauseOverlay` 不再渲染 `role="button"`，背景继续按钮带 `aria-label="点击继续游戏"`，并保留 `pause-save / pause-settings / pause-back-title` 三个 e2e 契约；
+  - `Button` 原语默认 `type="button"`，`sm/md/lg` 分别含 `h-8 / h-10 / h-12`。
+- **Playwright 配置**：`playwright.config.ts` `channel: 'chrome' → 'msedge'`，与 AGENTS.md 要求的系统 Edge 无头验证链路统一，避免无 Chrome 机器上 e2e 直接失败。
+
+### 验证（2026-12-18）
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 22 文件 **234 passed**（新增 4 条）；`npx vite build` 通过。
