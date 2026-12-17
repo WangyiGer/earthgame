@@ -15,6 +15,7 @@
     "format:check": "prettier --check src",
     "ci": "tsc -b && eslint src && vitest run --coverage",
     "preview": "vite preview",
+    "capture": "node scripts/visual/capture.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

@@ -358,3 +358,11 @@
 - `App.tsx` 地球 `cameraPosition [0,9.6,34]` → `[0,8.8,30.5]`（target 保持 `[0,1.25,0]`、fov 50、minDistance 18），`SceneCanvas.tsx` `EARTH_ARRIVE_TO` 同步改为 `(0,8.8,30.5)` 并更新注释；保持约 0.25 俯角比例不变，相机到目标距离 35.0→31.5。
 - 无头验收：`shot-film-earth.mjs` `errors=0`，`film-earth-day.jpg` / `film-earth-night.jpg` / `film-earth-hud.jpg` 更新——地球屏幕直径从约 51% 视口高提到约 58%，符合规划「≥55% 视口高」；HUD 仍可读，中央事件弹窗为首次教学提示。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 0：统一视觉截图管线 `scripts/visual/capture.mjs`（2026-12-18）
+
+- 问题：验收脚本散落在 `.tmp/shot-*.mjs`（未入库、各写各的视口/等待/截图路径/错误统计），换机器或清理 `.tmp` 后无法复现截图基线。
+- 新增 `scripts/visual/capture.mjs`：Playwright 无头系统 Edge + SwiftShader，9 个预设 `title / luna / earth / ignition / elevator / port / frozen-city / station / polar`，每个预设独立 page 隔离状态；5190 未启动时自动拉起 `npm run dev -- --host 127.0.0.1 --port 5190 --strictPort` 并在结束时关闭；支持 `--out=`、`--base=`、`--quality=` 与按名挑预设；输出 `screenshots/visual/<name>.jpg` 与 `summary.json`；把无头 Pointer Lock 不可用归为 warning，其余 console/pageerror 计入 `errors`，任一 error 退出码 1。
+- `package.json` 新增 `"capture": "node scripts/visual/capture.mjs"`。
+- 无头验收：实跑 `title port polar`、`earth ignition` 两批共 8 张图 `errors=0 warnings=0`；`title.jpg`（1600×900 标题/存档/加载条完整）、`earth-day/night.jpg`（地球直径约 58% 视口高，昼面大陆云层清晰、夜面城灯与喷流分层）、`ignition-a.jpg`（2.35:1 遮幅 + 左上点火序列面板 + 引擎塔近景）均人工 Read 复核。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
