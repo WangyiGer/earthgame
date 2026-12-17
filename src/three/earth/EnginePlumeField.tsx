@@ -4,6 +4,8 @@ import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { useGame } from '../../store/useStore'
 import { BUILDING_MAP } from '../../game/constants'
+import { SHARED_SUN_DIR } from './earthDayNight'
+import { radialGlowTexture } from './glowTexture'
 
 /**
  * 万机喷流场（《流浪地球》风格地球的核心视觉）
@@ -143,6 +145,7 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
           uAspect: { value: 16 / 9 },
           uPlumeLen: { value: PLUME_LEN },
           uTint: { value: new THREE.Color('#ffffff') },
+          uSunDir: { value: SHARED_SUN_DIR },
         },
         vertexShader: /* glsl */ `
           attribute float aSize;
@@ -152,13 +155,17 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
           uniform float uPointScale;
           uniform float uAspect;
           uniform float uPlumeLen;
+          uniform vec3 uSunDir;
           varying vec2 vDir;
           varying float vLit;
           varying float vHalf;
+          varying float vDay;
           void main() {
             vec4 mv = modelViewMatrix * vec4(position, 1.0);
             vec4 clip = projectionMatrix * mv;
-            vec3 radial = normalize(position);
+            // 每点轻微散布的喷射方向，避免所有光柱像激光一样完全笔直
+            vec3 jit = vec3(sin(aSeed * 91.7), cos(aSeed * 53.3), sin(aSeed * 37.1 + 1.7));
+            vec3 radial = normalize(normalize(position) + jit * 0.045);
             vec4 mvTip = modelViewMatrix * vec4(position + radial * uPlumeLen, 1.0);
             vec4 clipTip = projectionMatrix * mvTip;
             vec2 n0 = clip.xy / clip.w;
@@ -166,6 +173,10 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
             vec2 d = (n1 - n0) * vec2(uAspect, 1.0);
             vDir = length(d) > 1e-5 ? normalize(d) : vec2(0.0, 1.0);
             gl_Position = clip;
+            // 昼夜面因子：夜侧喷流更亮更蓝，昼侧略压低避免被亮地表吃掉
+            vec3 wN = normalize(mat3(modelMatrix) * normalize(position));
+            float dayT = dot(wN, normalize(uSunDir));
+            vDay = smoothstep(-0.18, 0.5, dayT);
             float E = (uPlumeLen + ${BASE_EXTENT.toFixed(2)} * 0.62) * aSize;
             vHalf = E * 0.5;
             gl_PointSize = E * uPointScale / max(0.1, -mv.z);
@@ -180,6 +191,7 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
           varying vec2 vDir;
           varying float vLit;
           varying float vHalf;
+          varying float vDay;
           void main() {
             if (vLit < 0.01) discard;
             vec2 p = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * 2.0 * vHalf;
@@ -209,7 +221,8 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
             vec3 col = mix(deep, cyan, clamp(energy * 1.05, 0.0, 1.0));
             col = mix(col, white, heat);
             col *= uTint;
-            float a = clamp(energy * vLit, 0.0, 1.35);
+            float nightBoost = mix(1.14, 0.72, vDay);
+            float a = clamp(energy * vLit * nightBoost, 0.0, 1.5);
             if (a < 0.012) discard;
             gl_FragColor = vec4(col * a, a);
           }
@@ -238,7 +251,31 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
     // 比邻星阶段：偏暖的等离子色调
     const starSystem = useGame.getState().starSystem
     ;(mat.uniforms.uTint.value as THREE.Color).set(starSystem === 'proxima' ? '#ffd8c2' : '#d8efff')
+    if (auraMatRef.current) auraMatRef.current.opacity = 0.08 + 0.14 * Math.min(1, litRef.current)
   })
 
-  return <points frustumCulled={false} geometry={geometry} material={material} raycast={() => null} />
+  const auraTex = useMemo(() => radialGlowTexture(), [])
+  const auraMatRef = useRef<THREE.SpriteMaterial>(null)
+
+  return (
+    <group>
+      <points frustumCulled={false} geometry={geometry} material={material} raycast={() => null} />
+      {/* 万机蓝光外晕：位于球心平面，被地球本体遮挡只露出轮廓外圈的光环 */}
+      {auraTex && (
+        <sprite scale={[radius * 4.8, radius * 4.8, 1]} raycast={() => null}>
+          <spriteMaterial
+            ref={auraMatRef}
+            map={auraTex}
+            color="#3aa8ff"
+            transparent
+            opacity={0.16}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            depthTest
+            toneMapped={false}
+          />
+        </sprite>
+      )}
+    </group>
+  )
 }

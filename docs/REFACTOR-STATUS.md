@@ -33,6 +33,7 @@
 - `EarthScene.tsx`：地球昼面压冷（`#b9d5ec`）、夜灯改冷白（`#d6ecff`），接入 `EnginePlumeField`。
 - `EarthAtmosphere.tsx`：昼侧/夜侧大气调蓝、rim 加宽加亮，外晕壳放大。
 - 标题屏：新增 `public/textures/start-earth-wandering.jpg`（《流浪地球》风格万机喷流地平线海报），`StartScreen.tsx` 用带顶部渐隐遮罩的 64vh 地平线图层 + 弧光外晕 + 冷蓝地平线辉光替换旧 CSS 地球临边。
+- 喷流场二次调优：接入 `SHARED_SUN_DIR` 做昼夜面分层（夜侧 ×1.14 / 昼侧 ×0.72），每点喷射方向加入确定性抖动避免激光般笔直，新增球心平面蓝色外晕 Sprite（被地球遮挡只露轮廓光环）；大气夜侧 rim 亮度 0.35→0.52。
 
 ## 未完成
 

@@ -66,7 +66,7 @@ export default function EarthAtmosphere({
           col = mix(col, uTermColor, term * 0.55);
 
           // 夜侧只留一圈很淡的冷蓝，昼侧给足散射
-          float alpha = rim * uIntensity * mix(0.35, 1.0, day);
+          float alpha = rim * uIntensity * mix(0.52, 1.0, day);
           gl_FragColor = vec4(col, alpha);
         }
       `,
