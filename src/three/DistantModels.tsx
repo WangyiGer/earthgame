@@ -28,9 +28,9 @@ export function DistantEngine({ rotY = 0, color = '#80c8ff', lit = true, role = 
     const k = kRef.current
     const kc = Math.min(k, 1) // 不透明度不超 1
     // 未点火时保留 20% 待命指示灯，避免俯瞰视角下只剩一坨黑色金属
-    if (glowRef.current) glowRef.current.opacity = 0.55 * Math.max(kc, 0.2)
-    if (haloRef.current) haloRef.current.opacity = 0.4 * kc
-    if (coreRef.current) coreRef.current.opacity = 0.85 * kc
+    if (glowRef.current) glowRef.current.opacity = 0.16 * Math.max(kc, 0.2)
+    if (haloRef.current) haloRef.current.opacity = 0.26 * kc
+    if (coreRef.current) coreRef.current.opacity = 0.62 * kc
     // 光柱随增益过冲拉伸（0→全高暴涨 → 过冲 1.3 → 回落）
     if (beamRef.current) beamRef.current.scale.y = 0.12 + 0.88 * Math.min(k, 1.35)
   })
@@ -39,23 +39,23 @@ export function DistantEngine({ rotY = 0, color = '#80c8ff', lit = true, role = 
     <group rotation={[0, rotY, 0]}>
       {/* 喷口基座：冷灰蓝金属 + 微弱冷色自发光，远景里读作"冰原上的发动机基座"而非黑块 */}
       <mesh position={[0, 0.1, 0]}>
-        <cylinderGeometry args={[0.22, 0.36, 0.18, 8]} />
-        <meshStandardMaterial color="#7b93a6" metalness={0.65} roughness={0.38} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.5} />
+        <cylinderGeometry args={[0.2, 0.3, 0.14, 8]} />
+        <meshStandardMaterial color="#7b93a6" metalness={0.65} roughness={0.38} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.22} />
       </mesh>
-      {/* 点火辉光圈 */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.22, 0]}>
-        <ringGeometry args={[0.14, 0.34, 20]} />
-        <meshBasicMaterial ref={glowRef} color={color} transparent opacity={lit ? 0.55 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      {/* 点火辉光圈：压成一道极细冷光圈，避免俯瞰时读成「圆形图标」 */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.18, 0]}>
+        <ringGeometry args={[0.2, 0.25, 20]} />
+        <meshBasicMaterial ref={glowRef} color={color} transparent opacity={lit ? 0.16 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      {/* 短光柱（外光晕 + 内亮芯），高约 1.7；外层 group 供过冲拉伸 */}
-      <group ref={beamRef} position={[0, 0.22, 0]}>
-        <mesh position={[0, 0.85, 0]}>
-          <cylinderGeometry args={[0.09, 0.22, 1.7, 10, 1, true]} />
-          <meshBasicMaterial ref={haloRef} color={color} transparent opacity={lit ? 0.4 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      {/* 细长等离子光柱（外柔晕 + 内亮芯），电影里是细芒而非白色粗钉 */}
+      <group ref={beamRef} position={[0, 0.18, 0]}>
+        <mesh position={[0, 0.95, 0]}>
+          <cylinderGeometry args={[0.055, 0.13, 1.9, 10, 1, true]} />
+          <meshBasicMaterial ref={haloRef} color={color} transparent opacity={lit ? 0.26 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
-        <mesh position={[0, 0.85, 0]}>
-          <cylinderGeometry args={[0.035, 0.09, 1.7, 8, 1, true]} />
-          <meshBasicMaterial ref={coreRef} color="#eaf6ff" transparent opacity={lit ? 0.85 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        <mesh position={[0, 0.95, 0]}>
+          <cylinderGeometry args={[0.016, 0.04, 1.9, 8, 1, true]} />
+          <meshBasicMaterial ref={coreRef} color="#dff2ff" transparent opacity={lit ? 0.62 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       </group>
     </group>
@@ -84,8 +84,8 @@ export function DistantElevator({ color = '#7fe9ff' }: { color?: string }) {
       </mesh>
       {/* 锚点辉光环 */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}>
-        <ringGeometry args={[0.3, 0.42, 24]} />
-        <meshBasicMaterial color={color} transparent opacity={0.7} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} />
+        <ringGeometry args={[0.34, 0.4, 24]} />
+        <meshBasicMaterial color={color} transparent opacity={0.35} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
       {/* 缆绳：实体细线 + 极淡光晕 */}
       <mesh position={[0, cableY, 0]}>
@@ -122,13 +122,13 @@ export function DistantSteering({ rotY = 0, color = '#80c8ff' }: { rotY?: number
         <meshStandardMaterial color="#7b93a6" metalness={0.65} roughness={0.4} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.5} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.18, 0]}>
-        <ringGeometry args={[0.18, 0.38, 20]} />
-        <meshBasicMaterial color={color} transparent opacity={0.45} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        <ringGeometry args={[0.22, 0.27, 20]} />
+        <meshBasicMaterial color={color} transparent opacity={0.14} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      {/* 切向短喷流（沿局部 -X） */}
-      <mesh position={[-0.75, 0.28, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.07, 0.18, 1.2, 8, 1, true]} />
-        <meshBasicMaterial color="#bfefff" transparent opacity={0.6} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      {/* 切向短喷流（沿局部 -X）：细长柔晕而非粗白钉 */}
+      <mesh position={[-0.72, 0.26, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <cylinderGeometry args={[0.03, 0.09, 1.1, 8, 1, true]} />
+        <meshBasicMaterial color="#bfefff" transparent opacity={0.34} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
     </group>
   )

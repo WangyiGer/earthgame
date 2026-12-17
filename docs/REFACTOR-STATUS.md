@@ -181,3 +181,13 @@
 ### 验证（2026-12-18）
 - `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
 - 无头 Edge：`shot-hud.mjs` 月面 HUD 正常、`errors=0`、`screenshots/refactor-hud.jpg`（新运载车在近景可见黑色车体 + 橙色警示条）；`shot-polar-check.mjs` 极地前哨正常、`errors=0`、`screenshots/refactor-polar.jpg`（极光明显收敛为暗冷青，月亮仍清晰）。
+
+## 电影画面还原 · 阶段 1 续：地球轨道观感精修（2026-12-18）
+
+- **万机喷流昼侧去白噪**（`src/three/earth/EnginePlumeField.tsx`）：昼面喷流亮度 `0.86 → 0.58`、白热核权重 `0.95 → 0.58` 且白度 `×0.34`、柱体加宽变柔（`w 0.034+0.07t → 0.042+0.115t`，淡出指数 1.35→1.15），夜侧略提亮到 1.18；解决白天地球喷流像「白色划痕」的问题，夜晚保留蓝白细芒。
+- **远景发动机去掉「圆形图标」感**（`src/three/DistantModels.tsx`）：`DistantEngine` 地面辉光环 0.14–0.34 / opacity 0.55 → 极细环 0.2–0.25 / opacity 0.16；喷口基座缩小并压暗自发光（0.5→0.22）；光柱由粗白钉改为 0.016–0.055 细芯 + 0.055–0.13 柔晕，透明度 0.62/0.26；`DistantSteering` 环与切向喷流同步收细；`DistantElevator` 锚点环压到 0.35。
+- **轨道环按需显示**（`src/three/EarthScene.tsx`）：`OrbitalRingDeco` 仅在玩家已建成 `earth_orbitalring`（达到总阶段）时渲染，未建时不再常显一圈「带 12 颗白方块」的科幻装饰环。
+
+### 验证（2026-12-18）
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
+- 无头 Edge 1600×900（`.tmp/shot-film-earth.mjs`）：`settled pos=(0.00,9.60,34.00) fov=50.0`、`__plumeStats {count:12000,clusters:900}`、r3 `calls 492 / triangles 557476`、`errors=0`；`screenshots/film-earth-hud.jpg` 中轨道环消失、喷流昼侧变冷蓝柔和、远景发动机不再读成圆形图标。

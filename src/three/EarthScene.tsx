@@ -426,10 +426,14 @@ function SteeringChain() {
 /** 赤道轨道环（绕地球的发光细环 + 节点船坞，在太空独立缓慢旋转） */
 function OrbitalRingDeco() {
   const ringRef = useRef<THREE.Group>(null)
+  const ringBuilt = useGame(
+    (s) => s.facilities.some((f) => f.defId === 'earth_orbitalring' && f.phase >= (BUILDING_MAP.earth_orbitalring?.phases ?? 1)),
+  )
   useFrame((_, delta) => {
     if (!ringRef.current) return
     ringRef.current.rotation.y += delta * 0.01
   })
+  if (!ringBuilt) return null
   return (
     <group ref={ringRef}>
       <mesh rotation={[Math.PI / 2, 0, 0]}>

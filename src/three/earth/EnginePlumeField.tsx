@@ -241,30 +241,32 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
             float r = length(uv);
 
             // 喷口：白热亮核 + 柔和青蓝光池
-            float bloom = exp(-r * r * 120.0) * 0.9;
-            float halo = exp(-r * r * 16.0) * 0.13;
+            float bloom = exp(-r * r * 120.0) * 0.72;
+            float halo = exp(-r * r * 16.0) * 0.11;
 
             // 沿屏幕径向的等离子柱（细长、根部收敛、向尖端淡出）
             float along = dot(uv, vDir);
             float across = dot(uv, vec2(-vDir.y, vDir.x));
-            float t = along / 0.86;
+            float t = along / 0.88;
             float inside = step(0.0, t) * step(t, 1.0);
-            float w = 0.034 + 0.07 * t;
-            float fade = pow(max(1.0 - t, 0.0), 1.35) * smoothstep(0.0, 0.04, t);
+            float w = 0.042 + 0.115 * t;
+            float fade = pow(max(1.0 - t, 0.0), 1.15) * smoothstep(0.0, 0.04, t);
             float plume = exp(-pow(across / w, 2.0) * 2.0) * inside * fade;
-            float core = exp(-pow(across / (w * 0.34), 2.0) * 3.0) * inside
-              * pow(max(1.0 - t, 0.0), 2.2) * smoothstep(0.0, 0.03, t);
+            float core = exp(-pow(across / (w * 0.32), 2.0) * 3.0) * inside
+              * pow(max(1.0 - t, 0.0), 2.0) * smoothstep(0.0, 0.03, t);
 
-            float energy = bloom + halo * 0.7 + plume * 0.82 + core * 0.95;
-            vec3 deep = vec3(0.06, 0.30, 1.0);
-            vec3 cyan = vec3(0.28, 0.70, 1.0);
-            vec3 white = vec3(0.84, 0.95, 1.0);
-            float heat = clamp(bloom * 0.9 + core * 0.95, 0.0, 1.0) * 0.42;
-            vec3 col = mix(deep, cyan, clamp(energy * 1.25, 0.0, 1.0));
+            float energy = bloom + halo * 0.7 + plume * 0.9 + core * 0.58;
+            vec3 deep = vec3(0.05, 0.26, 0.95);
+            vec3 cyan = vec3(0.24, 0.64, 1.0);
+            vec3 white = vec3(0.82, 0.94, 1.0);
+            // 昼侧把白热核压成冷蓝细芒（电影里白天看地球是蓝白柔光，不是白色划痕）
+            float dayMix = mix(1.0, 0.34, vDay);
+            float heat = clamp(bloom * 0.9 + core * 0.95, 0.0, 1.0) * 0.34 * dayMix;
+            vec3 col = mix(deep, cyan, clamp(energy * 1.2, 0.0, 1.0));
             col = mix(col, white, heat);
             col *= uTint;
-            float nightBoost = mix(1.15, 0.86, vDay);
-            float a = clamp(energy * vLit * nightBoost * 0.8, 0.0, 1.25);
+            float nightBoost = mix(1.18, 0.58, vDay);
+            float a = clamp(energy * vLit * nightBoost * 0.78, 0.0, 1.15);
             if (a < 0.012) discard;
             gl_FragColor = vec4(col * a, a);
           }
