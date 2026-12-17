@@ -35,20 +35,31 @@
 - 标题屏：新增 `public/textures/start-earth-wandering.jpg`（《流浪地球》风格万机喷流地平线海报），`StartScreen.tsx` 用带顶部渐隐遮罩的 64vh 地平线图层 + 弧光外晕 + 冷蓝地平线辉光替换旧 CSS 地球临边。
 - 喷流场二次调优：接入 `SHARED_SUN_DIR` 做昼夜面分层（夜侧 ×1.14 / 昼侧 ×0.72），每点喷射方向加入确定性抖动避免激光般笔直，新增球心平面蓝色外晕 Sprite（被地球遮挡只露轮廓光环）；大气夜侧 rim 亮度 0.35→0.52。
 
+## 阶段 4 · 3D 大文件拆分（2026-12-18）
+
+- `src/three/models/Models.tsx`（3,254 行 / 133KB）按题材拆为 5 个模块，行为与对外导入面保持不变（`Models.tsx` 统一再导出全部模型组件）：
+  - `models/modelKit.tsx`：`ModelProps` / `ModelComponent` 类型、`phaseInfo` 阶段进度、`bodyMat` / `metalMat` / `armorMat` / `warnMat` / `steelMat` 材质工厂、`WarnBar`。
+  - `models/orbitModels.tsx`：`SpaceStation` / `PlanetaryEngine` / `SpaceElevator` / `SteeringArray` / `OrbitalRing`。
+  - `models/earthIndustryModels.tsx`：`UndercityGate` / `AlloyWorks` / `ComponentPlant` / `CoolingTowers` / `DomeCity` / `MassDriver` / `SuperconductorLoop` / `MagnetShieldArray` / `DampenerBase` / `StorageDepot`。
+  - `models/lunarModels.tsx`：`LunaEngine` / `He3Excavator` / `FusionTokamak` / `SolarBlanket` / `BatteryBank` / `HabitatModule` / `IceDrill` / `RegolithPrinter` / `LunarShipyard`。
+  - `models/Models.tsx`（约 230 行 / 10.7KB）：`FallbackModel`、`MODEL_MAP`、`modelFor` 缩放缓存、`MODEL_LABEL_Y` / `MODEL_VISUAL_SCALE` / `visualScaleFor` 与全量再导出。
+- 拆分由脚本按「顶层声明依赖图」自动分组生成，只移动代码不改逻辑；`type` 导入按 `verbatimModuleSyntax` 写成 `import type`。
+
 ## 未完成
 
 - 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。
-- 阶段 4：`Models.tsx`（3,254 行）等 3D 文件拆分。
+- 阶段 4 其余大文件：`StationInterior.tsx`（78KB）、`models/Greebles.tsx`（64KB）、`ElevatorComplex.tsx`（60KB）、`PortUegBase.tsx`（52KB）、`LunaBaseExternal.tsx`（50KB）等 3D 文件仍为单文件。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
 - ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
 ## 门禁现状
 
 - `npx tsc -b`：0 错
-- `npx eslint src`：0 error / 77 warning
+- `npx eslint src`：0 error / 83 warning（模型拆分后新增 6 条 react-refresh 再导出告警）
 - `npx vitest run`：21 文件 229 passed
-- `npx vite build`：通过（约 18s）
+- `npx vite build`：通过（约 15s）
 - 无头 Chromium 启动屏：0 console error，`data-testid` 三项均存在，截图 `screenshots/refactor-start.jpg`
+- 模型拆分后无头回归（`shot-hud.mjs`）：启动屏正常，进入月面场景模型（空间电梯/基地设施/地球天空）正常渲染，console error = 0，截图 `screenshots/refactor-hud.jpg`
 - 冰封地球：新增 `public/textures/earth-day-frozen-4k.jpg`（由 4K 昼面贴图经大陆/冰盖掩码 + 亮度 LUT 重调色：冰封海洋淡蓝、大陆积雪冷灰蓝），`EarthBody` 换用该贴图并把材质底色调到 `#cfe2f2`；月面 `EarthSky` 同步换冰封贴图并下调自发光强度 1.2→0.86，保证两处地球外观一致。
 - 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。
 - 万机地面辉光壳：新增 `public/textures/earth-landmask-2k.png`（与 JS 采样同口径的陆地掩码），`EnginePlumeField` 内加一层半径 `R*1.0035` 的加法混合球壳（自定义 shader 采样掩码）：夜侧大陆叠冷蓝斑驳辉光 + 缓慢呼吸闪烁，随 `uLit` 点火进度与比邻星暖色调同步，单 draw call。
