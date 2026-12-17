@@ -323,6 +323,10 @@ function IgnitionHeroEngine() {
   if (kind !== 'ignition') return null
   return (
     <SurfacePlaced lon={IGNITION_ENGINE_SPOT.lon} lat={IGNITION_ENGINE_SPOT.lat} rotY={0}>
+      {/* 近景补光：暖橙检修泛光 + 冷蓝等离子反光，把塔基机械层次从剪影里拉出来 */}
+      <pointLight position={[0.8, 0.45, 0.45]} color="#ffc98f" intensity={8} distance={4.2} decay={1.8} />
+      <pointLight position={[-0.8, 0.6, -0.3]} color="#ffc98f" intensity={6} distance={4.2} decay={1.8} />
+      <pointLight position={[0.2, 1.5, 0.85]} color="#9fd8ff" intensity={5} distance={5.0} decay={1.8} />
       <group scale={0.11}>
         <EngineArk facility={deco('earth_engine')} color="#bfe8ff" cinematic />
       </group>

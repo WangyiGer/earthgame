@@ -275,3 +275,11 @@
 - **演出覆盖层**（`CinematicOverlay.tsx`）：地球轨道视图下 `ignition` 改为沉浸式——去掉 86% 暗底与白闪遮罩，点火序列日志面板收到左上角，把画面留给巨塔与光柱（月球/港区等其他视图仍走原暗底 UI）。
 - **无头验收**（`shot-ignition.mjs`，`errors=0`）：`__cine.kind=ignition`、`taken=true`、`cam=[4.78,2.73,6.97] fov=48.3`；`screenshots/ignition-closeup-a.jpg` 为塔基剪影 + 蓝白等离子光柱贯穿画面上缘，左上为点火序列面板；`ignition-closeup-b.jpg` 为抬头幕。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 2 续：点火近景「巨塔可读」精修（2026-12-18）
+
+- **火星去方块**（`greebleEnergy.tsx`）：`RisingSparks` 与 `CityLights` 的 `PointsMaterial` 此前无贴图，近景下渲染为白色方块（点火光柱两侧的「马赛克块」）；改用 `getSoftCircleTex()` 径向柔边贴图 + `alphaTest=0.01`，变为柔边光点散景（全局所有发动机火星受益）。
+- **机位后撤、塔基入画**（`cinematics.ts`）：`ignition` 机位由 ~1.55 退到 ~1.9，注视点从塔身中部压回塔基上方 0.7（fov 44→50），画面下 1/3 完整收进七腿收腰塔体与红色/橙色航灯，上 2/3 是冲出画框的蓝白等离子光柱。
+- **塔身泛光**（`EarthScene.IgnitionHeroEngine`）：新增 3 盏仅点火期间存在的点光源——暖橙检修泛光 ×2（intensity 8 / 6）+ 冷蓝等离子反光（5），塔体结构、肋条与底座层次从纯剪影中显出（首版 22/16/14 过曝成白柱，回调至 8/6/5）。
+- **无头验收**（`shot-ignition.mjs`，`errors=0`）：`screenshots/ignition-closeup-a.jpg` 显示米白重工业巨塔 + 蓝白通天光柱 + 柔边火星；`ignition-closeup-b.jpg` 为抬头幕；镜头结束后 `restoring` 归位正常。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
