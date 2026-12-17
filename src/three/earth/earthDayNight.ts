@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { SUN_POSITION } from './EarthSun'
 
 /**
  * 地球昼夜 · 相位 → 太阳方位映射（P1-6）
@@ -15,26 +14,31 @@ import { SUN_POSITION } from './EarthSun'
  *     背阳半球为夜侧，夜灯按 dot(sunDir, worldNormal) 掩码显现。
  */
 
-const NOON = new THREE.Vector3(...SUN_POSITION).normalize()
 const UP = new THREE.Vector3(0, 1, 0)
+/**
+ * 电影取景用「正午光向」：旧口径沿用 SUN_POSITION（x、z 均为负），
+ * 从默认轨道机位 (0, y, +z) 看过去太阳在地球背面 —— 正午相位也会看到夜面。
+ * 这里独立定义正午方向：相机前上方偏左来光，形成 3/4 受光面 + 右下晨昏线。
+ */
+const NOON_RIG = new THREE.Vector3(-0.55, 0.42, 0.72).normalize()
 /** 正午太阳的水平投影（绕 Y 轴扫日出/日落方位用） */
-const HORIZ = new THREE.Vector3(NOON.x, 0, NOON.z).normalize()
+const HORIZ = new THREE.Vector3(NOON_RIG.x, 0, NOON_RIG.z).normalize()
 
 /** 由相位求太阳单位方向（世界空间）。返回写入 out，避免每帧分配。 */
 export function earthSunDir(phase: number, out: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
   const p = ((phase % 1) + 1) % 1
   const day = p < 0.5
   const t = day ? p / 0.5 : (p - 0.5) / 0.5
-  // 高度角：昼半周期 0→顶→0；夜半周期沉到地平以下（-0.55 弧度等效，保持夜侧有微弱反光）
-  const elev = Math.sin(Math.PI * t) * (day ? 1 : -0.55)
+  // 高度角（弧度）：昼半周期 0→35°（斜上方来光，保留电影式晨昏线）→0；
+  // 夜半周期沉到地平以下（约 -30°，保留夜侧微弱冷色反光而非死黑）
+  const elev = Math.sin(Math.PI * t) * (day ? 0.62 : -0.52)
   // 方位角：正午 0，晨 -π/2，昏 +π/2（绕 Y 轴）
   const az = (t - 0.5) * Math.PI
   const horiz = HORIZ.clone().applyAxisAngle(UP, az)
-  const el = THREE.MathUtils.clamp(elev, -1, 1)
   out
     .copy(horiz)
-    .multiplyScalar(Math.cos(Math.asin(el)))
-    .addScaledVector(UP, el)
+    .multiplyScalar(Math.cos(elev))
+    .addScaledVector(UP, Math.sin(elev))
   return out.normalize()
 }
 
@@ -47,7 +51,7 @@ export function earthSunDir(phase: number, out: THREE.Vector3 = new THREE.Vector
  * （uniform `value` 传引用即可，无需逐帧拷贝），保证多视角下受光半球、辉光
  * 分区、夜灯熄灭三处严格对齐。
  */
-export const SHARED_SUN_DIR = new THREE.Vector3(...SUN_POSITION).normalize()
+export const SHARED_SUN_DIR = new THREE.Vector3(NOON_RIG.x, NOON_RIG.y, NOON_RIG.z).normalize()
 
 /** 用当前相位推进共享太阳方向；返回 SHARED_SUN_DIR 便于链式读取。 */
 export function syncSharedSunDir(phase: number): THREE.Vector3 {

@@ -135,3 +135,18 @@
 - **`src/ui` 其余 18 个文件批量令牌化（阶段 3 收尾）**：`TechTreePanel`（15→0，状态卡片/SVG 连线/确认弹窗改用 `gold-2` / `line-strong` / `surface` / `violet` / `bg` 与 `var(--color-*)`）、`CornerPanels`（8→0；注意 `Row color` 接收的是 Tailwind class 而非 inline 色值，改为 `text-gold` / `text-ink-faint`）、`HoloPanel` / `ShowroomUI` / `PressurePanel` / `Crosshair` / `PlayerHUD` / `InteractPrompt` / `BootOverlay` / `SceneTransitionOverlay` / `StartScreen` / `PortBearingHUD` / `ShipBearingHUD` / `PortViewUI` / `CinematicOverlay` / `LaunchHaze` / `ProgressBar` / `ElevatorRideHUD` / `BuildMenu` 注释全部处理；`${accent}22` / `${accent}33` 透明度拼接改为 `color-mix(in srgb, … N%, transparent)`；SVG 的 `#rrggbbaa` 后缀拆为 `strokeOpacity` / `fillOpacity`；`index.css` 新增 `--color-accent-deep: #0d7fa8`（进度条渐变起点）。
   - 门禁：`tsc` 0 错、`eslint` 0 error / 80 warning、`vitest` 21 文件 230 passed、`vite build` 通过（12.9s）。
   - 无头回归：`shot-hud.mjs`（启动屏 `StartScreen` + 月面 HUD/资源面板，`hudDom` 三项正常，`errors=0`，`screenshots/refactor-start2.jpg`、`screenshots/refactor-hud.jpg`）；`shot-polar-check.mjs`（极地前哨，`errors=0`，`screenshots/refactor-polar.jpg`）；`shot-port-check.mjs`（港区 40 个命名节点在场，`errors=0`，`screenshots/refactor-port.jpg`）。
+
+## 电影画面还原 · 阶段 1：地球轨道主画面（2026-12-18）
+
+目标：对齐《流浪地球》/《流浪地球 2》的冰封地球轨道镜头（地球占屏 ≥50%、斜上方电影光、薄大气边、大陆万机喷流、克制 HUD）。
+
+- **取景**：`App.tsx` 地球机位 `(0,15,46) → (0,9.6,34)`、`target (0,1.25,0)`、`minDistance 18`，fov 50 下地球占屏约 52%，球体整体下移避开顶部 HUD；`SceneCanvas.tsx` `EarthArrivalRig` 同步改为 `(12,30,88) → (0,9.6,34)`、lookAt `(0,1.25,0)`。
+- **昼夜光照**：`earthDayNight.ts` 正午方向从 `SUN_POSITION`（位于默认机位背后，昼相位也看到夜面）解耦为前上偏左 `NOON_RIG (-0.55,0.42,0.72)`；高度角改为 0→35°→0（原 sin 直接落顶导致正午无晨昏线），夜半周期 -30°；`SHARED_SUN_DIR` 初值同步。主光 2.35→2.75、环境光 0.3→0.24。
+- **地球材质**：`EarthBody` 去掉 roughnessMap（消除海面大片镜面白斑）改哑光 `roughness 0.96`；`onBeforeCompile` 注入按饱和度压暗蓝海（`0.52/0.64/0.80`）保留白雪大陆反差；底图色 `#f3f8ff → #ffffff`，夜灯改暖色 `#ffd2a0` × 0.85；低/高云透明度 0.38/0.08 → 0.36/0.10、云色调灰蓝去纯白过曝；chunk 缓存键升 `earth-night-mask-v2`。
+- **大气层**：`EarthAtmosphere` 重写双壳：内层 `power 3.6 / intensity 0.76`、外层 `power 2.1 / intensity 0.15`，夜侧 alpha 压到 0.05（原夜侧仍有 52% 亮度形成整圈霓虹环）；`EarthScene` scale 1.06 → 1.034。
+- **万机喷流**：`EnginePlumeField` 重写：改用 `earth-landmask-2k.png` 灰度陆地掩码采样（不再用昼面贴图颜色猜测陆地），12000 点 / 900 工业带聚簇（高斯 σ 0.45–2.0°）+ 8% 主力大发动机；喷流光柱从 1.35 世界单位缩到 0.5（轨道尺度 10–16px 细芒），片元改归一化 quad 坐标避免点精灵裁剪、白热核 + 青蓝光池 + 渐变等离子柱；点火进度 0.34 → 首点火 0.58+ → 万机 1.0；移除旧版条纹地面辉光壳（南极掩码变成青色硬边帽）与外晕 4.8R→3.9R；DEV 暴露 `window.__plumeStats`。
+- **极光 / 城灯 / 轨道环**：移除 `EarthScene` 的 `Aurora` 圆柱帷幕（两极露出青色条纹桶状帽，与电影不符）；`EnvironmentCityLights` 城核心 sprite 尺寸 1.6–2.7 → 0.55–0.95、透明度 0.3→0.13、点径上限 11px→6px；`OrbitalRingDeco` 管径 0.06→0.035、opacity 0.85→0.22 去霓虹化。
+
+### 验证（2026-12-18）
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
+- 无头 Edge 1600×900（`.tmp/shot-film-earth.mjs`，SwiftShader）：进入地球后相机 `(0.00,9.60,34.00) fov 50.0`、`__plumeStats {count:12000, clusters:900, extent:1.15}`、r3 `calls 506 / triangles 560692`、`errors=0`；截图 `screenshots/film-earth-hud.jpg`（HUD 不遮球顶）、`film-earth-day.jpg`（正午 35° 斜光 3/4 受光面 + 晨昏线）、`film-earth-night.jpg`（夜面城灯细小、引擎蓝白喷流）。SwiftShader 帧率低，相位截图会滞后一帧，以相位日志为准。

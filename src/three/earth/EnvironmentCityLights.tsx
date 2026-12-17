@@ -61,7 +61,7 @@ const VERT = /* glsl */ `
     float dnNight = dnT * dnT * (3.0 - 2.0 * dnT);
     float maskK = mix(1.0, dnNight, uNightMask);
     vAlpha = k * (0.6 + 0.4 * tw) * (0.9 + 0.1 * relit) * maskK;
-    gl_PointSize = clamp(aSize * uPixelRatio * (260.0 / max(2.0, -mv.z)) * (1.0 + 0.9 * uBlue * relit), 1.0, 11.0);
+    gl_PointSize = clamp(aSize * uPixelRatio * (120.0 / max(2.0, -mv.z)) * (1.0 + 0.9 * uBlue * relit), 1.0, 6.0);
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -138,7 +138,7 @@ export default function EnvironmentCityLights() {
       const hr = EARTH_R * 1.015
       hubs.push({
         pos: [hr * Math.cos(hb) * Math.cos(hl), hr * Math.sin(hb), hr * Math.cos(hb) * Math.sin(hl)],
-        size: 1.6 + rnd() * 1.1,
+        size: 0.55 + rnd() * 0.4,
         delay: ignitionDelay(hl, hb),
       })
     }
@@ -159,7 +159,7 @@ export default function EnvironmentCityLights() {
         map: radialGlowTexture(),
         color: '#ffcf94',
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.13,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
@@ -201,7 +201,7 @@ export default function EnvironmentCityLights() {
       sprite.getWorldPosition(v)
       v.normalize()
       const night = NIGHT_MASK_ENABLED ? nightMaskFactor(v.dot(SHARED_SUN_DIR)) : 1
-      m.opacity = 0.3 * k * night * boost
+      m.opacity = 0.13 * k * night * boost
       m.color.set('#ffcf94').lerp(new THREE.Color('#bfe8ff'), earthLights.ignition * relit * 0.8)
     })
   })

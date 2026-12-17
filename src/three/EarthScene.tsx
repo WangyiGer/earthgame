@@ -15,7 +15,6 @@ import { Moon } from './MoonFlight'
 import SolarSky from './sky/SolarSky'
 import CinematicCamera from './CinematicCamera'
 import EnvironmentCityLights from './earth/EnvironmentCityLights'
-import Aurora from './earth/Aurora'
 import EarthLightsDirector from './earth/EarthLightsDirector'
 import StarStreaks from './earth/StarStreaks'
 import DeepSpaceBackdrop from './earth/DeepSpaceBackdrop'
@@ -74,6 +73,19 @@ function EarthBody({
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;\nuniform float uNightMask;\nvarying vec3 vDayNightNormal;')
         .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+  // 电影冰冻地球：压暗高饱和蓝海、保留白雪大陆，拉出海洋/陆地的明暗反差
+  {
+    vec3 dc = diffuseColor.rgb;
+    float mx = max(dc.r, max(dc.g, dc.b));
+    float mn = min(dc.r, min(dc.g, dc.b));
+    float sat = (mx - mn) / max(mx, 0.001);
+    float ocean = smoothstep(0.22, 0.48, sat);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.52, 0.64, 0.80), ocean);
+  }`,
+        )
+        .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
   float dnSunDot = dot(normalize(vDayNightNormal), uSunDir);
@@ -84,13 +96,12 @@ function EarthBody({
     },
     [sunDirUniform],
   )
-  const [dayMap, nightMap, cloudMap, cloudAlpha, normalMap, roughMap, bumpMap] = useTexture([
+  const [dayMap, nightMap, cloudMap, cloudAlpha, normalMap, bumpMap] = useTexture([
     T('earth-day-frozen-4k.jpg'),
     T('earth-night-4k-hi.jpg'),
     T('earth-clouds-4k-hi.jpg'),
     T('earth-clouds-alpha-2k.png'),
     T('earth_normal_2048.jpg'),
-    T('earth_roughness_2048.jpg'),
     T('earth_elev_bump_4096.jpg'),
   ])
   useMemo(() => {
@@ -100,10 +111,10 @@ function EarthBody({
     })
     cloudAlpha.colorSpace = THREE.NoColorSpace
     cloudAlpha.anisotropy = maxAniso
-    ;[normalMap, roughMap, bumpMap].forEach((t) => {
+    ;[normalMap, bumpMap].forEach((t) => {
       t.anisotropy = maxAniso
     })
-  }, [dayMap, nightMap, cloudMap, cloudAlpha, normalMap, roughMap, bumpMap, maxAniso])
+  }, [dayMap, nightMap, cloudMap, cloudAlpha, normalMap, bumpMap, maxAniso])
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -143,21 +154,20 @@ function EarthBody({
       >
         <sphereGeometry args={[R, 128, 96]} />
         <meshStandardMaterial
-          color="#cfe2f2"
+          color="#ffffff"
           map={dayMap}
           normalMap={normalMap}
-          normalScale={new THREE.Vector2(0.62, 0.62)}
+          normalScale={new THREE.Vector2(0.78, 0.78)}
           bumpMap={bumpMap}
-          bumpScale={0.055}
-          roughnessMap={roughMap}
-          roughness={1}
-          metalness={0.08}
+          bumpScale={0.06}
+          roughness={0.96}
+          metalness={0.02}
           emissiveMap={nightMap}
-          emissive={new THREE.Color('#d6ecff')}
-          emissiveIntensity={1.05}
+          emissive={new THREE.Color('#ffd2a0')}
+          emissiveIntensity={0.85}
           onBeforeCompile={compileNightMask}
           // 注入了自定义 uniform，必须自带缓存键，避免 three 复用标准材质程序丢 uniform
-          customProgramCacheKey={() => 'earth-night-mask'}
+          customProgramCacheKey={() => 'earth-night-mask-v2'}
         />
       </mesh>
       {/* 低云层：主云带，稍快自转，提供相对运动 */}
@@ -166,9 +176,9 @@ function EarthBody({
         <meshStandardMaterial
           map={cloudMap}
           alphaMap={cloudAlpha}
-          color="#dfe9f2"
+          color="#dbe9f8"
           transparent
-          opacity={0.38}
+          opacity={0.36}
           depthWrite={false}
           roughness={1}
           metalness={0}
@@ -180,9 +190,9 @@ function EarthBody({
         <meshStandardMaterial
           map={cloudMap}
           alphaMap={cloudAlpha}
-          color="#eaf3fb"
+          color="#e4eef9"
           transparent
-          opacity={0.08}
+          opacity={0.1}
           depthWrite={false}
           roughness={1}
           metalness={0}
@@ -200,7 +210,7 @@ function EarthBody({
           toneMapped={false}
         />
       </mesh>
-      <EarthAtmosphere radius={R} scale={1.06} />
+      <EarthAtmosphere radius={R} scale={1.034} />
     </group>
   )
 }
@@ -423,8 +433,8 @@ function OrbitalRingDeco() {
   return (
     <group ref={ringRef}>
       <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[R + 2.2, 0.06, 8, 128]} />
-        <meshBasicMaterial color="#35e0ff" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
+        <torusGeometry args={[R + 2.2, 0.035, 6, 128]} />
+        <meshBasicMaterial color="#9fd8ff" transparent opacity={0.22} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
       {Array.from({ length: 12 }).map((_, i) => {
         const a = (i / 12) * Math.PI * 2
@@ -520,7 +530,7 @@ export default function EarthScene() {
         ref={sunRef}
         target={sunTarget}
         position={[14, 26, 42]}
-        intensity={2.35}
+        intensity={2.75}
         color={starSystem === 'proxima' ? '#ffc0a8' : '#fff2dd'}
         castShadow
         shadow-mapSize-width={2048}
@@ -533,7 +543,7 @@ export default function EarthScene() {
         shadow-camera-bottom={-70}
         shadow-bias={-0.0004}
       />
-      <ambientLight intensity={0.3} color={starSystem === 'proxima' ? '#c8a0b0' : '#9fc6e8'} />
+      <ambientLight intensity={0.24} color={starSystem === 'proxima' ? '#c8a0b0' : '#9fc6e8'} />
       {/* 太阳本体：固定世界坐标，港区第一人称视角落在左上开阔天空；星空里必须看得见 */}
       <EarthSun />
       {/* 从太阳方向补一层暖色边缘光；主方向光仍跟随相机保证昼面可读 */}
@@ -582,8 +592,6 @@ export default function EarthScene() {
             <Suspense fallback={null}>
               {/* 装饰性全球城市灯光（纯氛围，不参与点击） */}
               <EnvironmentCityLights />
-              {/* B5 极光：两极帷幕（太阳系翠绿 / 比邻星橙红），随地球自转 */}
-              <Aurora />
               {/* 玩家建造的设施 */}
               <EarthFacilities />
             </Suspense>
