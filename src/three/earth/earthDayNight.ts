@@ -21,8 +21,8 @@ import * as THREE from 'three'
  * 这里独立定义正午方向：相机前上方偏左来光，形成 3/4 受光面 + 右下晨昏线。
  */
 const NOON_RIG = new THREE.Vector3(-0.55, 0.42, 0.72).normalize()
-/** 白昼太阳方位扫描：从晨侧偏前（-1.4 rad）扫到昏侧（+0.8 rad），正午落在 -0.3 rad（3/4 左上受光） */
-const DAY_PHI0 = -1.4
+/** 白昼太阳方位扫描：从晨侧偏前（-1.85 rad）扫到昏侧（+0.35 rad），正午落在 -0.75 rad（更侧向的 3/4 受光，云层与陆地起伏更立体） */
+const DAY_PHI0 = -1.85
 const DAY_SWEEP = 2.2
 
 /**

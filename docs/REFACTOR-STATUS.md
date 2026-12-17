@@ -260,3 +260,9 @@
 - `StationInteriorFX.tsx` 的 `station-dust-motes`（260 颗环廊/到站厅上空微尘）此前使用无贴图 `PointsMaterial`，在深色背景上渲染为白色小方块（`refactor-station.jpg` 残留方块点来源）。
 - 新增 32×32 径向渐变 `makeMoteTexture()` 柔边圆点贴图（卸载 dispose），size 0.022→0.026、opacity 0.46→0.42、alphaTest 0.01；站内只剩柔边蒸汽团与光斑，无方块噪点。
 - 无头 `shot-station.mjs`：`shot=ok`、`errors=0`；`screenshots/refactor-station.jpg` 更新。门禁：`tsc` 0 错、`eslint` 0 error、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 1 续 5：白昼正午光向改为更侧向的 3/4 光（2026-12-18）
+
+- `earthDayNight.ts`：`DAY_PHI0` -1.4→-1.85 rad（`DAY_SWEEP` 保持 2.2），正午方位 -0.3→-0.75 rad，太阳从左侧更低角度斜扫地球，告别「正面平光蓝球」。
+- 效果（`shot-film-earth.mjs`，`errors=0`）：`phase=0.25` 昼面左侧明亮受光、右侧形成清晰晨昏线与云层/地表阴影过渡，球体立体感明显增强；`phase=0.78` 夜面不受影响，右下大气辉光边缘更完整。
+- 门禁：`tsc` 0 错、`eslint` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过；`screenshots/film-earth-day.jpg`、`film-earth-night.jpg` 更新。
