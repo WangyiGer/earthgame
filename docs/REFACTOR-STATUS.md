@@ -68,6 +68,7 @@
   - `portLaunchKit.tsx`（169 行）：`V3` / `Mats` / 色调表 / `useMats` / `Glow` / 光柱 shader 与 `LightShaft` / 烟雾贴图与粒子数量常量。
   - `portLaunchRocket.tsx`（437 行）：`LaunchMount` / `LaunchVehicle` / `TOWER_LEVELS` / `ServiceTower` / `LaunchPadEffects`。
   - `portLaunchSiteProps.tsx`（217 行）：`FLOODLIGHTS` / `Floodlights` / `LightningMasts` / `FuelFarm` / `WaterTower` / `ControlBunker` / `CrawlerTransporter` / `CONTAINERS` / `Containers` / `Apron`。
+- `src/three/FirstPersonController.tsx`（822 行）再抽交互分发层 → `firstPersonInteract.ts`（126 行，`runInteraction(spec, notice)`，原内联在 `onKeyDown` 里的 E/F 交互动作分发：港区建造/发射/升降梯、全息台、气闸门开关、登月火箭、太空电梯与到站转移）；主文件 722 行（配置/碰撞层此前已拆到 `firstPersonConfig.ts`）。
 - `src/audio/sound.ts`（892 行 / 33KB，6 个调用方）拆为 2 个纯模块 + 634 行运行时入口（`export *` 统一再导出，外部 `from './audio/sound'` 导入不变）：
   - `audio/soundSpecs.ts`（218 行）：`SoundId` / `SoundBus` / `FilterSpec` / `ToneLayer` / `NoiseLayer` / `SoundLayer` / `SoundSpec` 类型与声明式音效表 `SOUND_SPECS`（纯数据，无 DOM）。
   - `audio/soundSpatial.ts`（60 行）：`SPATIAL` 参数 + `spatialGainAt` / `spatialDistanceAt` / `spatialPanAt` 三个纯数学函数（与 AudioContext 无关）。
@@ -97,7 +98,7 @@
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`，用户已明确不打安装包）与 e2e 入 CI。**2026-12-18 复核结论：暂不把 e2e 接入 CI**——
   - `e2e/station-interior.spec.ts` 与 `e2e/elevator-earth-station.spec.ts` 的坐标/链路已过期：前者仍用气闸门旧址 x≈-9.3（现 `STATION_AIRLOCK.x = 0.62`，到站厅改为蜂腰形、全息台移入 120° 控制舱）；后者依赖的地球地表 FPS / `__elevatorDoorPos` 已随「地球地表空间删除」下线（`startTravel('station-earth')` 直接 return，`FirstPersonController` 现只挂 luna / station / port 三处），现在的乘梯入口是地球轨道视图的「乘坐太空电梯」按钮。
   - 本机只能用 SwiftShader 无头软渲染：空间站场景实测 rAF ≈ **1 帧 / 20s**，`useFrame` 的 `dt` 被钳到 0.05 → 按 W 2.6s 只走 0.1 单位，靠按键长按位移/门动画（1.4s 全程、80% 才放行）的断言在无 GPU 环境不可能通过，入 CI 会稳定红灯。待有 GPU runner 或提供低配渲染开关后再重写并接入。
-- 阶段 4 其余大文件（2026-12-18 复核）：活跃源码中超过 800 行的只剩 `FirstPersonController.tsx`（822 行组件本体，大量 ref/useFrame 耦合单组件；配置/碰撞层已拆到 `firstPersonConfig.ts`）；其次 `StationInteriorFX.tsx` 708 行（未过阈值）。`Models.tsx` 题材模块现已细化到单模型文件（orbit/earthIndustry/lunar 各 barrel 13–15 行），`sound.ts` 634 行。另有 4 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行）、`ElevatorRideVisuals.tsx`（38KB / 981 行），暂不拆分，待确认是否清理。
+- 阶段 4 其余大文件（2026-12-18 复核）：**活跃源码已无超过 800 行的文件**（`FirstPersonController.tsx` 722 行，其次 `StationInteriorFX.tsx` 708 行）。`Models.tsx` 题材模块现已细化到单模型文件（orbit/earthIndustry/lunar 各 barrel 13–15 行），`sound.ts` 634 行。另有 4 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行）、`ElevatorRideVisuals.tsx`（38KB / 981 行），暂不拆分，待确认是否清理。
 - 阶段 5 的 Tauri 存档落盘：`tauri-plugin-fs`（或等价落盘方案；用户已明确不打安装包）。
 - ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
@@ -117,6 +118,7 @@
 - `FirstPersonController` 配置层拆出后无头回归（`shot-station.mjs` → `setView('station')`）：FPS 控制器正常激活（`gameState=FPS_ACTIVE`、`__stationSceneReady` 置位），站内渲染正常，console error = 0，截图 `screenshots/refactor-station.jpg`
 - `EarthPortIsland` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：`ueg-ground` 等 40 个命名节点在场、岛面建筑与陈设渲染一致，console error = 0，截图 `screenshots/refactor-port.jpg`
 - `PortLaunchSite` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：40 个命名节点（含 `port-launch-site`）在场，画面一致，console error = 0，截图 `screenshots/refactor-port.jpg`
+- `FirstPersonController` 交互分发拆出后：`tsc` 0 错、`eslint` 0 error / 80 warning、`vitest` 21 文件 230 passed、`vite build` 通过；无头 `probe-holo.mjs` 走真实按键路径（站内控制舱 `[E] 访问全息台` → 按 E → `holoPanelOpen = true`），console error = 0
 - `sound.ts` 与 3 个模型题材模块（orbitModels / earthIndustryModels / lunarModels）拆分后门禁：`tsc` 0 错、`eslint` 0 error / 80 warning、`vitest` 21 文件 230 passed、`vite build` 通过；无头回归 `shot-hud.mjs`（月面场景/任务面板/小地图正常，console error = 0，`screenshots/refactor-hud.jpg`）与 `shot-port-check.mjs`（`?view=port` 40 个命名节点在场，console error = 0，`screenshots/refactor-port.jpg`）
 - 拆分器 `.tmp/split_tsx.py` 修正两处跨组引用识别：按 strip 注释后的全文（含函数签名行与类型注解，如 `Mats` / `V3`）扫描未声明在本组内的顶层声明，避免签名里的类型引用漏 import 或漏提升导出
 - **H2 全息台交互点修复**：`INTERACTIONS.station` 里 `station-holotable` 仍是控制舱搬到 120° 舱室之前的旧坐标 `[-16.3, 0.26, 0]`（落在可行走域外，玩家永远触发不了）。现在 `stationLayout.ts` 新增单一来源 `STATION_HOLO_TABLE_U = 8.15` 与 `STATION_HOLO_TABLE_WORLD = cabinToWorld(CONTROL_CABIN, 8.15, 0)`，`StationCabins.tsx` 渲染、`STATION_CABIN_PROPS` 碰撞、`firstPersonConfig.ts` 交互三处共用；新增 vitest 回归（全息台交互点在控制舱内、桌旁 u−1.1 处 `stationAllows=true`、旧坐标在域外）。无头实测：站到控制舱 u=7.05 处 `playerPrompt = "[E] 访问全息台"`，按 E 后 `holoPanelOpen = true`，console error = 0
