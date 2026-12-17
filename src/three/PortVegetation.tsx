@@ -57,7 +57,7 @@ const MOUNDS = (() => {
         x: lawn.p[0] + (rnd() - 0.5) * (lawn.s[0] - 0.7),
         z: lawn.p[2] + (rnd() - 0.5) * (lawn.s[2] - 1.0),
         sx: 0.85 + rnd() * 0.85,
-        sy: 0.24 + rnd() * 0.24,
+        sy: 0.2 + rnd() * 0.2,
         sz: 1.1 + rnd() * 1.4,
         ry: rnd() * Math.PI,
         tone: Math.floor(rnd() * 3),
@@ -94,7 +94,7 @@ const GRASS = (() => {
   const out: FrostBlade[] = []
   for (let li = 0; li < LAWNS.length; li++) {
     const lawn = LAWNS[li]
-    const count = li < 2 ? 170 : 130
+    const count = li < 2 ? 84 : 64
     for (let i = 0; i < count; i++) {
       out.push({
         x: lawn.p[0] + (rnd() - 0.5) * (lawn.s[0] - 0.25),
@@ -107,7 +107,7 @@ const GRASS = (() => {
     }
   }
   // 外缘零散霜草：从雪堤缝里冒出来的枯根
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 34; i++) {
     const a = rnd() * Math.PI * 2
     const r = PORT_RADIUS - 10.5 - rnd() * 7
     out.push({
@@ -122,7 +122,7 @@ const GRASS = (() => {
   return out
 })()
 
-const FROST_HUES = ['#dbe8f3', '#edf5fb', '#cfdfec', '#f6fafd']
+const FROST_HUES = ['#e4eef7', '#f3f8fc', '#d9e7f2', '#f8fbfe']
 
 /* ---------------- 落雪粒子 ---------------- */
 
@@ -251,12 +251,12 @@ function makeGrassGeometry() {
     const s = Math.sin(a)
     const base = positions.length / 3
     const pts: [number, number, number][] = [
-      [-0.045, 0, 0],
-      [0.045, 0, 0],
-      [-0.028, 0.36, 0.02],
-      [0.028, 0.36, 0.02],
-      [-0.009, 0.72, 0.05],
-      [0.009, 0.72, 0.05],
+      [-0.085, 0, 0],
+      [0.085, 0, 0],
+      [-0.06, 0.36, 0.025],
+      [0.06, 0.36, 0.025],
+      [-0.02, 0.72, 0.07],
+      [0.02, 0.72, 0.07],
     ]
     for (const [x, y, z] of pts) positions.push(x * c, y, x * s + z)
     indices.push(
@@ -310,9 +310,11 @@ export default function PortVegetation() {
   )
   const grassMat = useMemo(
     () => new THREE.MeshStandardMaterial({
-      color: '#d7e6f2',
-      roughness: 0.88,
-      metalness: 0.02,
+      color: '#eef5fb',
+      emissive: '#a9c2d6',
+      emissiveIntensity: 0.22,
+      roughness: 0.94,
+      metalness: 0.01,
       side: THREE.DoubleSide,
     }),
     [],
@@ -350,7 +352,7 @@ export default function PortVegetation() {
     <group name="port-vegetation">
       {/* 雪丘：原树列位置 → 被风堆起的雪包（InstancedMesh） */}
       <Instances limit={DRIFTS.length} frustumCulled={false}>
-        <sphereGeometry args={[1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <sphereGeometry args={[1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <primitive object={snowMat} attach="material" />
         {DRIFTS.map((d, i) => (
           <Instance
@@ -383,7 +385,7 @@ export default function PortVegetation() {
 
       {/* 雪床上的起伏雪包：打散矩形雪壳的硬边 */}
       <Instances limit={MOUNDS.length} frustumCulled={false}>
-        <sphereGeometry args={[1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <sphereGeometry args={[1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <primitive object={snowMat} attach="material" />
         {MOUNDS.map((m, i) => (
           <Instance

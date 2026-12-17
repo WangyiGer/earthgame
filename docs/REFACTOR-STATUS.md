@@ -290,3 +290,9 @@
 - **过场电影遮幅**（`src/ui/CinematicOverlay.tsx`）：所有沉浸式过场（停止/全球/启航/heroEarth/地球点火）新增 2.35:1 上下黑边——两枚 `motion.div` 从 `height 0` 展开到 `5.5vh`（0.45s easeOut，`z-10 pointer-events-none`），标题/日志/台词/跳过提示在 `z-20` 保持可读；非沉浸式与终局/结束画面不遮幅。
 - **无头验收**（`shot-ignition.mjs`，`errors=0`）：`screenshots/ignition-closeup-a.jpg` 上下黑边成框、左上点火面板与左下台词清晰，`ignition-closeup-b.jpg` 结束归位后恢复常规 HUD 无黑边。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 3 续：港区雪丘圆滑化 + 霜草去“蓝刺”（2026-12-18）
+
+- `PortVegetation.tsx`：雪丘半球网格 12×8 / 10×6 → 20×12 / 18×10，雪包高度 0.24–0.48 → 0.20–0.40，轮廓由多边形扁盘变圆润；雪床霜草密度减半（170/130→84/64，外缘 90→34），叶片加宽（基 0.045→0.085、尖 0.009→0.02）并由深蓝尖刺改为带微弱自发光（`#a9c2d6` × 0.22）的霜白冰茎，颜色提亮。
+- 无头验收 `shot-port-check.mjs`：`errors=0`、`screenshots/refactor-port.jpg` 更新——前景雪包边缘顺滑，霜草由蓝刺变霜白短茎。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
