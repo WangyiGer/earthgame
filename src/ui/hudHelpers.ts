@@ -8,8 +8,10 @@ import { emergencyRepairCost, plannedRepairCost, plannedRepairDays } from '../ga
 import type { BuildingDef, Facility, GameState, PlanetId, ResourceKey } from '../game/types'
 import type { ChapterStep } from '../game/objectives'
 import { countCompleted, isCompletedFacility } from '../game/workforce'
+import { STORAGE_KEYS, saveRepo, type SaveMeta } from '../persistence'
 
-export const SAVE_KEY = 'earthgame-save-v2'
+export const SAVE_KEY = STORAGE_KEYS.save
+export type { SaveMeta }
 
 export interface CostParts {
   credits: number
@@ -178,38 +180,9 @@ export function fmtCompact(n: number): string {
   return Math.floor(n).toString()
 }
 
-export interface SaveMeta {
-  exists: boolean
-  chapter?: number
-  day?: number
-  mode?: 'campaign' | 'sandbox'
-  started?: boolean
-  slot?: number
-  /** 最近一次保存时间戳（v1 老档可能没有），标题屏用于「2 小时前」提示 */
-  savedAt?: number
-}
-
-/** 读取 v2/v1 存档元信息（仅标题屏/系统菜单展示用，失败静默） */
+/** 读取存档元信息（仅标题屏/系统菜单展示用；解码 + 旧档兼容统一走持久化层） */
 export function readSaveMeta(slot?: number): SaveMeta {
-  if (typeof window === 'undefined') return { exists: false, slot }
-  try {
-    const key = slot ? `earthgame-save-v2-slot${slot}` : 'earthgame-save-v2'
-    const raw = window.localStorage.getItem(key) ?? (slot ? null : window.localStorage.getItem('earthgame-save-v1'))
-    if (!raw) return { exists: false, slot }
-    const p = JSON.parse(raw) as Partial<GameState> & { mode?: 'campaign' | 'sandbox'; savedAt?: number }
-    if (!p || !Array.isArray(p.facilities)) return { exists: false, slot }
-    return {
-      exists: true,
-      slot,
-      chapter: typeof p.chapter === 'number' ? p.chapter : 1,
-      day: typeof p.day === 'number' ? p.day : 1,
-      mode: p.mode === 'sandbox' ? 'sandbox' : 'campaign',
-      started: p.started !== false,
-      savedAt: typeof p.savedAt === 'number' ? p.savedAt : undefined,
-    }
-  } catch {
-    return { exists: false, slot }
-  }
+  return saveRepo.readMeta(slot)
 }
 
 /** 当前设施停摆原因（UI 推断，engine 无直接字段） */

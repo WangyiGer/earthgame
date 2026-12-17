@@ -1,0 +1,81 @@
+/**
+ * 持久化层 · 读档归一（DecodedSave + 新档默认值 → 可开局 GameState）
+ * ==================================================================
+ * 就是从 useStore.loadInitial 里搬出来的那段合并 / 补默认 / 重算容量 / 离线结算，
+ * 行为逐行保持：老档缺字段以 fresh 初始态补齐，缺 savedAt 的 v1 老档不结算离线收益。
+ */
+import { legacyTasksFromFacilities } from '../game/buildQueue'
+import { EVENT_FIRST_DAY } from '../game/constants'
+import { computeCapacities } from '../game/engine'
+import { simulateOffline, type OfflineReport } from '../game/offline'
+import type { GameState } from '../game/types'
+import type { DecodedSave } from './schema'
+
+export interface RestoreResult {
+  state: GameState
+  /** 本次读档结算出的离线收益（无 savedAt 或不足阈值时为 null） */
+  offlineReport: OfflineReport | null
+}
+
+export function restoreGameState(
+  decoded: DecodedSave,
+  base: GameState,
+  now: number = Date.now(),
+): RestoreResult {
+  const parsed = decoded.payload as Partial<GameState>
+  let merged: GameState = {
+    ...base,
+    ...parsed,
+    resources: { ...base.resources, ...parsed.resources },
+    capacities: { ...base.capacities, ...(parsed.capacities ?? {}) },
+    phases: parsed.phases ?? { luna: 0.12, earth: 0.3 },
+    uidSeq: parsed.uidSeq ?? base.uidSeq,
+    stats: { ...base.stats, ...(parsed.stats ?? {}) },
+    missions: parsed.missions ?? { done: [], emergencyGranted: [] },
+    // 旧档无 arrived 字段时以 base 补默认值，避免迁移丢字段
+    milestones: { ...base.milestones, ...(parsed.milestones ?? {}) },
+    activeEvents: parsed.activeEvents ?? [],
+    eventWarnings: parsed.eventWarnings ?? [],
+    shipments: parsed.shipments ?? [],
+    shipBuffer: parsed.shipBuffer ?? 0,
+    earthSpin: parsed.earthSpin ?? 1,
+    starSystem: parsed.starSystem ?? 'sol',
+    techTree: {
+      unlockedTechs: parsed.techTree?.unlockedTechs ?? [],
+      points: parsed.techTree?.points ?? 0,
+    },
+    rocketCargo: parsed.rocketCargo ?? null,
+    arrivalSettled: parsed.arrivalSettled ?? true,
+    buildQueue: parsed.buildQueue ?? [],
+    buildSeq: parsed.buildSeq ?? 1,
+    nextEventDay: parsed.nextEventDay ?? EVENT_FIRST_DAY + 3,
+    // 读档后仍停在标题屏（started=false），由「继续存档」正式开局
+    started: false,
+    speed: 0,
+    buildDefId: null,
+    selectedUid: null,
+    mode: parsed.mode ?? 'campaign',
+    facilities: (parsed.facilities ?? []).map((f) => ({ ...f })),
+  }
+  // 旧存档没有 buildQueue：把半成品设施补成队列任务，避免永久停在施工中。
+  if (!parsed.buildQueue) {
+    const legacy = legacyTasksFromFacilities(merged).map((t, i) => ({ ...t, id: `b${i + 1}` }))
+    merged.buildQueue = legacy
+    merged.buildSeq = Math.max(1, legacy.length + 1)
+  }
+
+  // T1-06 口径：读档后按设施重算容量（存档里的 capacities 只是上次保存时的缓存）
+  merged.capacities = computeCapacities(merged)
+
+  // 离线结算：只给 30% 产出、最多计 45 分钟；剧情/事件完全不推进。
+  // 缺 savedAt（v1 老档 / 首次迁移）→ 视为新档，不结算离线，避免假收益。
+  let offlineReport: OfflineReport | null = null
+  const savedAt = decoded.savedAt
+  if (savedAt) {
+    const result = simulateOffline(merged, (now - savedAt) / 1000)
+    merged = result.state
+    merged.offlineReport = result.report
+    offlineReport = result.report
+  }
+  return { state: merged, offlineReport }
+}

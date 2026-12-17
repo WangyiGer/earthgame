@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
+import { STORAGE_KEYS } from '../persistence'
 
 /**
  * 新家园纪元 · 结算画面（T2-18 · 用户：结局结算画面）
@@ -29,10 +30,10 @@ export default function EndingPanel() {
   useEffect(() => {
     if (!ready || dismissed) return
     try {
-      const raw = JSON.parse(localStorage.getItem('eg-campaign-board') ?? '[]') as { days: number; crew: number; credits: number; at: string }[]
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.campaignBoard) ?? '[]') as { days: number; crew: number; credits: number; at: string }[]
       const entry = { days: Math.floor(day), crew: Math.floor(crew), credits: Math.floor(credits), at: new Date().toISOString().slice(0, 10) }
       const next = [...raw.filter((e) => e.at !== entry.at), entry].sort((a, b) => a.days - b.days).slice(0, 5)
-      localStorage.setItem('eg-campaign-board', JSON.stringify(next))
+      localStorage.setItem(STORAGE_KEYS.campaignBoard, JSON.stringify(next))
       setBoard(next)
     } catch { /* 存储异常不阻塞结算画面 */ }
   }, [ready, dismissed, day, crew, credits])

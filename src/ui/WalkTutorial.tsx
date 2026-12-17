@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useGame } from '../store/useStore'
+import { STORAGE_KEYS } from '../persistence'
 
 /** 首次行走只教学三个必需动作，完整键位可在系统设置中查看。 */
-const FLAG = 'eg-walk-tutorial-v1'
+const FLAG = STORAGE_KEYS.walkTutorial
 const ROWS: [string, string][] = [
   ['WASD / 鼠标', '移动 / 观察'],
   ['E', '交互'],

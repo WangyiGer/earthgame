@@ -15,6 +15,8 @@
  *      `unlockAudio()` 由 SoundBridge 在首次 pointerdown/keydown 时调用。
  */
 
+import { STORAGE_KEYS } from '../persistence'
+
 export type SoundId =
   | 'click'
   | 'error'
@@ -298,7 +300,7 @@ export function spatialPanAt(listener: SpatialListener, source: Vec3): number {
   return Math.max(-1, Math.min(1, (dx * rx + dy * ry + dz * rz) / (rLen * dLen)))
 }
 
-const MUTE_KEY = 'earthgame-audio-muted'
+const MUTE_KEY = STORAGE_KEYS.audioMuted
 
 export interface AudioLogEntry {
   id: SoundId

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGame } from '../store/useStore'
+import { STORAGE_KEYS } from '../persistence'
 
 /**
  * 首次突发事件引导浮层（C1 新手引导延伸 · 教学分步化）
@@ -8,7 +9,7 @@ import { useGame } from '../store/useStore'
  * 防御手段、应急维修与事件开关。任意点击或 14s 后自动收起；
  * localStorage 记忆只弹一次（eg-event-tutorial-v1）。
  */
-const FLAG = 'eg-event-tutorial-v1'
+const FLAG = STORAGE_KEYS.eventTutorial
 const ROWS: [string, string][] = [
   ['预警条', '顶部红色/琥珀条 = 突发事件，倒计时与「建议」会提前给出'],
   ['防御', '磁层护盾拦陨石 · 散热塔压发动机过热 · 按建议扩建可减损'],

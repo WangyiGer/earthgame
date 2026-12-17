@@ -9,8 +9,9 @@
  */
 import type { PortModuleId } from '../game/portConstruction'
 import { PORT_CONSTRUCTION_TOTAL } from '../game/portConstruction'
+import { STORAGE_KEYS } from '../persistence'
 
-const STORAGE_KEY = 'earthgame.portConstruction.v1'
+const STORAGE_KEY = STORAGE_KEYS.portConstruction
 const IDS: PortModuleId[] = ['energy', 'cooling', 'control']
 
 type BuiltMap = Record<PortModuleId, boolean>
