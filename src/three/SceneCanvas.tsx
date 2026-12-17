@@ -195,7 +195,7 @@ function HeroShotRig() {
  * OrbitControls / FocusCameraRig 停手；播完自动交还并恢复 fov=50。
  * 只在 started && ORBIT && 非第一人称 && 无电影演出时触发。
  */
-const EARTH_ARRIVE_FROM = new THREE.Vector3(0, 46, 128)
+const EARTH_ARRIVE_FROM = new THREE.Vector3(18, 44, 124)
 const EARTH_ARRIVE_TO = new THREE.Vector3(0, 15, 46)
 const EARTH_ARRIVE_SECONDS = 3.2
 const EARTH_ARRIVE_FOV_FROM = 34

@@ -103,6 +103,12 @@ function buildLandPoints(img: HTMLImageElement, radius: number): Float32Array {
 
 export default function EnginePlumeField({ radius }: { radius: number }) {
   const dayMap = useTexture(T('earth-day-4k-hi.jpg'))
+  // 陆地掩码（2048×1024 灰度，与 JS 采样同口径），用于给大陆铺一层"万机集群地面辉光"
+  const maskTex = useTexture(T('earth-landmask-2k.png'))
+  useMemo(() => {
+    maskTex.colorSpace = THREE.NoColorSpace
+    maskTex.anisotropy = 4
+  }, [maskTex])
   const matRef = useRef<THREE.ShaderMaterial>(null)
   const firstIgnition = useGame((s) => s.milestones.firstIgnition)
   const globalIgnition = useGame((s) => s.milestones.globalIgnition)
@@ -236,6 +242,64 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
     [],
   )
 
+  /**
+   * 万机地面辉光壳：略大于地球的加法混合球壳，只在大陆（掩码）上叠加一层
+   * 冷蓝色斑驳辉光 —— 电影里夜半球大陆被发动机群"点亮"的质感。
+   * 夜侧强、昼侧弱；亮度随 uLit（点火进度）与水蓝色调同步。
+   */
+  const glowMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uLandMask: { value: maskTex },
+          uLit: { value: 0 },
+          uTime: { value: 0 },
+          uSunDir: { value: SHARED_SUN_DIR },
+          uTint: { value: new THREE.Color('#ffffff') },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vWN;
+          void main() {
+            vUv = uv;
+            vWN = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D uLandMask;
+          uniform float uLit;
+          uniform float uTime;
+          uniform vec3 uSunDir;
+          uniform vec3 uTint;
+          varying vec2 vUv;
+          varying vec3 vWN;
+          void main() {
+            float land = texture2D(uLandMask, vUv).r;
+            if (land < 0.02) discard;
+            // 大陆上的发动机集群分布感：两重高频斑驳 + 缓慢呼吸闪烁
+            float n = 0.70
+              + 0.18 * sin(vUv.x * 540.0 + sin(vUv.y * 170.0) * 4.0)
+              + 0.12 * sin(vUv.y * 290.0 + cos(vUv.x * 120.0) * 3.0);
+            float flick = 0.88 + 0.12 * sin(uTime * 2.2 + vUv.x * 260.0 + vUv.y * 140.0);
+            float night = smoothstep(-0.18, 0.42, -dot(normalize(vWN), normalize(uSunDir)));
+            float energy = land * (0.20 + 0.80 * night) * (0.30 + 0.70 * uLit) * n * flick;
+            float a = clamp(energy * 0.5, 0.0, 1.0);
+            vec3 deep = vec3(0.05, 0.28, 0.95);
+            vec3 cyan = vec3(0.42, 0.78, 1.0);
+            vec3 col = mix(deep, cyan, clamp(energy * 1.15, 0.0, 1.0)) * uTint;
+            gl_FragColor = vec4(col * a, a);
+          }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+        toneMapped: false,
+      }),
+    [maskTex],
+  )
+
   useFrame((state, delta) => {
     const mat = matRef.current ?? material
     if (!mat) return
@@ -252,6 +316,10 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
     const starSystem = useGame.getState().starSystem
     ;(mat.uniforms.uTint.value as THREE.Color).set(starSystem === 'proxima' ? '#ffd8c2' : '#d8efff')
     if (auraMatRef.current) auraMatRef.current.opacity = 0.08 + 0.14 * Math.min(1, litRef.current)
+    // 地面辉光壳同步时间 / 点亮进度 / 色调
+    glowMaterial.uniforms.uTime.value = state.clock.elapsedTime
+    glowMaterial.uniforms.uLit.value = litRef.current
+    ;(glowMaterial.uniforms.uTint.value as THREE.Color).copy(mat.uniforms.uTint.value as THREE.Color)
   })
 
   const auraTex = useMemo(() => radialGlowTexture(), [])
@@ -259,6 +327,10 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
 
   return (
     <group>
+      {/* 大陆万机集群地面辉光壳（略大于地表，加法混合，不参与拾取） */}
+      <mesh material={glowMaterial} renderOrder={1} raycast={() => null}>
+        <sphereGeometry args={[radius * 1.0035, 96, 64]} />
+      </mesh>
       <points frustumCulled={false} geometry={geometry} material={material} raycast={() => null} />
       {/* 万机蓝光外晕：位于球心平面，被地球本体遮挡只露出轮廓外圈的光环 */}
       {auraTex && (

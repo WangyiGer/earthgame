@@ -206,7 +206,7 @@ function WindowEarth() {
   const clouds = useRef<THREE.Mesh>(null)
   // §150 真实化；§156 起与正式地球同源，舷窗/月面天空/轨道场景保持同一颗地球
   const [dayMap, cloudMap, cloudAlpha] = useTexture([
-    '/textures/earth-day-4k-hi.jpg',
+    '/textures/earth-day-frozen-4k.jpg',
     '/textures/earth-clouds-4k-hi.jpg',
     '/textures/earth-clouds-alpha-2k.png',
   ])

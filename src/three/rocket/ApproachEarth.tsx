@@ -26,7 +26,7 @@ export default function ApproachEarth() {
   const earth = useRef<THREE.Mesh>(null)
   const clouds = useRef<THREE.Mesh>(null)
   const [dayMap, cloudMap, cloudAlpha] = useTexture([
-    '/textures/earth-day-4k-hi.jpg',
+    '/textures/earth-day-frozen-4k.jpg',
     '/textures/earth-clouds-4k-hi.jpg',
     '/textures/earth-clouds-alpha-2k.png',
   ])

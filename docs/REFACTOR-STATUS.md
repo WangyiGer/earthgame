@@ -51,3 +51,5 @@
 - 无头 Chromium 启动屏：0 console error，`data-testid` 三项均存在，截图 `screenshots/refactor-start.jpg`
 - 冰封地球：新增 `public/textures/earth-day-frozen-4k.jpg`（由 4K 昼面贴图经大陆/冰盖掩码 + 亮度 LUT 重调色：冰封海洋淡蓝、大陆积雪冷灰蓝），`EarthBody` 换用该贴图并把材质底色调到 `#cfe2f2`；月面 `EarthSky` 同步换冰封贴图并下调自发光强度 1.2→0.86，保证两处地球外观一致。
 - 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。
+- 万机地面辉光壳：新增 `public/textures/earth-landmask-2k.png`（与 JS 采样同口径的陆地掩码），`EnginePlumeField` 内加一层半径 `R*1.0035` 的加法混合球壳（自定义 shader 采样掩码）：夜侧大陆叠冷蓝斑驳辉光 + 缓慢呼吸闪烁，随 `uLit` 点火进度与比邻星暖色调同步，单 draw call。
+- 冰封地球贴图同步到 `rocket/ApproachEarth.tsx`（升空接近）与 `StationInteriorFX.tsx` 舷窗地球，保持全场景同一颗冰封地球；抵达运镜起点改为斜向 `(18,44,124)` 增加侧向弧线感。
