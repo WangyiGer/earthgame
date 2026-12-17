@@ -221,3 +221,8 @@
 
 - `src/three/EarthScene.tsx`：低云层 `color #dbe9f8 → #f0f7ff`、`opacity 0.36 → 0.62`；高云卷云层 `color #e4eef9 → #f4f9ff`、`opacity 0.10 → 0.20`。解决 4K 冰冻地球云带几乎看不见的问题，昼侧可见北美/太平洋上空白云涡旋，且保留双云层视差与随地表停转的既有逻辑。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-film-earth.mjs` `errors=0`、`calls 492 / triangles 557476`，截图 `screenshots/film-earth-hud.jpg`、`film-earth-day.jpg` 已更新（本次截图还随机遇到太阳风暴事件弹窗，不影响地球本体渲染）。
+
+## 电影画面还原 · 阶段 5（部分 2）：空间站气闸蒸汽软粒子（2026-12-18）
+
+- `src/three/stationInteriorAirlock.tsx` `SteamVent`：原 `PointsMaterial` 无贴图导致 60 个白色默认方形点精灵飘在到站厅里，像「纸片雨」；改为程序化 64×64 柔边径向渐变 `CanvasTexture`（`map` + 加色混合），粒径 `0.09 → 0.20`、颜色 `#d6ebfa`、透明度 0.17，组件卸载 dispose。门区蒸汽变成柔和半透明气团。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-station.mjs` `errors=0`，截图 `screenshots/refactor-station.jpg` 已更新。

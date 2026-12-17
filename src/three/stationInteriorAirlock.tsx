@@ -213,6 +213,23 @@ export /** §149 电影感：门区蒸汽氛围（Additive Points 单 draw call�
 function SteamVent() {
   const ref = useRef<THREE.Points>(null)
   const count = 60
+  /** 柔边径向蒸汽贴图：替换 PointsMaterial 默认方形点精灵，避免白色方块雨 */
+  const sprite = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 64
+    const ctx = c.getContext('2d')!
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, 'rgba(255,255,255,0.9)')
+    g.addColorStop(0.42, 'rgba(228,243,255,0.38)')
+    g.addColorStop(1, 'rgba(210,232,248,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 64)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  useEffect(() => () => sprite.dispose(), [sprite])
   const { positions, seeds } = useMemo(() => {
     const rng = (i: number) => {
       const x = Math.sin(i * 127.1 + 311.7) * 43758.5453
@@ -246,7 +263,16 @@ function SteamVent() {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial color="#dff4ff" size={0.09} sizeAttenuation transparent opacity={0.18} blending={THREE.AdditiveBlending} depthWrite={false} />
+      <pointsMaterial
+        map={sprite}
+        color="#d6ebfa"
+        size={0.2}
+        sizeAttenuation
+        transparent
+        opacity={0.17}
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+      />
     </points>
   )
 }
