@@ -396,3 +396,11 @@
 - 挂载：`PortScene.tsx` 在 `<EarthPortIsland full />` 之后条件常驻 `<ElevatorTether />`；仅港区独立视图生效，地球宏观/空间站零开销。
 - 无头验收：`node scripts/visual/capture.mjs port` `errors=0 warnings=0`；`screenshots/visual/port.jpg` 中气闸楼顶雪檐上方出现一根冷白细缆直穿夜空至画面上缘，带淡青能量晕，与左侧点火塔/雪地形成电影《流浪地球》式「地面基站 + 天梯」轮廓。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 1/3 收口：地球远景去黑斑与冰封城市取景（2026-12-18）
+
+- 问题（截图判读）：`earth-day.jpg` 里 12 座远景发动机 + 4 座转向发动机是深色金属小圆柱，正射白昼地球上读成一串「黑色圆斑」，切向喷流则像几根白色斜杠；`frozen-city.jpg` 取景点 `(-48,-50)` 落在 UEG 指挥中心/机库夹缝里，右半屏被黑色巨墙挡住、前景是单调棕灰地坪，天际线被压成一条窄带。
+- 地球远景 `src/three/DistantModels.tsx`：`DistantEngine` 基座缩到半径 0.055/0.085 并改冷白自发光钢（`#c9e2f0` + emissive `#8fd0f0` 0.85），叠冰蓝径向 Sprite 待命辉光（opacity 0.24 起、随点火增益升到 0.5）与细光圈；`DistantElevator` 新增 `useFrame` 朝向淡出（按 `|viewDir·radial|` 平滑压掉正对视角下的 5.5 长缆索，边缘保留完整径向细线），锚点改亮色自发光钢；`DistantSteering` 新增 `active` 属性与待命灯芯，切向喷流在未点亮时 opacity=0，由 `SteeringChain` 读取 `stoppedRotation / globalIgnition / departed` 驱动。
+- 冰封城市 `src/three/PortEnvironment.tsx`：海堤顶加压雪环（torus 半径 88、y1.45、`#dbe8f2`），东方明珠上下球各加雪帽；新增 `PortFrostPatches`（`InstancedMesh` + 程序化径向灰度 `alphaMap`，6 片 8–11m 软边霜斑，opacity 0.30，y=0.152 避开 UEG 地坪 y≈0.14 的遮挡）；`capture.mjs` 的 `frozen-city` 改传送 `(-60,-56)`、`yaw=0.75`，正面越过压雪海堤看完整天际线。
+- 无头验收：`node scripts/visual/capture.mjs earth frozen-city port` 全部 `errors=0 warnings=0`；`earth-day.jpg` 黑斑变为细小冰蓝灯芯、白斜杠消失，`earth-night.jpg` 灯点与喷流层次保持；`frozen-city.jpg` 上海中心/东方明珠（雪帽）/央视大楼/残楼完整入画、前景为软边薄霜；`port.jpg` 无回退。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

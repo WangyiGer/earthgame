@@ -275,8 +275,9 @@ const PRESET_FN = {
       const g = window.__r3scene?.getObjectByName('port-frozen-city')
       let meshes = 0
       g?.traverse((o) => { if (o.isMesh) meshes++ })
-      window.__playerTeleport?.(-48, -50)
-      window.__playerSetView?.(0.77, -0.02)
+      // 西南海堤内侧开阔点：避开 UEG 指挥中心/机库遮挡，越过雪堤正对冰封城市天际线
+      window.__playerTeleport?.(-60, -56)
+      window.__playerSetView?.(0.75, -0.02)
       return { frozenCity: !!g, meshes, player: window.__playerPosition ?? null }
     })
     await sleep(5000)

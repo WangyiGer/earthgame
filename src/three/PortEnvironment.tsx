@@ -309,8 +309,14 @@ function FrozenCity({ mat, snowMat }: { mat: THREE.Material; snowMat: THREE.Mate
         <mesh position={[0, 26, 0]} material={mat} raycast={() => null}>
           <cylinderGeometry args={[2.4, 3.2, 18, 10]} />
         </mesh>
+        <mesh position={[0, 21.4, 0]} scale={[1, 0.34, 1]} material={snowMat} raycast={() => null}>
+          <sphereGeometry args={[4.6, 12, 8]} />
+        </mesh>
         <mesh position={[0, 43, 0]} material={mat} raycast={() => null}>
           <sphereGeometry args={[4.8, 12, 10]} />
+        </mesh>
+        <mesh position={[0, 46.9, 0]} scale={[1, 0.32, 1]} material={snowMat} raycast={() => null}>
+          <sphereGeometry args={[4.9, 12, 8]} />
         </mesh>
         <mesh position={[0, 56, 0]} material={mat} raycast={() => null}>
           <cylinderGeometry args={[1.3, 1.9, 18, 8]} />
@@ -387,6 +393,89 @@ function FrozenCity({ mat, snowMat }: { mat: THREE.Material; snowMat: THREE.Mate
       })}
     </group>
   )
+}
+
+/* ---------------- 港区地面薄霜贴片（西南弧段） ---------------- */
+
+// 取景相机站在半径 ≈82m 的西南弧段，薄霜贴片必须落在它前方 84–87m 的堤脚带
+const FROST_PATCHES: { a: number; r: number; w: number; d: number }[] = [
+  { a: -2.44, r: 85, w: 9, d: 5 },
+  { a: -2.405, r: 86.5, w: 10, d: 5 },
+  { a: -2.385, r: 84.5, w: 8, d: 4.5 },
+  { a: -2.355, r: 86.2, w: 11, d: 5 },
+  { a: -2.33, r: 85, w: 9, d: 4.5 },
+  { a: -2.30, r: 86, w: 10, d: 5 },
+]
+
+/**
+ * 软边霜斑：复用径向渐变贴图做低透明度白色贴片，像薄雪被风吹散后残留在
+ * 混凝土上的霜膜；中心实、边缘完全淡出，不会出现硬边「白纸」。
+ */
+function PortFrostPatches() {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const mat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        alphaMap: radialFrostTexture(),
+        color: '#dce9f3',
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    [],
+  )
+  useEffect(() => () => mat.dispose(), [mat])
+  useLayoutEffect(() => {
+    const im = ref.current
+    if (!im) return
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))
+    const pos = new THREE.Vector3()
+    const scl = new THREE.Vector3()
+    FROST_PATCHES.forEach((f, i) => {
+      const [x, z] = polarXZ(f.a, f.r)
+      // UEG 基地地坪顶面在 y≈0.14（ueg-ground 两层板块），霜斑必须压在它上方才不会被埋掉
+      pos.set(x, 0.152, z)
+      scl.set(f.w, f.d, 1)
+      m.compose(pos, q, scl)
+      im.setMatrixAt(i, m)
+    })
+    im.instanceMatrix.needsUpdate = true
+  }, [])
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, FROST_PATCHES.length]} material={mat} raycast={() => null} renderOrder={1} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+    </instancedMesh>
+  )
+}
+
+let frostTex: THREE.CanvasTexture | null = null
+/** 软边径向贴图：中心 alpha 0.9 → 边缘 0，叠 2 个小扰动营造结霜边缘 */
+function radialFrostTexture(): THREE.Texture | null {
+  if (frostTex) return frostTex
+  if (typeof document === 'undefined') return null
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  // 灰度遮罩（alphaMap 读绿色通道）：中心白 1 → 边缘黑 0
+  g.addColorStop(0, '#ffffff')
+  g.addColorStop(0.42, '#b8b8b8')
+  g.addColorStop(0.72, '#5a5a5a')
+  g.addColorStop(1, '#000000')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, size, size)
+  frostTex = new THREE.CanvasTexture(canvas)
+  frostTex.wrapS = THREE.ClampToEdgeWrapping
+  frostTex.wrapT = THREE.ClampToEdgeWrapping
+  frostTex.generateMipmaps = false
+  return frostTex
 }
 
 function FarSkyline() {
@@ -554,11 +643,17 @@ export default function PortEnvironment({ sunDir }: { sunDir: [number, number, n
         <circleGeometry args={[SEA_RADIUS, 128]} />
       </mesh>
 
-      {/* 海堤：一圈半环，只保留朝海一侧（弧段 210°） */}
+      {/* 海堤：一圈半环，只保留朝海一侧（弧段 210°）；堤顶再压一圈积雪，让冰封天际线脚下
+          有一条连续的白色雪堤，而不是一条生硬的深蓝金属带 */}
       <mesh position={[0, 0.4, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
         <torusGeometry args={[88, 1.4, 6, 96, Math.PI * 1.15]} />
         <meshStandardMaterial color={WALL} roughness={0.9} metalness={0.1} />
       </mesh>
+      <mesh position={[0, 1.45, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+        <torusGeometry args={[88, 1.02, 8, 96, Math.PI * 1.15]} />
+        <meshStandardMaterial color="#dbe8f2" roughness={0.94} metalness={0.02} emissive="#93b4c8" emissiveIntensity={0.12} />
+      </mesh>
+      <PortFrostPatches />
 
       {/* 远景天际线：26 组工业剪影，吃场景雾做纵深 */}
       <FarSkyline />

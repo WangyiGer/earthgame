@@ -430,6 +430,11 @@ function CinematicDirector3D() {
  * 赤道转向发动机（切向短喷流）：赤道分布，喷流切向、短而不横切。
  */
 function SteeringChain() {
+  // 转向发动机切向喷流：停转完成 / 万机点火 / 启航后才点亮；
+  // 前期保持待命冷光点，不再在正射地球上留白斜杠。
+  const steeringActive = useGame(
+    (s) => s.milestones.stoppedRotation || s.milestones.globalIgnition || s.milestones.departed,
+  )
   const spots: { lon: number }[] = [
     { lon: Math.PI * 0.3 },
     { lon: Math.PI * 0.5 },
@@ -440,7 +445,7 @@ function SteeringChain() {
     <group>
       {spots.map((s, i) => (
         <SurfacePlaced key={i} lon={s.lon} lat={0}>
-          <DistantSteering rotY={s.lon} />
+          <DistantSteering rotY={s.lon} active={steeringActive} />
         </SurfacePlaced>
       ))}
     </group>
