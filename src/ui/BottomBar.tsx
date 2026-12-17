@@ -40,7 +40,7 @@ export default function BottomBar() {
             ))}
             <button
               onClick={toggleEvents}
-              className={`holo-btn ml-2 rounded px-3 py-1.5 text-[11px] tracking-widest max-lg:ml-0 max-lg:px-2 ${eventsEnabled ? 'active' : ''}`}
+              className={`holo-btn ml-2 rounded px-3 py-1.5 text-xs tracking-widest max-lg:ml-0 max-lg:px-2 ${eventsEnabled ? 'active' : ''}`}
               title="切换灾变事件"
             >
               事件 {eventsEnabled ? '开' : '关'}
@@ -56,14 +56,14 @@ export default function BottomBar() {
           >
             <span className="holo-title shrink-0">事件记录</span>
             {latest ? (
-              <span className="min-w-0 flex-1 truncate text-[12px] text-[#bfe8ff]">
-                <span className="mr-2 font-mono-num text-[#7fb4cc]">T+{latest.t}d</span>
+              <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">
+                <span className="mr-2 font-mono-num text-ink-muted">T+{latest.t}d</span>
                 {latest.text}
               </span>
             ) : (
-              <span className="flex-1 text-[12px] text-[#7fb4cc]">暂无记录</span>
+              <span className="flex-1 text-[12px] text-ink-muted">暂无记录</span>
             )}
-            <span className="shrink-0 text-[12px] text-[#7fd8ef]">展开 ▴</span>
+            <span className="shrink-0 text-[12px] text-accent-2">展开 ▴</span>
           </button>
         </div>
       </motion.div>

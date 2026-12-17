@@ -34,8 +34,8 @@ export default function StationResumeHint() {
       className="absolute left-1/2 top-[118px] z-30 -translate-x-1/2 pointer-events-none select-none"
     >
       <div className="holo-panel holo-cut px-3 py-1.5 text-center">
-        <div className="text-[9px] tracking-[0.3em] text-[#7fd8ef]">STATION ARRIVAL</div>
-        <div className="mt-0.5 text-[11px] tracking-[0.06em] text-white">
+        <div className="text-xs tracking-[0.3em] text-accent-2">STATION ARRIVAL</div>
+        <div className="mt-0.5 text-xs tracking-[0.06em] text-white">
           点击画面继续 · 锁定鼠标进入第一人称
         </div>
       </div>

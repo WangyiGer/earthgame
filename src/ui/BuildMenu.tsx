@@ -16,7 +16,7 @@ function CostLine({ def }: { def: BuildingDef }) {
   if (def.cost.credits) parts.push(`₵${def.cost.credits}`)
   if (def.cost.alloy) parts.push(`合金${def.cost.alloy}`)
   if (def.cost.components) parts.push(`组件${def.cost.components}`)
-  return <span className="text-[10px] text-[#ffd9a0] font-mono-num">{parts.join(' · ')}</span>
+  return <span className="text-xs text-gold font-mono-num">{parts.join(' · ')}</span>
 }
 
 export default function BuildMenu() {
@@ -75,18 +75,18 @@ export default function BuildMenu() {
           onClick={() => setCollapsed(false)}
           className="holo-panel holo-cut flex w-full items-center gap-2 px-3 py-2.5 text-left"
         >
-          <span className="text-[13px] font-bold text-[#dff6ff]">建造菜单</span>
-          <span className="rounded border border-[#35e0ff44] px-1.5 py-0.5 font-mono-num text-[10px] text-[#7fd8ef]">B</span>
-          <span className="ml-auto truncate text-[11px] text-[#ffd9a0]">{selectedName ?? '展开'}</span>
+          <span className="text-[13px] font-bold text-ink">建造菜单</span>
+          <span className="rounded border border-accent/27 px-1.5 py-0.5 font-mono-num text-xs text-accent-2">B</span>
+          <span className="ml-auto truncate text-xs text-gold">{selectedName ?? '展开'}</span>
         </button>
         {buildDefId && (
-          <div className="holo-panel mt-1.5 px-3 py-2 text-[11px] leading-relaxed text-[#8fb8cc]">
-            <div className="text-[#dff6ff]">点击地面放置 · 右键 / ESC 取消</div>
+          <div className="holo-panel mt-1.5 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+            <div className="text-ink">点击地面放置 · 右键 / ESC 取消</div>
             {adjacencyHint(buildDefId) && (
-              <div data-testid="build-synergy-hint" className="mt-1 text-[#7fe8c9]">⬡ {adjacencyHint(buildDefId)}</div>
+              <div data-testid="build-synergy-hint" className="mt-1 text-ok">⬡ {adjacencyHint(buildDefId)}</div>
             )}
             {buildDefId === 'luna_relay' && (
-              <div data-testid="build-logistics-hint" className="mt-1 text-[#7fe8c9]">
+              <div data-testid="build-logistics-hint" className="mt-1 text-ok">
                 ⬡ 货运中继：加速器满吞吐半径 {LOG_FULL_RADIUS}→{LOG_FULL_RADIUS + RELAY_EXTEND} 格；远址弹射不再衰减
               </div>
             )}
@@ -104,7 +104,7 @@ export default function BuildMenu() {
       data-walk-hide
       className="absolute left-4 top-[104px] bottom-[96px] z-20 w-[var(--panel-w)] holo-panel holo-corner holo-cut scanlines holo-boot flex flex-col max-lg:left-2 max-lg:top-[88px] max-lg:bottom-[88px] max-md:max-h-[46vh] max-md:bottom-auto"
     >
-      <div className="border-b border-[#35e0ff22] px-3 pb-2 pt-2.5">
+      <div className="border-b border-accent/13 px-3 pb-2 pt-2.5">
         <div className="flex items-center gap-2">
           <div className="holo-title-block pb-1.5">
             <div className="holo-title">建造菜单 · CONSTRUCTION</div>
@@ -114,22 +114,22 @@ export default function BuildMenu() {
             data-testid="build-menu-toggle"
             aria-expanded="true"
             onClick={() => setCollapsed(true)}
-            className="holo-btn ml-auto rounded px-2 py-0.5 text-[10px]"
+            className="holo-btn ml-auto rounded px-2 py-0.5 text-xs"
             title="收起建造菜单（B）"
           >
             收起 B
           </button>
         </div>
-        <div className="text-[10px] text-[#6f97ab] mt-1.5 flex items-center justify-between">
+        <div className="text-xs text-ink-faint mt-1.5 flex items-center justify-between">
           <span>{planet === 'luna' ? '月球 LUNA 前哨' : '地球 EARTH 母星'}</span>
-          <span className="num-glow text-[#ffb066] text-[9px] tracking-[0.2em]">UEG·APPROVED</span>
+          <span className="num-glow text-amber text-xs tracking-[0.2em]">UEG·APPROVED</span>
         </div>
       </div>
 
       {currentMission && (
         <div data-testid="build-mission-guide" className="mx-2 mt-2 rounded border border-[#ffb545]/40 bg-[#ffb545]/8 px-2.5 py-1.5">
-          <div className="text-[11px] font-bold tracking-[0.14em] text-[#ffb545]">◈ 当前任务 · {currentMission.title}</div>
-          <div className="mt-1 text-[10px] leading-snug text-[#e2cba2]">{currentMission.hint}</div>
+          <div className="text-xs font-bold tracking-[0.14em] text-[#ffb545]">◈ 当前任务 · {currentMission.title}</div>
+          <div className="mt-1 text-xs leading-snug text-[#e2cba2]">{currentMission.hint}</div>
         </div>
       )}
       <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 space-y-3">
@@ -138,7 +138,7 @@ export default function BuildMenu() {
           if (!items.length) return null
           return (
             <div key={tier}>
-              <div className="text-[10px] tracking-[0.3em] px-1 mb-1 flex items-center gap-1.5" style={{ color: tierColor[tier] }}>
+              <div className="text-xs tracking-[0.3em] px-1 mb-1 flex items-center gap-1.5" style={{ color: tierColor[tier] }}>
                 <span className="inline-block w-1.5 h-1.5 rotate-45" style={{ background: tierColor[tier], boxShadow: `0 0 6px ${tierColor[tier]}` }} />
                 {TIER_LABEL[tier]}
               </div>
@@ -185,11 +185,11 @@ export default function BuildMenu() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13px] font-bold tracking-wide">{b.name}</span>
-                        <span className="shrink-0 text-[10px] text-[#89b5cc]">{CATEGORY_LABEL[b.category]}</span>
+                        <span className="shrink-0 text-xs text-[#89b5cc]">{CATEGORY_LABEL[b.category]}</span>
                       </div>
                       <div className="flex items-center justify-between mt-1">
                         <CostLine def={b} />
-                        <span className="text-[10px] text-[#7fa3b8] font-mono-num text-right">
+                        <span className="text-xs text-[#7fa3b8] font-mono-num text-right">
                           {chapterLocked
                             ? `CH.${b.unlockChapter} 解锁`
                             : techLocked
@@ -210,15 +210,15 @@ export default function BuildMenu() {
         })}
       </div>
 
-      <div className="px-3 py-2 border-t border-[#35e0ff22] text-[10px] text-[#6f97ab] leading-relaxed">
+      <div className="px-3 py-2 border-t border-accent/13 text-xs text-ink-faint leading-relaxed">
         {buildDefId ? '点击场景地面放置 · 再次点击菜单取消' : '选择建筑后在月面/地表点击放置'}
         {buildDefId && adjacencyHint(buildDefId) && (
-          <div data-testid="build-synergy-hint" className="mt-1 text-[#7fe8c9]">
+          <div data-testid="build-synergy-hint" className="mt-1 text-ok">
             ⬡ {adjacencyHint(buildDefId)}
           </div>
         )}
         {buildDefId === 'luna_relay' && (
-          <div data-testid="build-logistics-hint" className="mt-1 text-[#7fe8c9]">
+          <div data-testid="build-logistics-hint" className="mt-1 text-ok">
             ⬡ 货运中继：加速器满吞吐半径 {LOG_FULL_RADIUS}→{LOG_FULL_RADIUS + RELAY_EXTEND} 格；远址弹射不再衰减
           </div>
         )}

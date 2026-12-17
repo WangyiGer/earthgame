@@ -60,36 +60,36 @@ export default function EndingPanel() {
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.8 }}
-      className="pointer-events-auto fixed inset-x-0 top-16 z-[80] mx-auto w-[520px] rounded-lg border border-[#ffb545]/50 bg-[#0a121c]/92 p-5 backdrop-blur"
+      className="pointer-events-auto fixed inset-x-0 top-16 z-[80] mx-auto w-[520px] rounded-lg border border-[#ffb545]/50 bg-surface/92 p-5 backdrop-blur"
     >
       <div className="text-center">
-        <div className="text-[10px] tracking-[0.4em] text-[#ffb545]">NEW HOME ERA</div>
-        <div className="mt-1 text-[22px] font-bold tracking-[0.2em] text-[#ffe7c4]">新家园纪元</div>
-        <div className="mt-1 text-[11px] text-[#8fa3b8]">比邻星殖民地进入持续发展阶段 —— 往后每一天，都是人类文明的新一页。</div>
+        <div className="text-xs tracking-[0.4em] text-[#ffb545]">NEW HOME ERA</div>
+        <div className="mt-1 text-[22px] font-bold tracking-[0.2em] text-gold-2">新家园纪元</div>
+        <div className="mt-1 text-xs text-ink-muted">比邻星殖民地进入持续发展阶段 —— 往后每一天，都是人类文明的新一页。</div>
       </div>
       <div className="mt-4 space-y-1.5">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex items-center justify-between border-b border-[#1d3242] pb-1 text-[12px]">
-            <span className="text-[#7fb4cc]">{k}</span>
-            <span className="num-glow font-bold text-[#dff6ff]">{v}</span>
+          <div key={k} className="flex items-center justify-between border-b border-line pb-1 text-[12px]">
+            <span className="text-ink-muted">{k}</span>
+            <span className="num-glow font-bold text-ink">{v}</span>
           </div>
         ))}
       </div>
       <div className="mt-3 space-y-1">
         {ms.map(([k, ok]) => (
-          <div key={k} className="flex items-center gap-2 text-[11px]">
+          <div key={k} className="flex items-center gap-2 text-xs">
             <span className={ok ? 'text-[#7cffc4]' : 'text-[#3a4a5c]'}>{ok ? '✓' : '○'}</span>
             <span className="text-[#b8d4e8]">{k}</span>
           </div>
         ))}
       </div>
       {board.length > 1 && (
-        <div className="mt-3 rounded border border-[#1d3242] p-2">
-          <div className="text-[9px] tracking-[0.2em] text-[#5c7a92]">远征记录（按天数排序 · 本地存档）</div>
+        <div className="mt-3 rounded border border-line p-2">
+          <div className="text-xs tracking-[0.2em] text-ink-faint">远征记录（按天数排序 · 本地存档）</div>
           {board.map((e) => (
-            <div key={e.at} className="flex items-center justify-between py-0.5 text-[10px] text-[#7fb4cc]">
+            <div key={e.at} className="flex items-center justify-between py-0.5 text-xs text-ink-muted">
               <span>{e.at}</span>
-              <span className="num-glow text-[#dff6ff]">T+{e.days}d · {e.crew}人 · {e.credits}₵</span>
+              <span className="num-glow text-ink">T+{e.days}d · {e.crew}人 · {e.credits}₵</span>
             </div>
           ))}
         </div>

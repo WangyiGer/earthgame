@@ -87,16 +87,16 @@ export default function CockpitHud() {
 
       {/* 顶部标题 + 任务时钟 */}
       <div className="absolute top-[86px] left-1/2 -translate-x-1/2 text-center">
-        <div className="holo-caption-title text-[9px] tracking-[0.5em] text-[#7fd8ef]">{title.cap}</div>
+        <div className="holo-caption-title text-xs tracking-[0.5em] text-accent-2">{title.cap}</div>
         <div className="holo-caption text-[13px] font-semibold tracking-[0.18em] text-white mt-1">{title.main}</div>
-        <div className="font-mono-num text-[9px] tracking-[0.25em] text-[#9fd9ef]/70 mt-1">
+        <div className="font-mono-num text-xs tracking-[0.25em] text-ink-dim/70 mt-1">
           T+ {fmtTime(t.flightT)}
         </div>
       </div>
 
       {/* 左侧：高度 / 速度 / 距离（交会段把 ALT 换成 RANGE） */}
       <div className="absolute left-5 top-1/2 -translate-y-1/2 holo-panel holo-cut px-3.5 py-2.5 w-[168px]">
-        <div className="holo-title pb-1 border-b border-[#35e0ff22]">FLIGHT DATA</div>
+        <div className="holo-title pb-1 border-b border-accent/13">FLIGHT DATA</div>
         {approaching || docking ? (
           <>
             <Row label="RANGE" value={a.range >= 1000 ? (a.range / 1000).toFixed(2) : `${Math.round(a.range)}`} unit={a.range >= 1000 ? 'km' : 'm'} accent={a.canDock} />
@@ -112,11 +112,11 @@ export default function CockpitHud() {
           </>
         )}
         <div className="mt-1.5">
-          <div className="flex items-center justify-between text-[9px] tracking-[0.22em] text-[#7fd8ef]">
+          <div className="flex items-center justify-between text-xs tracking-[0.22em] text-accent-2">
             <span>FUEL</span>
-            <span className="font-mono-num text-[#dff6ff]">{fuelPct.toFixed(0)}%</span>
+            <span className="font-mono-num text-ink">{fuelPct.toFixed(0)}%</span>
           </div>
-          <div className="mt-1 h-[3px] w-full bg-[#35e0ff22] overflow-hidden">
+          <div className="mt-1 h-[3px] w-full bg-accent/13 overflow-hidden">
             <div
               className="h-full"
               style={{
@@ -132,7 +132,7 @@ export default function CockpitHud() {
 
       {/* 右侧：飞行阶段 / 交会状态 */}
       <div className="absolute right-5 top-1/2 -translate-y-1/2 holo-panel holo-cut px-3.5 py-2.5 w-[190px]">
-        <div className="holo-title pb-1 border-b border-[#35e0ff22]">VEHICLE</div>
+        <div className="holo-title pb-1 border-b border-accent/13">VEHICLE</div>
         <Status label="S-IC 一级" state="已分离" tone="ok" />
         <Status label="S-II 二级" state="滑行 · MECO" tone="ok" />
         {approaching || docking ? (
@@ -175,11 +175,11 @@ export default function CockpitHud() {
         <LockReticle canDock={a.canDock} docking={docking} aborting={aborting} rejected={rejected} text={a.text} progress={a.progress} />
       ) : (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 opacity-45">
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full border border-[#7fe9ff]" />
-          <div className="absolute left-1/2 top-0 h-2 w-px bg-[#7fe9ff]/70 -translate-x-1/2" />
-          <div className="absolute left-1/2 bottom-0 h-2 w-px bg-[#7fe9ff]/70 -translate-x-1/2" />
-          <div className="absolute top-1/2 left-0 w-2 h-px bg-[#7fe9ff]/70 -translate-y-1/2" />
-          <div className="absolute top-1/2 right-0 w-2 h-px bg-[#7fe9ff]/70 -translate-y-1/2" />
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full border border-accent-2" />
+          <div className="absolute left-1/2 top-0 h-2 w-px bg-accent-2/70 -translate-x-1/2" />
+          <div className="absolute left-1/2 bottom-0 h-2 w-px bg-accent-2/70 -translate-x-1/2" />
+          <div className="absolute top-1/2 left-0 w-2 h-px bg-accent-2/70 -translate-y-1/2" />
+          <div className="absolute top-1/2 right-0 w-2 h-px bg-accent-2/70 -translate-y-1/2" />
         </div>
       )}
 
@@ -189,13 +189,13 @@ export default function CockpitHud() {
       {/* 对接进度条 */}
       {docking && (
         <div data-testid="dock-progress" className="absolute left-1/2 bottom-[92px] -translate-x-1/2 w-[280px]">
-          <div className="flex items-center justify-between text-[9px] tracking-[0.28em] text-[#7cffb2] mb-1">
+          <div className="flex items-center justify-between text-xs tracking-[0.28em] text-ok mb-1">
             <span>HARD MATE</span>
             <span className="font-mono-num">{Math.round(a.progress * 100)}%</span>
           </div>
-          <div className="h-[3px] w-full bg-[#7cffb222] overflow-hidden">
+          <div className="h-[3px] w-full bg-ok/13 overflow-hidden">
             <div
-              className="h-full bg-[#7cffb2]"
+              className="h-full bg-ok"
               style={{ width: `${(a.progress * 100).toFixed(1)}%`, boxShadow: '0 0 8px #7cffb2' }}
             />
           </div>
@@ -204,16 +204,16 @@ export default function CockpitHud() {
 
       {/* 底部操作提示 */}
       <div className="absolute left-1/2 bottom-8 -translate-x-1/2 holo-panel holo-cut px-4 py-2 text-center">
-        <div className="text-[9px] tracking-[0.3em] text-[#7fd8ef]">
+        <div className="text-xs tracking-[0.3em] text-accent-2">
           {docking ? 'AUTOPILOT' : approaching ? 'RENDEZVOUS CONTROL' : t.locked ? 'POINTER LOCKED' : 'INTERACTION REQUIRED'}
         </div>
-        <div className="text-[10px] text-[#9fb8cc] mt-0.5 tracking-[0.06em]">{hint}</div>
+        <div className="text-xs text-ink-dim mt-0.5 tracking-[0.06em]">{hint}</div>
       </div>
 
       {/* 未锁定时的呼吸提示：指针锁必须由用户手势触发，不能自动请求 */}
       {!approaching && !docking && !t.locked && !t.blending && (
         <div
-          className="absolute left-1/2 top-[calc(50%+96px)] -translate-x-1/2 text-[10px] tracking-[0.28em] text-[#7fe9ff] animate-pulse"
+          className="absolute left-1/2 top-[calc(50%+96px)] -translate-x-1/2 text-xs tracking-[0.28em] text-accent-2 animate-pulse"
           style={{ textShadow: '0 0 10px #35e0ff' }}
         >
           CLICK TO TAKE CONTROL
@@ -244,7 +244,7 @@ function TransferBurnPanel({
   const arrowDir = burn === 'retro' ? 'rotate(180deg)' : 'none'
   return (
     <div className="absolute left-1/2 bottom-[150px] -translate-x-1/2 holo-panel holo-cut px-5 py-3 text-center">
-      <div className="text-[9px] tracking-[0.32em] text-[#7fd8ef] mb-2">TRANSFER BURN · 手动变轨</div>
+      <div className="text-xs tracking-[0.32em] text-accent-2 mb-2">TRANSFER BURN · 手动变轨</div>
       <div className="flex items-center justify-center gap-5">
         {/* 方向箭头 */}
         <div className="relative w-10 h-12 flex items-center justify-center">
@@ -264,28 +264,28 @@ function TransferBurnPanel({
         <div className="text-left">
           <div className="flex items-center gap-2">
             <KeyCap label="W" active={burn === 'prograde'} />
-            <span className="text-[9px] text-[#9fb8cc] tracking-[0.18em]">主推 · 接近</span>
+            <span className="text-xs text-ink-dim tracking-[0.18em]">主推 · 接近</span>
           </div>
           <div className="flex items-center gap-2 mt-1">
             <KeyCap label="S" active={burn === 'retro'} />
-            <span className="text-[9px] text-[#9fb8cc] tracking-[0.18em]">反推 · 远离</span>
+            <span className="text-xs text-ink-dim tracking-[0.18em]">反推 · 远离</span>
           </div>
         </div>
-        <div className="border-l border-[#35e0ff22] pl-4 ml-1">
-          <div className="font-mono-num text-[15px] text-[#dff6ff]" style={{ textShadow: '0 0 8px #35e0ff44' }}>
+        <div className="border-l border-accent/13 pl-4 ml-1">
+          <div className="font-mono-num text-[15px] text-ink" style={{ textShadow: '0 0 8px #35e0ff44' }}>
             {rangeText}
           </div>
-          <div className="text-[8px] tracking-[0.24em] text-[#9fb8cc] mt-0.5">距离</div>
+          <div className="text-xs tracking-[0.24em] text-ink-dim mt-0.5">距离</div>
           <div className="font-mono-num text-[12px] mt-1" style={{ color: active ? color : '#9fb8cc' }}>
             {eta !== null ? `ETA ${fmtTime(eta)}` : 'ETA --'}
           </div>
           {windowLeft !== null && (
-            <div className="text-[8px] tracking-[0.2em] text-[#9fd9ef]/70 mt-0.5">窗口 T-{windowLeft.toFixed(1)}s</div>
+            <div className="text-xs tracking-[0.2em] text-ink-dim/70 mt-0.5">窗口 T-{windowLeft.toFixed(1)}s</div>
           )}
         </div>
       </div>
       {burn === 'none' && (
-        <div className="text-[9px] text-[#ffb066]/80 tracking-[0.1em] mt-2 animate-pulse">未推进 · 正在滑行回落</div>
+        <div className="text-xs text-amber/80 tracking-[0.1em] mt-2 animate-pulse">未推进 · 正在滑行回落</div>
       )}
     </div>
   )
@@ -295,7 +295,7 @@ function TransferBurnPanel({
 function KeyCap({ label, active }: { label: string; active: boolean }) {
   return (
     <span
-      className="inline-flex items-center justify-center w-5 h-5 rounded-sm border text-[10px] font-bold"
+      className="inline-flex items-center justify-center w-5 h-5 rounded-sm border text-xs font-bold"
       style={{
         borderColor: active ? '#7cffb2' : '#9fb8cc66',
         color: active ? '#04120a' : '#9fb8cc',
@@ -360,24 +360,24 @@ function LockReticle({
         <div className="font-mono-num text-[20px] tracking-[0.08em]" style={{ color, textShadow: `0 0 12px ${color}66` }}>
           {text}
         </div>
-        <div className="text-[8px] tracking-[0.34em] text-[#9fb8cc] mt-0.5">
+        <div className="text-xs tracking-[0.34em] text-ink-dim mt-0.5">
           {docking ? `HARD MATE ${Math.round(progress * 100)}%` : 'RANGE TO DOCKING PORT'}
         </div>
         {canDock && !docking && (
           <div
-            className="mt-2 inline-block px-2.5 py-1 text-[10px] tracking-[0.3em] text-[#04120a] font-semibold"
+            className="mt-2 inline-block px-2.5 py-1 text-xs tracking-[0.3em] text-[#04120a] font-semibold"
             style={{ background: '#7cffb2', boxShadow: '0 0 14px #7cffb266' }}
           >
             [E] 对接 / 锁定
           </div>
         )}
         {rejected && (
-          <div className="mt-2 text-[10px] tracking-[0.24em] text-[#ffb066]" style={{ textShadow: '0 0 10px #ffb06666' }}>
+          <div className="mt-2 text-xs tracking-[0.24em] text-amber" style={{ textShadow: '0 0 10px #ffb06666' }}>
             距离过远 · 继续接近
           </div>
         )}
         {aborting && (
-          <div className="mt-2 text-[10px] tracking-[0.24em] text-[#ffb066]" style={{ textShadow: '0 0 10px #ffb06666' }}>
+          <div className="mt-2 text-xs tracking-[0.24em] text-amber" style={{ textShadow: '0 0 10px #ffb06666' }}>
             GO AROUND · 复飞
           </div>
         )}
@@ -399,13 +399,13 @@ function Row({
 }) {
   return (
     <div className="flex items-baseline justify-between mt-1">
-      <span className="text-[9px] tracking-[0.22em] text-[#7fd8ef]">{label}</span>
+      <span className="text-xs tracking-[0.22em] text-accent-2">{label}</span>
       <span
         className="font-mono-num text-[13px] leading-none"
         style={{ color: accent ? '#7cffb2' : '#dff6ff', textShadow: accent ? '0 0 10px #7cffb266' : undefined }}
       >
         {value}
-        <span className="text-[8px] text-[#9fb8cc] ml-1">{unit}</span>
+        <span className="text-xs text-ink-dim ml-1">{unit}</span>
       </span>
     </div>
   )
@@ -415,8 +415,8 @@ function Status({ label, state, tone }: { label: string; state: string; tone: 'o
   const color = tone === 'ok' ? '#7cffb2' : tone === 'warn' ? '#ffb066' : '#9fb8cc'
   return (
     <div className="flex items-center justify-between mt-1">
-      <span className="text-[9px] tracking-[0.16em] text-[#9fb8cc]">{label}</span>
-      <span className="text-[10px] font-semibold" style={{ color, textShadow: `0 0 8px ${color}55` }}>
+      <span className="text-xs tracking-[0.16em] text-ink-dim">{label}</span>
+      <span className="text-xs font-semibold" style={{ color, textShadow: `0 0 8px ${color}55` }}>
         {state}
       </span>
     </div>

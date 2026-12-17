@@ -59,12 +59,12 @@ function BearingRow({
       </svg>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[11px] tracking-[0.08em] text-[#dff6ff]">{label}</span>
-          <span className={'font-mono-num text-[11px] ' + (inRange ? 'text-[#7cffb2]' : 'text-[#7fd8ef]')}>
+          <span className="text-xs tracking-[0.08em] text-ink">{label}</span>
+          <span className={'font-mono-num text-xs ' + (inRange ? 'text-ok' : 'text-accent-2')}>
             {shown} m
           </span>
         </div>
-        <div className="mt-0.5 text-[9px] tracking-[0.12em] text-[#7fa4b8]">
+        <div className="mt-0.5 text-xs tracking-[0.12em] text-[#7fa4b8]">
           {sectorOf(angle)}
           {inRange ? ' · 已到范围' : ''}
         </div>
@@ -91,8 +91,8 @@ export default function PortBearingHUD() {
       className="absolute bottom-6 left-5 w-[236px] holo-panel holo-cut px-3.5 py-2.5"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[9px] tracking-[0.3em] text-[#35e0ff]">PORT BEARING</span>
-        <span className="font-mono-num text-[9px] text-[#5f8299]">EARTH / PORT</span>
+        <span className="text-xs tracking-[0.3em] text-accent">PORT BEARING</span>
+        <span className="font-mono-num text-xs text-ink-faint">EARTH / PORT</span>
       </div>
       <div className="mt-2 space-y-2">
         <BearingRow

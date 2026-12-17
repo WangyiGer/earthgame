@@ -30,8 +30,8 @@ function Panel({
 
 const Row = ({ k, v, color }: { k: string; v: string; color?: string }) => (
   <div className="flex items-center justify-between gap-3">
-    <span className="text-[#7fb4cc] tracking-wide">{k}</span>
-    <span className={`font-mono-num font-bold ${color ?? 'text-[#dff6ff]'}`}>{v}</span>
+    <span className="text-ink-muted tracking-wide">{k}</span>
+    <span className={`font-mono-num font-bold ${color ?? 'text-ink'}`}>{v}</span>
   </div>
 )
 
@@ -68,10 +68,10 @@ export default function CornerPanels() {
         className="holo-panel holo-cut w-[var(--panel-w-sm)] px-3.5 py-2.5 text-left"
       >
         <span className="flex items-center justify-between gap-3">
-          <span className="text-[12px] font-bold text-[#dff6ff]">{planet === 'luna' ? '月面态势' : '地球态势'}</span>
-          <span className="text-[11px] text-[#7fd8ef]">{expanded ? '收起 ▲' : '详情 ▾'}</span>
+          <span className="text-[12px] font-bold text-ink">{planet === 'luna' ? '月面态势' : '地球态势'}</span>
+          <span className="text-xs text-accent-2">{expanded ? '收起 ▲' : '详情 ▾'}</span>
         </span>
-        {!expanded && <span className="mt-1 block truncate text-[11px] text-[#8fb8cc]">{summary}</span>}
+        {!expanded && <span className="mt-1 block truncate text-xs text-ink-muted">{summary}</span>}
       </button>
 
       {expanded && (

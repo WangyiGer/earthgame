@@ -72,36 +72,36 @@ export default function PolarOutpostUI() {
       <div className="pointer-events-auto absolute left-5 top-4 w-[318px] max-h-[calc(100vh-32px)] overflow-auto holo-panel holo-corner p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="holo-title text-[9px] tracking-[0.3em] text-[#74e7ff]">UEG · POLAR OUTPOST</div>
+            <div className="holo-title text-xs tracking-[0.3em] text-[#74e7ff]">UEG · POLAR OUTPOST</div>
             <div className="mt-1 text-[22px] font-bold tracking-[0.14em] text-white [text-shadow:0_0_18px_rgba(116,231,255,0.38)]">
               极地前哨
             </div>
-            <div className="mt-0.5 text-[9px] tracking-[0.22em] text-[#7f9bad]">AURORA OUTPOST · SITE 07</div>
+            <div className="mt-0.5 text-xs tracking-[0.22em] text-ink-muted">AURORA OUTPOST · SITE 07</div>
           </div>
           <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: phaseColor, boxShadow: `0 0 10px ${phaseColor}` }} />
         </div>
 
         <div className="mt-4 border-y border-[#74e7ff26] py-2">
           <div className="flex items-center justify-between">
-            <span className="text-[9px] tracking-[0.24em] text-[#74e7ff]/70">MISSION · 唤醒前哨</span>
-            <span className="text-[9px] tracking-[0.18em]" style={{ color: phaseColor }}>
+            <span className="text-xs tracking-[0.24em] text-[#74e7ff]/70">MISSION · 唤醒前哨</span>
+            <span className="text-xs tracking-[0.18em]" style={{ color: phaseColor }}>
               ● {phaseLabel}
             </span>
           </div>
-          <div className="mt-1.5 text-[11px] leading-relaxed text-[#9fc4d4]">
+          <div className="mt-1.5 text-xs leading-relaxed text-ink-dim">
             将 7 座原型机接入环冠阵列，重启 4 座等离子塔，打开冰层隧道。
           </div>
         </div>
 
         {/* 原型机 */}
         <div className="mt-3">
-          <div className="flex items-center justify-between text-[9px] tracking-[0.2em]">
-            <span className="text-[#bfeaff]">01 · 原型机并网</span>
-            <span className="font-mono-num text-[#ffd9a0]">{counts.linked}/{counts.totalModels}</span>
+          <div className="flex items-center justify-between text-xs tracking-[0.2em]">
+            <span className="text-ink-2">01 · 原型机并网</span>
+            <span className="font-mono-num text-gold">{counts.linked}/{counts.totalModels}</span>
           </div>
-          <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-[#0b1622]">
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-surface">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#b96b2f] to-[#ffd9a0] transition-[width] duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-[#b96b2f] to-gold transition-[width] duration-500"
               style={{ width: `${(counts.linked / counts.totalModels) * 100}%` }}
             />
           </div>
@@ -120,14 +120,14 @@ export default function PolarOutpostUI() {
                   disabled={on}
                   className={`group flex w-full items-center gap-2 rounded-sm border px-2 py-1 text-left transition-colors ${
                     on
-                      ? 'border-[#7cffb233] bg-[#7cffb20a] text-[#b6e9ce]'
-                      : 'border-[#74e7ff18] bg-[#0a121e]/55 text-[#9fc4d4] hover:border-[#74e7ff66] hover:bg-[#74e7ff0d]'
+                      ? 'border-ok/20 bg-ok/5 text-[#b6e9ce]'
+                      : 'border-[#74e7ff18] bg-surface/55 text-ink-dim hover:border-[#74e7ff66] hover:bg-[#74e7ff0d]'
                   }`}
                 >
-                  <span className={`h-1.5 w-1.5 rounded-full ${on ? 'bg-[#7cffb2]' : 'bg-[#4d6a7f]'}`} />
-                  <span className="w-7 shrink-0 font-mono-num text-[9px] text-[#74e7ff]/75">{a.id.toUpperCase()}</span>
-                  <span className="min-w-0 flex-1 truncate text-[10px] tracking-[0.08em]">{building?.name ?? a.name.replace('高模 ', '')}</span>
-                  <span className="text-[8px] tracking-[0.14em] opacity-60">{on ? 'LINKED' : 'LINK ▸'}</span>
+                  <span className={`h-1.5 w-1.5 rounded-full ${on ? 'bg-ok' : 'bg-[#4d6a7f]'}`} />
+                  <span className="w-7 shrink-0 font-mono-num text-xs text-[#74e7ff]/75">{a.id.toUpperCase()}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs tracking-[0.08em]">{building?.name ?? a.name.replace('高模 ', '')}</span>
+                  <span className="text-xs tracking-[0.14em] opacity-60">{on ? 'LINKED' : 'LINK ▸'}</span>
                 </button>
               )
             })}
@@ -136,9 +136,9 @@ export default function PolarOutpostUI() {
 
         {/* 等离子塔 */}
         <div className="mt-3">
-          <div className="flex items-center justify-between text-[9px] tracking-[0.2em]">
-            <span className="text-[#bfeaff]">02 · 等离子塔重启</span>
-            <span className="font-mono-num text-[#ffd9a0]">{counts.active}/{counts.totalPylons}</span>
+          <div className="flex items-center justify-between text-xs tracking-[0.2em]">
+            <span className="text-ink-2">02 · 等离子塔重启</span>
+            <span className="font-mono-num text-gold">{counts.active}/{counts.totalPylons}</span>
           </div>
           <div className="mt-2 grid grid-cols-4 gap-1">
             {pylons.map((on, i) => (
@@ -150,11 +150,11 @@ export default function PolarOutpostUI() {
                 className={`rounded-sm border px-1 py-2 text-center transition-colors ${
                   on
                     ? 'border-[#74e7ff88] bg-[#74e7ff1a] text-[#d7fbff] shadow-[0_0_10px_rgba(116,231,255,0.25)]'
-                    : 'border-[#74e7ff22] bg-[#0a121e]/55 text-[#6f97ab] hover:border-[#74e7ff66]'
+                    : 'border-[#74e7ff22] bg-surface/55 text-ink-faint hover:border-[#74e7ff66]'
                 }`}
               >
                 <span className="block font-mono-num text-[12px]">T{i + 1}</span>
-                <span className="mt-0.5 block text-[8px] tracking-[0.12em]">{on ? 'ON' : 'OFF'}</span>
+                <span className="mt-0.5 block text-xs tracking-[0.12em]">{on ? 'ON' : 'OFF'}</span>
               </button>
             ))}
           </div>
@@ -166,7 +166,7 @@ export default function PolarOutpostUI() {
             data-testid="polar-auto"
             onClick={runDemo}
             disabled={demoRunning}
-            className="holo-btn holo-btn-gold holo-cut rounded px-2 py-2 text-[9px] tracking-[0.16em] disabled:opacity-55"
+            className="holo-btn holo-btn-gold holo-cut rounded px-2 py-2 text-xs tracking-[0.16em] disabled:opacity-55"
           >
             {demoRunning ? '演示中…' : '自动演示 ▸'}
           </button>
@@ -178,12 +178,12 @@ export default function PolarOutpostUI() {
               setDemoRunning(false)
               reset()
             }}
-            className="holo-btn holo-cut rounded px-2 py-2 text-[9px] tracking-[0.16em] text-[#9fd9ef]"
+            className="holo-btn holo-cut rounded px-2 py-2 text-xs tracking-[0.16em] text-ink-dim"
           >
             重置阵列
           </button>
         </div>
-        <div className="mt-2 text-[9px] leading-relaxed text-[#6f97ab]">
+        <div className="mt-2 text-xs leading-relaxed text-ink-faint">
           近景会自动切到 7 座高模中的最多 2 座；离开即回低模代理。
         </div>
       </div>
@@ -191,11 +191,11 @@ export default function PolarOutpostUI() {
       {/* 右上：遥测 */}
       <div className="pointer-events-auto absolute right-5 top-4 w-[232px] holo-panel holo-corner p-4">
         <div className="flex items-center justify-between">
-          <div className="text-[9px] tracking-[0.3em] text-[#74e7ff]">OUTPOST TELEMETRY</div>
+          <div className="text-xs tracking-[0.3em] text-[#74e7ff]">OUTPOST TELEMETRY</div>
           <button
             type="button"
             onClick={backToTitle}
-            className="holo-btn holo-cut px-2 py-0.5 text-[9px] tracking-[0.16em] text-[#9fd9ef]"
+            className="holo-btn holo-cut px-2 py-0.5 text-xs tracking-[0.16em] text-ink-dim"
           >
             返回标题
           </button>
@@ -208,27 +208,27 @@ export default function PolarOutpostUI() {
             ['环境', '−54°C · AURORA / CLEAR', '#9fc4d4'],
           ].map(([label, value, color]) => (
             <div key={label} className="flex items-center justify-between border-b border-[#74e7ff12] pb-1.5">
-              <span className="text-[9px] tracking-[0.12em] text-[#7f9bad]">{label}</span>
-              <span className="font-mono-num text-[10px]" style={{ color }}>
+              <span className="text-xs tracking-[0.12em] text-ink-muted">{label}</span>
+              <span className="font-mono-num text-xs" style={{ color }}>
                 {value}
               </span>
             </div>
           ))}
         </div>
-        <div className="mt-3 border border-[#ffb06622] bg-[#ffb06608] px-2 py-2 text-[9px] leading-relaxed text-[#d7b394]">
-          <span className="text-[#ffd9a0]">提示：</span>点击雪地上的高模原型机，或点击塔基，完成同步。
+        <div className="mt-3 border border-amber/13 bg-amber/5 px-2 py-2 text-xs leading-relaxed text-[#d7b394]">
+          <span className="text-gold">提示：</span>点击雪地上的高模原型机，或点击塔基，完成同步。
         </div>
-        <div className="mt-3 text-[8px] tracking-[0.16em] text-[#4f7186]">
+        <div className="mt-3 text-xs tracking-[0.16em] text-ink-faint">
           UEG · ICE SHELF DIVISION / 2026
         </div>
       </div>
 
       {/* 底部操作提示 */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-center text-[9px] tracking-[0.18em] text-[#7f9bad]">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-center text-xs tracking-[0.18em] text-ink-muted">
         <div className="flex items-center justify-center gap-3">
-          <span><kbd className="rounded border border-[#74e7ff33] bg-[#74e7ff0d] px-1.5 py-0.5 text-[8px] text-[#bfeaff]">点击</kbd> 原型机 / 塔基</span>
-          <span><kbd className="rounded border border-[#74e7ff33] bg-[#74e7ff0d] px-1.5 py-0.5 text-[8px] text-[#bfeaff]">拖动</kbd> 旋转视角</span>
-          <span><kbd className="rounded border border-[#74e7ff33] bg-[#74e7ff0d] px-1.5 py-0.5 text-[8px] text-[#bfeaff]">滚轮</kbd> 缩放</span>
+          <span><kbd className="rounded border border-[#74e7ff33] bg-[#74e7ff0d] px-1.5 py-0.5 text-xs text-ink-2">点击</kbd> 原型机 / 塔基</span>
+          <span><kbd className="rounded border border-[#74e7ff33] bg-[#74e7ff0d] px-1.5 py-0.5 text-xs text-ink-2">拖动</kbd> 旋转视角</span>
+          <span><kbd className="rounded border border-[#74e7ff33] bg-[#74e7ff0d] px-1.5 py-0.5 text-xs text-ink-2">滚轮</kbd> 缩放</span>
         </div>
       </div>
 
@@ -239,13 +239,13 @@ export default function PolarOutpostUI() {
           animate={{ opacity: 1, y: 0 }}
           className="pointer-events-none absolute left-1/2 top-[18%] -translate-x-1/2 text-center"
         >
-          <div className="text-[9px] tracking-[0.55em] text-[#7cffb2] [text-shadow:0_0_16px_rgba(124,255,178,0.7)]">
+          <div className="text-xs tracking-[0.55em] text-ok [text-shadow:0_0_16px_rgba(124,255,178,0.7)]">
             AURORA SYNC COMPLETE
           </div>
           <div className="mt-2 text-[26px] font-bold tracking-[0.24em] text-white [text-shadow:0_0_22px_rgba(116,231,255,0.55)]">
             极光已点亮
           </div>
-          <div className="mt-1 text-[10px] tracking-[0.22em] text-[#bfeaff]/80">7 座原型机与 4 座等离子塔已并入同一电网</div>
+          <div className="mt-1 text-xs tracking-[0.22em] text-ink-2/80">7 座原型机与 4 座等离子塔已并入同一电网</div>
         </motion.div>
       )}
     </div>

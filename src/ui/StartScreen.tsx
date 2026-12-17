@@ -3,6 +3,8 @@ import { motion } from 'framer-motion'
 import { useProgress } from '@react-three/drei'
 import { useGame } from '../store/useStore'
 import { readSaveMeta } from './hudHelpers'
+import { Icon } from './icons'
+import { ProgressBar } from './primitives'
 
 /** 相对时间：标题屏只做「最近存档」提示，精度到分钟/小时/天即可 */
 function fmtAgo(ts?: number): string {
@@ -132,7 +134,7 @@ export default function StartScreen() {
   return (
     <div
       key="title"
-      className="fixed inset-0 z-[100] overflow-hidden bg-[#03050a] text-[#dff6ff]"
+      className="fixed inset-0 z-[100] overflow-hidden bg-bg text-ink"
     >
       {/* 深空底色 */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_72%_18%,rgba(53,224,255,0.10),transparent_55%)]" />
@@ -145,7 +147,7 @@ export default function StartScreen() {
           <span
             key={i}
             className={`pointer-events-none absolute rounded-full ${
-              near ? 'bg-[#bfeaff] shadow-[0_0_14px_rgba(191,234,255,0.85)] blur-[1.5px]' : 'bg-[#cfeefc]'
+              near ? 'bg-ink-2 shadow-[0_0_14px_rgba(191,234,255,0.85)] blur-[1.5px]' : 'bg-ink'
             }`}
             style={{
               left: `${st.x}%`,
@@ -161,7 +163,7 @@ export default function StartScreen() {
       })}
 
       {/* 地球临边：用真实昼面贴图压暗，只留一条蓝白大气弧光在地平线上 */}
-      <div className="pointer-events-none absolute left-[-38vh] bottom-[-121vh] h-[150vh] w-[230vh] rounded-[50%] border-t border-[#9ce9ff66] bg-[#071522] shadow-[0_-2px_38px_rgba(120,220,255,0.32)]">
+      <div className="pointer-events-none absolute left-[-38vh] bottom-[-121vh] h-[150vh] w-[230vh] rounded-[50%] border-t border-[#9ce9ff66] bg-panel shadow-[0_-2px_38px_rgba(120,220,255,0.32)]">
         <div
           className="absolute inset-0 rounded-[50%] bg-cover"
           style={{
@@ -191,9 +193,9 @@ export default function StartScreen() {
               'polygon(0 86%, 8% 79%, 16% 83%, 24% 72%, 33% 78%, 42% 66%, 50% 74%, 58% 68%, 67% 77%, 75% 72%, 84% 81%, 92% 76%, 100% 84%, 100% 100%, 0 100%)',
           }}
         />
-        <span className="absolute bottom-[7.5vh] left-[57%] h-1 w-1 rounded-full bg-[#ffd9a0] shadow-[0_0_9px_rgba(255,217,160,0.95)]" />
-        <span className="absolute bottom-[6.2vh] left-[61%] h-[3px] w-[3px] rounded-full bg-[#35e0ff] shadow-[0_0_8px_rgba(53,224,255,0.95)]" />
-        <span className="absolute bottom-[9vh] left-[67%] h-[2px] w-[2px] rounded-full bg-[#ffd9a0] opacity-80 shadow-[0_0_7px_rgba(255,217,160,0.8)]" />
+        <span className="absolute bottom-[7.5vh] left-[57%] h-1 w-1 rounded-full bg-gold shadow-[0_0_9px_rgba(255,217,160,0.95)]" />
+        <span className="absolute bottom-[6.2vh] left-[61%] h-[3px] w-[3px] rounded-full bg-accent shadow-[0_0_8px_rgba(53,224,255,0.95)]" />
+        <span className="absolute bottom-[9vh] left-[67%] h-[2px] w-[2px] rounded-full bg-gold opacity-80 shadow-[0_0_7px_rgba(255,217,160,0.8)]" />
       </div>
 
       {/* 阅读保护：左侧径向压暗，保证片头文案始终落在深空/地球暗面上 */}
@@ -219,20 +221,20 @@ export default function StartScreen() {
             <path d="M11 22 L16 14 L21 22" fill="none" stroke="#ffd9a0" strokeWidth="1" strokeLinejoin="round" />
           </svg>
           <div className="leading-none">
-            <div className="text-[10px] tracking-[0.34em] text-[#bfeaff]">UNITED EARTH GOVERNMENT</div>
-            <div className="mt-1 text-[8px] tracking-[0.26em] text-[#4f7186]">地月方舟工程总控 · EARTH–LUNA ARK COMMAND</div>
+            <div className="text-xs tracking-[0.34em] text-ink-2">UNITED EARTH GOVERNMENT</div>
+            <div className="mt-1 text-xs tracking-[0.26em] text-ink-faint">地月方舟工程总控 · EARTH–LUNA ARK COMMAND</div>
           </div>
         </div>
-        <div className="flex items-center gap-4 text-[8px] tracking-[0.24em] text-[#4f7186]">
+        <div className="flex items-center gap-4 text-xs tracking-[0.24em] text-ink-faint">
           <span className="hidden items-center gap-1.5 md:flex">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                assetsReady ? 'bg-[#35e0ff] shadow-[0_0_8px_#35e0ff]' : 'holo-pulse-amber bg-[#ffd9a0]'
+                assetsReady ? 'bg-accent shadow-[0_0_8px_#35e0ff]' : 'holo-pulse-amber bg-gold'
               }`}
             />
             {assetsReady ? 'SYSTEMS NOMINAL' : 'SYNCING'}
           </span>
-          <span className="border border-[#35e0ff26] px-2 py-1 text-[#7fb4cc]">V1.0 · DESKTOP</span>
+          <span className="border border-accent/15 px-2 py-1 text-ink-muted">V1.0 · DESKTOP</span>
         </div>
       </header>
 
@@ -249,36 +251,36 @@ export default function StartScreen() {
               aria-label="移山计划 · 地月方舟"
             >
               <div className="flex items-center gap-3">
-                <span className="h-px w-8 bg-[#35e0ff66]" />
-                <span className="text-[9px] tracking-[0.42em] text-[#5fd3ef]">PROJECT MOVING MOUNTAIN / 001</span>
+                <span className="h-px w-8 bg-accent/40" />
+                <span className="text-xs tracking-[0.42em] text-accent-3">PROJECT MOVING MOUNTAIN / 001</span>
               </div>
               <h1 className="mt-4 text-[clamp(44px,5.2vw,78px)] font-bold leading-none tracking-[0.16em] text-white [text-shadow:0_0_44px_rgba(53,224,255,0.55)]">
                 移山计划
               </h1>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span className="text-[clamp(22px,2.1vw,30px)] font-semibold tracking-[0.34em] text-[#ffd9a0] [text-shadow:0_0_24px_rgba(255,217,160,0.4)]">
+                <span className="text-[clamp(22px,2.1vw,30px)] font-semibold tracking-[0.34em] text-gold [text-shadow:0_0_24px_rgba(255,217,160,0.4)]">
                   地月方舟
                 </span>
-                <span className="text-[8px] tracking-[0.32em] text-[#7fb4cc]">EARTH–LUNA ARK PROTOCOL</span>
+                <span className="text-xs tracking-[0.32em] text-ink-muted">EARTH–LUNA ARK PROTOCOL</span>
               </div>
-              <div className="mt-4 h-px w-full max-w-[520px] bg-gradient-to-r from-[#35e0ff66] via-[#35e0ff1f] to-transparent" />
-              <p className="mt-4 max-w-[520px] text-[13px] leading-[1.75] tracking-[0.08em] text-[#a8ccdb]">
+              <div className="mt-4 h-px w-full max-w-[520px] bg-gradient-to-r from-accent/40 via-accent/12 to-transparent" />
+              <p className="mt-4 max-w-[520px] text-[13px] leading-[1.75] tracking-[0.08em] text-ink-dim">
                 太阳氦闪进入倒计时。以月球为跳板建立氦-3 工业链，
                 <br className="hidden sm:block" />
-                用一万二千台行星发动机<span className="text-[#ffd9a0]">推动地球驶向比邻星</span>。
+                用一万二千台行星发动机<span className="text-gold">推动地球驶向比邻星</span>。
               </p>
-              <p className="mt-2 max-w-[520px] text-[11px] leading-relaxed tracking-[0.1em] text-[#7fa6ba]">
+              <p className="mt-2 max-w-[520px] text-xs leading-relaxed tracking-[0.1em] text-ink-muted">
                 你是 UEG 地月方舟工程总指挥。每一座巨构，都是人类文明的下一块碑石。
               </p>
-              <dl className="mt-6 flex w-fit items-stretch gap-6 border-l border-[#35e0ff40] pl-4">
+              <dl className="mt-6 flex w-fit items-stretch gap-6 border-l border-accent/25 pl-4">
                 {[
                   ['战役章节', '10'],
                   ['地月巨构', '34'],
                   ['行星发动机', '12,000'],
                 ].map(([k, v]) => (
                   <div key={k}>
-                    <dt className="text-[8px] tracking-[0.24em] text-[#4f7186]">{k}</dt>
-                    <dd className="num-glow mt-1 text-[18px] font-semibold leading-none text-[#dff6ff]">{v}</dd>
+                    <dt className="text-xs tracking-[0.24em] text-ink-faint">{k}</dt>
+                    <dd className="num-glow mt-1 text-[18px] font-semibold leading-none text-ink">{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -298,22 +300,22 @@ export default function StartScreen() {
               }}
               className={`holo-panel holo-corner relative rounded-md p-4 ${canContinue ? 'holo-panel-gold' : ''}`}
             >
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-[#35e0ffb3] via-[#35e0ff2e] to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-accent/70 via-accent/18 to-transparent" />
 
               <div className="flex items-center justify-between">
                 <div className="flex items-baseline gap-2">
-                  <span className="holo-title text-[10px] text-[#5fd3ef]">MISSION CONTROL</span>
-                  <span className="text-[9px] tracking-[0.22em] text-[#4f7186]">指挥控制台</span>
+                  <span className="holo-title text-xs text-accent-3">MISSION CONTROL</span>
+                  <span className="text-xs tracking-[0.22em] text-ink-faint">指挥控制台</span>
                 </div>
                 <span className="flex items-center gap-1.5">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      assetsReady ? 'bg-[#35e0ff] shadow-[0_0_8px_#35e0ff]' : 'holo-pulse-amber bg-[#ffd9a0]'
+                      assetsReady ? 'bg-accent shadow-[0_0_8px_#35e0ff]' : 'holo-pulse-amber bg-gold'
                     }`}
                   />
                   <span
-                    className={`font-mono-num text-[9px] tracking-[0.18em] ${
-                      assetsReady ? 'text-[#35e0ff]' : 'text-[#ffd9a0]'
+                    className={`font-mono-num text-xs tracking-[0.18em] ${
+                      assetsReady ? 'text-accent' : 'text-gold'
                     }`}
                   >
                     {assetsReady ? 'READY' : `SYNC ${Math.round(progress)}%`}
@@ -321,9 +323,9 @@ export default function StartScreen() {
                 </span>
               </div>
 
-              <div className="mt-4 flex items-center justify-between text-[9px] tracking-[0.24em] text-[#4f7186]">
+              <div className="mt-4 flex items-center justify-between text-xs tracking-[0.24em] text-ink-faint">
                 <span>SAVE CHANNEL · 存档槽</span>
-                <span className="text-[#33566b]">1–4 切换</span>
+                <span className="text-ink-faint">1–4 切换</span>
               </div>
               <div className="mt-1.5 grid grid-cols-4 gap-1.5" data-testid="save-slots" role="group" aria-label="存档槽位">
                 {slotMeta.map(({ slot, exists, chapter, day, savedAt }) => (
@@ -336,21 +338,21 @@ export default function StartScreen() {
                     title={exists ? `CH.${chapter ?? 1} · T+${Math.floor(day ?? 1)}d${savedAt ? ` · ${fmtAgo(savedAt)}` : ''}` : '空槽位'}
                     className={`h-12 rounded-sm border px-1.5 text-left transition-colors ${
                       selectedSlot === slot
-                        ? 'border-[#ffd9a0]/70 bg-[#ffd9a00f] shadow-[0_0_12px_rgba(255,217,160,0.18)]'
-                        : 'border-[#35e0ff1a] bg-[#35e0ff05] hover:border-[#35e0ff40] hover:bg-[#35e0ff0f]'
+                        ? 'border-gold/70 bg-gold/6 shadow-[0_0_12px_rgba(255,217,160,0.18)]'
+                        : 'border-accent/10 bg-accent/5 hover:border-accent/25 hover:bg-accent/6'
                     }`}
                   >
                     <span
-                      className={`flex items-center justify-between text-[9px] tracking-[0.16em] ${
-                        selectedSlot === slot ? 'text-[#ffd9a0]' : 'text-[#6f97ab]'
+                      className={`flex items-center justify-between text-xs tracking-[0.16em] ${
+                        selectedSlot === slot ? 'text-gold' : 'text-ink-faint'
                       }`}
                     >
                       <span>{slot === 0 ? 'AUTO' : `S${slot}`}</span>
-                      <span className="font-mono-num text-[8px] opacity-60">{slot + 1}</span>
+                      <span className="font-mono-num text-xs opacity-60">{slot + 1}</span>
                     </span>
                     <span
-                      className={`mt-1 block text-[10px] font-bold tracking-[0.08em] ${
-                        exists ? 'text-[#dff6ff]' : 'text-[#33566b]'
+                      className={`mt-1 block text-xs font-bold tracking-[0.08em] ${
+                        exists ? 'text-ink' : 'text-ink-faint'
                       }`}
                     >
                       {exists ? `CH.${chapter ?? 1}` : '空槽'}
@@ -359,14 +361,14 @@ export default function StartScreen() {
                 ))}
               </div>
 
-              <div className="mt-2 h-[18px] text-[10px] tracking-[0.1em]" data-testid="save-slot-meta">
+              <div className="mt-2 h-[18px] text-xs tracking-[0.1em]" data-testid="save-slot-meta">
                 {canContinue ? (
-                  <span className="text-[#8fb9cc]">
-                    <span className="text-[#ffd9a0]">● {slotName}</span> · CH.{activeSave.chapter ?? 1} · T+{saveDay}d
-                    <span className="text-[#ffb066]/85"> · 新开局将覆盖此槽</span>
+                  <span className="text-ink-muted">
+                    <span className="text-gold">● {slotName}</span> · CH.{activeSave.chapter ?? 1} · T+{saveDay}d
+                    <span className="text-amber/85"> · 新开局将覆盖此槽</span>
                   </span>
                 ) : (
-                  <span className="text-[#4f7186]">○ {slotName} · 空槽位，新开局将写入此处</span>
+                  <span className="text-ink-faint">○ {slotName} · 空槽位，新开局将写入此处</span>
                 )}
               </div>
 
@@ -382,32 +384,32 @@ export default function StartScreen() {
                 }
                 className={`relative mt-2 flex h-[62px] w-full items-center gap-3 overflow-hidden rounded border px-3.5 text-left transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 disabled:cursor-not-allowed ${
                   canContinue
-                    ? 'border-[#ffd9a052] bg-[#ffd9a00a] hover:border-[#ffd9a085] hover:bg-[#ffd9a014] focus-visible:outline-[#ffd9a0]'
-                    : 'border-[#35e0ff1a] bg-[#35e0ff05]'
+                    ? 'border-gold/32 bg-gold/5 hover:border-gold/52 hover:bg-gold/8 focus-visible:outline-gold'
+                    : 'border-accent/10 bg-accent/5'
                 } ${canContinue && !assetsReady ? 'opacity-60' : ''}`}
                 aria-keyshortcuts="Enter"
               >
-                {canContinue && <span className="absolute inset-y-0 left-0 w-[2px] bg-[#ffd9a0]" />}
+                {canContinue && <span className="absolute inset-y-0 left-0 w-[2px] bg-gold" />}
                 <span
-                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-sm border text-[12px] ${
+                  className={`grid h-8 w-8 shrink-0 place-items-center rounded-sm border ${
                     canContinue
-                      ? 'border-[#ffd9a0]/45 bg-[#ffd9a014] text-[#ffe7c4]'
-                      : 'border-[#35e0ff26] bg-[#35e0ff08] text-[#4f7186]'
+                      ? 'border-gold/45 bg-gold/8 text-gold-2'
+                      : 'border-accent/15 bg-accent/5 text-ink-faint'
                   }`}
                 >
-                  ▶
+                  <Icon name="play" className="h-4 w-4" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span
                     className={`block text-[16px] font-bold tracking-[0.26em] ${
-                      canContinue ? 'text-[#ffe7c4]' : 'text-[#9fc4d4]'
+                      canContinue ? 'text-gold-2' : 'text-ink-dim'
                     }`}
                   >
                     继续存档
                   </span>
                   <span
-                    className={`mt-0.5 block truncate text-[10px] tracking-[0.1em] ${
-                      canContinue ? 'text-[#b89a72]' : 'text-[#4f7186]'
+                    className={`mt-0.5 block truncate text-xs tracking-[0.1em] ${
+                      canContinue ? 'text-[#b89a72]' : 'text-ink-faint'
                     }`}
                   >
                     {!canContinue
@@ -420,11 +422,12 @@ export default function StartScreen() {
                   </span>
                 </span>
                 <span
-                  className={`shrink-0 text-[9px] tracking-[0.2em] ${
-                    canContinue ? 'text-[#ffd9a0] opacity-75' : 'text-[#4f7186]'
+                  className={`flex shrink-0 items-center gap-1 text-xs tracking-[0.14em] ${
+                    canContinue ? 'text-gold opacity-80' : 'text-ink-faint'
                   }`}
                 >
-                  {!canContinue ? 'NO DATA' : !assetsReady ? 'SYNC' : 'RESUME ▸'}
+                  {!canContinue ? '暂无存档' : !assetsReady ? '装载中' : '继续'}
+                  {canContinue && assetsReady ? <Icon name="chevron-right" className="h-3.5 w-3.5" /> : null}
                 </span>
               </button>
 
@@ -439,11 +442,11 @@ export default function StartScreen() {
                 >
                   <span className="flex w-full items-center justify-between">
                     <span className="text-[14px] font-bold tracking-[0.2em]">开始远征</span>
-                    <span className="text-[9px] tracking-[0.12em] text-[#35e0ff] opacity-60 group-hover:opacity-100">
-                      NEW ▸
+                    <span className="text-xs tracking-[0.12em] text-accent opacity-70 group-hover:opacity-100">
+                      新开局
                     </span>
                   </span>
-                  <span className="mt-1 text-[9px] tracking-[0.1em] text-[#7fb4cc]">10 章 · 30–45 分钟</span>
+                  <span className="mt-1 text-xs tracking-[0.1em] text-ink-muted">10 章 · 30–45 分钟</span>
                 </button>
                 <button
                   onClick={() => startNewGame('sandbox', selectedSlot || undefined)}
@@ -453,58 +456,67 @@ export default function StartScreen() {
                 >
                   <span className="flex w-full items-center justify-between">
                     <span className="text-[14px] font-bold tracking-[0.2em]">沙盒模式</span>
-                    <span className="text-[9px] tracking-[0.12em] text-[#c79bff] opacity-60 group-hover:opacity-100">
-                      FREE ▸
+                    <span className="text-xs tracking-[0.12em] text-violet opacity-70 group-hover:opacity-100">
+                      自由模式
                     </span>
                   </span>
-                  <span className="mt-1 text-[9px] tracking-[0.1em] text-[#7fb4cc]">全解锁 · 无事件</span>
+                  <span className="mt-1 text-xs tracking-[0.1em] text-ink-muted">全解锁 · 无事件</span>
                 </button>
               </div>
 
-              <div className="mt-2.5 flex items-center gap-2 border-t border-[#35e0ff14] pt-2.5">
+              <div className="mt-2.5 flex items-center gap-2 border-t border-accent/8 pt-2.5">
                 <button
                   onClick={() => setView('showroom')}
                   disabled={!assetsReady}
                   title={assetsReady ? '巡览 34 座地月巨构' : '资源装载中，完成后自动解锁'}
-                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-[#35e0ff14] bg-[#35e0ff05] text-[11px] tracking-[0.16em] text-[#8fb9cc] transition-colors hover:border-[#35e0ff40] hover:bg-[#35e0ff0f] hover:text-white disabled:opacity-40"
+                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-accent/8 bg-accent/5 text-xs tracking-[0.16em] text-ink-muted transition-colors hover:border-accent/25 hover:bg-accent/6 hover:text-white disabled:opacity-40"
                 >
                   工业档案
-                  <span className="font-mono-num text-[9px] text-[#35e0ff99]">34</span>
-                  <span className="opacity-0 transition-opacity group-hover:opacity-100">↗</span>
+                  <span className="font-mono-num text-xs text-accent/60">34</span>
+                  <Icon
+                    name="arrow-up-right"
+                    className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
+                  />
                 </button>
-                <span className="h-3 w-px bg-[#35e0ff1a]" />
+                <span className="h-3 w-px bg-accent/10" />
                 <button
                   onClick={() => setView('polar')}
                   disabled={!assetsReady}
                   title={assetsReady ? '进入极地前哨全景' : '资源装载中，完成后自动解锁'}
-                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-[#ffd9a014] bg-[#ffd9a005] text-[11px] tracking-[0.16em] text-[#c9b090] transition-colors hover:border-[#ffd9a040] hover:bg-[#ffd9a00f] hover:text-[#ffe7c4] disabled:opacity-40"
+                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-gold/8 bg-gold/5 text-xs tracking-[0.16em] text-[#c9b090] transition-colors hover:border-gold/25 hover:bg-gold/6 hover:text-gold-2 disabled:opacity-40"
                 >
                   极地前哨
-                  <span className="font-mono-num text-[9px] text-[#ffd9a099]">7</span>
-                  <span className="opacity-0 transition-opacity group-hover:opacity-100">↗</span>
+                  <span className="font-mono-num text-xs text-gold/60">7</span>
+                  <Icon
+                    name="arrow-up-right"
+                    className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
+                  />
                 </button>
               </div>
 
               {/* 固定高度状态条：LOADING ↔ READY 不引起面板跳动 */}
-              <div className="mt-3 flex h-[42px] flex-col justify-center border-t border-[#35e0ff0f]">
+              <div className="mt-3 flex h-[42px] flex-col justify-center border-t border-accent/6">
                 {!assetsReady ? (
                   <div data-testid="asset-progress" aria-live="polite">
-                    <div className="flex items-center justify-between text-[10px] tracking-[0.18em] text-[#35e0ff]/80">
-                      <span>ASSET SYNC · 资源装载中</span>
-                      <span className="num-glow">{Math.round(progress)}%</span>
+                    <div className="flex items-center justify-between text-xs tracking-[0.08em] text-accent-2">
+                      <span className="flex items-center gap-1.5">
+                        <span className="holo-pulse h-1.5 w-1.5 rounded-full bg-accent" />
+                        资源装载中 · 正在同步场景与模型
+                      </span>
+                      <span className="font-mono-num">{Math.round(progress)}%</span>
                     </div>
-                    <div className="mt-1.5 h-[3px] w-full overflow-hidden rounded bg-[#0b1622]">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#0d7fa8] to-[#35e0ff] shadow-[0_0_12px_rgba(53,224,255,0.55)] transition-[width] duration-300"
-                        style={{ width: `${Math.max(4, Math.min(100, progress))}%` }}
-                      />
-                    </div>
+                    <ProgressBar
+                      className="mt-2"
+                      trackClassName="h-1 bg-surface"
+                      value={progress / 100}
+                      label="资源装载进度"
+                    />
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between text-[9px] tracking-[0.18em] text-[#4f7186]">
-                    <span className="flex items-center gap-2 text-[#7fb4cc]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#35e0ff] shadow-[0_0_8px_#35e0ff]" />
-                      ALL SYSTEMS NOMINAL
+                  <div className="flex items-center justify-between text-xs tracking-[0.08em] text-ink-faint">
+                    <span className="flex items-center gap-1.5 text-ink-muted">
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_var(--color-accent)]" />
+                      系统就绪 · 资源已同步
                     </span>
                     <span>入口已解锁</span>
                   </div>
@@ -516,20 +528,20 @@ export default function StartScreen() {
 
         {/* 底栏：键盘入口 + 操作速查 + 存档状态 */}
         <footer className="relative z-20 flex h-11 shrink-0 items-center justify-between gap-6 px-6 xl:px-10">
-          <div className="flex min-w-0 items-center gap-4 overflow-hidden text-[10px] tracking-[0.14em] text-[#6f97ab]">
-            <span className="flex shrink-0 items-center gap-1.5 text-[#9fd9ef]">
-              <kbd className="rounded border border-[#35e0ff33] bg-[#35e0ff0d] px-1.5 py-0.5 font-mono-num text-[9px]">
+          <div className="flex min-w-0 items-center gap-4 overflow-hidden text-xs tracking-[0.14em] text-ink-faint">
+            <span className="flex shrink-0 items-center gap-1.5 text-ink-dim">
+              <kbd className="rounded border border-accent/20 bg-accent/5 px-1.5 py-0.5 font-mono-num text-xs">
                 ENTER
               </kbd>
               {canContinue ? '继续' : '开始远征'}
             </span>
             <span className="hidden shrink-0 items-center gap-1.5 lg:flex">
-              <kbd className="rounded border border-[#35e0ff26] bg-[#35e0ff08] px-1.5 py-0.5 font-mono-num text-[9px]">
+              <kbd className="rounded border border-accent/15 bg-accent/5 px-1.5 py-0.5 font-mono-num text-xs">
                 1–4
               </kbd>
               切换存档
             </span>
-            <span className="hidden h-3 w-px shrink-0 bg-[#35e0ff1a] md:block" />
+            <span className="hidden h-3 w-px shrink-0 bg-accent/10 md:block" />
             {[
               ['WASD', '行动'],
               ['SHIFT', '冲刺'],
@@ -538,14 +550,14 @@ export default function StartScreen() {
               ['V', '指挥'],
             ].map(([k, v]) => (
               <span key={k} className="hidden shrink-0 items-center gap-1.5 md:flex">
-                <kbd className="rounded border border-[#35e0ff26] bg-[#35e0ff08] px-1.5 py-0.5 font-mono-num text-[9px] text-[#9fd9ef]">
+                <kbd className="rounded border border-accent/15 bg-accent/5 px-1.5 py-0.5 font-mono-num text-xs text-ink-dim">
                   {k}
                 </kbd>
                 {v}
               </span>
             ))}
           </div>
-          <div className="flex shrink-0 items-center gap-4 text-[9px] tracking-[0.2em] text-[#4f7186]">
+          <div className="flex shrink-0 items-center gap-4 text-xs tracking-[0.2em] text-ink-faint">
             <span>{saveCount > 0 ? `● LOCAL SAVE ×${saveCount}` : '○ NO LOCAL SAVE'}</span>
             <span>PROJECT BY WangyiGer</span>
           </div>

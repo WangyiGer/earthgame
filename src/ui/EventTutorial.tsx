@@ -61,13 +61,13 @@ export default function EventTutorial() {
       onClick={close}
     >
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[12px] font-bold tracking-[0.3em] text-[#ffb066]">EVENT ALERT · 突发事件</span>
-        <span className="text-[10px] text-[#c99a80]">点击任意处关闭 · 只显示一次</span>
+        <span className="text-[12px] font-bold tracking-[0.3em] text-amber">EVENT ALERT · 突发事件</span>
+        <span className="text-xs text-[#c99a80]">点击任意处关闭 · 只显示一次</span>
       </div>
       <div className="space-y-1.5">
         {ROWS.map(([k, v]) => (
-          <div key={k} className="flex items-start gap-2 text-[11px]">
-            <span className="mt-[1px] min-w-[52px] shrink-0 rounded border border-[#ffb066]/50 bg-[#2a1608] px-1.5 py-0.5 text-center font-bold text-[#ffd9a0]">
+          <div key={k} className="flex items-start gap-2 text-xs">
+            <span className="mt-[1px] min-w-[52px] shrink-0 rounded border border-amber/50 bg-[#2a1608] px-1.5 py-0.5 text-center font-bold text-gold">
               {k}
             </span>
             <span className="text-[#e8d4c4]">{v}</span>

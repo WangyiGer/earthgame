@@ -2,6 +2,44 @@
 @source "../src/**/*.{ts,tsx,html}";
 @source "../index.html";
 
+/* ============ 设计系统 2.0 · Tailwind 语义令牌（重构阶段 2） ============
+ * 组件只许用语义类（bg-surface / text-ink-muted / border-accent/20 …），
+ * 不再散写 hex；配色沿用「UEG 工程终端」既有身份：冷青蓝 + 金 + 警示橙。
+ * 详见 docs/DESIGN.md。 */
+@theme {
+  --color-bg: #03050a;
+  --color-surface: #0a121c;
+  --color-surface-2: #04121a;
+  --color-panel: #071522;
+  --color-line: #1d3242;
+  --color-line-strong: #2c4356;
+  --color-ink: #dff6ff;
+  --color-ink-2: #bfeaff;
+  --color-ink-dim: #9fd9ef;
+  --color-ink-muted: #7fb4cc;
+  --color-ink-faint: #5f8299;
+  --color-accent: #35e0ff;
+  --color-accent-2: #7fd8ef;
+  --color-accent-3: #5fd3ef;
+  --color-gold: #ffd9a0;
+  --color-gold-2: #ffe7c4;
+  --color-amber: #ffb066;
+  --color-warn: #ff6a1a;
+  --color-ok: #7cffb2;
+  --color-danger: #ff8a8a;
+  --color-violet: #c79bff;
+
+  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: "Consolas", "SFMono-Regular", monospace;
+}
+
+/* ============ 全局可读性下限（阶段 2 约定：正文 ≥13px、辅助 ≥12px） ============ */
+@layer base {
+  /* 原生 font-size 小于 12px 的 <small>/kbd 等一律托底到 12px，避免继承出「小字天书」 */
+  small { font-size: 12px; }
+  kbd { font-size: 12px; }
+}
+
 /* ============ 设计令牌 Design Tokens ============ */
 :root {
   /* 主色：青蓝全息 + 金色点缀 */
@@ -86,7 +124,7 @@ html, body, #root {
 }
 
 .holo-title {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.32em;
   color: var(--holo-cyan);
   text-transform: uppercase;
@@ -263,7 +301,7 @@ html, body, #root {
   border-radius: 2px;
   background: rgba(3, 10, 18, 0.72);
   color: rgba(191, 234, 255, 0.82);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.3;
   letter-spacing: 0.16em;
   white-space: nowrap;
@@ -538,7 +576,7 @@ html, body, #root {
 .facility-label-text {
   font-weight: 600;
   letter-spacing: 0.04em;
-  font-size: 11px;
+  font-size: 12px;
   text-shadow: 0 0 8px currentColor;
 }
 
@@ -679,7 +717,7 @@ html, body, #root {
 /* 窄屏：整体 UI 缩放 + 字号微调 */
 @media (max-width: 1100px) {
   :root { --panel-w: 216px; --panel-w-sm: 200px; }
-  .holo-title { font-size: 9px; letter-spacing: 0.26em; }
+  .holo-title { font-size: 12px; letter-spacing: 0.26em; }
 }
 
 /* ============ M3 · WALK 经营 HUD 降级（body class 驱动） ============ */

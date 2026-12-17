@@ -46,10 +46,10 @@ export default function PauseOverlay() {
       className="absolute inset-0 z-[80] flex items-center justify-center bg-[#02060c]/72 backdrop-blur-[3px] cursor-pointer select-none"
     >
       <div className="holo-panel holo-corner holo-cut scanlines px-10 py-8 text-center min-w-[360px]">
-        <div className="text-[10px] tracking-[0.5em] text-[#7fd8ef]">SIMULATION PAUSED</div>
+        <div className="text-xs tracking-[0.5em] text-accent-2">SIMULATION PAUSED</div>
         <div className="text-[24px] font-bold tracking-[0.18em] text-white mt-3">点击屏幕继续游戏</div>
-        <div className="text-[11px] tracking-[0.16em] text-[#9fb8cc] mt-2">CLICK TO RESUME · 将重新锁定鼠标</div>
-        <div className="mt-5 pt-4 border-t border-[#35e0ff22] text-[10px] text-[#6f97ab] tracking-[0.12em]">
+        <div className="text-xs tracking-[0.16em] text-ink-dim mt-2">CLICK TO RESUME · 将重新锁定鼠标</div>
+        <div className="mt-5 pt-4 border-t border-accent/13 text-xs text-ink-faint tracking-[0.12em]">
           ESC 或失去鼠标锁定会暂停 · WASD 移动 · 鼠标观察
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -60,7 +60,7 @@ export default function PauseOverlay() {
               save()
               setSaved(true)
             }}
-            className="holo-btn holo-cut rounded px-3 py-1 text-[10px] tracking-[0.2em]"
+            className="holo-btn holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
           >
             {saved ? '✓ 已保存' : '💾 保存进度'}
           </button>
@@ -70,7 +70,7 @@ export default function PauseOverlay() {
               e.stopPropagation()
               setSystemOpen(true)
             }}
-            className="holo-btn holo-cut rounded px-3 py-1 text-[10px] tracking-[0.2em]"
+            className="holo-btn holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
           >
             ⚙ 系统设置
           </button>
@@ -79,7 +79,7 @@ export default function PauseOverlay() {
               e.stopPropagation()
               setMuted(toggleAudioMuted())
             }}
-            className="holo-btn holo-cut rounded px-3 py-1 text-[10px] tracking-[0.2em]"
+            className="holo-btn holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
           >
             音效 · {muted ? '已静音 OFF' : '开启 ON'}
           </button>
@@ -89,7 +89,7 @@ export default function PauseOverlay() {
               e.stopPropagation()
               backToTitle()
             }}
-            className="holo-btn holo-btn-danger holo-cut rounded px-3 py-1 text-[10px] tracking-[0.2em]"
+            className="holo-btn holo-btn-danger holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
           >
             ▣ 返回标题
           </button>

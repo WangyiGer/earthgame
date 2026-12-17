@@ -29,11 +29,11 @@ export default function StationUI() {
         className="absolute top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none"
       >
         <div className={`rounded border border-[#5fe0d0]/40 bg-[#132437]/75 backdrop-blur px-6 py-2.5 text-center ${HOLO_GLOW}`}>
-          <div className="text-[10px] tracking-[0.45em] text-[#7fe0d4]">NAVIGATOR ARK · DOCKING BAY</div>
+          <div className="text-xs tracking-[0.45em] text-[#7fe0d4]">NAVIGATOR ARK · DOCKING BAY</div>
           <div className="text-[15px] font-bold tracking-[0.3em] text-white mt-0.5">
             领航员号空间站 · 已到站
           </div>
-          <div className="text-[10px] text-[#bfe9ff] mt-0.5">T+{day}d · 同步轨道 · 环形中庭</div>
+          <div className="text-xs text-[#bfe9ff] mt-0.5">T+{day}d · 同步轨道 · 环形中庭</div>
         </div>
       </motion.div>
 
@@ -50,8 +50,8 @@ export default function StationUI() {
       >
         <span className="text-base leading-none text-[#5fe0d0]">◇</span>
         <span className="flex flex-col items-start leading-tight">
-          <span className="holo-title text-[10px] tracking-[0.3em] text-[#7fe0d4]">STATION RESEARCH</span>
-          <span className="text-[13px] font-semibold text-[#dff6ff]">全息科技树 · 研发</span>
+          <span className="holo-title text-xs tracking-[0.3em] text-[#7fe0d4]">STATION RESEARCH</span>
+          <span className="text-[13px] font-semibold text-ink">全息科技树 · 研发</span>
         </span>
       </motion.button>
 
@@ -66,7 +66,7 @@ export default function StationUI() {
       >
         <span className="text-base leading-none text-[#ff7a2f]">☾</span>
         <span className="flex flex-col items-start leading-tight">
-          <span className="holo-title text-[10px] tracking-[0.3em] text-[#ff9a5c]">RETURN TO LUNA</span>
+          <span className="holo-title text-xs tracking-[0.3em] text-[#ff9a5c]">RETURN TO LUNA</span>
           <span className="text-[13px] font-semibold text-[#ffe9c8]">返回月球基地</span>
         </span>
       </motion.button>
@@ -80,7 +80,7 @@ export default function StationUI() {
         transition={{ duration: 7, times: [0, 0.15, 0.8, 1] }}
         className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
       >
-        <div className="text-[11px] tracking-[0.35em] text-[#9fd9ef]/80">DRAG TO LOOK · SCROLL TO ZOOM</div>
+        <div className="text-xs tracking-[0.35em] text-ink-dim/80">DRAG TO LOOK · SCROLL TO ZOOM</div>
       </motion.div>
 
       <TechTreePanel />

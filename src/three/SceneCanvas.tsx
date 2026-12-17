@@ -242,7 +242,7 @@ function LoadingOverlay() {
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
       <div
-        className="text-[#35e0ff] text-[11px] tracking-[0.5em] whitespace-nowrap"
+        className="text-accent text-xs tracking-[0.5em] whitespace-nowrap"
         style={{ textShadow: '0 0 10px #35e0ff' }}
       >
         {view === 'polar' ? 'LOADING AURORA OUTPOST…' : 'LOADING EARTH LINK…'}

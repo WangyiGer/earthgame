@@ -27,18 +27,18 @@ export default function TravelOverlay() {
 
   return (
     <div data-testid="travel-overlay" className="absolute inset-0 z-40 pointer-events-none select-none">
-      <div className="absolute inset-4 border border-[#7fd8ef]/25" />
+      <div className="absolute inset-4 border border-accent-2/25" />
       <div className="absolute top-7 left-1/2 -translate-x-1/2 holo-panel holo-cut px-6 py-2.5 text-center min-w-[360px]">
-        <div className="text-[9px] tracking-[0.35em] text-[#7fd8ef]">{title}</div>
+        <div className="text-xs tracking-[0.35em] text-accent-2">{title}</div>
         <div className="text-[14px] font-semibold tracking-[0.16em] text-white mt-1">{caption}</div>
       </div>
-      <div className="absolute left-7 bottom-8 holo-panel holo-cut px-4 py-2 text-[10px] tracking-[0.18em] text-[#9fd9ef]">
-        <div>MODE <span className="text-[#ffd9a0]">AUTO-PILOT · CABIN FPV</span></div>
-        <div className="mt-1">T+ <span className="num-glow text-white">{t.toFixed(1)}s</span> · CABIN PRESSURE <span className="text-[#7cffb2]">NOMINAL</span></div>
+      <div className="absolute left-7 bottom-8 holo-panel holo-cut px-4 py-2 text-xs tracking-[0.18em] text-ink-dim">
+        <div>MODE <span className="text-gold">AUTO-PILOT · CABIN FPV</span></div>
+        <div className="mt-1">T+ <span className="num-glow text-white">{t.toFixed(1)}s</span> · CABIN PRESSURE <span className="text-ok">NOMINAL</span></div>
       </div>
       <button
         onClick={() => (window as unknown as { __travelSeek?: (seconds: number) => void }).__travelSeek?.(99)}
-        className="holo-btn holo-cut pointer-events-auto absolute right-7 bottom-8 px-4 py-2 text-[11px]"
+        className="holo-btn holo-cut pointer-events-auto absolute right-7 bottom-8 px-4 py-2 text-xs"
       >
         快进过场 »
       </button>

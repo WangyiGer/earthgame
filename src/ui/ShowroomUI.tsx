@@ -119,7 +119,7 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
         <div className="holo-panel holo-corner scanlines px-4 py-2">
           <div className="holo-title">MODEL SHOWROOM · 模型展示间</div>
           <div className="text-[13px] font-bold tracking-[0.22em] text-white mt-0.5">参照《流浪地球》电影形象</div>
-          <div className="text-[10px] text-[#7fb4cc] tracking-widest mt-0.5">
+          <div className="text-xs text-ink-muted tracking-widest mt-0.5">
             CLICK MODEL TO EXPLODE · DRAG TO ORBIT · SCROLL TO ZOOM
           </div>
         </div>
@@ -127,7 +127,7 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
           <button
             onClick={onToggleExplode}
             className={`holo-btn rounded px-4 py-2 text-xs tracking-[0.18em] ${
-              exploded ? 'holo-btn-gold text-[#ffe7c4]' : ''
+              exploded ? 'holo-btn-gold text-gold-2' : ''
             }`}
           >
             {exploded ? '▣ 装配复位' : '◫ 分解视图'}
@@ -155,10 +155,10 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
         transition={{ duration: 0.5, delay: 0.1 }}
         className="absolute right-4 top-[84px] bottom-24 z-20 w-[280px] holo-panel holo-corner scanlines flex flex-col"
       >
-        <div className="px-3 pt-2.5 pb-2 border-b border-[#35e0ff22]">
+        <div className="px-3 pt-2.5 pb-2 border-b border-accent/13">
           <div className="holo-title">建筑目录 · CATALOG</div>
           {group === 'uhires' && (
-            <div className="mt-1 text-[8px] tracking-[0.18em] text-[#ffb066]">ARCHIVE 07 · MAPPED · 7/7</div>
+            <div className="mt-1 text-xs tracking-[0.18em] text-amber">ARCHIVE 07 · MAPPED · 7/7</div>
           )}
         </div>
         <div className="px-2 pt-2 flex flex-wrap gap-1">
@@ -166,7 +166,7 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
             <button
               key={g.key}
               onClick={() => switchGroup(g.key)}
-              className={`holo-btn rounded px-1.5 py-1 text-[10px] tracking-widest ${group === g.key ? 'active' : ''}`}
+              className={`holo-btn rounded px-1.5 py-1 text-xs tracking-widest ${group === g.key ? 'active' : ''}`}
             >
               {g.label}
             </button>
@@ -193,26 +193,26 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-bold">{u ? u.name : w ? w.name : h ? h.name : v ? v.name : d ? d.name : b!.name}</span>
                   {u ? (
-                    <span className="text-[9px] text-[#ffb066] tracking-wider">高模</span>
+                    <span className="text-xs text-amber tracking-wider">高模</span>
                   ) : w ? (
-                    <span className="text-[9px] text-[#ffd9a0] tracking-wider">装备</span>
+                    <span className="text-xs text-gold tracking-wider">装备</span>
                   ) : h ? (
-                    <span className="text-[9px] text-[#ffd9a0] tracking-wider">真实</span>
+                    <span className="text-xs text-gold tracking-wider">真实</span>
                   ) : v ? (
-                    <span className="text-[9px] text-[#ffd9a0] tracking-wider">载具</span>
+                    <span className="text-xs text-gold tracking-wider">载具</span>
                   ) : d ? (
-                    <span className="text-[9px]" style={{ color: tierColor[2] }}>
+                    <span className="text-xs" style={{ color: tierColor[2] }}>
                       新城
                     </span>
                   ) : (
-                    <span className="text-[9px]" style={{ color: tierColor[b!.tier] }}>
+                    <span className="text-xs" style={{ color: tierColor[b!.tier] }}>
                       {TIER_LABEL[b!.tier]}
                     </span>
                   )}
                 </div>
-                <div className="text-[9px] text-[#5f8299] tracking-wider mt-0.5">{u ? u.enName : w ? w.enName : h ? h.enName : v ? v.enName : d ? d.enName : b!.enName}</div>
+                <div className="text-xs text-ink-faint tracking-wider mt-0.5">{u ? u.enName : w ? w.enName : h ? h.enName : v ? v.enName : d ? d.enName : b!.enName}</div>
                 {u && (
-                  <div className="mt-1 text-[8px] tracking-[0.08em] text-[#ffb066]">
+                  <div className="mt-1 text-xs tracking-[0.08em] text-amber">
                     → {uBuilding?.name ?? u.buildingId}
                     <span className="ml-1 text-[#7f6e58]">[{u.buildingId}]</span>
                   </div>
@@ -237,23 +237,23 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
             </button>
             <div className="text-center flex-1">
               <div className="text-[14px] font-bold tracking-[0.2em] text-white">{userHires ? userHires.name : weapon ? weapon.name : hires ? hires.name : vehicle ? vehicle.name : demo ? demo.name : def!.name}</div>
-              <div className="text-[10px] tracking-[0.3em] text-[#ffd9a0] mt-0.5">{userHires ? userHires.enName : weapon ? weapon.enName : hires ? hires.enName : vehicle ? vehicle.enName : demo ? demo.enName : def!.enName}</div>
-              <div className="text-[11px] text-[#9fd9ef] mt-1 leading-relaxed">{userHires ? userHires.desc : weapon ? weapon.desc : hires ? hires.desc : vehicle ? vehicle.desc : demo ? demo.desc : def!.desc}</div>
+              <div className="text-xs tracking-[0.3em] text-gold mt-0.5">{userHires ? userHires.enName : weapon ? weapon.enName : hires ? hires.enName : vehicle ? vehicle.enName : demo ? demo.enName : def!.enName}</div>
+              <div className="text-xs text-ink-dim mt-1 leading-relaxed">{userHires ? userHires.desc : weapon ? weapon.desc : hires ? hires.desc : vehicle ? vehicle.desc : demo ? demo.desc : def!.desc}</div>
               {userHires && userBuilding && (
                 <div
                   data-testid="uhires-mapping"
                   data-building-id={userHires.buildingId}
                   data-building-name={userBuilding.name}
-                  className="mt-1 text-[9px] tracking-[0.12em] text-[#ffb066]"
+                  className="mt-1 text-xs tracking-[0.12em] text-amber"
                 >
                   正式建筑映射 · {userBuilding.name} <span className="text-[#7f6e58]">[{userHires.buildingId}]</span>
                   <span className="ml-1 text-[#9a8060]">· {userHires.mappingConfidence.toUpperCase()}</span>
                 </div>
               )}
               {userHires && (
-                <div className="text-[9px] text-[#7f9bad] mt-0.5 leading-relaxed">映射说明 · {userHires.mappingNote}</div>
+                <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">映射说明 · {userHires.mappingNote}</div>
               )}
-              <div className="text-[9px] tracking-[0.2em] text-[#5f8299] mt-1">
+              <div className="text-xs tracking-[0.2em] text-ink-faint mt-1">
                 {exploded ? `分解状态 · ${partCount || '—'} 个装配件` : '点击模型或右上角按钮，拆开查看组成'}
               </div>
             </div>

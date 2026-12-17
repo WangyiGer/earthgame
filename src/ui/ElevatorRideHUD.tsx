@@ -97,10 +97,10 @@ export default function ElevatorRideHUD() {
         transition={{ delay: 0.2, duration: 0.5 }}
         className="absolute left-1/2 top-[2.4vh] -translate-x-1/2 whitespace-nowrap text-center"
       >
-        <div className="holo-title text-[10px] tracking-[0.55em] text-[#5fd3ef]">
+        <div className="holo-title text-xs tracking-[0.55em] text-accent-3">
           ORBITAL ELEVATOR · 天枢太空电梯
         </div>
-        <div className="mt-1 text-[9px] tracking-[0.34em] text-[#7fb4cc]/80">
+        <div className="mt-1 text-xs tracking-[0.34em] text-ink-muted/80">
           EQUATORIAL ANCHOR → GEOSTATIONARY TERMINAL
         </div>
       </motion.div>
@@ -112,34 +112,34 @@ export default function ElevatorRideHUD() {
         transition={{ delay: 0.3, duration: 0.5 }}
         className="holo-panel holo-cut absolute left-5 top-[16vh] w-[196px] px-3.5 py-3 max-lg:left-3 max-lg:top-[15vh]"
       >
-        <div className="holo-title mb-2 text-[9px] tracking-[0.32em] text-[#7fd8ef]">CLIMBER TELEMETRY</div>
+        <div className="holo-title mb-2 text-xs tracking-[0.32em] text-accent-2">CLIMBER TELEMETRY</div>
         <div className="flex flex-col gap-2">
           <div>
-            <div className="text-[9px] tracking-[0.2em] text-[#7fb4cc]">ALTITUDE · 高度</div>
-            <div className="text-[24px] font-bold leading-none text-[#dff6ff] [text-shadow:0_0_18px_rgba(53,224,255,0.5)]">
+            <div className="text-xs tracking-[0.2em] text-ink-muted">ALTITUDE · 高度</div>
+            <div className="text-[24px] font-bold leading-none text-ink [text-shadow:0_0_18px_rgba(53,224,255,0.5)]">
               {altitude.toLocaleString('en-US')}
-              <span className="ml-1 text-[11px] font-normal text-[#7fd8ef]">km</span>
+              <span className="ml-1 text-xs font-normal text-accent-2">km</span>
             </div>
           </div>
-          <div className="h-px bg-[#35e0ff22]" />
+          <div className="h-px bg-accent/13" />
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <div className="text-[9px] tracking-[0.18em] text-[#7fb4cc]">VELOCITY</div>
-              <div className="text-[14px] text-[#bfe8ff]">{velocity}<span className="ml-0.5 text-[9px]">km/s</span></div>
+              <div className="text-xs tracking-[0.18em] text-ink-muted">VELOCITY</div>
+              <div className="text-[14px] text-ink-2">{velocity}<span className="ml-0.5 text-xs">km/s</span></div>
             </div>
             <div>
-              <div className="text-[9px] tracking-[0.18em] text-[#7fb4cc]">G-FORCE</div>
-              <div className="text-[14px] text-[#bfe8ff]">{gForce}<span className="ml-0.5 text-[9px]">g</span></div>
+              <div className="text-xs tracking-[0.18em] text-ink-muted">G-FORCE</div>
+              <div className="text-[14px] text-ink-2">{gForce}<span className="ml-0.5 text-xs">g</span></div>
             </div>
           </div>
-          <div className="h-px bg-[#35e0ff22]" />
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="tracking-[0.18em] text-[#7fb4cc]">T+ MISSION</span>
-            <span className="text-[#ffd9a0]">{elapsed}s</span>
+          <div className="h-px bg-accent/13" />
+          <div className="flex items-center justify-between text-xs">
+            <span className="tracking-[0.18em] text-ink-muted">T+ MISSION</span>
+            <span className="text-gold">{elapsed}s</span>
           </div>
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="tracking-[0.18em] text-[#7fb4cc]">STAGE</span>
-            <span className="text-[#35e0ff]">{String(idx + 1).padStart(2, '0')} / {STAGES.length}</span>
+          <div className="flex items-center justify-between text-xs">
+            <span className="tracking-[0.18em] text-ink-muted">STAGE</span>
+            <span className="text-accent">{String(idx + 1).padStart(2, '0')} / {STAGES.length}</span>
           </div>
         </div>
       </motion.div>
@@ -151,13 +151,13 @@ export default function ElevatorRideHUD() {
         transition={{ delay: 0.35, duration: 0.5 }}
         className="holo-panel holo-cut absolute right-5 top-[16vh] w-[178px] px-3 py-2.5 max-lg:hidden"
       >
-        <div className="holo-title mb-1.5 text-[9px] tracking-[0.3em] text-[#7fd8ef]">VISUAL ASSETS</div>
-        <div className="flex flex-col gap-1 text-[9px] leading-relaxed text-[#9fc6e8]">
+        <div className="holo-title mb-1.5 text-xs tracking-[0.3em] text-accent-2">VISUAL ASSETS</div>
+        <div className="flex flex-col gap-1 text-xs leading-relaxed text-[#9fc6e8]">
           <div>· SM_SpaceElevator.glb</div>
           <div>· SM_OrbitalRing.glb</div>
           <div>· SM_NavigatorStation.glb</div>
           <div>· ElevatorComplex / Port</div>
-          <div className="mt-1 text-[#7fb4cc]/80">缆绳 / 门架 / 舱体 程序化</div>
+          <div className="mt-1 text-ink-muted/80">缆绳 / 门架 / 舱体 程序化</div>
         </div>
       </motion.div>
 
@@ -172,16 +172,16 @@ export default function ElevatorRideHUD() {
           <span className="text-[20px] font-semibold tracking-[0.28em] text-white [text-shadow:0_0_20px_rgba(53,224,255,0.45)]">
             {stage.cn}
           </span>
-          <span className="text-[10px] tracking-[0.3em] text-[#7fd8ef]">{stage.en}</span>
+          <span className="text-xs tracking-[0.3em] text-accent-2">{stage.en}</span>
         </div>
-        <div className="mb-2.5 text-[11px] tracking-[0.16em] text-[#9fc6e8]">{stage.note}</div>
-        <div className="relative h-[3px] w-full overflow-hidden bg-[#35e0ff20]">
+        <div className="mb-2.5 text-xs tracking-[0.16em] text-[#9fc6e8]">{stage.note}</div>
+        <div className="relative h-[3px] w-full overflow-hidden bg-accent/13">
           <div
-            className="h-full bg-gradient-to-r from-[#35e0ff] via-[#bfe8ff] to-[#ffd9a0] transition-[width] duration-100 ease-linear"
+            className="h-full bg-gradient-to-r from-accent via-ink-2 to-gold transition-[width] duration-100 ease-linear"
             style={{ width: `${p * 100}%` }}
           />
         </div>
-        <div className="mt-1 flex justify-between text-[9px] tracking-[0.24em] text-[#7fb4cc]/70">
+        <div className="mt-1 flex justify-between text-xs tracking-[0.24em] text-ink-muted/70">
           <span>EARTH · 0 km</span>
           <span>{(p * 100).toFixed(0)}%</span>
           <span>GEO · 35,786 km</span>
@@ -191,7 +191,7 @@ export default function ElevatorRideHUD() {
       {/* 跳过 */}
       <button
         onClick={endRide}
-        className="pointer-events-auto absolute bottom-[3.4vh] right-6 cursor-pointer rounded-sm border border-[#35e0ff44] bg-[#061018aa] px-3 py-1.5 text-[10px] tracking-[0.28em] text-[#7fd8ef] transition hover:border-[#35e0ffaa] hover:bg-[#0d2634] hover:text-white max-lg:bottom-[14.5vh] max-lg:right-3"
+        className="pointer-events-auto absolute bottom-[3.4vh] right-6 cursor-pointer rounded-sm border border-accent/27 bg-[#061018aa] px-3 py-1.5 text-xs tracking-[0.28em] text-accent-2 transition hover:border-accent/67 hover:bg-[#0d2634] hover:text-white max-lg:bottom-[14.5vh] max-lg:right-3"
       >
         SKIP · 跳过 ▸
       </button>

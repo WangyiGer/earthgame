@@ -44,12 +44,12 @@ export default function HoloPanel() {
         {/* 标题栏 */}
         <div className="flex items-center justify-between mb-4">
           <div>
-            <div className="text-[9px] tracking-[0.35em] text-[#7fe9ff]">NAVIGATOR STATION</div>
+            <div className="text-xs tracking-[0.35em] text-accent-2">NAVIGATOR STATION</div>
             <div className="text-[18px] font-bold tracking-[0.12em] text-white mt-0.5">轨道管理台</div>
           </div>
           <button
             onClick={() => setOpen(false)}
-            className="holo-btn holo-cut px-3 py-1 text-[11px] text-[#9fd9ef]"
+            className="holo-btn holo-cut px-3 py-1 text-xs text-ink-dim"
           >
             关闭 [E]
           </button>
@@ -57,11 +57,11 @@ export default function HoloPanel() {
 
         {/* 资源总览 */}
         <div className="mb-5">
-          <div className="text-[10px] tracking-[0.25em] text-[#7fe9ff]/70 mb-2">资源总览 · DAY {day}</div>
+          <div className="text-xs tracking-[0.25em] text-accent-2/70 mb-2">资源总览 · DAY {day}</div>
           <div className="grid grid-cols-2 gap-1.5">
             {resRows.map(([label, val, color]) => (
-              <div key={label} className="flex items-center justify-between bg-[#0a121e]/60 px-3 py-1.5 rounded-sm border border-[#7fe9ff]/10">
-                <span className="text-[11px] text-[#8fa3b8]">{label}</span>
+              <div key={label} className="flex items-center justify-between bg-surface/60 px-3 py-1.5 rounded-sm border border-accent-2/10">
+                <span className="text-xs text-ink-muted">{label}</span>
                 <span className="text-[13px] font-mono font-semibold" style={{ color }}>{val}</span>
               </div>
             ))}
@@ -70,24 +70,24 @@ export default function HoloPanel() {
 
         {/* 科技点 */}
         <div className="mb-5">
-          <div className="text-[10px] tracking-[0.25em] text-[#7fe9ff]/70 mb-2">科技进度</div>
-          <div className="flex items-center gap-3 bg-[#0a121e]/60 px-3 py-2 rounded-sm border border-[#7fe9ff]/10">
-            <span className="text-[11px] text-[#8fa3b8]">科技点</span>
-            <span className="text-[16px] font-mono font-bold text-[#7cffb2]">{techTree.points}</span>
-            <span className="text-[10px] text-[#8fa3b8]/60 ml-auto">已解锁 {techTree.unlockedTechs.length} 项</span>
+          <div className="text-xs tracking-[0.25em] text-accent-2/70 mb-2">科技进度</div>
+          <div className="flex items-center gap-3 bg-surface/60 px-3 py-2 rounded-sm border border-accent-2/10">
+            <span className="text-xs text-ink-muted">科技点</span>
+            <span className="text-[16px] font-mono font-bold text-ok">{techTree.points}</span>
+            <span className="text-xs text-ink-muted/60 ml-auto">已解锁 {techTree.unlockedTechs.length} 项</span>
           </div>
         </div>
 
         {/* 设施概览 */}
         <div className="mb-3">
-          <div className="text-[10px] tracking-[0.25em] text-[#7fe9ff]/70 mb-2">设施概览</div>
-          <div className="text-[11px] text-[#8fa3b8]">
+          <div className="text-xs tracking-[0.25em] text-accent-2/70 mb-2">设施概览</div>
+          <div className="text-xs text-ink-muted">
             地球基地设施：{stationFacilities.length} 座
           </div>
         </div>
 
         {/* 底部提示 */}
-        <div className="text-[9px] text-[#8fa3b8]/40 text-center mt-4">
+        <div className="text-xs text-ink-muted/40 text-center mt-4">
           按 E 或点击遮罩关闭 · 数据每帧同步
         </div>
       </div>

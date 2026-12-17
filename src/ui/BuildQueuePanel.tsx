@@ -13,33 +13,33 @@ const STATUS_META: Record<
 > = {
   active: {
     label: '施工中',
-    className: 'text-[#7cffb2] border-[#7cffb244] bg-[#7cffb20d]',
-    bar: 'bg-[#7cffb2]',
+    className: 'text-ok border-ok/27 bg-ok/5',
+    bar: 'bg-ok',
   },
   awaiting_workers: {
     label: '工位已满',
-    className: 'text-[#ffd9a0] border-[#ffd9a044] bg-[#ffd9a00d]',
-    bar: 'bg-[#ffd9a0]',
+    className: 'text-gold border-gold/27 bg-gold/5',
+    bar: 'bg-gold',
   },
   awaiting_materials: {
     label: '缺料',
-    className: 'text-[#ff8a8a] border-[#ff8a8a44] bg-[#ff8a8a0d]',
-    bar: 'bg-[#ff8a8a]',
+    className: 'text-danger border-danger/27 bg-danger/5',
+    bar: 'bg-danger',
   },
   awaiting_repair: {
     label: '设施损坏',
-    className: 'text-[#ff8a8a] border-[#ff8a8a66] bg-[#ff3b300d]',
+    className: 'text-danger border-danger/40 bg-[#ff3b300d]',
     bar: 'bg-[#ff3b30]',
   },
   repairing: {
     label: '维修中',
-    className: 'text-[#ffd9a0] border-[#ffd9a044] bg-[#ffd9a00d]',
-    bar: 'bg-[#ffd9a0]',
+    className: 'text-gold border-gold/27 bg-gold/5',
+    bar: 'bg-gold',
   },
   paused: {
     label: '已暂停',
-    className: 'text-[#7f9fb2] border-[#7f9fb244] bg-[#7f9fb20d]',
-    bar: 'bg-[#7f9fb2]',
+    className: 'text-ink-muted border-ink-muted/27 bg-ink-muted/5',
+    bar: 'bg-ink-muted',
   },
 }
 
@@ -94,9 +94,9 @@ export default function BuildQueuePanel() {
       <div className="flex items-center justify-between">
         <div>
           <div className="holo-title">INDUSTRIAL QUEUE</div>
-          <div className="mt-1 text-[13px] font-bold tracking-[0.15em] text-[#dff6ff]">建造队列</div>
+          <div className="mt-1 text-[13px] font-bold tracking-[0.15em] text-ink">建造队列</div>
         </div>
-        <span className="font-mono-num text-[11px] text-[#7fd8ef]">{views.length} JOBS</span>
+        <span className="font-mono-num text-xs text-accent-2">{views.length} JOBS</span>
       </div>
 
       <div className="mt-2 max-h-[36vh] space-y-1.5 overflow-y-auto pr-0.5">
@@ -111,12 +111,12 @@ export default function BuildQueuePanel() {
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, x: 16 }}
-                className="rounded border border-[#35e0ff22] bg-[#06111c]/80 px-2 py-1.5"
+                className="rounded border border-accent/13 bg-[#06111c]/80 px-2 py-1.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate text-[11px] font-semibold text-[#dff6ff]">{v.name}</div>
-                    <div className="mt-0.5 text-[9px] text-[#7f9fb2]">
+                    <div className="truncate text-xs font-semibold text-ink">{v.name}</div>
+                    <div className="mt-0.5 text-xs text-ink-muted">
                       {v.task.actionType === 'build'
                         ? '新建'
                         : v.task.actionType === 'repair'
@@ -126,7 +126,7 @@ export default function BuildQueuePanel() {
                       {Math.round(v.progress * 100)}%
                     </div>
                   </div>
-                  <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] tracking-[0.08em] ${meta.className}`}>
+                  <span className={`shrink-0 rounded border px-1.5 py-0.5 text-xs tracking-[0.08em] ${meta.className}`}>
                     {meta.label}
                   </span>
                 </div>
@@ -136,7 +136,7 @@ export default function BuildQueuePanel() {
                 </div>
 
                 <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className={`text-[9px] ${v.missingWorkers ? 'text-[#ffd9a0]' : 'text-[#7f9fb2]'}`}>
+                  <span className={`text-xs ${v.missingWorkers ? 'text-gold' : 'text-ink-muted'}`}>
                     工位 {v.assignedWorkers}/{v.task.workersRequired}
                     {v.missingWorkers ? ` · 缺 ${v.missingWorkers}` : ''}
                   </span>
@@ -144,7 +144,7 @@ export default function BuildQueuePanel() {
                     <button
                       type="button"
                       onClick={() => toggle(v.task.id)}
-                      className="holo-btn rounded px-1.5 py-0.5 text-[9px] text-[#9fd9ef]"
+                      className="holo-btn rounded px-1.5 py-0.5 text-xs text-ink-dim"
                     >
                       {v.status === 'paused' ? '继续' : '暂停'}
                     </button>
@@ -153,14 +153,14 @@ export default function BuildQueuePanel() {
                         <button
                           type="button"
                           onClick={() => onCancel(v.task.id)}
-                          className="holo-btn rounded border-[#ff8a8a66] px-1.5 py-0.5 text-[9px] text-[#ff8a8a]"
+                          className="holo-btn rounded border-danger/40 px-1.5 py-0.5 text-xs text-danger"
                         >
                           确认取消
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmId(null)}
-                          className="holo-btn rounded px-1.5 py-0.5 text-[9px] text-[#7f9fb2]"
+                          className="holo-btn rounded px-1.5 py-0.5 text-xs text-ink-muted"
                         >
                           ✕
                         </button>
@@ -169,7 +169,7 @@ export default function BuildQueuePanel() {
                       <button
                         type="button"
                         onClick={() => setConfirmId(v.task.id)}
-                        className="holo-btn rounded px-1.5 py-0.5 text-[9px] text-[#9fb8cc]"
+                        className="holo-btn rounded px-1.5 py-0.5 text-xs text-ink-dim"
                       >
                         取消
                       </button>
@@ -178,7 +178,7 @@ export default function BuildQueuePanel() {
                 </div>
 
                 {(v.missingAlloy > 0 || v.missingComponents > 0) && (
-                  <div className="mt-1 text-[9px] text-[#ff8a8a]">
+                  <div className="mt-1 text-xs text-danger">
                     缺料：{v.missingAlloy > 0 ? `合金 ${v.missingAlloy.toFixed(1)}` : ''}
                     {v.missingAlloy > 0 && v.missingComponents > 0 ? ' · ' : ''}
                     {v.missingComponents > 0 ? `组件 ${v.missingComponents.toFixed(1)}` : ''}
@@ -190,7 +190,7 @@ export default function BuildQueuePanel() {
         </AnimatePresence>
       </div>
 
-      {feedback && <div className="mt-2 border-t border-[#35e0ff22] pt-1.5 text-[9px] text-[#ffd9a0]">{feedback}</div>}
+      {feedback && <div className="mt-2 border-t border-accent/13 pt-1.5 text-xs text-gold">{feedback}</div>}
     </motion.div>
   )
 }

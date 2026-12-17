@@ -115,12 +115,12 @@ export default function CameraModeLayer() {
       <div className={mode === 'ORBIT' ? 'hidden' : 'pointer-events-none fixed left-1/2 top-2 z-[90] -translate-x-1/2 select-none'}>
         <div
           data-testid="camera-mode"
-          className="holo-panel holo-cut px-3 py-1 text-[10px] font-bold tracking-[0.3em] text-[#7fd8ef]"
+          className="holo-panel holo-cut px-3 py-1 text-xs font-bold tracking-[0.3em] text-accent-2"
         >
           {mode === 'ORBIT' ? '俯瞰 ORBIT' : mode === 'WALK' ? '行走 WALK' : '视角切换中'}
         </div>
         {degraded && (
-          <div data-testid="camera-lock-degraded" className="mt-1 text-center text-[9px] tracking-[0.2em] text-[#ffb066]">
+          <div data-testid="camera-lock-degraded" className="mt-1 text-center text-xs tracking-[0.2em] text-amber">
             {view === 'port' ? '点击画面锁定鼠标视角' : 'POINTER LOCK UNAVAILABLE · 拖拽转视角'}
           </div>
         )}
@@ -137,10 +137,10 @@ export default function CameraModeLayer() {
             onClick={toggleCameraMode}
             disabled={mode === 'TRANSITION'}
             className={
-              'holo-panel holo-cut pointer-events-auto px-4 py-2 text-[11px] font-bold tracking-[0.18em] transition-colors ' +
+              'holo-panel holo-cut pointer-events-auto px-4 py-2 text-xs font-bold tracking-[0.18em] transition-colors ' +
               (mode === 'TRANSITION'
-                ? 'cursor-default text-[#6b8792] opacity-70'
-                : 'text-[#7fd8ef] hover:text-[#baf3ff] cursor-pointer')
+                ? 'cursor-default text-ink-faint opacity-70'
+                : 'text-accent-2 hover:text-ink-2 cursor-pointer')
             }
           >
             {mode === 'ORBIT'

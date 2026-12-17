@@ -81,25 +81,25 @@ export default function EventLog({ onClose }: { onClose?: () => void }) {
     <motion.div
       initial={{ y: 8, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      className="holo-panel holo-corner holo-cut scanlines pointer-events-auto fixed bottom-[92px] left-1/2 z-50 w-[min(680px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden border-[#7cffb23d]"
+      className="holo-panel holo-corner holo-cut scanlines pointer-events-auto fixed bottom-[92px] left-1/2 z-50 w-[min(680px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden border-ok/24"
       data-testid="event-log"
     >
       {/* 头部 */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-[#7cffb21f]">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-ok/12">
         <div className="flex items-center gap-2">
-          <span className="rounded-sm border border-[#7cffb255] bg-[#7cffb212] px-1.5 py-[1px] font-mono-num text-[10px] font-bold tracking-widest text-[#7cffb2]">
+          <span className="rounded-sm border border-ok/33 bg-ok/7 px-1.5 py-[1px] font-mono-num text-xs font-bold tracking-widest text-ok">
             EVENT LOG
           </span>
           <span className="text-[12px] font-bold tracking-[0.1em] text-white">事件记录</span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="font-mono-num text-[10px] text-[#7cffb2]">{entries.length}</span>
+          <span className="font-mono-num text-xs text-ok">{entries.length}</span>
           {onClose && (
             <button
               type="button"
               data-testid="event-log-close"
               onClick={onClose}
-              className="holo-btn rounded px-2 py-0.5 text-[11px]"
+              className="holo-btn rounded px-2 py-0.5 text-xs"
               aria-label="关闭事件记录"
             >
               收起 ▾
@@ -130,7 +130,7 @@ export default function EventLog({ onClose }: { onClose?: () => void }) {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 12 }}
                 transition={{ duration: 0.15, delay: 0.02 }}
-                className="flex items-start gap-2 rounded-sm px-2 py-1.5 bg-black/30 border border-transparent hover:border-[#35e0ff33] transition-colors"
+                className="flex items-start gap-2 rounded-sm px-2 py-1.5 bg-black/30 border border-transparent hover:border-accent/20 transition-colors"
               >
                 <div className="flex-shrink-0 mt-[1px]">
                   <span
@@ -145,27 +145,27 @@ export default function EventLog({ onClose }: { onClose?: () => void }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <span
-                      className={`truncate text-[11px] ${
-                        e.level === 'event' ? 'text-[#ffd9a0]' :
-                        e.level === 'warn' ? 'text-[#ffb066]' : 'text-[#bfe8ff]'
+                      className={`truncate text-xs ${
+                        e.level === 'event' ? 'text-gold' :
+                        e.level === 'warn' ? 'text-amber' : 'text-ink-2'
                       }`}
                     >
                       {e.text}
                     </span>
-                    <span className="shrink-0 font-mono-num text-[9px] text-[#6f97ab]">{ageText}</span>
+                    <span className="shrink-0 font-mono-num text-xs text-ink-faint">{ageText}</span>
                   </div>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <span
-                      className={`rounded-sm px-1 py-[1px] font-mono-num text-[8px] tracking-[0.14em] ${
+                      className={`rounded-sm px-1 py-[1px] font-mono-num text-xs tracking-[0.14em] ${
                         e.planet === 'luna' ? 'text-[#7cc8ff] border-[#7cc8ff55] bg-[#7cc8ff14]' :
-                        e.planet === 'earth' ? 'text-[#ffd9a0] border-[#ffd9a055] bg-[#ffd9a014]' :
-                        'text-[#c79bff] border-[#c79bff55] bg-[#c79bff14]'
+                        e.planet === 'earth' ? 'text-gold border-gold/33 bg-gold/8' :
+                        'text-violet border-violet/33 bg-violet/8'
                       }`}
                     >
                       {e.planet.toUpperCase()}
                     </span>
                     <span
-                      className={`rounded-sm px-1 py-[1px] font-mono-num text-[8px] tracking-[0.14em] border bg-black/40`}
+                      className={`rounded-sm px-1 py-[1px] font-mono-num text-xs tracking-[0.14em] border bg-black/40`}
                       style={{
                         color,
                         borderColor: `${color}55`,
@@ -175,10 +175,10 @@ export default function EventLog({ onClose }: { onClose?: () => void }) {
                       {e.category.toUpperCase()}
                     </span>
                     {e.level === 'warn' && (
-                      <span className="holo-pulse text-[9px] text-[#ffb066]">● 预警中</span>
+                      <span className="holo-pulse text-xs text-amber">● 预警中</span>
                     )}
                     {e.level === 'event' && (
-                      <span className="text-[9px] text-[#7cffb2]">● 进行中</span>
+                      <span className="text-xs text-ok">● 进行中</span>
                     )}
                   </div>
                 </div>

@@ -71,32 +71,32 @@ export default function EventStrip() {
               className={`holo-cut overflow-hidden rounded border px-3 py-1.5 backdrop-blur-md ${
                 isMeteor
                   ? 'holo-pulse border-[#ff5a5a99] bg-[#2a0808f0]'
-                  : 'holo-pulse-amber border-[#ffb06666] bg-[#2a1608e6]'
+                  : 'holo-pulse-amber border-amber/40 bg-[#2a1608e6]'
               }`}
             >
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                 <span
-                  className={`font-mono-num text-[10px] font-bold tracking-[0.16em] ${
-                    isMeteor ? 'text-[#ff6b6b]' : 'text-[#ffb066]'
+                  className={`font-mono-num text-xs font-bold tracking-[0.16em] ${
+                    isMeteor ? 'text-[#ff6b6b]' : 'text-amber'
                   }`}
                 >
                   {isMeteor ? '◆ 高危预警' : '⚠ 预警'} · {fmtRemain(day, w.atDay, speed)}
                 </span>
-                <span className="text-[11px] font-bold tracking-[0.1em] text-[#ffe0b8]">
+                <span className="text-xs font-bold tracking-[0.1em] text-[#ffe0b8]">
                   {def.name}
-                  <span className="ml-1 text-[9px] tracking-[0.2em] text-[#b89a72]">{def.en}</span>
+                  <span className="ml-1 text-xs tracking-[0.2em] text-[#b89a72]">{def.en}</span>
                 </span>
-                {cls && <span className="text-[9px] text-[#ffb0a0]">{cls.name}陨石群</span>}
-                {targetName && <span className="text-[9px] text-[#ffd9a0]">锁定：{targetName}</span>}
+                {cls && <span className="text-xs text-[#ffb0a0]">{cls.name}陨石群</span>}
+                {targetName && <span className="text-xs text-gold">锁定：{targetName}</span>}
                 {chance !== null && (
-                  <span className={`font-mono-num text-[9px] ${chance >= 0.8 ? 'text-[#7cffb2]' : 'text-[#ffb066]'}`}>
+                  <span className={`font-mono-num text-xs ${chance >= 0.8 ? 'text-ok' : 'text-amber'}`}>
                     {defense.shieldReady
                       ? `磁层护盾就绪 · 100%（−${defense.shieldPowerCost}MW）`
                       : `拦截率 ${Math.round(chance * 100)}% (${defense.cappedScore}/${cls!.threat})`}
                   </span>
                 )}
-                <span className="flex-1 truncate text-[10px] text-[#d7b98f]">{def.desc}</span>
-                <span className="rounded-sm border border-[#ffb06644] bg-[#ffb06614] px-1.5 py-[1px] text-[9px] text-[#ffd9a0]">
+                <span className="flex-1 truncate text-xs text-[#d7b98f]">{def.desc}</span>
+                <span className="rounded-sm border border-amber/27 bg-amber/8 px-1.5 py-[1px] text-xs text-gold">
                   建议：{def.advice}
                 </span>
               </div>
@@ -143,20 +143,20 @@ export default function EventStrip() {
               style={{ borderColor: `${color}77` }}
             >
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                <span className="holo-pulse font-mono-num text-[10px] font-bold tracking-[0.16em]" style={{ color }}>
+                <span className="holo-pulse font-mono-num text-xs font-bold tracking-[0.16em]" style={{ color }}>
                   ● 灾变生效
                 </span>
-                <span className="text-[11px] font-bold tracking-[0.1em] text-white">
+                <span className="text-xs font-bold tracking-[0.1em] text-white">
                   {def.name}
-                  <span className="ml-1 text-[9px] tracking-[0.2em] text-[#c99]">{def.en}</span>
+                  <span className="ml-1 text-xs tracking-[0.2em] text-[#c99]">{def.en}</span>
                 </span>
-                <span className="rounded-sm px-1.5 py-[1px] font-mono-num text-[9px]" style={{ color, border: `1px solid ${color}55`, background: `${color}14` }}>
+                <span className="rounded-sm px-1.5 py-[1px] font-mono-num text-xs" style={{ color, border: `1px solid ${color}55`, background: `${color}14` }}>
                   {remain > 0 ? `剩余 ${remain.toFixed(1)}d` : '瞬时事件'}
                 </span>
-                <span className="flex-1 truncate text-[10px]" style={{ color: `${color}dd` }}>
+                <span className="flex-1 truncate text-xs" style={{ color: `${color}dd` }}>
                   {effect}
                 </span>
-                <span className="text-[9px] text-[#ffb066]">应对：{def.advice}</span>
+                <span className="text-xs text-amber">应对：{def.advice}</span>
               </div>
             </motion.div>
           )
@@ -173,14 +173,14 @@ export default function EventStrip() {
             className="holo-pulse-amber holo-cut overflow-hidden rounded border border-[#ff5a5a88] bg-[#2a0a0ae6] px-3 py-1.5 backdrop-blur-md"
           >
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-              <span className="font-mono-num text-[10px] font-bold tracking-[0.16em] text-[#ff9a9a]">
+              <span className="font-mono-num text-xs font-bold tracking-[0.16em] text-danger">
                 🔥 发动机过热 OVERHEAT
               </span>
-              <span className="font-mono-num text-[10px] text-[#ffc9c9]">
+              <span className="font-mono-num text-xs text-[#ffc9c9]">
                 发动机 {overheat.engines} / 散热塔 {overheat.cooling} · 推力增速 ×0.5
               </span>
               <span className="flex-1" />
-              <span className="text-[9px] text-[#ffd9a0]">建议：建「散热塔阵列」（2 座承载 4 台）</span>
+              <span className="text-xs text-gold">建议：建「散热塔阵列」（2 座承载 4 台）</span>
             </div>
           </motion.div>
         )}

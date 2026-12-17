@@ -26,11 +26,11 @@ function RewardChips({ reward, label }: { reward: Partial<Record<ResourceKey, nu
   if (!chips.length) return null
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      {label && <span className="text-[9px] tracking-[0.18em] text-[#6f97ab]">{label}</span>}
+      {label && <span className="text-xs tracking-[0.18em] text-ink-faint">{label}</span>}
       {chips.map((c) => (
         <span
           key={c.key}
-          className="rounded-sm border px-1 py-[1px] font-mono-num text-[9px] leading-none"
+          className="rounded-sm border px-1 py-[1px] font-mono-num text-xs leading-none"
           style={{
             color: REWARD_COLOR[c.key] ?? c.color,
             borderColor: `${REWARD_COLOR[c.key] ?? c.color}55`,
@@ -57,18 +57,18 @@ function StepRow({ item, index, isNext }: { item: MissionStepView; index: number
         doneEffective
           ? 'opacity-55'
           : isNext
-            ? 'bg-[#ffd9a010] shadow-[inset_2px_0_0_rgba(255,217,160,0.75)]'
+            ? 'bg-gold/6 shadow-[inset_2px_0_0_rgba(255,217,160,0.75)]'
             : 'opacity-80'
       }`}
     >
       {/* 序号/状态 */}
       <span
-        className={`mt-[1px] flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full border text-[9px] font-mono-num ${
+        className={`mt-[1px] flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full border text-xs font-mono-num ${
           doneEffective
-            ? 'border-[#7cffb255] text-[#7cffb2]'
+            ? 'border-ok/33 text-ok'
             : isNext
-              ? 'border-[#ffd9a0] text-[#ffd9a0]'
-              : 'border-[#5f829966] text-[#8fb8cc]'
+              ? 'border-gold text-gold'
+              : 'border-ink-faint/40 text-ink-muted'
         }`}
       >
         {doneEffective ? '✓' : index + 1}
@@ -76,34 +76,34 @@ function StepRow({ item, index, isNext }: { item: MissionStepView; index: number
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span
-            className={`truncate text-[11px] ${
+            className={`truncate text-xs ${
               doneEffective
-                ? 'text-[#9fc4d4] line-through decoration-[#7cffb244]'
+                ? 'text-ink-dim line-through decoration-ok/27'
                 : isNext
-                  ? 'font-semibold text-[#ffe7c4]'
-                  : 'text-[#bfe8ff]'
+                  ? 'font-semibold text-gold-2'
+                  : 'text-ink-2'
             }`}
           >
             {step.title}
             {!doneEffective && step.kind === 'thrust' && (
-              <span className="ml-1 font-mono-num text-[10px] text-[#35e0ff]">{fmtThrust(value)}%</span>
+              <span className="ml-1 font-mono-num text-xs text-accent">{fmtThrust(value)}%</span>
             )}
           </span>
           {!doneEffective && (
-            <span className="shrink-0 font-mono-num text-[10px] text-[#8fb8cc]">{stepProgressText(step, value)}</span>
+            <span className="shrink-0 font-mono-num text-xs text-ink-muted">{stepProgressText(step, value)}</span>
           )}
-          {doneEffective && !done && <span className="shrink-0 text-[9px] tracking-widest text-[#ffd9a0]">待结算</span>}
+          {doneEffective && !done && <span className="shrink-0 text-xs tracking-widest text-gold">待结算</span>}
         </div>
         {showProgress && (
           <div className="mt-1 h-[3px] w-full overflow-hidden rounded bg-black/50">
             <div
-              className="h-full rounded bg-gradient-to-r from-[#35e0ff] to-[#ffd9a0]"
+              className="h-full rounded bg-gradient-to-r from-accent to-gold"
               style={{ width: `${Math.round(ratio * 100)}%` }}
             />
           </div>
         )}
         {isNext && step.hint && (
-          <div className="mt-0.5 hidden text-[9px] leading-snug text-[#7fb4cc] sm:block">{step.hint}</div>
+          <div className="mt-0.5 hidden text-xs leading-snug text-ink-muted sm:block">{step.hint}</div>
         )}
       </div>
       <RewardChips reward={step.reward} />
@@ -141,11 +141,11 @@ export default function ObjectivePanel() {
       <motion.div
         initial={{ y: -12, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="pointer-events-auto mx-auto flex w-fit items-center gap-3 rounded border border-[#c79bff44] bg-[#160c26cc] px-3.5 py-1.5 backdrop-blur-md"
+        className="pointer-events-auto mx-auto flex w-fit items-center gap-3 rounded border border-violet/27 bg-[#160c26cc] px-3.5 py-1.5 backdrop-blur-md"
       >
-        <span className="text-[11px] tracking-[0.24em] text-[#c79bff]">◇ 沙盒模式</span>
-        <span className="h-3 w-px bg-[#c79bff33]" />
-        <span className="text-[10px] tracking-[0.14em] text-[#8fb8cc]">全章节解锁 · 事件关闭 · 自由建造</span>
+        <span className="text-xs tracking-[0.24em] text-violet">◇ 沙盒模式</span>
+        <span className="h-3 w-px bg-violet/20" />
+        <span className="text-xs tracking-[0.14em] text-ink-muted">全章节解锁 · 事件关闭 · 自由建造</span>
       </motion.div>
     )
   }
@@ -167,33 +167,33 @@ export default function ObjectivePanel() {
       initial={{ y: -14, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.35 }}
-      className="holo-panel holo-corner holo-cut scanlines pointer-events-auto w-full overflow-hidden border-[#35e0ff3d]"
+      className="holo-panel holo-corner holo-cut scanlines pointer-events-auto w-full overflow-hidden border-accent/24"
     >
       {/* 头部（点击折叠） */}
       <button
         data-testid="objective-toggle"
         onClick={() => setCollapsed((c) => !c)}
-        className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-[#35e0ff0a]"
+        className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-accent/5"
         aria-expanded={!collapsed}
         title={collapsed ? '展开当前指令' : '折叠当前指令'}
       >
-        <span className="rounded-sm border border-[#35e0ff55] bg-[#35e0ff12] px-1.5 py-[1px] font-mono-num text-[10px] font-bold tracking-widest text-[#35e0ff]">
+        <span className="rounded-sm border border-accent/33 bg-accent/7 px-1.5 py-[1px] font-mono-num text-xs font-bold tracking-widest text-accent">
           CH.{String(chapter).padStart(2, '0')}
         </span>
         <span className="text-[12px] font-bold tracking-[0.1em] text-white">{plan.name}</span>
-        <span className="hidden text-[9px] tracking-[0.22em] text-[#5f8299] sm:inline">{plan.en}</span>
+        <span className="hidden text-xs tracking-[0.22em] text-ink-faint sm:inline">{plan.en}</span>
         <span className="ml-auto flex items-center gap-2">
-          <span className="font-mono-num text-[11px] text-[#ffd9a0]">
+          <span className="font-mono-num text-xs text-gold">
             {mv.doneCount}/{mv.total}
           </span>
           <span className="hidden h-[3px] w-[74px] overflow-hidden rounded bg-black/50 sm:block">
             <motion.span
-              className="block h-full bg-gradient-to-r from-[#35e0ff] to-[#7cffb2]"
+              className="block h-full bg-gradient-to-r from-accent to-ok"
               animate={{ width: `${pct}%` }}
               transition={{ duration: 0.5 }}
             />
           </span>
-          <span className={`text-[9px] text-[#7fb4cc] transition-transform ${collapsed ? '' : 'rotate-180'}`}>▾</span>
+          <span className={`text-xs text-ink-muted transition-transform ${collapsed ? '' : 'rotate-180'}`}>▾</span>
         </span>
       </button>
 
@@ -202,8 +202,8 @@ export default function ObjectivePanel() {
           data-testid="stop-window-warning"
           className="flex items-start gap-2 border-t border-[#ff6a5f3d] bg-[#2a0806]/80 px-3 py-1.5"
         >
-          <span className="mt-[1px] text-[10px] text-[#ff8a7f]">⚠</span>
-          <span className="flex-1 text-[10px] leading-relaxed text-[#ffb4ac]">
+          <span className="mt-[1px] text-xs text-[#ff8a7f]">⚠</span>
+          <span className="flex-1 text-xs leading-relaxed text-[#ffb4ac]">
             <b className="font-semibold text-[#ffd9d5]">停转窗口：</b>领航员号方舟尚未开工。
             CH.5 结束前必须放下龙骨，否则战役失败。
           </span>
@@ -220,32 +220,32 @@ export default function ObjectivePanel() {
             transition={{ duration: 0.22 }}
             className="overflow-hidden"
           >
-            <div className="space-y-[3px] border-t border-[#35e0ff1f] px-2 pb-1.5 pt-1">
+            <div className="space-y-[3px] border-t border-accent/12 px-2 pb-1.5 pt-1">
               {mv.steps.map((item, i) => (
                 <StepRow key={item.step.id} item={item} index={i} isNext={next?.step.id === item.step.id} />
               ))}
             </div>
 
             {/* 当前步骤提示 + 章节奖励 */}
-            <div className="space-y-1 border-t border-[#35e0ff1f] bg-black/20 px-3 py-1.5">
+            <div className="space-y-1 border-t border-accent/12 bg-black/20 px-3 py-1.5">
               {next ? (
                 <div className="flex items-start gap-1.5">
-                  <span className="mt-[1px] text-[9px] text-[#ffd9a0]">▸ 当前指令</span>
-                  <span className="flex-1 text-[10px] leading-relaxed text-[#bfe8ff]">{next.step.tip ?? next.step.hint}</span>
-                  <span className="shrink-0 font-mono-num text-[9px] text-[#6f97ab]">T+{Math.floor(day)}d</span>
+                  <span className="mt-[1px] text-xs text-gold">▸ 当前指令</span>
+                  <span className="flex-1 text-xs leading-relaxed text-ink-2">{next.step.tip ?? next.step.hint}</span>
+                  <span className="shrink-0 font-mono-num text-xs text-ink-faint">T+{Math.floor(day)}d</span>
                 </div>
               ) : navBlocked ? (
                 <div className="flex items-start gap-1.5">
-                  <span className="mt-[1px] text-[9px] text-[#ff8a8a]">⚠ 启航前置</span>
-                  <span className="flex-1 text-[10px] leading-relaxed text-[#ffb4b4]">需要先研发恒星际导航科技，方可点燃启航结局。</span>
-                  <span className="shrink-0 font-mono-num text-[9px] text-[#6f97ab]">T+{Math.floor(day)}d</span>
+                  <span className="mt-[1px] text-xs text-danger">⚠ 启航前置</span>
+                  <span className="flex-1 text-xs leading-relaxed text-[#ffb4b4]">需要先研发恒星际导航科技，方可点燃启航结局。</span>
+                  <span className="shrink-0 font-mono-num text-xs text-ink-faint">T+{Math.floor(day)}d</span>
                 </div>
               ) : (
-                <div className="text-[10px] tracking-[0.16em] text-[#7cffb2]">◆ 本章目标全部达成，结算中…</div>
+                <div className="text-xs tracking-[0.16em] text-ok">◆ 本章目标全部达成，结算中…</div>
               )}
               <div className="flex items-center justify-between gap-2">
                 <RewardChips reward={plan.reward} label="章节奖励" />
-                {mv.allDone && <span className="text-[9px] text-[#7cffb2]">READY TO ADVANCE</span>}
+                {mv.allDone && <span className="text-xs text-ok">READY TO ADVANCE</span>}
               </div>
             </div>
           </motion.div>
@@ -254,10 +254,10 @@ export default function ObjectivePanel() {
 
       {/* 折叠态：单行下一步 */}
       {collapsed && next && (
-        <div className="flex items-center gap-1.5 border-t border-[#35e0ff1f] bg-black/15 px-3 py-1">
-          <span className="text-[9px] text-[#ffd9a0]">▸</span>
-          <span className="truncate text-[12px] text-[#bfe8ff]">{next.step.title}</span>
-          <span className="ml-auto shrink-0 font-mono-num text-[9px] text-[#8fb8cc]">{stepProgressText(next.step, next.value)}</span>
+        <div className="flex items-center gap-1.5 border-t border-accent/12 bg-black/15 px-3 py-1">
+          <span className="text-xs text-gold">▸</span>
+          <span className="truncate text-[12px] text-ink-2">{next.step.title}</span>
+          <span className="ml-auto shrink-0 font-mono-num text-xs text-ink-muted">{stepProgressText(next.step, next.value)}</span>
         </div>
       )}
     </motion.div>

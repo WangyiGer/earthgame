@@ -62,7 +62,7 @@ export default function SolarSystemExperience() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] overflow-hidden bg-[#02040a] text-[#dff6ff]">
+    <div className="fixed inset-0 z-[100] overflow-hidden bg-[#02040a] text-ink">
       <SolarSystemCanvas
         date={date}
         distanceMode={distanceMode}
@@ -96,10 +96,10 @@ export default function SolarSystemExperience() {
       {active && (
         <div className="pointer-events-none absolute inset-0 z-[120] flex items-center justify-center bg-[#02040a]/60">
           <div className="text-center">
-            <div className="text-[10px] tracking-[0.5em] text-[#35e0ff]">SOLAR ATLAS · LOADING</div>
-            <div className="mx-auto mt-3 h-1 w-56 overflow-hidden rounded bg-[#0b1622]">
+            <div className="text-xs tracking-[0.5em] text-accent">SOLAR ATLAS · LOADING</div>
+            <div className="mx-auto mt-3 h-1 w-56 overflow-hidden rounded bg-surface">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#0d7fa8] to-[#35e0ff] shadow-[0_0_12px_rgba(53,224,255,0.55)] transition-[width] duration-300"
+                className="h-full rounded-full bg-gradient-to-r from-[#0d7fa8] to-accent shadow-[0_0_12px_rgba(53,224,255,0.55)] transition-[width] duration-300"
                 style={{ width: `${Math.max(4, Math.min(100, progress))}%` }}
               />
             </div>

@@ -160,7 +160,7 @@ export default function SceneTransitionOverlay() {
       {/* 过场字幕 */}
       {!fading && (
         <div className="absolute top-[86px] left-1/2 -translate-x-1/2 text-center">
-          <div className="holo-caption-title text-[9px] tracking-[0.5em]" style={{ color: accent }}>{title}</div>
+          <div className="holo-caption-title text-xs tracking-[0.5em]" style={{ color: accent }}>{title}</div>
           <div className="holo-caption text-[13px] font-semibold tracking-[0.18em] text-white mt-1">{caption}</div>
           <div className="mt-2.5 h-[2px] w-[240px] mx-auto overflow-hidden" style={{ background: `${accent}33` }}>
             <div
@@ -168,13 +168,13 @@ export default function SceneTransitionOverlay() {
               style={{ width: `${Math.min(100, (elapsed / progressTotal) * 100).toFixed(1)}%`, background: accent, boxShadow: `0 0 8px ${accent}` }}
             />
           </div>
-          <div className="font-mono-num text-[9px] tracking-[0.25em] text-[#9fd9ef]/70 mt-1">
+          <div className="font-mono-num text-xs tracking-[0.25em] text-ink-dim/70 mt-1">
             {boarding
               ? `LAUNCH SEQUENCE · T-${boardingCountdown.toFixed(1)}s`
               : `T+ ${ft.toFixed(1)}s${phase ? ` · ${phase}` : ''}${toStation ? ` · ALT ${altitude} m` : ''}`}
           </div>
           {cargoLabel && (
-            <div className="mt-0.5 font-mono-num text-[8px] tracking-[0.3em] text-[#ffd9a0]/75">
+            <div className="mt-0.5 font-mono-num text-xs tracking-[0.3em] text-gold/75">
               CARGO · {cargoLabel}
             </div>
           )}
@@ -198,7 +198,7 @@ export default function SceneTransitionOverlay() {
           而不是「死机」。不接管状态、不影响 releaseArrival 时序。 */}
       {(fading || holdWhite) && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col items-center justify-center gap-3">
-          <div className="animate-pulse font-mono-num text-[10px] font-bold tracking-[0.5em] text-[#123a4d]/80">
+          <div className="animate-pulse font-mono-num text-xs font-bold tracking-[0.5em] text-[#123a4d]/80">
             SCENE TRANSFER
           </div>
           <div className="h-[2px] w-[220px] overflow-hidden bg-[#123a4d]/15">

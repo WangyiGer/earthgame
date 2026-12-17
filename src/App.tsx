@@ -174,7 +174,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#03050a]">
+    <div className="relative w-screen h-screen overflow-hidden bg-bg">
       {/* 模型资源缺失兜底红框（桌面成品；缺失时覆盖全屏提示） */}
       <ModelResourceGuard />
       {/* 音效桥：状态变化 → 合成音效；首次手势解锁 AudioContext */}

@@ -23,10 +23,10 @@ export default function RadioPanel() {
       >
         <div className="holo-panel holo-cut scanlines px-3.5 py-2.5 border-l-2 border-l-[#ffd9a0]">
           <div className="flex items-baseline gap-2">
-            <span className="text-[12px] font-bold tracking-[0.14em] text-[#ffd9a0]">{radio.speaker}</span>
-            <span className="text-[9px] tracking-[0.2em] text-[#7fb4cc]">{radio.role} · 电台</span>
+            <span className="text-[12px] font-bold tracking-[0.14em] text-gold">{radio.speaker}</span>
+            <span className="text-xs tracking-[0.2em] text-ink-muted">{radio.role} · 电台</span>
           </div>
-          <div className="mt-1 text-[11px] leading-relaxed text-[#dff6ff]">{radio.text}</div>
+          <div className="mt-1 text-xs leading-relaxed text-ink">{radio.text}</div>
         </div>
       </motion.div>
     </AnimatePresence>

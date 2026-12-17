@@ -46,12 +46,12 @@ export default function FacilityAlerts({ compact = false }: { compact?: boolean 
         {shown.map((a) => (
           <span
             key={a.uid}
-            className={`text-[10px] tracking-wider ${a.kind === 'damaged' ? 'text-[#ff7a4d]' : 'text-[#ffc46b]'}`}
+            className={`text-xs tracking-wider ${a.kind === 'damaged' ? 'text-[#ff7a4d]' : 'text-[#ffc46b]'}`}
           >
             {a.kind === 'damaged' ? '⚠' : '◌'} {a.name}
           </span>
         ))}
-        {rest > 0 && <span className="text-[10px] text-[#ffb066]/70">+{rest}</span>}
+        {rest > 0 && <span className="text-xs text-amber/70">+{rest}</span>}
       </div>
     )
   }
@@ -64,17 +64,17 @@ export default function FacilityAlerts({ compact = false }: { compact?: boolean 
           className={`flex items-center gap-2 rounded border px-2.5 py-1 backdrop-blur-sm ${
             a.kind === 'damaged'
               ? 'border-[#ff6a3c]/60 bg-[#2a0f08]/80'
-              : 'border-[#ffb066]/35 bg-[#1a1206]/80'
+              : 'border-amber/35 bg-[#1a1206]/80'
           }`}
         >
-          <span className={`text-[11px] ${a.kind === 'damaged' ? 'text-[#ff8a5c]' : 'text-[#ffcf8a]'}`}>
+          <span className={`text-xs ${a.kind === 'damaged' ? 'text-[#ff8a5c]' : 'text-[#ffcf8a]'}`}>
             {a.kind === 'damaged' ? '⚠' : '◌'}
           </span>
-          <span className="text-[11px] font-bold tracking-wider text-[#ffd9a0]">{a.name}</span>
-          <span className="text-[10px] text-[#c9a97e]">{a.kind === 'damaged' ? '受损 · 待维修' : '已停摆'}</span>
+          <span className="text-xs font-bold tracking-wider text-gold">{a.name}</span>
+          <span className="text-xs text-[#c9a97e]">{a.kind === 'damaged' ? '受损 · 待维修' : '已停摆'}</span>
         </div>
       ))}
-      {rest > 0 && <span className="pl-1 text-[10px] text-[#ffb066]/70">另有 {rest} 项异常</span>}
+      {rest > 0 && <span className="pl-1 text-xs text-amber/70">另有 {rest} 项异常</span>}
     </div>
   )
 }

@@ -51,8 +51,8 @@ export default function ShipBearingHUD() {
       className="absolute bottom-6 left-5 w-[236px] holo-panel holo-cut px-3.5 py-2.5"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[9px] tracking-[0.3em] text-[#35e0ff]">SHIP BEARING</span>
-        <span className="font-mono-num text-[9px] text-[#5f8299]">LUNA / BOARD</span>
+        <span className="text-xs tracking-[0.3em] text-accent">SHIP BEARING</span>
+        <span className="font-mono-num text-xs text-ink-faint">LUNA / BOARD</span>
       </div>
 
       <div className="mt-1.5 flex items-center gap-3">
@@ -73,9 +73,9 @@ export default function ShipBearingHUD() {
 
         <div className="min-w-0">
           <div className="font-mono-num text-[19px] leading-none text-[#eaf9ff]">
-            {shown}<span className="ml-1 text-[10px] text-[#7fd8ef]">m</span>
+            {shown}<span className="ml-1 text-xs text-accent-2">m</span>
           </div>
-          <div className="mt-1 text-[12px] tracking-[0.1em] text-[#dff6ff]">
+          <div className="mt-1 text-[12px] tracking-[0.1em] text-ink">
             {sector} · {LUNA_BOARD_NAV.label}
           </div>
         </div>
@@ -83,10 +83,10 @@ export default function ShipBearingHUD() {
 
       <div
         className={
-          'mt-2 rounded border px-2 py-1.5 text-[10px] tracking-[0.08em] ' +
+          'mt-2 rounded border px-2 py-1.5 text-xs tracking-[0.08em] ' +
           (inRange
-            ? 'border-[#7cffb266] bg-[#7cffb214] text-[#7cffb2]'
-            : 'border-[#7fe9ff33] bg-[#04121a]/70 text-[#9fb8cc]')
+            ? 'border-ok/40 bg-ok/8 text-ok'
+            : 'border-accent-2/20 bg-surface-2/70 text-ink-dim')
         }
       >
         {inRange ? '已到登舰范围 · 按 E 登舰' : '沿箭头前往 · 靠近后按 E 登舰'}

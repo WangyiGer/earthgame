@@ -31,7 +31,7 @@ export default function InteractPrompt({ interact, label, degraded, hitDistance,
     <div
       data-testid="walk-interact-prompt"
       data-interact={flag}
-      className="pointer-events-none absolute left-1/2 top-[calc(50%+46px)] max-w-[min(680px,calc(100vw-32px))] -translate-x-1/2 rounded border border-[#7fe9ff55] bg-[#04121a]/80 backdrop-blur-sm"
+      className="pointer-events-none absolute left-1/2 top-[calc(50%+46px)] max-w-[min(680px,calc(100vw-32px))] -translate-x-1/2 rounded border border-accent-2/33 bg-surface-2/80 backdrop-blur-sm"
       aria-live="polite"
     >
       <span
@@ -42,19 +42,19 @@ export default function InteractPrompt({ interact, label, degraded, hitDistance,
         {label ? (
           <>
             <span
-              className="rounded px-1.5 py-0.5 font-mono-num text-[11px] leading-none text-[#04121a]"
+              className="rounded px-1.5 py-0.5 font-mono-num text-xs leading-none text-surface-2"
               style={{ background: interact ? '#7cffb2' : '#ffd9a0' }}
             >
               {interact ? 'E' : '!'}
             </span>
-            <span className="whitespace-nowrap text-[12px] tracking-[0.12em] text-[#dff6ff]">
+            <span className="whitespace-nowrap text-[12px] tracking-[0.12em] text-ink">
               {label}
               {interact ? ` (按 E 交互${info ? ' · 查看设施档案' : ''})` : ''}
               {hitDistance !== undefined ? ` · ${hitDistance.toFixed(1)}m` : ''}
             </span>
           </>
         ) : (
-          <span className="whitespace-nowrap text-[10px] tracking-[0.14em] text-[#9fb8cc]">
+          <span className="whitespace-nowrap text-xs tracking-[0.14em] text-ink-dim">
             {degraded ? degradedHint : idleHint}
           </span>
         )}

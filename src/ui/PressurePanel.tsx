@@ -36,26 +36,26 @@ export default function PressurePanel() {
         onClick={() => setExpanded((value) => !value)}
         className="holo-panel holo-cut flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
       >
-        <span className="text-[12px] font-bold text-[#dff6ff]">基地状态</span>
-        <span data-testid="pressure-level" className="font-mono-num text-[11px] font-bold" style={{ color: tone }}>
+        <span className="text-[12px] font-bold text-ink">基地状态</span>
+        <span data-testid="pressure-level" className="font-mono-num text-xs font-bold" style={{ color: tone }}>
           ● {label}
         </span>
-        <span className="text-[10px] text-[#7fd8ef]">{showDetails ? '▲' : '▾'}</span>
+        <span className="text-xs text-accent-2">{showDetails ? '▲' : '▾'}</span>
       </button>
 
       {!showDetails ? (
-        <div className="holo-panel mt-1 flex items-center justify-between px-3 py-1.5 text-[11px] text-[#8fb8cc]">
+        <div className="holo-panel mt-1 flex items-center justify-between px-3 py-1.5 text-xs text-ink-muted">
           <span>月尘 {Math.round(dust * 100)}%</span>
           <span>士气 {Math.round(morale)}</span>
         </div>
       ) : (
         <div className="holo-panel holo-cut mt-1 px-3 py-2.5">
-          <div className="flex items-center justify-between text-[11px] text-[#8fb8cc]">
+          <div className="flex items-center justify-between text-xs text-ink-muted">
             <span>断供 {days} 天</span>
             <span>≥3天停摆 · ≥6天损毁</span>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="text-[11px] text-[#8fb8cc]">
+            <span className="text-xs text-ink-muted">
               月尘 {Math.round(dust * 100)}% · 光伏 {Math.round(dustEff({ dust } as never) * 100)}%
             </span>
             <button
@@ -63,14 +63,14 @@ export default function PressurePanel() {
               onClick={sweepDust}
               disabled={alloy < 20 || dust <= 0}
               title="吹扫月尘（20 合金），恢复光伏效率"
-              className="holo-btn rounded px-2 py-1 text-[10px] disabled:opacity-40"
+              className="holo-btn rounded px-2 py-1 text-xs disabled:opacity-40"
             >
               吹扫 ⚙20
             </button>
           </div>
 
           {(rad < 1 || meteor !== null) && (
-            <div className="mt-2 border-t border-[#35e0ff22] pt-2 text-[11px]">
+            <div className="mt-2 border-t border-accent/13 pt-2 text-xs">
               {rad < 1 && (
                 <div data-testid="radiation-row" className="flex justify-between text-[#ffb545]">
                   <span>☢ 辐射期（18–21天）</span>
@@ -86,22 +86,22 @@ export default function PressurePanel() {
             </div>
           )}
 
-          <div className="mt-2 border-t border-[#35e0ff22] pt-2">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#8fb8cc]">士气 {Math.round(morale)}</span>
+          <div className="mt-2 border-t border-accent/13 pt-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-ink-muted">士气 {Math.round(morale)}</span>
               <span className="font-mono-num" style={{ color: morale < 50 ? '#ffb545' : '#7cffb2' }}>
                 产能 ×{moraleMult({ morale } as never).toFixed(2)}
               </span>
             </div>
             {moraleChoice ? (
-              <div className="mt-1.5 text-[11px] text-[#7fb4cc]">
+              <div className="mt-1.5 text-xs text-ink-muted">
                 已抉择：{moraleChoice === 'overtime' ? '加班' : moraleChoice === 'evacuate' ? '撤离' : '牺牲'}
               </div>
             ) : (
               <div className="mt-1.5 flex gap-1.5">
-                <button data-testid="morale-overtime" onClick={() => chooseMorale('overtime')} title="+4工位 −15士气" className="holo-btn rounded px-2 py-1 text-[10px]">加班</button>
-                <button data-testid="morale-evacuate" onClick={() => chooseMorale('evacuate')} title="−4工位 +10士气" className="holo-btn rounded px-2 py-1 text-[10px]">撤离</button>
-                <button data-testid="morale-sacrifice" onClick={() => chooseMorale('sacrifice')} title="−2工位 +5士气 +500₵" className="holo-btn rounded px-2 py-1 text-[10px]">牺牲</button>
+                <button data-testid="morale-overtime" onClick={() => chooseMorale('overtime')} title="+4工位 −15士气" className="holo-btn rounded px-2 py-1 text-xs">加班</button>
+                <button data-testid="morale-evacuate" onClick={() => chooseMorale('evacuate')} title="−4工位 +10士气" className="holo-btn rounded px-2 py-1 text-xs">撤离</button>
+                <button data-testid="morale-sacrifice" onClick={() => chooseMorale('sacrifice')} title="−2工位 +5士气 +500₵" className="holo-btn rounded px-2 py-1 text-xs">牺牲</button>
               </div>
             )}
           </div>

@@ -110,7 +110,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
       <button
         data-testid="minimap-toggle"
         onClick={() => setOpen(true)}
-        className="pointer-events-auto fixed bottom-28 left-4 z-30 rounded border border-[#2c4356] bg-[#0a121c]/80 px-3 py-1.5 text-[11px] tracking-[0.2em] text-[#7fb4cc] hover:border-[#35e0ff]/60"
+        className="pointer-events-auto fixed bottom-28 left-4 z-30 rounded border border-line-strong bg-surface/80 px-3 py-1.5 text-xs tracking-[0.2em] text-ink-muted hover:border-accent/60"
       >
         ⬡ MAP · TAB
       </button>
@@ -121,18 +121,18 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
     <div
       data-testid="luna-minimap"
       data-walk-hide
-      className="pointer-events-auto fixed bottom-28 left-4 z-30 w-[300px] rounded-lg border border-[#2c4356] bg-[#0a121c]/85 p-3 backdrop-blur-sm"
+      className="pointer-events-auto fixed bottom-28 left-4 z-30 w-[300px] rounded-lg border border-line-strong bg-surface/85 p-3 backdrop-blur-sm"
     >
       {/* 标题行 */}
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[11px] font-bold tracking-[0.28em] text-[#7fd8ff]">{planet === 'luna' ? 'LUNA BASE MAP' : 'EARTH PORT MAP'} · TAB</span>
-        <button data-testid="minimap-toggle" onClick={() => setOpen(false)} className="text-[11px] text-[#7fb4cc] hover:text-[#dff6ff]">
+        <span className="text-xs font-bold tracking-[0.28em] text-[#7fd8ff]">{planet === 'luna' ? 'LUNA BASE MAP' : 'EARTH PORT MAP'} · TAB</span>
+        <button data-testid="minimap-toggle" onClick={() => setOpen(false)} className="text-xs text-ink-muted hover:text-ink">
           ✕
         </button>
       </div>
 
       {/* 图面 */}
-      <div className="relative h-[260px] w-[260px] overflow-hidden rounded border border-[#1d3242] bg-[#07101a]">
+      <div className="relative h-[260px] w-[260px] overflow-hidden rounded border border-line bg-[#07101a]">
         {/* 四区色块（仅月面） */}
         {planet === 'luna' && LUNA_ZONES.filter((z) => ZONE_STYLE[z.id]).map((z) => {
           const p0 = worldToMap(z.x0, z.z1)
@@ -153,7 +153,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
               }}
             >
               <span
-                className="absolute left-1 top-0.5 whitespace-nowrap text-[9px] tracking-[0.12em]"
+                className="absolute left-1 top-0.5 whitespace-nowrap text-xs tracking-[0.12em]"
                 style={{ color: `${st.color}cc` }}
               >
                 {st.label}
@@ -171,9 +171,9 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
             className="absolute -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer hover:scale-125 transition-transform"
             style={{ left: `${m.p.left}%`, top: `${m.p.top}%` }}
           >
-            <div className="text-[12px] leading-none text-[#ffe7c4]">{m.icon}</div>
+            <div className="text-[12px] leading-none text-gold-2">{m.icon}</div>
             {!m.hideLabel && (
-              <div className="mt-0.5 whitespace-nowrap text-[8px] tracking-[0.08em] text-[#b8d4e8]">{m.label}</div>
+              <div className="mt-0.5 whitespace-nowrap text-xs tracking-[0.08em] text-[#b8d4e8]">{m.label}</div>
             )}
           </button>
         ))}
@@ -188,8 +188,8 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
               className="absolute -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer hover:scale-125 transition-transform"
               style={{ left: `${p.left}%`, top: `${p.top}%` }}
             >
-              <div className="text-[13px] leading-none text-[#7fe9ff] drop-shadow-[0_0_4px_rgba(127,233,255,0.8)]">◈</div>
-              <div className="mt-0.5 whitespace-nowrap text-[8px] tracking-[0.08em] text-[#7fe9ff]">高模档案馆</div>
+              <div className="text-[13px] leading-none text-accent-2 drop-shadow-[0_0_4px_rgba(127,233,255,0.8)]">◈</div>
+              <div className="mt-0.5 whitespace-nowrap text-xs tracking-[0.08em] text-accent-2">高模档案馆</div>
             </button>
           )
         })()}
@@ -203,7 +203,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
           return (
             <div
               key={f.uid}
-              className="absolute h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#dff6ff]/80"
+              className="absolute h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/80"
               style={{ left: `${p.left}%`, top: `${p.top}%` }}
               title={f.defId}
             />
@@ -224,16 +224,16 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
         {/* 网格线（淡） */}
         <div className="pointer-events-none absolute inset-0 opacity-20">
           {[25, 50, 75].map((v) => (
-            <div key={`v${v}`} className="absolute top-0 h-full w-px bg-[#35e0ff]" style={{ left: `${v}%` }} />
+            <div key={`v${v}`} className="absolute top-0 h-full w-px bg-accent" style={{ left: `${v}%` }} />
           ))}
           {[25, 50, 75].map((v) => (
-            <div key={`h${v}`} className="absolute left-0 h-px w-full bg-[#35e0ff]" style={{ top: `${v}%` }} />
+            <div key={`h${v}`} className="absolute left-0 h-px w-full bg-accent" style={{ top: `${v}%` }} />
           ))}
         </div>
       </div>
 
       {/* 图例 */}
-      <div className="mt-2 flex items-center gap-3 text-[9px] tracking-[0.1em] text-[#7fb4cc]">
+      <div className="mt-2 flex items-center gap-3 text-xs tracking-[0.1em] text-ink-muted">
         <span className="text-[#ff6b4a]">▲ 你</span>
         <span>白点 · 已建设施</span>
         <span>{planet === 'luna' ? '世界 ±200m' : '港区 ±60m'}</span>

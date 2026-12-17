@@ -54,7 +54,7 @@ function parseCredits(md: string): CreditsData {
 }
 
 const LINK_CLASS =
-  'text-[#ffd9a0] underline decoration-[#ffd9a0]/40 underline-offset-2 hover:text-[#ffe7c4] hover:decoration-[#ffd9a0]'
+  'text-gold underline decoration-gold/40 underline-offset-2 hover:text-gold-2 hover:decoration-gold'
 
 type CreditsPanelProps = { open: boolean; onClose: () => void }
 
@@ -139,10 +139,10 @@ export default function CreditsPanel({ open, onClose }: CreditsPanelProps) {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="holo-title">MISSION CONTROL · ABOUT / CREDITS</div>
-                <div className="mt-2 text-[20px] font-bold tracking-[0.18em] text-[#ffe7c4]">
+                <div className="mt-2 text-[20px] font-bold tracking-[0.18em] text-gold-2">
                   关于 · 素材署名
                 </div>
-                <div className="mt-1 text-[10px] tracking-[0.16em] text-[#7f9fb2]">
+                <div className="mt-1 text-xs tracking-[0.16em] text-ink-muted">
                   THIRD-PARTY 3D ASSETS · CC-BY 3.0
                 </div>
               </div>
@@ -150,52 +150,52 @@ export default function CreditsPanel({ open, onClose }: CreditsPanelProps) {
                 type="button"
                 onClick={requestClose}
                 aria-label="关闭关于与素材署名"
-                className="holo-btn holo-cut shrink-0 px-3 py-1.5 text-[11px] tracking-[0.2em]"
+                className="holo-btn holo-cut shrink-0 px-3 py-1.5 text-xs tracking-[0.2em]"
               >
                 关闭 ✕
               </button>
             </div>
 
             {/* 说明 */}
-            <p className="mt-5 text-[12px] leading-6 text-[#9fb8cc]">
+            <p className="mt-5 text-[12px] leading-6 text-ink-dim">
               本作使用了第三方 3D 模型资产，按其原始许可使用并保留署名，不冒充原创。
-              以下三件来自 Poly Pizza，以 <span className="text-[#ffd9a0]">CC-BY 3.0</span> 授权
+              以下三件来自 Poly Pizza，以 <span className="text-gold">CC-BY 3.0</span> 授权
               引入月面基地的 G9 工业维修机甲与 G10 救援飞行器；运行时仅做统一缩放与去饱和处理，
               未修改模型文件本身。
             </p>
 
             {data === null ? (
-              <div className="mt-5 border-t border-[#ffd9a0]/15 pt-4 text-[11px] tracking-[0.2em] text-[#7f9fb2]">
+              <div className="mt-5 border-t border-gold/15 pt-4 text-xs tracking-[0.2em] text-ink-muted">
                 署名台账载入中…（读取随项目分发的 CREDITS.md）
               </div>
             ) : (
               <>
                 {/* 三条署名：作者 / 模型名 / 许可 / 原页面，均解析自根 CREDITS.md */}
-                <div className="mt-4 border-t border-[#ffd9a0]/15 pt-3">
-                  <div className="text-[9px] tracking-[0.3em] text-[#ffd9a0]/80 mb-2">
+                <div className="mt-4 border-t border-gold/15 pt-3">
+                  <div className="text-xs tracking-[0.3em] text-gold/80 mb-2">
                     MODEL ATTRIBUTION · 3 ITEMS
                   </div>
                   <div className="space-y-2">
                     {data.credits.map((c) => (
                       <div
                         key={c.model}
-                        className="border border-[#35e0ff]/12 bg-[#0a121e]/60 px-3 py-2.5 rounded-sm"
+                        className="border border-accent/12 bg-surface/60 px-3 py-2.5 rounded-sm"
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                          <span className="text-[13px] font-semibold tracking-[0.06em] text-[#ffe7c4]">
+                          <span className="text-[13px] font-semibold tracking-[0.06em] text-gold-2">
                             {c.model}
                           </span>
-                          <span className="text-[10px] tracking-[0.18em] text-[#7fd8ef]">
+                          <span className="text-xs tracking-[0.18em] text-accent-2">
                             {c.license}
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                          <span className="text-[11px] text-[#9fb8cc]">作者 · {c.author}</span>
+                          <span className="text-xs text-ink-dim">作者 · {c.author}</span>
                           <a
                             href={c.page}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`${LINK_CLASS} text-[11px]`}
+                            className={`${LINK_CLASS} text-xs`}
                           >
                             poly.pizza 原页面 ↗
                           </a>
@@ -206,7 +206,7 @@ export default function CreditsPanel({ open, onClose }: CreditsPanelProps) {
                 </div>
 
                 {/* 许可全文 + 完整台账指引 */}
-                <div className="mt-4 border-t border-[#ffd9a0]/15 pt-3 text-[11px] leading-6 text-[#9fb8cc]">
+                <div className="mt-4 border-t border-gold/15 pt-3 text-xs leading-6 text-ink-dim">
                   <div>
                     许可全文：
                     <a
@@ -218,9 +218,9 @@ export default function CreditsPanel({ open, onClose }: CreditsPanelProps) {
                       {data.licenseFullUrl} ↗
                     </a>
                   </div>
-                  <div className="text-[10px] text-[#6f97ab]">
-                    完整署名台账见随 <code className="text-[#ffd9a0]">models/</code> 分发的{' '}
-                    <code className="text-[#ffd9a0]">CREDITS.md</code>（
+                  <div className="text-xs text-ink-faint">
+                    完整署名台账见随 <code className="text-gold">models/</code> 分发的{' '}
+                    <code className="text-gold">CREDITS.md</code>（
                     <code>public/models/my-scifi/CREDITS.md</code>），作者名单唯一真相源为项目根{' '}
                     <code>CREDITS.md §8</code>。
                   </div>
@@ -228,7 +228,7 @@ export default function CreditsPanel({ open, onClose }: CreditsPanelProps) {
               </>
             )}
 
-            <div className="mt-4 text-[9px] tracking-[0.12em] text-[#6f97ab]/70 text-center">
+            <div className="mt-4 text-xs tracking-[0.12em] text-ink-faint/70 text-center">
               点击遮罩 / 关闭按钮 / ESC 均可关闭 · 不影响游戏运行
             </div>
           </motion.div>

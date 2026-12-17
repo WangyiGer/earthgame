@@ -77,7 +77,7 @@ function ScaleOverlay() {
   return (
     <div
       ref={ref}
-      className="pointer-events-none fixed left-2 top-1/3 z-[80] rounded bg-black/55 px-2 py-1 font-mono-num text-[10px] text-[#7fe9ff]"
+      className="pointer-events-none fixed left-2 top-1/3 z-[80] rounded bg-black/55 px-2 py-1 font-mono-num text-xs text-accent-2"
     />
   )
 }

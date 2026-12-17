@@ -27,25 +27,25 @@ export default function ChoicePanel() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
-          className="pointer-events-auto fixed inset-x-0 bottom-24 z-[70] mx-auto w-[560px] max-w-[92vw] rounded-lg border border-[#ff6a1a]/60 bg-[#0a121c]/95 p-5 backdrop-blur"
+          className="pointer-events-auto fixed inset-x-0 bottom-24 z-[70] mx-auto w-[560px] max-w-[92vw] rounded-lg border border-warn/60 bg-surface/95 p-5 backdrop-blur"
         >
-          <div className="text-[10px] tracking-[0.4em] text-[#ff6a1a]">CRISIS DECISION · 停转窗口</div>
-          <div className="mt-1 text-[14px] font-bold text-[#ffe7c4]">{CRISIS_CHOICE.prompt}</div>
+          <div className="text-xs tracking-[0.4em] text-warn">CRISIS DECISION · 停转窗口</div>
+          <div className="mt-1 text-[14px] font-bold text-gold-2">{CRISIS_CHOICE.prompt}</div>
           <div className="mt-3 grid grid-cols-2 gap-3">
             {CRISIS_CHOICE.options.map((o) => (
               <button
                 key={o.id}
                 data-testid={`choice-${o.id}`}
                 onClick={() => makeChoice(o.id)}
-                className="holo-btn holo-cut rounded border border-[#2c4356] p-3 text-left transition-colors hover:border-[#ffb545]"
+                className="holo-btn holo-cut rounded border border-line-strong p-3 text-left transition-colors hover:border-[#ffb545]"
               >
-                <div className="text-[13px] font-bold text-[#dff6ff]">{o.title}</div>
-                <div className="mt-1 text-[10px] text-[#7cffc4]">{o.desc}</div>
-                <div className="mt-1 text-[10px] text-[#ff8a80]">牺牲：{o.sacrifice}</div>
+                <div className="text-[13px] font-bold text-ink">{o.title}</div>
+                <div className="mt-1 text-xs text-[#7cffc4]">{o.desc}</div>
+                <div className="mt-1 text-xs text-[#ff8a80]">牺牲：{o.sacrifice}</div>
               </button>
             ))}
           </div>
-          <div className="mt-2 text-[9px] tracking-[0.14em] text-[#5c7a92]">此决定造成永久后果，无法撤销。</div>
+          <div className="mt-2 text-xs tracking-[0.14em] text-ink-faint">此决定造成永久后果，无法撤销。</div>
         </motion.div>
       )}
     </AnimatePresence>

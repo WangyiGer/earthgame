@@ -68,9 +68,9 @@ function formatDate(date: Date): string {
 
 function Row({ k, v, accent }: { k: string; v: string; accent?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-[#35e0ff0d] py-[3px] last:border-b-0">
-      <span className="shrink-0 text-[9px] tracking-[0.12em] text-[#6f97ab]">{k}</span>
-      <span className={`text-right text-[10px] ${accent ? 'text-[#ffd9a0]' : 'text-[#c7e7f3]'}`}>{v}</span>
+    <div className="flex items-baseline justify-between gap-3 border-b border-accent/5 py-[3px] last:border-b-0">
+      <span className="shrink-0 text-xs tracking-[0.12em] text-ink-faint">{k}</span>
+      <span className={`text-right text-xs ${accent ? 'text-gold' : 'text-[#c7e7f3]'}`}>{v}</span>
     </div>
   )
 }
@@ -91,10 +91,10 @@ function SegButton({
       type="button"
       data-testid={testId}
       onClick={onClick}
-      className={`rounded border px-2 py-[4px] text-[9px] tracking-[0.1em] transition-colors ${
+      className={`rounded border px-2 py-[4px] text-xs tracking-[0.1em] transition-colors ${
         active
-          ? 'border-[#ffd9a0]/65 bg-[#ffd9a0]/10 text-[#ffe7c4] shadow-[0_0_10px_rgba(255,217,160,0.12)]'
-          : 'border-transparent text-[#6f97ab] hover:border-[#35e0ff33] hover:text-[#bfeaff]'
+          ? 'border-gold/65 bg-gold/10 text-gold-2 shadow-[0_0_10px_rgba(255,217,160,0.12)]'
+          : 'border-transparent text-ink-faint hover:border-accent/20 hover:text-ink-2'
       }`}
     >
       {children}
@@ -108,11 +108,11 @@ function Toggle({ active, children, onClick, testId }: { active: boolean; childr
       type="button"
       data-testid={testId}
       onClick={onClick}
-      className={`flex items-center gap-1.5 text-[9px] tracking-[0.12em] transition-colors ${
-        active ? 'text-[#bfeaff]' : 'text-[#4f7186]'
+      className={`flex items-center gap-1.5 text-xs tracking-[0.12em] transition-colors ${
+        active ? 'text-ink-2' : 'text-ink-faint'
       }`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-[#35e0ff] shadow-[0_0_8px_#35e0ff]' : 'bg-[#315267]'}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-accent shadow-[0_0_8px_#35e0ff]' : 'bg-[#315267]'}`} />
       {children}
     </button>
   )
@@ -144,34 +144,34 @@ export default function SolarSystemUI({
   const sizeNote = sizeMode === 'relative' ? '行星直径互相比值真实，太阳单独缩放' : '行星半径按幂次放大，便于观察小行星'
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-[110] text-[#dff6ff]">
+    <div className="pointer-events-none fixed inset-0 z-[110] text-ink">
       {/* 顶部左侧：标题 / 历元 / 返回 */}
       <div className="pointer-events-auto absolute left-5 top-5 w-[min(390px,calc(100vw-2.5rem))]">
         <div className="holo-panel holo-corner holo-cut scanlines bg-[#04101a]/90 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[9px] tracking-[0.42em] text-[#5fd3ef]">UEG · ORBITAL ATLAS</div>
+              <div className="text-xs tracking-[0.42em] text-accent-3">UEG · ORBITAL ATLAS</div>
               <h1 className="mt-1.5 text-[28px] font-bold leading-none tracking-[0.18em] text-white [text-shadow:0_0_30px_rgba(53,224,255,0.3)]">
                 太阳系星图
               </h1>
-              <div className="mt-1.5 text-[9px] tracking-[0.3em] text-[#7fb4cc]">SOLAR SYSTEM · TRUE ORBITAL SNAPSHOT</div>
+              <div className="mt-1.5 text-xs tracking-[0.3em] text-ink-muted">SOLAR SYSTEM · TRUE ORBITAL SNAPSHOT</div>
             </div>
             <button
               type="button"
               onClick={() => setView('game')}
-              className="holo-btn shrink-0 rounded border border-[#35e0ff33] px-2.5 py-1.5 text-[10px] tracking-[0.16em] text-[#9fd9ef]"
+              className="holo-btn shrink-0 rounded border border-accent/20 px-2.5 py-1.5 text-xs tracking-[0.16em] text-ink-dim"
               title={started ? '返回地月指挥视图' : '返回标题屏'}
             >
               ← {started ? '指挥' : '标题'}
             </button>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-x-3 border-t border-[#35e0ff1c] pt-2">
+          <div className="mt-3 grid grid-cols-2 gap-x-3 border-t border-accent/11 pt-2">
             <Row k="快照历元" v={`${dateLabel} CST`} />
             <Row k="数据口径" v="JPL · NASA" />
             <Row k="轨道距离" v={compact ? '压缩 · AU^0.62' : '真实 AU · 线性'} accent />
             <Row k="行星尺寸" v={sizeMode === 'relative' ? '相对真实' : '可读放大'} accent />
           </div>
-          <div className="mt-2 text-[8px] leading-relaxed tracking-[0.08em] text-[#4f7186]">
+          <div className="mt-2 text-xs leading-relaxed tracking-[0.08em] text-ink-faint">
             根数为 JPL 近似轨道根数（1800–2050），行星位置由开普勒方程实时求解；轨道距离与太阳直径是显示尺度，不是游戏世界坐标。
           </div>
         </div>
@@ -180,23 +180,23 @@ export default function SolarSystemUI({
       {/* 右侧：选中天体资料卡 */}
       <div className="pointer-events-auto absolute right-5 top-5 w-[min(310px,calc(100vw-2.5rem))]">
         <div className="holo-panel holo-corner holo-cut scanlines bg-[#04101a]/90 p-4" data-testid="solar-planet-panel" data-planet={selected.id}>
-          <div className="flex items-center justify-between text-[8px] tracking-[0.3em] text-[#5fd3ef]">
+          <div className="flex items-center justify-between text-xs tracking-[0.3em] text-accent-3">
             <span>PLANET DOSSIER</span>
             <span>{String(SOLAR_BODIES.findIndex((b) => b.id === selected.id) + 1).padStart(2, '0')} / {String(SOLAR_BODIES.length).padStart(2, '0')}</span>
           </div>
-          <div className="mt-2 flex items-center gap-3 border-b border-[#35e0ff1c] pb-3">
+          <div className="mt-2 flex items-center gap-3 border-b border-accent/11 pb-3">
             <span
               className="h-10 w-10 shrink-0 rounded-full border border-white/20"
               style={{ backgroundColor: selected.color, boxShadow: `0 0 22px ${selected.color}99` }}
             />
             <div className="min-w-0">
-              <div className="text-[26px] font-bold leading-none text-[#ffe7c4]">{selected.name}</div>
-              <div className="mt-1 text-[9px] tracking-[0.2em] text-[#7fb4cc]">
+              <div className="text-[26px] font-bold leading-none text-gold-2">{selected.name}</div>
+              <div className="mt-1 text-xs tracking-[0.2em] text-ink-muted">
                 {selected.enName} · {selected.kind === 'star' ? '恒星' : selected.kind === 'dwarf' ? '矮行星' : '行星'}
               </div>
             </div>
           </div>
-          <p className="mt-3 min-h-[52px] text-[11px] leading-relaxed text-[#9fc4d4]">{selected.description}</p>
+          <p className="mt-3 min-h-[52px] text-xs leading-relaxed text-ink-dim">{selected.description}</p>
           <div className="mt-2">
             <Row k="赤道直径" v={`${NUMBER.format(Math.round(selected.radiusKm * 2))} km`} />
             <Row k="日均距离" v={selected.kind === 'star' ? '—' : formatKm(selected.meanDistanceKm)} />
@@ -211,7 +211,7 @@ export default function SolarSystemUI({
             <button
               type="button"
               onClick={onFocus}
-              className="holo-btn holo-btn-gold holo-corner holo-cut flex-1 rounded px-3 py-2 text-[10px] tracking-[0.18em] text-[#ffe7c4]"
+              className="holo-btn holo-btn-gold holo-corner holo-cut flex-1 rounded px-3 py-2 text-xs tracking-[0.18em] text-gold-2"
             >
               ◎ 定位到{selected.kind === 'star' ? '太阳' : '本星'}
             </button>
@@ -219,12 +219,12 @@ export default function SolarSystemUI({
               href="https://nssdc.gsfc.nasa.gov/planetary/factsheet/"
               target="_blank"
               rel="noreferrer"
-              className="rounded border border-[#35e0ff26] px-2.5 py-2 text-[9px] tracking-[0.1em] text-[#7fb4cc] hover:border-[#35e0ff66] hover:text-[#bfeaff]"
+              className="rounded border border-accent/15 px-2.5 py-2 text-xs tracking-[0.1em] text-ink-muted hover:border-accent/40 hover:text-ink-2"
             >
               NASA ↗
             </a>
           </div>
-          <div className="mt-2 text-[8px] leading-relaxed tracking-[0.06em] text-[#4f7186]">
+          <div className="mt-2 text-xs leading-relaxed tracking-[0.06em] text-ink-faint">
             {sizeNote}。位置为 {dateLabel} 的黄道日心坐标，轨道倾角与偏心率均按根数计算。
           </div>
         </div>
@@ -235,7 +235,7 @@ export default function SolarSystemUI({
         <div className="holo-panel holo-cut bg-[#04101a]/92 px-3 py-2">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <div className="flex items-center gap-1.5">
-              <span className="text-[9px] tracking-[0.16em] text-[#6f97ab]">轨道距离</span>
+              <span className="text-xs tracking-[0.16em] text-ink-faint">轨道距离</span>
               <SegButton active={compact} onClick={() => onDistanceMode('compressed')} testId="distance-compressed">
                 压缩视图
               </SegButton>
@@ -244,7 +244,7 @@ export default function SolarSystemUI({
               </SegButton>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[9px] tracking-[0.16em] text-[#6f97ab]">行星尺寸</span>
+              <span className="text-xs tracking-[0.16em] text-ink-faint">行星尺寸</span>
               <SegButton active={sizeMode === 'relative'} onClick={() => onSizeMode('relative')} testId="size-relative">
                 相对真实
               </SegButton>
@@ -261,7 +261,7 @@ export default function SolarSystemUI({
               </Toggle>
             </div>
             <div className="ml-auto flex items-center gap-1">
-              <span className="mr-1 text-[9px] tracking-[0.16em] text-[#6f97ab]">视角</span>
+              <span className="mr-1 text-xs tracking-[0.16em] text-ink-faint">视角</span>
               {(['all', 'inner', 'outer', 'top'] as SolarViewPreset[]).map((item) => (
                 <SegButton key={item} active={preset === item} onClick={() => onPreset(item)} testId={`preset-${item}`}>
                   {item === 'all' ? '全景' : item === 'inner' ? '内行星' : item === 'outer' ? '外行星' : '俯视'}
@@ -270,18 +270,18 @@ export default function SolarSystemUI({
             </div>
           </div>
 
-          <div className="mt-2 flex items-center gap-1 overflow-x-auto border-t border-[#35e0ff14] pt-2">
-            <span className="mr-1 shrink-0 text-[8px] tracking-[0.16em] text-[#4f7186]">天体索引</span>
+          <div className="mt-2 flex items-center gap-1 overflow-x-auto border-t border-accent/8 pt-2">
+            <span className="mr-1 shrink-0 text-xs tracking-[0.16em] text-ink-faint">天体索引</span>
             {SOLAR_BODIES.map((body) => (
               <button
                 key={body.id}
                 type="button"
                 data-testid={`body-chip-${body.id}`}
                 onClick={() => onSelect(body.id)}
-                className={`shrink-0 rounded-full border px-2 py-[3px] text-[9px] tracking-[0.1em] transition-all ${
+                className={`shrink-0 rounded-full border px-2 py-[3px] text-xs tracking-[0.1em] transition-all ${
                   selected.id === body.id
-                    ? 'border-[#ffd9a0]/70 bg-[#ffd9a0]/10 text-[#ffe7c4] shadow-[0_0_10px_rgba(255,217,160,0.15)]'
-                    : 'border-[#35e0ff1a] text-[#6f97ab] hover:border-[#35e0ff55] hover:text-[#bfeaff]'
+                    ? 'border-gold/70 bg-gold/10 text-gold-2 shadow-[0_0_10px_rgba(255,217,160,0.15)]'
+                    : 'border-accent/10 text-ink-faint hover:border-accent/33 hover:text-ink-2'
                 }`}
               >
                 <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: body.color }} />
@@ -290,11 +290,11 @@ export default function SolarSystemUI({
             ))}
           </div>
         </div>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 px-1 text-[8px] tracking-[0.12em] text-[#4f7186]">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 px-1 text-xs tracking-[0.12em] text-ink-faint">
           <span>
             轨道：JPL Approximate Positions · 直径/温度：NASA NSSDC · 贴图：Solar System Scope (CC BY 4.0) + NASA/JHUAPL
           </span>
-          <span className="text-[#6f97ab]">
+          <span className="text-ink-faint">
             实际尺寸无法与轨道距离同屏等比例；星图把“方位/偏心率/倾角/相位”保持真实，把距离与半径分开缩放。真实 AU 下行星以发光定位标记显示。
           </span>
         </div>

@@ -35,32 +35,32 @@ export default function AssetUplink() {
       <div className="flex h-[20px] items-end justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="relative grid h-5 w-5 shrink-0 place-items-center">
-            <span className="absolute inset-[1px] rounded-full border border-[#35e0ff2e]" />
-            <span className="absolute inset-0 animate-spin rounded-full border border-[#35e0ff] border-r-transparent border-t-transparent [animation-duration:3s]" />
-            <span className="h-1 w-1 rounded-full bg-[#35e0ff] shadow-[0_0_7px_#35e0ff]" />
+            <span className="absolute inset-[1px] rounded-full border border-accent/18" />
+            <span className="absolute inset-0 animate-spin rounded-full border border-accent border-r-transparent border-t-transparent [animation-duration:3s]" />
+            <span className="h-1 w-1 rounded-full bg-accent shadow-[0_0_7px_#35e0ff]" />
           </span>
           <span className="min-w-0">
-            <span className="block text-[9px] font-semibold leading-none tracking-[0.24em] text-[#5fd3ef]">
+            <span className="block text-xs font-semibold leading-none tracking-[0.24em] text-accent-3">
               ASSET UPLINK
             </span>
-            <span className="mt-0.5 block truncate text-[8px] leading-none tracking-[0.12em] text-[#4f7186]">
+            <span className="mt-0.5 block truncate text-xs leading-none tracking-[0.12em] text-ink-faint">
               地月资源链路 · {linkStarted ? '同步中' : '待建立'}
             </span>
           </span>
         </div>
         <div className="shrink-0 text-right">
-          <div className="font-mono-num text-[17px] font-semibold leading-none text-[#dff6ff]">
+          <div className="font-mono-num text-[17px] font-semibold leading-none text-ink">
             {String(syncPct).padStart(2, '0')}
-            <span className="ml-0.5 text-[9px] font-normal text-[#5fd3ef]">%</span>
+            <span className="ml-0.5 text-xs font-normal text-accent-3">%</span>
           </div>
-          <div className="mt-0.5 font-mono-num text-[8px] leading-none tracking-[0.12em] text-[#4f7186]">
+          <div className="mt-0.5 font-mono-num text-xs leading-none tracking-[0.12em] text-ink-faint">
             {String(loadedCount).padStart(3, '0')} / {linkStarted ? String(total).padStart(3, '0') : '---'}{' '}
             PACKETS
           </div>
         </div>
       </div>
 
-      <div className="relative mt-2 h-[10px] w-full overflow-hidden rounded-[2px] border border-[#35e0ff24] bg-[#050e18]">
+      <div className="relative mt-2 h-[10px] w-full overflow-hidden rounded-[2px] border border-accent/14 bg-[#050e18]">
         <div className="pointer-events-none absolute inset-0 opacity-15 [background-image:repeating-linear-gradient(90deg,transparent_0,transparent_9px,rgba(53,224,255,0.55)_9px,rgba(53,224,255,0.55)_10px)]" />
         <div
           className="absolute inset-y-0 left-0 overflow-hidden rounded-r-[1px] bg-gradient-to-r from-[#0b5f7d] via-[#22b8de] to-[#bff8ff] shadow-[0_0_10px_rgba(53,224,255,0.65)] transition-[width] duration-300"
@@ -72,13 +72,13 @@ export default function AssetUplink() {
         <div className="pointer-events-none absolute inset-0 opacity-55 [background-image:linear-gradient(90deg,rgba(3,5,10,0.78)_1px,transparent_1px)] [background-size:5%_100%]" />
       </div>
 
-      <div className="mt-1 flex items-center justify-between gap-3 text-[8px] leading-none tracking-[0.14em]">
-        <span className="min-w-0 truncate text-[#7fb4cc]">
+      <div className="mt-1 flex items-center justify-between gap-3 text-xs leading-none tracking-[0.14em]">
+        <span className="min-w-0 truncate text-ink-muted">
           {assetName || 'SCANNING ASSET INDEX…'}
         </span>
         <span
           className={`shrink-0 font-mono-num ${
-            active ? 'text-[#35e0ff]' : 'text-[#ffd9a0]'
+            active ? 'text-accent' : 'text-gold'
           }`}
         >
           {syncPhase}

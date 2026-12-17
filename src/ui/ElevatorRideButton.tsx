@@ -32,10 +32,10 @@ export default function ElevatorRideButton() {
       className="holo-panel holo-cut holo-boot absolute right-5 bottom-[120px] z-20 flex items-center gap-2.5 px-4 py-2.5 cursor-pointer group hover:brightness-125 transition max-lg:right-3 max-lg:bottom-[110px]"
       title="乘梯沿缆绳升至同步轨道天枢"
     >
-      <span className="text-base leading-none text-[#7fd8ef] holo-pulse">▲</span>
+      <span className="text-base leading-none text-accent-2 holo-pulse">▲</span>
       <span className="flex flex-col items-start leading-tight">
-        <span className="holo-title text-[10px] tracking-[0.3em] text-[#7fd8ef]">RIDE THE ELEVATOR</span>
-        <span className="text-[13px] font-semibold text-[#dff6ff] group-hover:text-[#ffffff]">
+        <span className="holo-title text-xs tracking-[0.3em] text-accent-2">RIDE THE ELEVATOR</span>
+        <span className="text-[13px] font-semibold text-ink group-hover:text-[#ffffff]">
           乘坐太空电梯 · 直达同步轨道
         </span>
       </span>

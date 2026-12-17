@@ -82,24 +82,24 @@ export default function FacilityPanel() {
               <div className="text-[15px] font-bold text-white mt-0.5 pb-1">{def.name}</div>
             </div>
             <div className="flex gap-1">
-              <button onClick={focusSelected} title="镜头聚焦该设施" className="holo-btn rounded px-2 py-0.5 text-[10px]">◎ 聚焦</button>
+              <button onClick={focusSelected} title="镜头聚焦该设施" className="holo-btn rounded px-2 py-0.5 text-xs">◎ 聚焦</button>
               <button onClick={() => select(null)} className="holo-btn rounded px-2 py-0.5 text-xs">✕</button>
             </div>
           </div>
 
-          <div className="text-[11px] text-[#8fb8cc] mt-1.5 leading-relaxed">{def.desc}</div>
+          <div className="text-xs text-ink-muted mt-1.5 leading-relaxed">{def.desc}</div>
 
           {/* 建造进度 */}
           {!complete && (
             <div className="mt-2">
-              <div className="flex justify-between text-[10px] text-[#ffd9a0]">
+              <div className="flex justify-between text-xs text-gold">
                 <span>建造阶段</span>
                 <span className="font-mono-num num-glow">
                   {f.phase}/{total}
                 </span>
               </div>
               <div className="h-1.5 bg-black/40 rounded mt-0.5 overflow-hidden">
-                <div className="h-full bg-[#ffd9a0]" style={{ width: `${(f.phase / total) * 100}%` }} />
+                <div className="h-full bg-gold" style={{ width: `${(f.phase / total) * 100}%` }} />
               </div>
             </div>
           )}
@@ -107,28 +107,28 @@ export default function FacilityPanel() {
           {/* 损坏警示（事件系统打伤后显示，修复前持续红色警示） */}
           {complete && damaged && (
             <div className="mt-2 rounded border border-[#ff3b30]/60 bg-[#ff3b30]/10 px-2 py-1.5">
-              <div className="text-[11px] font-bold text-[#ff5147] tracking-widest animate-pulse">
+              <div className="text-xs font-bold text-[#ff5147] tracking-widest animate-pulse">
                 ◆ 设备损坏 · DAMAGED
               </div>
-              <div className="text-[10px] text-[#ff9a9a] mt-0.5">产出中断 · 维修后恢复运转</div>
+              <div className="text-xs text-danger mt-0.5">产出中断 · 维修后恢复运转</div>
             </div>
           )}
 
           {complete && (
-            <div className="mt-2 space-y-1 text-[11px]">
+            <div className="mt-2 space-y-1 text-xs">
               <div className="flex justify-between">
-                <span className="text-[#7fb4cc]">运行状态</span>
-                <span className={f.active ? 'text-[#7CFFB2]' : 'text-[#ff7a7a]'}>
+                <span className="text-ink-muted">运行状态</span>
+                <span className={f.active ? 'text-ok' : 'text-[#ff7a7a]'}>
                   {f.active ? '● ONLINE' : '○ 停摆'}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#7fb4cc]">等级</span>
-                <span className="font-mono-num text-[#dff6ff]">LV.{f.level} / 3</span>
+                <span className="text-ink-muted">等级</span>
+                <span className="font-mono-num text-ink">LV.{f.level} / 3</span>
               </div>
               {def.power !== 0 && (
                 <div className="flex justify-between">
-                  <span className="text-[#7fb4cc]">{def.power < 0 ? '发电' : '耗电'}</span>
+                  <span className="text-ink-muted">{def.power < 0 ? '发电' : '耗电'}</span>
                   <span className="font-mono-num" style={{ color: RESOURCE_META.power.color }}>
                     {Math.abs(def.power)} MW
                   </span>
@@ -136,15 +136,15 @@ export default function FacilityPanel() {
               )}
               {def.power > 0 && transmissionEff(f, facilities) < 1 && (
                 <div className="flex justify-between" data-testid="facility-grid-eff">
-                  <span className="text-[#7fb4cc]">输电效率</span>
-                  <span className="font-mono-num text-[#ffb066]">
+                  <span className="text-ink-muted">输电效率</span>
+                  <span className="font-mono-num text-amber">
                     {Math.round(transmissionEff(f, facilities) * 100)}% · 距电源 {nearestSourceDist(f, facilities)} 格
                   </span>
                 </div>
               )}
               {f.defId === 'luna_massdriver' && (
                 <div className="flex justify-between" data-testid="facility-logistics-eff">
-                  <span className="text-[#7fb4cc]">弹射吞吐</span>
+                  <span className="text-ink-muted">弹射吞吐</span>
                   <span className="font-mono-num" style={{ color: logisticsMult(useGame.getState()) < 1 ? '#ffb066' : '#7cffb2' }}>
                     {Math.round(logisticsMult(useGame.getState()) * 100)}% · 距电源 {logisticsDistance(f, facilities)} 格
                   </span>
@@ -153,7 +153,7 @@ export default function FacilityPanel() {
               {def.produce &&
                 Object.entries(def.produce).map(([k, v]) => (
                   <div key={k} className="flex justify-between">
-                    <span className="text-[#7fb4cc]">产出 {RESOURCE_META[k as ResourceKey].name}</span>
+                    <span className="text-ink-muted">产出 {RESOURCE_META[k as ResourceKey].name}</span>
                     <span className="font-mono-num" style={{ color: RESOURCE_META[k as ResourceKey].color }}>
                       +{v}/s
                     </span>
@@ -162,15 +162,15 @@ export default function FacilityPanel() {
               {def.consume &&
                 Object.entries(def.consume).map(([k, v]) => (
                   <div key={k} className="flex justify-between">
-                    <span className="text-[#7fb4cc]">消耗 {RESOURCE_META[k as ResourceKey].name}</span>
-                    <span className="font-mono-num text-[#ff9a9a]">
+                    <span className="text-ink-muted">消耗 {RESOURCE_META[k as ResourceKey].name}</span>
+                    <span className="font-mono-num text-danger">
                       −{v}/s
                     </span>
                   </div>
                 ))}
               <div className="flex justify-between">
-                <span className="text-[#7fb4cc]">坐标</span>
-                <span className="font-mono-num text-[#9fd9ef]">
+                <span className="text-ink-muted">坐标</span>
+                <span className="font-mono-num text-ink-dim">
                   ({f.gx}, {f.gy}) · T+{day}d
                 </span>
               </div>
@@ -182,7 +182,7 @@ export default function FacilityPanel() {
               repairTask ? (
                 <div
                   data-testid="facility-repair-task"
-                  className="rounded border border-[#ffd9a0]/40 bg-[#ffd9a0]/10 px-2 py-1.5 text-[10px] text-[#ffd9a0]"
+                  className="rounded border border-gold/40 bg-gold/10 px-2 py-1.5 text-xs text-gold"
                 >
                   <div className="flex justify-between">
                     <span>计划维修中 · {plannedRepairDays(def!)}天工期</span>
@@ -190,7 +190,7 @@ export default function FacilityPanel() {
                       {Math.round((repairTask.workDone / Math.max(repairTask.workRequired, 1e-6)) * 100)}%
                     </span>
                   </div>
-                  <div className="mt-1 text-[9px] text-[#b8a07a]">队列任务可在右侧「建造队列」暂停或取消</div>
+                  <div className="mt-1 text-xs text-[#b8a07a]">队列任务可在右侧「建造队列」暂停或取消</div>
                 </div>
               ) : (
                 <>
@@ -199,7 +199,7 @@ export default function FacilityPanel() {
                     onClick={() => f && repair(f.uid)}
                     disabled={!affordRepair}
                     title={rc ? `紧急维修 ${rc.alloy} 合金 + ${rc.credits}₵，立即恢复` : ''}
-                    className="holo-btn holo-cut rounded w-full py-1.5 text-[11px] tracking-widest !border-[#ff3b30]/70 !text-[#ff8a80] disabled:opacity-40"
+                    className="holo-btn holo-cut rounded w-full py-1.5 text-xs tracking-widest !border-[#ff3b30]/70 !text-[#ff8a80] disabled:opacity-40"
                   >
                     {rc ? `紧急维修 ⚡${rc.alloy} + ₵${rc.credits}` : '紧急维修'}
                   </button>
@@ -208,7 +208,7 @@ export default function FacilityPanel() {
                     onClick={() => f && scheduleRepair(f.uid)}
                     disabled={!affordPlanned || Boolean(plannedBlocked)}
                     title={plannedBlocked || (pc ? `计划维修 ${pc.alloy} 合金 + ${pc.credits}₵，占 ${plannedRepairDays(def!)} 天施工队` : '')}
-                    className="holo-btn holo-cut rounded w-full py-1.5 text-[11px] tracking-widest !border-[#ffd9a0]/60 !text-[#ffd9a0] disabled:opacity-40"
+                    className="holo-btn holo-cut rounded w-full py-1.5 text-xs tracking-widest !border-gold/60 !text-gold disabled:opacity-40"
                   >
                     {pc ? `计划维修 ⚙${pc.alloy} + ₵${pc.credits} · ${plannedRepairDays(def!)}天` : '计划维修'}
                   </button>
@@ -220,7 +220,7 @@ export default function FacilityPanel() {
                 onClick={() => f && complete && upgrade(f.uid)}
                 disabled={f.level >= 3 || !complete || !affordUpgrade || !!queuedTask}
                 title={upgradeBlockReason(f, !!complete, !!queuedTask, uc, resources)}
-                className="holo-btn holo-btn-gold holo-cut rounded w-full py-1.5 text-[11px] tracking-widest disabled:opacity-40"
+                className="holo-btn holo-btn-gold holo-cut rounded w-full py-1.5 text-xs tracking-widest disabled:opacity-40"
               >
                 {queuedTask ? '升级排队中' : f.level >= 3 ? '已满级 MAX' : `升级 LV.${f.level + 1}`}
               </button>
@@ -234,7 +234,7 @@ export default function FacilityPanel() {
                       if (f) demolish(f.uid)
                       setConfirmDemolish(false)
                     }}
-                    className="holo-btn holo-btn-danger holo-cut rounded px-2 py-1.5 text-[11px] tracking-widest"
+                    className="holo-btn holo-btn-danger holo-cut rounded px-2 py-1.5 text-xs tracking-widest"
                   >
                     确认拆除
                   </button>
@@ -242,7 +242,7 @@ export default function FacilityPanel() {
                     data-testid="facility-demolish-abort"
                     onClick={() => setConfirmDemolish(false)}
                     title="放弃拆除"
-                    className="holo-btn holo-cut rounded px-2 py-1.5 text-[11px]"
+                    className="holo-btn holo-cut rounded px-2 py-1.5 text-xs"
                   >
                     ✕
                   </button>
@@ -252,7 +252,7 @@ export default function FacilityPanel() {
                   data-testid="facility-demolish"
                   onClick={() => setConfirmDemolish(true)}
                   title="拆除该设施（返还 30% 合金，需二次确认）"
-                  className="holo-btn holo-btn-danger holo-cut rounded px-3 py-1.5 text-[11px] tracking-widest"
+                  className="holo-btn holo-btn-danger holo-cut rounded px-3 py-1.5 text-xs tracking-widest"
                 >
                   拆除
                 </button>

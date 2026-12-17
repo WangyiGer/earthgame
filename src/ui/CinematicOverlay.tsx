@@ -27,11 +27,11 @@ function SkipHint() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ delay: 0.8 }}
-      className="holo-pulse absolute bottom-5 right-6 z-20 flex items-center gap-2 text-[10px] tracking-[0.3em] text-[#7fb4cc]"
+      className="holo-pulse absolute bottom-5 right-6 z-20 flex items-center gap-2 text-xs tracking-[0.3em] text-ink-muted"
     >
-      <span className="rounded border border-[#35e0ff44] px-1.5 py-0.5 font-mono-num text-[9px]">ESC</span>
+      <span className="rounded border border-accent/27 px-1.5 py-0.5 font-mono-num text-xs">ESC</span>
       或点击任意处跳过 · SKIP
-      <span className="text-[#35e0ff]">▸</span>
+      <span className="text-accent">▸</span>
     </motion.div>
   )
 }
@@ -41,13 +41,13 @@ function AutoLine({ startedAt, kind }: { startedAt: number; kind: Cinematic['kin
   const total = DURATION[kind] ?? 6000
   const remain = Math.max(0.6, (total - (Date.now() - startedAt)) / 1000)
   return (
-    <div className="absolute bottom-0 left-0 right-0 z-20 h-[2px] bg-[#35e0ff14]">
+    <div className="absolute bottom-0 left-0 right-0 z-20 h-[2px] bg-accent/8">
       <motion.div
         key={`line-${startedAt}`}
         initial={{ scaleX: 0 }}
         animate={{ scaleX: 1 }}
         transition={{ duration: remain, ease: 'linear' }}
-        className="h-full origin-left bg-gradient-to-r from-[#35e0ff] via-[#ffd9a0] to-[#35e0ff]"
+        className="h-full origin-left bg-gradient-to-r from-accent via-gold to-accent"
       />
     </div>
   )
@@ -59,29 +59,29 @@ function ChapterScene({ chapter }: { chapter: number }) {
   return (
     <div className="relative flex h-full flex-col items-center justify-center">
       {/* 上下黑边 */}
-      <motion.div initial={{ height: '38vh' }} animate={{ height: '18vh' }} transition={{ duration: 0.7, ease: 'easeOut' }} className="absolute left-0 right-0 top-0 z-10 bg-[#03050a]" />
-      <motion.div initial={{ height: '38vh' }} animate={{ height: '18vh' }} transition={{ duration: 0.7, ease: 'easeOut' }} className="absolute bottom-0 left-0 right-0 z-10 bg-[#03050a]" />
+      <motion.div initial={{ height: '38vh' }} animate={{ height: '18vh' }} transition={{ duration: 0.7, ease: 'easeOut' }} className="absolute left-0 right-0 top-0 z-10 bg-bg" />
+      <motion.div initial={{ height: '38vh' }} animate={{ height: '18vh' }} transition={{ duration: 0.7, ease: 'easeOut' }} className="absolute bottom-0 left-0 right-0 z-10 bg-bg" />
       <motion.div
         initial={{ opacity: 0, y: 22 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.25, duration: 0.6 }}
         className="relative z-20 flex flex-col items-center text-center"
       >
-        <div className="holo-title tracking-[0.6em] text-[#5fd3ef]">CHAPTER PROGRESS · 章节推进</div>
+        <div className="holo-title tracking-[0.6em] text-accent-3">CHAPTER PROGRESS · 章节推进</div>
         <div className="mt-2 flex items-end gap-5">
-          <span className="font-mono-num text-[74px] font-bold leading-none text-[#35e0ff] [text-shadow:0_0_40px_rgba(53,224,255,0.7)]">
+          <span className="font-mono-num text-[74px] font-bold leading-none text-accent [text-shadow:0_0_40px_rgba(53,224,255,0.7)]">
             {String(chapter).padStart(2, '0')}
           </span>
           <span className="mb-2 flex flex-col text-left">
             <span className="text-[34px] font-bold leading-none tracking-[0.22em] text-white">{plan.name}</span>
-            <span className="mt-2 text-[11px] tracking-[0.46em] text-[#ffd9a0]">{plan.en}</span>
+            <span className="mt-2 text-xs tracking-[0.46em] text-gold">{plan.en}</span>
           </span>
         </div>
-        <div className="mt-5 h-px w-[min(640px,72vw)] bg-gradient-to-r from-transparent via-[#ffd9a088] to-transparent" />
-        <p className="mt-4 max-w-[640px] text-[13px] leading-relaxed tracking-[0.18em] text-[#bfe8ff]">{plan.intro}</p>
+        <div className="mt-5 h-px w-[min(640px,72vw)] bg-gradient-to-r from-transparent via-gold/53 to-transparent" />
+        <p className="mt-4 max-w-[640px] text-[13px] leading-relaxed tracking-[0.18em] text-ink-2">{plan.intro}</p>
         <div className="mt-4 flex items-center gap-2">
           {rewardChips(plan.reward).map((c) => (
-            <span key={c.key} className="rounded-sm border px-2 py-[2px] font-mono-num text-[10px]" style={{ color: c.color, borderColor: `${c.color}55`, background: `${c.color}14` }}>
+            <span key={c.key} className="rounded-sm border px-2 py-[2px] font-mono-num text-xs" style={{ color: c.color, borderColor: `${c.color}55`, background: `${c.color}14` }}>
               {c.text}
             </span>
           ))}
@@ -118,23 +118,23 @@ function IgnitionScene() {
         transition={{ duration: 0.5 }}
         className="relative z-20 flex w-[min(660px,86vw)] flex-col items-center"
       >
-        <div className="holo-title tracking-[0.5em] text-[#ff9a9a]">ALERT · PRIORITY ONE</div>
+        <div className="holo-title tracking-[0.5em] text-danger">ALERT · PRIORITY ONE</div>
         <div className="mt-2 text-[30px] font-bold tracking-[0.3em] text-white [text-shadow:0_0_28px_rgba(53,224,255,0.6)]">
           点火序列
         </div>
-        <div className="mt-1 text-[12px] tracking-[0.42em] text-[#7fd8ef]">IGNITION SEQUENCE</div>
+        <div className="mt-1 text-[12px] tracking-[0.42em] text-accent-2">IGNITION SEQUENCE</div>
 
         {/* 进度条 */}
         <div className="mt-6 w-full">
-          <div className="h-2 w-full overflow-hidden rounded-sm border border-[#35e0ff44] bg-black/60">
+          <div className="h-2 w-full overflow-hidden rounded-sm border border-accent/27 bg-black/60">
             <motion.div
               initial={{ width: '0%' }}
               animate={{ width: done ? '100%' : `${phase * 25}%` }}
               transition={{ duration: 0.7, ease: 'easeOut' }}
-              className="h-full bg-gradient-to-r from-[#35e0ff] via-[#bfeeff] to-[#ffd9a0] shadow-[0_0_18px_rgba(53,224,255,0.8)]"
+              className="h-full bg-gradient-to-r from-accent via-[#bfeeff] to-gold shadow-[0_0_18px_rgba(53,224,255,0.8)]"
             />
           </div>
-          <div className="mt-1 flex justify-between font-mono-num text-[9px] text-[#5f8299]">
+          <div className="mt-1 flex justify-between font-mono-num text-xs text-ink-faint">
             <span>SEQ 0.0</span>
             <span>{done ? '100% · CONFIRMED' : `${phase * 25}%`}</span>
             <span>SEQ 1.0</span>
@@ -142,7 +142,7 @@ function IgnitionScene() {
         </div>
 
         {/* 序列日志 */}
-        <div className="mt-4 min-h-[112px] w-full space-y-1 rounded border border-[#35e0ff22] bg-[#03050acc] px-4 py-2.5 font-mono-num text-[11px]">
+        <div className="mt-4 min-h-[112px] w-full space-y-1 rounded border border-accent/13 bg-bg/80 px-4 py-2.5 font-mono-num text-xs">
           {lines.map((l, i) => (
             <motion.div
               key={l}
@@ -151,12 +151,12 @@ function IgnitionScene() {
               transition={{ duration: 0.3 }}
               className="flex items-center gap-2"
             >
-              <span className={i < phase || done ? 'text-[#7cffb2]' : 'text-[#5f8299]'}>{i < phase || done ? '✓' : '·'}</span>
-              <span className={i < phase || done ? 'text-[#bfe8ff]' : 'text-[#5f8299]'}>{l}</span>
+              <span className={i < phase || done ? 'text-ok' : 'text-ink-faint'}>{i < phase || done ? '✓' : '·'}</span>
+              <span className={i < phase || done ? 'text-ink-2' : 'text-ink-faint'}>{l}</span>
             </motion.div>
           ))}
           {done && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="pt-1 text-[13px] tracking-[0.3em] text-[#ffd9a0]">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="pt-1 text-[13px] tracking-[0.3em] text-gold">
               ◆ 首座行星发动机点火成功 · IGNITION CONFIRMED
             </motion.div>
           )}
@@ -187,9 +187,9 @@ function StopScene() {
     <div className="relative flex h-full flex-col items-center justify-end pb-[8vh]">
       {/* 沉浸式：只压暗画面底部与四周，把上半部留给 3D 地球（相机已接管） */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(3,5,10,0.94)_0%,rgba(3,5,10,0.55)_38%,rgba(3,5,10,0.08)_65%,rgba(3,5,10,0.42)_100%)]" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[7vh] bg-gradient-to-b from-[#03050a] to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[7vh] bg-gradient-to-b from-bg to-transparent" />
       <div className="relative z-20 flex flex-col items-center text-center">
-        <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} className="holo-title tracking-[0.5em] text-[#35e0ff]">
+        <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} className="holo-title tracking-[0.5em] text-accent">
           EARTH ROTATION · 地球自转
         </motion.div>
         <motion.div
@@ -200,22 +200,22 @@ function StopScene() {
         >
           <span
             className={`font-mono-num text-[68px] font-bold leading-none tabular-nums ${
-              stopped ? 'text-[#ffd9a0] [text-shadow:0_0_46px_rgba(255,217,160,0.65)]' : 'text-white [text-shadow:0_0_40px_rgba(53,224,255,0.5)]'
+              stopped ? 'text-gold [text-shadow:0_0_46px_rgba(255,217,160,0.65)]' : 'text-white [text-shadow:0_0_40px_rgba(53,224,255,0.5)]'
             }`}
           >
             {spin.toFixed(2)}
           </span>
-          <span className="mb-4 text-[18px] tracking-[0.2em] text-[#8fb8cc]">°/d</span>
+          <span className="mb-4 text-[18px] tracking-[0.2em] text-ink-muted">°/d</span>
         </motion.div>
-        <div className={`mt-1 text-[12px] tracking-[0.4em] ${stopped ? 'text-[#ffd9a0]' : 'text-[#5f8299]'}`}>
+        <div className={`mt-1 text-[12px] tracking-[0.4em] ${stopped ? 'text-gold' : 'text-ink-faint'}`}>
           {stopped ? '◆ 地球停转 · ROTATION HALTED' : '正在减速 · DECELERATING'}
         </div>
-        <div className="mt-6 h-px w-[min(560px,70vw)] bg-gradient-to-r from-transparent via-[#35e0ff66] to-transparent" />
+        <div className="mt-6 h-px w-[min(560px,70vw)] bg-gradient-to-r from-transparent via-accent/40 to-transparent" />
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 2.6, duration: 0.8 }}
-          className="mt-5 max-w-[660px] text-[13px] leading-relaxed tracking-[0.12em] text-[#cfeefc]"
+          className="mt-5 max-w-[660px] text-[13px] leading-relaxed tracking-[0.12em] text-ink"
         >
           “For the first time in 4.5 billion years, the Earth stops turning.”
         </motion.p>
@@ -223,7 +223,7 @@ function StopScene() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 3.2, duration: 0.8 }}
-          className="mt-1 text-[12px] tracking-[0.24em] text-[#8fb8cc]"
+          className="mt-1 text-[12px] tracking-[0.24em] text-ink-muted"
         >
           四十五亿年来第一次，地球停止了自转。
         </motion.p>
@@ -264,7 +264,7 @@ function GlobalScene() {
   return (
     <div className="relative flex h-full flex-col items-center justify-end pb-[7vh]">
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(3,5,10,0.95)_0%,rgba(3,5,10,0.5)_40%,rgba(3,5,10,0.06)_68%,rgba(3,5,10,0.45)_100%)]" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[7vh] bg-gradient-to-b from-[#03050a] to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[7vh] bg-gradient-to-b from-bg to-transparent" />
       {/* 断电完成 / 复亮确认的屏幕级闪光 */}
       {phase >= 2 && (
         <motion.div
@@ -277,13 +277,13 @@ function GlobalScene() {
       )}
 
       <div className="relative z-20 flex flex-col items-center text-center">
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="holo-title tracking-[0.5em] text-[#ffd9a0]">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="holo-title tracking-[0.5em] text-gold">
           PLANETARY ENGINE NETWORK · 全球点火
         </motion.div>
         <motion.div initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6 }} className="mt-2 text-[34px] font-bold tracking-[0.28em] text-white [text-shadow:0_0_34px_rgba(53,224,255,0.65)]">
           万机点火
         </motion.div>
-        <div className="mt-1 text-[12px] tracking-[0.42em] text-[#7fd8ef]">12,000 ENGINES IGNITED</div>
+        <div className="mt-1 text-[12px] tracking-[0.42em] text-accent-2">12,000 ENGINES IGNITED</div>
 
         {/* 大陆点亮矩阵 */}
         <div className="mt-6 grid grid-cols-16 gap-[5px]">
@@ -303,12 +303,12 @@ function GlobalScene() {
         </div>
 
         <div className="mt-7 flex items-end gap-3">
-          <span className="font-mono-num text-[52px] font-bold leading-none text-[#ffe7c4] [text-shadow:0_0_36px_rgba(255,217,160,0.5)]">
+          <span className="font-mono-num text-[52px] font-bold leading-none text-gold-2 [text-shadow:0_0_36px_rgba(255,217,160,0.5)]">
             {value.toFixed(2)}
           </span>
-          <span className="mb-3 text-[16px] tracking-[0.2em] text-[#8fb8cc]">% 总推力</span>
+          <span className="mb-3 text-[16px] tracking-[0.2em] text-ink-muted">% 总推力</span>
         </div>
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 3 }} className="mt-2 text-[11px] tracking-[0.32em] text-[#7cffb2]">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 3 }} className="mt-2 text-xs tracking-[0.32em] text-ok">
           ◆ 行星发动机网络全功率运行 · FULL THRUST ACHIEVED
         </motion.div>
       </div>
@@ -374,7 +374,7 @@ function DepartureScene() {
           <div className="text-[18px] font-bold tracking-[0.4em] text-white [text-shadow:0_0_28px_rgba(53,224,255,0.7)]">
             {phase === 0 ? '全功率加速' : '脱离太阳轨道'}
           </div>
-          <div className="mt-1 text-[10px] tracking-[0.5em] text-[#9fd9ef]">
+          <div className="mt-1 text-xs tracking-[0.5em] text-ink-dim">
             {phase === 0 ? 'FULL BURN · 12,000 ENGINES' : 'ORBIT DEPARTURE'}
           </div>
         </motion.div>
@@ -396,13 +396,13 @@ function DepartureScene() {
             transition={{ duration: 1.8, ease: 'easeOut' }}
             className="absolute inset-0 z-40 flex flex-col items-center justify-center text-center"
           >
-            <div className="holo-title tracking-[0.7em] text-[#5fd3ef]">PROJECT MOVING MOUNTAIN</div>
+            <div className="holo-title tracking-[0.7em] text-accent-3">PROJECT MOVING MOUNTAIN</div>
             <div className="mt-4 text-[40px] font-bold tracking-[0.3em] text-white [text-shadow:0_0_48px_rgba(53,224,255,0.55)]">
               移山计划 · 地月方舟
             </div>
-            <div className="mt-3 text-[11px] tracking-[0.62em] text-[#ffd9a0]">PROJECT EARTH MIGRATION</div>
-            <div className="mt-6 h-px w-[min(520px,64vw)] bg-gradient-to-r from-transparent via-[#35e0ff66] to-transparent" />
-            <div className="mt-4 flex items-center gap-4 font-mono-num text-[10px] tracking-[0.2em] text-[#7fb4cc]">
+            <div className="mt-3 text-xs tracking-[0.62em] text-gold">PROJECT EARTH MIGRATION</div>
+            <div className="mt-6 h-px w-[min(520px,64vw)] bg-gradient-to-r from-transparent via-accent/40 to-transparent" />
+            <div className="mt-4 flex items-center gap-4 font-mono-num text-xs tracking-[0.2em] text-ink-muted">
               <span>行星发动机 {engines} 座</span>
               <span className="text-[#3d5b6b]">|</span>
               <span>战役用时 {Math.floor(state.day)} 天</span>
@@ -411,7 +411,7 @@ function DepartureScene() {
             </div>
 
             {/* §173 片尾字幕：角色归宿（结局DoD「角色归宿+片尾字幕」） */}
-            <div data-testid="ending-credits" className="mt-5 space-y-1 text-[10px] tracking-[0.18em] text-[#8fb8cc]">
+            <div data-testid="ending-credits" className="mt-5 space-y-1 text-xs tracking-[0.18em] text-ink-muted">
               <div>林晚 · 月面基地指挥官 —— 留在广寒，守望下一批先遣队</div>
               <div>陈屿 · 发动机总师 —— 随方舟启航，把火种带向比邻星</div>
               <div>苏茉 · 领航员号舰长 —— 掌舵新家园，地球在身后成为弹珠</div>
@@ -483,7 +483,7 @@ function BadEndScene() {
           地球停转的那一刻，领航员号的龙骨还没有铺下。地下城的灯火渐次熄灭，
           最后一班电梯停在半空。人类没能赶上这扇窗口。
         </div>
-        <div className="mt-5 grid w-full grid-cols-2 gap-x-8 gap-y-1.5 text-[11px]">
+        <div className="mt-5 grid w-full grid-cols-2 gap-x-8 gap-y-1.5 text-xs">
           {[
             ['远征天数', `T+${Math.floor(day)}d`],
             ['方舟总装', `${arkDone} / 1`],
@@ -499,7 +499,7 @@ function BadEndScene() {
           ))}
         </div>
         <div className="mt-5 h-px w-full bg-gradient-to-r from-transparent via-[#ff514766] to-transparent" />
-        <div className="mt-3 text-[11px] tracking-[0.22em] text-[#c98a84]">
+        <div className="mt-3 text-xs tracking-[0.22em] text-[#c98a84]">
           {notice || '回到停转前，至少让方舟开工'}
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -522,7 +522,7 @@ function BadEndScene() {
             ▣ 返回标题 · 读取存档
           </button>
         </div>
-        <div className="mt-3 text-[9px] tracking-[0.3em] text-[#7a4a46]">
+        <div className="mt-3 text-xs tracking-[0.3em] text-[#7a4a46]">
           终局已锁定 · 不再自动推进时间
         </div>
       </motion.div>
@@ -614,7 +614,7 @@ export default function CinematicOverlay() {
           onClick={terminal ? undefined : endCinematic}
           className={`fixed inset-0 select-none overflow-hidden ${
             terminal ? 'z-[120] cursor-default' : 'z-50 cursor-pointer'
-          } ${immersive ? 'bg-transparent' : 'bg-[#03050a]/86 backdrop-blur-[2px]'}`}
+          } ${immersive ? 'bg-transparent' : 'bg-bg/86 backdrop-blur-[2px]'}`}
         >
           <div className={`absolute inset-0 scanlines ${immersive ? 'opacity-20' : 'opacity-50'}`} />
           {cinematic.kind === 'chapter' && <ChapterScene chapter={cinematic.chapter ?? 1} />}
@@ -628,7 +628,7 @@ export default function CinematicOverlay() {
               <div className="text-[16px] font-bold tracking-[0.4em] text-white [text-shadow:0_0_24px_rgba(53,224,255,0.6)]">
                 抬头，地球悬在黑色天幕上
               </div>
-              <div className="mt-1 text-[10px] tracking-[0.5em] text-[#9fd9ef]">LOOK UP · EARTHRISE OVER LUNA</div>
+              <div className="mt-1 text-xs tracking-[0.5em] text-ink-dim">LOOK UP · EARTHRISE OVER LUNA</div>
             </div>
           )}
 

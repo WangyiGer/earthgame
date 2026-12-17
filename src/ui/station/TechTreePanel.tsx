@@ -25,12 +25,12 @@ const STATUS_LABEL = {
 
 const STATUS_CLASS = {
   unlocked:
-    'border-[#ffd9a0]/80 bg-[#ffd9a0]/10 shadow-[0_0_18px_rgba(255,217,160,0.14)] text-[#ffe9c8]',
+    'border-gold/80 bg-gold/10 shadow-[0_0_18px_rgba(255,217,160,0.14)] text-[#ffe9c8]',
   available:
-    'border-[#7fd8ef]/80 bg-[#35e0ff]/10 shadow-[0_0_20px_rgba(53,224,255,0.22)] text-[#dff6ff]',
-  locked: 'border-[#31566b]/60 bg-[#08131e]/75 text-[#6f97ab] opacity-60',
+    'border-accent-2/80 bg-accent/10 shadow-[0_0_20px_rgba(53,224,255,0.22)] text-ink',
+  locked: 'border-[#31566b]/60 bg-[#08131e]/75 text-ink-faint opacity-60',
   travel: 'border-[#c98aff]/60 bg-[#c98aff]/8 text-[#e2c9ff] opacity-85',
-  insufficient: 'border-[#ffb066]/60 bg-[#ffb066]/8 text-[#ffd9a0] opacity-80',
+  insufficient: 'border-amber/60 bg-amber/8 text-gold opacity-80',
 }
 
 function CostLine({ cost, missing }: { cost: TechCost; missing?: TechCost }) {
@@ -44,7 +44,7 @@ function CostLine({ cost, missing }: { cost: TechCost; missing?: TechCost }) {
   push('组件', cost.components, missing?.components)
   push('氦-3', cost.he3, missing?.he3)
   push('科技点', cost.techPoints, missing?.techPoints)
-  return <span className="font-mono-num text-[10px] text-[#ffd9a0]">{parts.join(' · ') || '无消耗'}</span>
+  return <span className="font-mono-num text-xs text-gold">{parts.join(' · ') || '无消耗'}</span>
 }
 
 function EffectLine({ def }: { def: TechDef }) {
@@ -59,7 +59,7 @@ function EffectLine({ def }: { def: TechDef }) {
   const mine = def.effects?.mineMultiplier
   if (mine) effects.push(`月面无人采矿 ×${mine}`)
   if (def.effects?.departureRequired) effects.push('解锁启航前置')
-  return <span className="block min-h-5 text-[10px] leading-5 text-[#9fd9ef]">{effects.join(' · ') || def.desc}</span>
+  return <span className="block min-h-5 text-xs leading-5 text-ink-dim">{effects.join(' · ') || def.desc}</span>
 }
 
 function TechEdge({ from, to }: { from: TechDef; to: TechDef }) {
@@ -103,11 +103,11 @@ function TechNodeCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-[13px] font-bold tracking-wide">{def.name}</span>
-        <span className="text-[8px] tracking-[0.18em] opacity-80">{def.enName}</span>
+        <span className="text-xs tracking-[0.18em] opacity-80">{def.enName}</span>
       </div>
       <div className="mt-1"><CostLine cost={def.cost} /></div>
       <div className="mt-1"><EffectLine def={def} /></div>
-      <div className="mt-1.5 flex items-center justify-between text-[9px] tracking-[0.2em]">
+      <div className="mt-1.5 flex items-center justify-between text-xs tracking-[0.2em]">
         <span>{STATUS_LABEL[status]}</span>
         <span className="opacity-70">{`T${def.ui.tier}`}</span>
       </div>
@@ -141,43 +141,43 @@ function UnlockConfirm({ id, onClose }: { id: TechId; onClose: () => void }) {
         initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.18 }}
-        className="holo-panel holo-cut w-[min(92vw,520px)] border-[#ffd9a0]/45 p-5"
+        className="holo-panel holo-cut w-[min(92vw,520px)] border-gold/45 p-5"
       >
         <div className="flex items-start justify-between">
           <div>
             <div className="holo-title">RESEARCH CONFIRM</div>
             <div className="mt-2 text-[18px] font-bold tracking-wide text-[#ffe9c8]">{def.name}</div>
-            <div className="text-[9px] tracking-[0.25em] text-[#9fb8cc]">{def.enName}</div>
+            <div className="text-xs tracking-[0.25em] text-ink-dim">{def.enName}</div>
           </div>
-          <button type="button" onClick={onClose} className="text-[#7fd8ef] hover:text-white">✕</button>
+          <button type="button" onClick={onClose} className="text-accent-2 hover:text-white">✕</button>
         </div>
 
-        <p className="mt-4 text-[12px] leading-6 text-[#dff6ff]">{def.desc}</p>
-        <div className="mt-3 text-[11px] text-[#9fd9ef]"><EffectLine def={def} /></div>
+        <p className="mt-4 text-[12px] leading-6 text-ink">{def.desc}</p>
+        <div className="mt-3 text-xs text-ink-dim"><EffectLine def={def} /></div>
 
-        <div className="mt-5 border-t border-[#35e0ff22] pt-3">
-          <div className="text-[9px] tracking-[0.3em] text-[#7fd8ef]">REQUIRED COST</div>
+        <div className="mt-5 border-t border-accent/13 pt-3">
+          <div className="text-xs tracking-[0.3em] text-accent-2">REQUIRED COST</div>
           <div className="mt-1.5"><CostLine cost={def.cost} missing={missingCost} /></div>
         </div>
 
         {missingRequires.length > 0 && (
-          <div className="mt-3 text-[11px] text-[#ffb066]">
+          <div className="mt-3 text-xs text-amber">
             前置未完成：{missingRequires.map((req) => TECH_DEFS[req].name).join(' / ')}
           </div>
         )}
         {def.requiresTravelCount ? (
-          <div className={`mt-3 text-[11px] ${missingTravel > 0 ? 'text-[#c98aff]' : 'text-[#9fd9ef]'}`}>
+          <div className={`mt-3 text-xs ${missingTravel > 0 ? 'text-[#c98aff]' : 'text-ink-dim'}`}>
             物流要求：累计 {def.requiresTravelCount} 航次地月物流（当前 {state.stats.travelCount ?? 0}
             {missingTravel > 0 ? `，还差 ${missingTravel}` : '，已满足'}）
           </div>
         ) : null}
-        {failure && <div className="mt-3 text-[11px] text-[#ff8a8a]">{failure}</div>}
+        {failure && <div className="mt-3 text-xs text-danger">{failure}</div>}
 
         <div className="mt-6 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="holo-btn holo-cut px-4 py-2 text-[11px] tracking-[0.2em] text-[#9fb8cc]"
+            className="holo-btn holo-cut px-4 py-2 text-xs tracking-[0.2em] text-ink-dim"
           >
             取消
           </button>
@@ -185,7 +185,7 @@ function UnlockConfirm({ id, onClose }: { id: TechId; onClose: () => void }) {
             type="button"
             disabled={status !== 'available'}
             onClick={confirm}
-            className="holo-btn holo-cut px-5 py-2 text-[11px] tracking-[0.2em] text-[#ffe9c8] disabled:opacity-35 disabled:cursor-not-allowed"
+            className="holo-btn holo-cut px-5 py-2 text-xs tracking-[0.2em] text-[#ffe9c8] disabled:opacity-35 disabled:cursor-not-allowed"
           >
             确认研发
           </button>
@@ -301,18 +301,18 @@ export default function TechTreePanel() {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.22 }}
         onClick={(e) => e.stopPropagation()}
-        className="holo-panel holo-cut scanlines relative aspect-[1000/760] w-[min(94vw,1120px)] border-[#35e0ff44] overflow-hidden"
+        className="holo-panel holo-cut scanlines relative aspect-[1000/760] w-[min(94vw,1120px)] border-accent/27 overflow-hidden"
       >
         <div className="relative z-10 flex h-full flex-col">
-          <div className="flex items-center justify-between border-b border-[#35e0ff22] px-5 py-3">
+          <div className="flex items-center justify-between border-b border-accent/13 px-5 py-3">
             <div>
               <div className="holo-title">STATION RESEARCH NETWORK</div>
-              <div className="mt-1 text-[16px] font-bold tracking-[0.28em] text-[#dff6ff]">全息科技树 · UEG RESEARCH</div>
+              <div className="mt-1 text-[16px] font-bold tracking-[0.28em] text-ink">全息科技树 · UEG RESEARCH</div>
             </div>
             <div className="text-right">
-              <div className="text-[9px] tracking-[0.3em] text-[#7fd8ef]">TECH POINTS</div>
-              <div className="font-mono-num text-[20px] leading-none text-[#ffd9a0]">{techTree.points}</div>
-              <div className="mt-1 text-[9px] text-[#9fb8cc]">
+              <div className="text-xs tracking-[0.3em] text-accent-2">TECH POINTS</div>
+              <div className="font-mono-num text-[20px] leading-none text-gold">{techTree.points}</div>
+              <div className="mt-1 text-xs text-ink-dim">
                 ₵{Math.floor(resources.credits)} · AL{Math.floor(resources.alloy)} · CMP{Math.floor(resources.components)}
               </div>
             </div>
@@ -350,23 +350,23 @@ export default function TechTreePanel() {
             </div>
 
             <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
-              <span className="font-mono-num border border-[#35e0ff33] bg-[#08131e]/80 px-2 py-1 text-[10px] text-[#7fd8ef]">
+              <span className="font-mono-num border border-accent/20 bg-[#08131e]/80 px-2 py-1 text-xs text-accent-2">
                 {Math.round(view.scale * 100)}%
               </span>
               <button
                 type="button"
                 data-tech-reset=""
                 onClick={() => setView({ x: 0, y: 0, scale: 1 })}
-                className="holo-btn holo-cut border-[#35e0ff44] bg-[#08131e]/80 px-2.5 py-1 text-[10px] tracking-[0.2em] text-[#dff6ff] hover:brightness-125"
+                className="holo-btn holo-cut border-accent/27 bg-[#08131e]/80 px-2.5 py-1 text-xs tracking-[0.2em] text-ink hover:brightness-125"
               >
                 重置视图
               </button>
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-[#35e0ff22] px-5 py-2.5 text-[9px] tracking-[0.2em] text-[#6f97ab]">
+          <div className="flex items-center justify-between border-t border-accent/13 px-5 py-2.5 text-xs tracking-[0.2em] text-ink-faint">
             <span>DRAG TO PAN · SCROLL TO ZOOM · CLICK NODE TO RESEARCH</span>
-            <span className="text-[#ffd9a0]">SPACE STATION → TECHNOLOGY → LAUNCH EFFICIENCY</span>
+            <span className="text-gold">SPACE STATION → TECHNOLOGY → LAUNCH EFFICIENCY</span>
           </div>
         </div>
 

@@ -39,12 +39,12 @@ export default function PlayerHUD() {
     return (
       <div data-walk-hide className="absolute inset-0 z-20 pointer-events-none select-none">
         <div className="absolute top-[104px] left-1/2 -translate-x-1/2 holo-panel holo-cut px-5 py-2 text-center">
-          <div className="text-[9px] tracking-[0.4em] text-[#7fd8ef]">MACRO OBSERVATION</div>
+          <div className="text-xs tracking-[0.4em] text-accent-2">MACRO OBSERVATION</div>
           <div className="text-[12px] font-semibold tracking-[0.15em] text-white mt-0.5">宏观观察 · 玩家位置已冻结</div>
         </div>
         <div className="absolute left-1/2 bottom-8 -translate-x-1/2 holo-panel holo-cut px-4 py-2 text-center">
-          <div className="text-[9px] tracking-[0.25em] text-[#7fd8ef]">MAP CONTROLS</div>
-          <div className="text-[10px] text-[#9fb8cc] mt-0.5">右键拖拽平移 · 中键拖拽旋转 · 滚轮缩放 · 按 M 返回第一人称</div>
+          <div className="text-xs tracking-[0.25em] text-accent-2">MAP CONTROLS</div>
+          <div className="text-xs text-ink-dim mt-0.5">右键拖拽平移 · 中键拖拽旋转 · 滚轮缩放 · 按 M 返回第一人称</div>
         </div>
       </div>
     )
@@ -77,24 +77,24 @@ export default function PlayerHUD() {
       {promptText && (
         <div
           data-testid="interact-prompt"
-          className="absolute left-1/2 top-[calc(50%+44px)] -translate-x-1/2 flex items-center gap-2 rounded border border-[#7fe9ff55] bg-[#04121a]/80 px-3 py-1.5 backdrop-blur-sm"
+          className="absolute left-1/2 top-[calc(50%+44px)] -translate-x-1/2 flex items-center gap-2 rounded border border-accent-2/33 bg-surface-2/80 px-3 py-1.5 backdrop-blur-sm"
         >
-          <span className="font-mono-num text-[11px] leading-none text-[#04121a] bg-[#7fe9ff] rounded px-1.5 py-0.5">E</span>
-          <span className="text-[12px] tracking-[0.12em] text-[#dff6ff] whitespace-nowrap">{promptText}</span>
+          <span className="font-mono-num text-xs leading-none text-surface-2 bg-accent-2 rounded px-1.5 py-0.5">E</span>
+          <span className="text-[12px] tracking-[0.12em] text-ink whitespace-nowrap">{promptText}</span>
         </div>
       )}
 
       <div className="absolute left-4 bottom-5 holo-panel holo-cut px-3.5 py-2">
-        <div className="text-[9px] tracking-[0.3em] text-[#35e0ff]">
+        <div className="text-xs tracking-[0.3em] text-accent">
           {build ? 'FPS_BUILD · CONSTRUCTION' : 'FPS_ACTIVE · FIRST PERSON'}
         </div>
-        <div className="text-[10px] text-[#9fb8cc] mt-1 tracking-[0.08em]">
+        <div className="text-xs text-ink-dim mt-1 tracking-[0.08em]">
           {build
             ? '1-9 选蓝图 · 左键/F 建造 · B 退出建造 · M 宏观 · ESC 暂停'
             : 'WASD 移动 · 鼠标观察 · B 建造 · F 挖掘（按住连续） · Tab 地图 · ESC 暂停'}
         </div>
         {build && def && (
-          <div className="text-[10px] text-[#ffd9a0] mt-1">
+          <div className="text-xs text-gold mt-1">
             {def.name} · ₵{def.cost.credits ?? 0} · 合金{def.cost.alloy ?? 0}
           </div>
         )}
@@ -102,23 +102,23 @@ export default function PlayerHUD() {
 
       {build && (
         <div className="absolute right-4 top-[104px] w-[250px] holo-panel holo-cut scanlines px-3 py-2.5">
-          <div className="holo-title pb-1.5 border-b border-[#35e0ff22]">CONSTRUCTION · 1-9</div>
+          <div className="holo-title pb-1.5 border-b border-accent/13">CONSTRUCTION · 1-9</div>
           <div className="space-y-1 mt-1.5">
             {options.map((b, i) => {
               const selected = buildDefId === b.id
               return (
                 <div
                   key={b.id}
-                  className={`flex items-center gap-2 rounded px-1.5 py-1 ${selected ? 'bg-[#35e0ff1f] text-white' : 'text-[#9fb8cc]'}`}
+                  className={`flex items-center gap-2 rounded px-1.5 py-1 ${selected ? 'bg-accent/12 text-white' : 'text-ink-dim'}`}
                 >
-                  <span className={`font-mono-num text-[9px] w-4 ${selected ? 'text-[#7cffb2]' : 'text-[#5f8299]'}`}>[{i + 1}]</span>
-                  <span className="text-[11px] flex-1">{b.name}</span>
-                  <span className="font-mono-num text-[9px] text-[#ffd9a0]">₵{b.cost.credits ?? 0}</span>
+                  <span className={`font-mono-num text-xs w-4 ${selected ? 'text-ok' : 'text-ink-faint'}`}>[{i + 1}]</span>
+                  <span className="text-xs flex-1">{b.name}</span>
+                  <span className="font-mono-num text-xs text-gold">₵{b.cost.credits ?? 0}</span>
                 </div>
               )
             })}
           </div>
-          {!options.length && <div className="text-[10px] text-[#ff9a9a] py-2">当前章节暂无可建蓝图</div>}
+          {!options.length && <div className="text-xs text-danger py-2">当前章节暂无可建蓝图</div>}
         </div>
       )}
     </div>

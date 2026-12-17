@@ -33,17 +33,17 @@ export default function WalkTutorial() {
   return (
     <div
       data-testid="walk-tutorial"
-      className="pointer-events-auto fixed inset-x-0 bottom-24 z-40 mx-auto w-[min(360px,calc(100vw-32px))] cursor-pointer rounded-lg border border-[#2c4356] bg-[#0a121c]/92 p-3 backdrop-blur-sm"
+      className="pointer-events-auto fixed inset-x-0 bottom-24 z-40 mx-auto w-[min(360px,calc(100vw-32px))] cursor-pointer rounded-lg border border-line-strong bg-surface/92 p-3 backdrop-blur-sm"
       onClick={close}
     >
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-[12px] font-bold tracking-[0.18em] text-[#7fd8ff]">行走模式</span>
-        <span className="text-[10px] text-[#7fb4cc]">点击关闭 · 完整键位见系统设置</span>
+        <span className="text-xs text-ink-muted">点击关闭 · 完整键位见系统设置</span>
       </div>
       <div className="flex items-center justify-between gap-2">
         {ROWS.map(([k, v]) => (
-          <div key={k} className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px]">
-            <span className="shrink-0 rounded border border-[#35e0ff]/40 bg-[#0d2233] px-1.5 py-0.5 text-center font-bold text-[#9fe8ff]">{k}</span>
+          <div key={k} className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+            <span className="shrink-0 rounded border border-accent/40 bg-[#0d2233] px-1.5 py-0.5 text-center font-bold text-[#9fe8ff]">{k}</span>
             <span className="truncate text-[#b8d4e8]">{v}</span>
           </div>
         ))}
