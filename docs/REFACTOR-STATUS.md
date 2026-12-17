@@ -226,3 +226,9 @@
 
 - `src/three/stationInteriorAirlock.tsx` `SteamVent`：原 `PointsMaterial` 无贴图导致 60 个白色默认方形点精灵飘在到站厅里，像「纸片雨」；改为程序化 64×64 柔边径向渐变 `CanvasTexture`（`map` + 加色混合），粒径 `0.09 → 0.20`、颜色 `#d6ebfa`、透明度 0.17，组件卸载 dispose。门区蒸汽变成柔和半透明气团。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-station.mjs` `errors=0`，截图 `screenshots/refactor-station.jpg` 已更新。
+
+## 电影画面还原 · 阶段 5（部分 3）：月面车队路线修正 + 大气尘埃柔边粒子（2026-12-18）
+
+- **运载车不再挡住出生点视野**（`src/three/LunaScene.tsx`、`src/three/TransportVehicle.tsx`）：4 辆车原沿半径 14/17 巡航，而玩家出生点在 `(4.5, 17.8)`（r≈18.4），外侧车队几乎贴着镜头掠过，第一人称画面下方出现巨大黑色车体+橙色警示块；改为半径 34 / 38、速度 0.10 / 0.085 的基地外环车队，并新增 `heightAt(x,z)` 贴地高度采样，随月面起伏贴地。
+- **大气尘埃去方形化**（`src/three/AtmosphereMotes.tsx`）：月面 240 个与地球共用的 `PointsMaterial` 默认方形点精灵在远处读成「白色纸屑/方块雨」；新增 64×64 程序化径向柔边 `CanvasTexture` 作为 `map`，粒径 ×1.35、卸载 dispose，月面与地球低空尘埃改为柔和圆点。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-hud.mjs` `errors=0`，`screenshots/refactor-hud.jpg` 中出生点前景已无遮挡、悬浮白色方块消失。

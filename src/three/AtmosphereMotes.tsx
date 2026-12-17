@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 
@@ -29,6 +29,23 @@ export default function AtmosphereMotes({
   yBase?: number
 }) {
   const ref = useRef<THREE.Points>(null)
+  /** 柔边径向尘埃贴图：避免默认方形点精灵在月面/地表读成「白色纸屑」 */
+  const sprite = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 64
+    const ctx = c.getContext('2d')!
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, 'rgba(255,255,255,0.95)')
+    g.addColorStop(0.35, 'rgba(255,255,255,0.5)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 64)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  useEffect(() => () => sprite.dispose(), [sprite])
 
   const { positions, seeds } = useMemo(() => {
     const rng = (i: number) => {
@@ -67,8 +84,9 @@ export default function AtmosphereMotes({
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <pointsMaterial
+        map={sprite}
         color={color}
-        size={size}
+        size={size * 1.35}
         sizeAttenuation
         transparent
         opacity={opacity}

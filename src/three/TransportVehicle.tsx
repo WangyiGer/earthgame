@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { surface } from './materials/palette'
 import DustTrail from './luna/DustTrail'
 import { mergedBoxes, type BoxSpec } from './models/Greebles'
+import { heightAt } from './terrainMath'
 
 interface Props {
   /** 巡航圆半径 */
@@ -180,8 +181,9 @@ export default function TransportVehicle({
   useFrame((state) => {
     if (!ref.current) return
     const t = state.clock.elapsedTime * speed + phase
-    ref.current.position.x = Math.cos(t) * radius
-    ref.current.position.z = Math.sin(t) * radius
+    const x = Math.cos(t) * radius
+    const z = Math.sin(t) * radius
+    ref.current.position.set(x, heightAt(x, z), z)
     ref.current.rotation.y = -t + Math.PI / 2
 
     // 轮组滚动：行驶弧长 / 轮半径（视觉上轮毂转动即可）

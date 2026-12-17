@@ -339,10 +339,11 @@ export default function LunaScene() {
             <LunaBaseExternal />
           </Suspense>
           <Suspense fallback={null}>
-            <TransportVehicle radius={14} speed={0.15} phase={0} />
-            <TransportVehicle radius={14} speed={0.15} phase={Math.PI} />
-            <TransportVehicle radius={17} speed={0.13} phase={Math.PI / 2} />
-            <TransportVehicle radius={17} speed={0.13} phase={(Math.PI * 3) / 2} />
+            {/* 车队沿基地外环巡航（半径 34/38，避开出生点 r≈18 的视野中心与可建区） */}
+            <TransportVehicle radius={34} speed={0.1} phase={0} />
+            <TransportVehicle radius={34} speed={0.1} phase={Math.PI} />
+            <TransportVehicle radius={38} speed={0.085} phase={Math.PI / 2} />
+            <TransportVehicle radius={38} speed={0.085} phase={(Math.PI * 3) / 2} />
           </Suspense>
           {gameState === 'FPS_BUILD' && buildDefId && (
             <Grid
