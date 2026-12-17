@@ -216,3 +216,8 @@
 
 ### 验证（2026-12-18）
 - `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 22 文件 **234 passed**（新增 4 条）；`npx vite build` 通过。
+
+## 电影画面还原 · 阶段 1 续 2：地球云层可读性（2026-12-18）
+
+- `src/three/EarthScene.tsx`：低云层 `color #dbe9f8 → #f0f7ff`、`opacity 0.36 → 0.62`；高云卷云层 `color #e4eef9 → #f4f9ff`、`opacity 0.10 → 0.20`。解决 4K 冰冻地球云带几乎看不见的问题，昼侧可见北美/太平洋上空白云涡旋，且保留双云层视差与随地表停转的既有逻辑。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-film-earth.mjs` `errors=0`、`calls 492 / triangles 557476`，截图 `screenshots/film-earth-hud.jpg`、`film-earth-day.jpg` 已更新（本次截图还随机遇到太阳风暴事件弹窗，不影响地球本体渲染）。

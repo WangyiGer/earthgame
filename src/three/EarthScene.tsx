@@ -176,9 +176,9 @@ function EarthBody({
         <meshStandardMaterial
           map={cloudMap}
           alphaMap={cloudAlpha}
-          color="#dbe9f8"
+          color="#f0f7ff"
           transparent
-          opacity={0.36}
+          opacity={0.62}
           depthWrite={false}
           roughness={1}
           metalness={0}
@@ -190,9 +190,9 @@ function EarthBody({
         <meshStandardMaterial
           map={cloudMap}
           alphaMap={cloudAlpha}
-          color="#e4eef9"
+          color="#f4f9ff"
           transparent
-          opacity={0.1}
+          opacity={0.2}
           depthWrite={false}
           roughness={1}
           metalness={0}
