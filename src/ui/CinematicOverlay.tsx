@@ -630,6 +630,25 @@ export default function CinematicOverlay() {
           } ${immersive ? 'bg-transparent' : 'bg-bg/86 backdrop-blur-[2px]'}`}
         >
           <div className={`absolute inset-0 scanlines ${immersive ? 'opacity-20' : 'opacity-50'}`} />
+          {/* 沉浸式过场的 2.35:1 电影遮幅：上下黑边从 0 展开到 5.5vh，UI 面板/跳过提示在 z-20 之上 */}
+          {immersive && !terminal && (
+            <>
+              <motion.div
+                initial={{ height: 0 }}
+                animate={{ height: '5.5vh' }}
+                exit={{ height: 0 }}
+                transition={{ duration: 0.45, ease: 'easeOut' }}
+                className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-black"
+              />
+              <motion.div
+                initial={{ height: 0 }}
+                animate={{ height: '5.5vh' }}
+                exit={{ height: 0 }}
+                transition={{ duration: 0.45, ease: 'easeOut' }}
+                className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-black"
+              />
+            </>
+          )}
           {cinematic.kind === 'chapter' && <ChapterScene chapter={cinematic.chapter ?? 1} />}
           {cinematic.kind === 'ignition' && <IgnitionScene immersive={planet === 'earth'} />}
           {cinematic.kind === 'stop' && <StopScene />}

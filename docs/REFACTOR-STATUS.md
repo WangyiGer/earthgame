@@ -283,3 +283,10 @@
 - **塔身泛光**（`EarthScene.IgnitionHeroEngine`）：新增 3 盏仅点火期间存在的点光源——暖橙检修泛光 ×2（intensity 8 / 6）+ 冷蓝等离子反光（5），塔体结构、肋条与底座层次从纯剪影中显出（首版 22/16/14 过曝成白柱，回调至 8/6/5）。
 - **无头验收**（`shot-ignition.mjs`，`errors=0`）：`screenshots/ignition-closeup-a.jpg` 显示米白重工业巨塔 + 蓝白通天光柱 + 柔边火星；`ignition-closeup-b.jpg` 为抬头幕；镜头结束后 `restoring` 归位正常。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续 + 阶段 2 续：极地极光降调 + 沉浸式过场 2.35:1 遮幅（2026-12-18）
+
+- **极地极光降亮降饱和**（`src/three/polar/polarKit.tsx`）：`PolarCelestial` 两层极光不透明度 `0.15±0.035 / 0.09±0.025` → `0.10±0.022 / 0.06±0.016`，色 `#9fbfd0 / #8fb8c8` → `#7fa4b4 / #7898a8`（JSX 初始值与 `useFrame` 同步），极光退为冷灰青光幕，不再抢月面/雪原主体；`shot-polar-check.mjs` `errors=0`，`screenshots/refactor-polar.jpg` 更新（顶部两条青色竖光带为等离子塔光柱，非极光）。
+- **过场电影遮幅**（`src/ui/CinematicOverlay.tsx`）：所有沉浸式过场（停止/全球/启航/heroEarth/地球点火）新增 2.35:1 上下黑边——两枚 `motion.div` 从 `height 0` 展开到 `5.5vh`（0.45s easeOut，`z-10 pointer-events-none`），标题/日志/台词/跳过提示在 `z-20` 保持可读；非沉浸式与终局/结束画面不遮幅。
+- **无头验收**（`shot-ignition.mjs`，`errors=0`）：`screenshots/ignition-closeup-a.jpg` 上下黑边成框、左上点火面板与左下台词清晰，`ignition-closeup-b.jpg` 结束归位后恢复常规 HUD 无黑边。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过。
