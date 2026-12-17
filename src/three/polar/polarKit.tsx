@@ -189,8 +189,8 @@ function PolarCelestial() {
   useFrame((state) => {
     const t = state.clock.elapsedTime
     aurora.offset.x = -t * 0.006
-    if (auroraRef.current) auroraRef.current.opacity = 0.34 + Math.sin(t * 0.55) * 0.08
-    if (secondRef.current) secondRef.current.opacity = 0.2 + Math.sin(t * 0.4 + 1.6) * 0.06
+    if (auroraRef.current) auroraRef.current.opacity = 0.15 + Math.sin(t * 0.55) * 0.035
+    if (secondRef.current) secondRef.current.opacity = 0.09 + Math.sin(t * 0.4 + 1.6) * 0.025
   })
 
   return (
@@ -218,7 +218,8 @@ function PolarCelestial() {
           ref={auroraRef}
           map={aurora}
           transparent
-          opacity={0.34}
+          opacity={0.15}
+          color="#9fbfd0"
           side={THREE.DoubleSide}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
@@ -232,8 +233,8 @@ function PolarCelestial() {
           ref={secondRef}
           map={aurora}
           transparent
-          opacity={0.2}
-          color="#9dffdd"
+          opacity={0.09}
+          color="#8fb8c8"
           side={THREE.DoubleSide}
           blending={THREE.AdditiveBlending}
           depthWrite={false}

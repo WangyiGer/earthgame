@@ -171,3 +171,13 @@
 ### 验证（2026-12-18）
 - `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
 - 无头 Edge：`shot-start.mjs` 启动屏 DOM 正常、`errors=0`、`screenshots/refactor-start.jpg`；`shot-hud.mjs` 进入月面 HUD 正常、`errors=0`、`screenshots/refactor-hud.jpg`，按钮尺寸调整后布局未破。
+
+## 电影画面还原 · 阶段 5（部分）：运载车母版 + 极地极光降噪（2026-12-18）
+
+- **运载车母版重做**（`src/three/TransportVehicle.tsx`）：由「货箱 + 驾驶舱 + 6 轮」方块升级为 UEG 重型运载车：4 轴 8 轮（轮胎/金属轮毂/橙色轮心 3 组 `InstancedMesh`，随行驶弧长滚动）、大梁/裙边/前后保险杠、货柜加强筋与尾门门闩、车顶行李架与设备箱、前倾挡风玻璃与侧窗、格栅/头灯/尾灯/红色航灯、双排气管、轮眉、侧置油罐；橙色工程警示条、车顶与设备箱残雪；静态件全部 `mergedBoxes` 按材质各合并为 1 个 mesh（dark/steel/warn/snow/glass/head/tail 共 7 个 + 轮组 3 个实例化 draw call）。
+- **月面车队**（`src/three/LunaScene.tsx`）：在原有 2 辆半径 14 对向巡航基础上增加 2 辆半径 17、速度 0.13 的错相位车队，形成 4 车编队尺度锚点。
+- **极地极光降噪**（`src/three/polar/polarKit.tsx`）：极光帘幕透明度 0.34±0.08 → 0.15±0.035、第二层 0.20±0.06 → 0.09±0.025，颜色由荧光绿 `#9dffdd` 改为冷青灰 `#8fb8c8`，主帘加 `#9fbfd0` 冷色压饱和；保留月亮/极光识别锚点但去掉荧光绿过曝。
+
+### 验证（2026-12-18）
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
+- 无头 Edge：`shot-hud.mjs` 月面 HUD 正常、`errors=0`、`screenshots/refactor-hud.jpg`（新运载车在近景可见黑色车体 + 橙色警示条）；`shot-polar-check.mjs` 极地前哨正常、`errors=0`、`screenshots/refactor-polar.jpg`（极光明显收敛为暗冷青，月亮仍清晰）。

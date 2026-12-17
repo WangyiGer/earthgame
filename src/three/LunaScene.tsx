@@ -341,6 +341,8 @@ export default function LunaScene() {
           <Suspense fallback={null}>
             <TransportVehicle radius={14} speed={0.15} phase={0} />
             <TransportVehicle radius={14} speed={0.15} phase={Math.PI} />
+            <TransportVehicle radius={17} speed={0.13} phase={Math.PI / 2} />
+            <TransportVehicle radius={17} speed={0.13} phase={(Math.PI * 3) / 2} />
           </Suspense>
           {gameState === 'FPS_BUILD' && buildDefId && (
             <Grid
