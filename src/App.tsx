@@ -254,7 +254,7 @@ export default function App() {
               <Suspense fallback={<SceneFallback />}><LunaScene /></Suspense>
             </SceneCanvas>
           ) : (
-            <SceneCanvas key="earth" cameraPosition={[0, 9.6, 34]} target={[0, 1.25, 0]} minDistance={18} maxDistance={130}>
+            <SceneCanvas key="earth" cameraPosition={[0, 8.8, 30.5]} target={[0, 1.25, 0]} minDistance={18} maxDistance={130}>
               <Suspense fallback={<SceneFallback />}><EarthScene /></Suspense>
             </SceneCanvas>
           )}

@@ -190,13 +190,13 @@ function HeroShotRig() {
  * 地球抵达运镜「深空推近」
  * ----------------------------------------------------------------
  * 每次切到地球宏观视图（SceneCanvas 以 key="earth" 重新挂载）时播放一次：
- * 相机从深空远景（长焦 fov 34）平滑推近到默认俯瞰机位 (0,9.6,34) / fov 50，
+ * 相机从深空远景（长焦 fov 34）平滑推近到默认俯瞰机位 (0,8.8,30.5) / fov 50，
  * 让万机喷流地球在画面里由小变大"迎面而来"（地球占屏约 52%，构图上移 HUD 下方）。
  * 期间借 cinematicCamera 旗标让 OrbitControls / FocusCameraRig 停手；播完自动交还并恢复 fov=50。
  * 只在 started && ORBIT && 非第一人称 && 无电影演出时触发。
  */
 const EARTH_ARRIVE_FROM = new THREE.Vector3(12, 30, 88)
-const EARTH_ARRIVE_TO = new THREE.Vector3(0, 9.6, 34)
+const EARTH_ARRIVE_TO = new THREE.Vector3(0, 8.8, 30.5)
 const EARTH_ARRIVE_LOOK = new THREE.Vector3(0, 1.25, 0)
 const EARTH_ARRIVE_SECONDS = 3.2
 const EARTH_ARRIVE_FOV_FROM = 34
