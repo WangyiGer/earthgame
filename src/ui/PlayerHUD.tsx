@@ -35,6 +35,10 @@ export default function PlayerHUD() {
   )
     return null
 
+  // 地球只保留轨道/行星视角（view='game'）：不渲染第一人称准星与 WASD 操作提示，
+  // 避免在万机喷流地球全貌上出现"FPS_ACTIVE · FIRST PERSON"这种误导性 HUD。
+  if (view === 'game' && planet === 'earth') return null
+
   if (gameState === 'MACRO') {
     return (
       <div data-walk-hide className="absolute inset-0 z-20 pointer-events-none select-none">

@@ -40,7 +40,7 @@
 - 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。
 - 阶段 4：`Models.tsx`（3,254 行）等 3D 文件拆分。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
-- 规划中的 `docs/PRODUCT.md`、`docs/DESIGN.md` 尚未独立成文。
+- ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
 ## 门禁现状
 
@@ -56,3 +56,4 @@
 - 深空背景幕布：新增 `src/three/earth/DeepSpaceBackdrop.tsx`（半径 400 BackSide 球壳 + 程序化星云 shader：深蓝底 / 水平银河带 / 低频星云团 / 暗颗粒抖动；线性空间暗值以适配 PostFX 输出编码；depthWrite/Test 关闭、renderOrder -100、不拾取），挂载在 `EarthScene` 的 `<Stars>` 之前。
 - 极光冷蓝化：`Aurora.tsx` 太阳系极光由翠绿 `#66e8a8` 改为冷青蓝 `#5fd8ff`，两层帷幕不透明度 0.5/0.3→0.34/0.2（比邻星橙红保留），与冰封地球/蓝白喷流统一色调。
 - 远景发动机基座去黑块：`DistantModels.tsx` 中 `DistantEngine` 喷口基座与 `DistantSteering` 圆盘改为冷灰蓝金属 `#7b93a6` + 冷色自发光 `#2c6f9e`（0.5），并略微缩小；`DistantEngine` 未点火时点火辉光圈保留 20% 待命亮度，俯瞰视角不再出现一坨坨黑色金属块。
+- 地球宏观视角 HUD 去噪：`PlayerHUD.tsx` 在 `view==='game' && planet==='earth'` 时不再渲染第一人称准星与 WASD 提示；`App.tsx` 的 `FacilityAlerts compact` 与 `LunaMinimap`（原显示“EARTH PORT MAP”）限定为 `planet==='luna'`，地球俯瞰画面不再出现港区地图与 FPS 文案。

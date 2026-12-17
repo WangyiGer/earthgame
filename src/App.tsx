@@ -269,13 +269,14 @@ export default function App() {
           {!playerMode && !cinematicActive && !rideActive && <ElevatorRideButton />}
           <PlayerHUD />
           {/* 行走态设施告警：TopBar 隐藏后仍能在屏幕顶部看到停摆/受损 */}
-          {playerMode && (planet === 'luna' || planet === 'earth') && (
+          {playerMode && planet === 'luna' && (
             <div className="pointer-events-none absolute left-1/2 top-[132px] z-30 -translate-x-1/2">
               <FacilityAlerts compact />
             </div>
           )}
-          {/* T2-15：月面小地图（第一人称下 M 键切换，四区+地标+设施+玩家朝向） */}
-          {playerMode && (planet === 'luna' || planet === 'earth') && <LunaMinimap planet={planet} />}
+          {/* T2-15：月面小地图（第一人称下 M 键切换，四区+地标+设施+玩家朝向）；
+              地球宏观视角不显示港区小地图（地球无地表第一人称，view='port' 港区另有自己的 HUD） */}
+          {playerMode && planet === 'luna' && <LunaMinimap planet={planet} />}
           {/* T2-19：系统面板（产量统计 / 设置） */}
           <SystemPanel />
           {/* T2-18：首次 WALK 教学浮层 + 新家园纪元结算画面 */}
