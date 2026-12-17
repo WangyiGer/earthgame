@@ -32,6 +32,7 @@
 - 新增 `src/three/earth/EnginePlumeField.tsx`：从 4K 昼面贴图采样陆地像素生成 2000 个真实落在大陆上的行星发动机点位，单次 draw call 的 `THREE.Points` 自定义着色器同时绘制喷口亮核、蓝色光池与沿屏幕径向拉伸的锥形等离子光柱；带逐点闪烁与点火进度（基线 50% 点亮 → 首座点火加密 → 万机点火全亮）。
 - `EarthScene.tsx`：地球昼面压冷（`#b9d5ec`）、夜灯改冷白（`#d6ecff`），接入 `EnginePlumeField`。
 - `EarthAtmosphere.tsx`：昼侧/夜侧大气调蓝、rim 加宽加亮，外晕壳放大。
+- 标题屏：新增 `public/textures/start-earth-wandering.jpg`（《流浪地球》风格万机喷流地平线海报），`StartScreen.tsx` 用带顶部渐隐遮罩的 64vh 地平线图层 + 弧光外晕 + 冷蓝地平线辉光替换旧 CSS 地球临边。
 
 ## 未完成
 

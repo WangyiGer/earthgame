@@ -162,20 +162,19 @@ export default function StartScreen() {
         )
       })}
 
-      {/* 地球临边：用真实昼面贴图压暗，只留一条蓝白大气弧光在地平线上 */}
-      <div className="pointer-events-none absolute left-[-38vh] bottom-[-121vh] h-[150vh] w-[230vh] rounded-[50%] border-t border-accent/40 bg-panel shadow-[0_-2px_38px_rgba(120,220,255,0.32)]">
-        <div
-          className="absolute inset-0 rounded-[50%] bg-cover"
-          style={{
-            backgroundImage: "url('/textures/earth_day_natural_2048.jpg')",
-            backgroundPosition: '18% 46%',
-            filter: 'brightness(0.6) saturate(0.92)',
-          }}
-        />
-        <div className="absolute inset-0 rounded-[50%] bg-[radial-gradient(ellipse_at_64%_18%,transparent_0%,rgba(3,5,10,0.2)_36%,rgba(3,5,10,0.9)_74%)]" />
-        <div className="absolute inset-0 rounded-[50%] bg-[linear-gradient(96deg,rgba(3,5,10,0.94)_0%,rgba(3,5,10,0.55)_26%,transparent_48%,rgba(3,5,10,0.55)_82%,rgba(3,5,10,0.94)_100%)]" />
-        <div className="absolute inset-0 rounded-[50%] shadow-[inset_0_8px_34px_rgba(120,220,255,0.38),inset_0_-160px_180px_rgba(3,5,10,0.96)]" />
-      </div>
+      {/* 《流浪地球》风格地球地平线：深蓝地表 + 万机蓝白光柱 + 冰蓝大气弧光 */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[64vh] bg-cover bg-no-repeat"
+        style={{
+          backgroundImage: "url('/textures/start-earth-wandering.jpg')",
+          backgroundPosition: '50% 42%',
+          maskImage: 'linear-gradient(to top, #000 0%, #000 60%, rgba(0,0,0,0.55) 82%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to top, #000 0%, #000 60%, rgba(0,0,0,0.55) 82%, transparent 100%)',
+        }}
+      />
+      {/* 地球弧光外晕 + 地平线冷蓝散射 */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-[10vh] h-[46vh] bg-[radial-gradient(ellipse_70%_62%_at_47%_100%,rgba(120,220,255,0.22),transparent_70%)]" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-[17vh] h-px bg-gradient-to-r from-transparent via-accent/45 to-transparent shadow-[0_0_24px_rgba(120,220,255,0.55)]" />
 
       {/* 月球前景：双层山脊 + 基地微光，给「站在月面看地球」一个立足点 */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[15vh]">
