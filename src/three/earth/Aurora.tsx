@@ -50,8 +50,8 @@ function makeCurtainTexture(): THREE.CanvasTexture {
 
 /** 极光环参数：极角（纬度）+ 高度 + 两层错相 */
 const RINGS: { lat: number; h: number; yOff: number; op: number; drift: number }[] = [
-  { lat: 1.06, h: 2.9, yOff: 0, op: 0.5, drift: 0.006 },
-  { lat: 1.0, h: 3.6, yOff: 0.35, op: 0.3, drift: -0.004 },
+  { lat: 1.06, h: 2.9, yOff: 0, op: 0.34, drift: 0.006 },
+  { lat: 1.0, h: 3.6, yOff: 0.35, op: 0.2, drift: -0.004 },
 ]
 
 function PolarCurtain({ south }: { south: boolean }) {
@@ -83,8 +83,8 @@ function PolarCurtain({ south }: { south: boolean }) {
       matB.current.opacity = RINGS[1].op * (0.82 + 0.18 * Math.sin(t * 1.3 + (south ? 1.3 : 3.4)))
     }
   })
-  // 太阳系=翠绿极光；比邻星=红矮星耀发频发 → 橙红极光（观测口径差异）
-  const color = starSystem === 'proxima' ? '#ff8a5a' : '#66e8a8'
+  // 太阳系=冷青蓝极光（与冰封地球/喷流冷色调统一）；比邻星=红矮星耀发频发 → 橙红极光
+  const color = starSystem === 'proxima' ? '#ff8a5a' : '#5fd8ff'
   const sign = south ? -1 : 1
   return (
     <group ref={groupRef} scale={[1, sign, 1]}>

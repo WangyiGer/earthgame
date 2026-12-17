@@ -53,3 +53,5 @@
 - 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。
 - 万机地面辉光壳：新增 `public/textures/earth-landmask-2k.png`（与 JS 采样同口径的陆地掩码），`EnginePlumeField` 内加一层半径 `R*1.0035` 的加法混合球壳（自定义 shader 采样掩码）：夜侧大陆叠冷蓝斑驳辉光 + 缓慢呼吸闪烁，随 `uLit` 点火进度与比邻星暖色调同步，单 draw call。
 - 冰封地球贴图同步到 `rocket/ApproachEarth.tsx`（升空接近）与 `StationInteriorFX.tsx` 舷窗地球，保持全场景同一颗冰封地球；抵达运镜起点改为斜向 `(18,44,124)` 增加侧向弧线感。
+- 深空背景幕布：新增 `src/three/earth/DeepSpaceBackdrop.tsx`（半径 400 BackSide 球壳 + 程序化星云 shader：深蓝底 / 水平银河带 / 低频星云团 / 暗颗粒抖动；线性空间暗值以适配 PostFX 输出编码；depthWrite/Test 关闭、renderOrder -100、不拾取），挂载在 `EarthScene` 的 `<Stars>` 之前。
+- 极光冷蓝化：`Aurora.tsx` 太阳系极光由翠绿 `#66e8a8` 改为冷青蓝 `#5fd8ff`，两层帷幕不透明度 0.5/0.3→0.34/0.2（比邻星橙红保留），与冰封地球/蓝白喷流统一色调。

@@ -18,6 +18,7 @@ import EnvironmentCityLights from './earth/EnvironmentCityLights'
 import Aurora from './earth/Aurora'
 import EarthLightsDirector from './earth/EarthLightsDirector'
 import StarStreaks from './earth/StarStreaks'
+import DeepSpaceBackdrop from './earth/DeepSpaceBackdrop'
 import { cinematicElapsed, cinematicSpinFactor } from '../game/cinematics'
 import { isSceneClickAllowed } from './sceneGesture'
 import { choreo, resetChoreo } from './ignitionChoreo'
@@ -543,6 +544,8 @@ export default function EarthScene() {
         intensity={1.7}
         color={starSystem === 'proxima' ? '#ffb8a0' : '#ffd8a8'}
       />
+      {/* 深空背景幕布：冷蓝星云底（先画、不写深度） */}
+      <DeepSpaceBackdrop />
       {/* 星空：地球只保留轨道/行星视角 */}
       <Stars radius={300} depth={80} count={1800} factor={2.5} saturation={0} fade speed={0.25} />
       {/* 比邻星：一颗偏红的近距矮星，作为“已抵达新家园”的视觉锚 */}
