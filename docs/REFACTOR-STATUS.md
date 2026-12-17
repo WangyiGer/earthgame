@@ -150,3 +150,14 @@
 ### 验证（2026-12-18）
 - `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
 - 无头 Edge 1600×900（`.tmp/shot-film-earth.mjs`，SwiftShader）：进入地球后相机 `(0.00,9.60,34.00) fov 50.0`、`__plumeStats {count:12000, clusters:900, extent:1.15}`、r3 `calls 506 / triangles 560692`、`errors=0`；截图 `screenshots/film-earth-hud.jpg`（HUD 不遮球顶）、`film-earth-day.jpg`（正午 35° 斜光 3/4 受光面 + 晨昏线）、`film-earth-night.jpg`（夜面城灯细小、引擎蓝白喷流）。SwiftShader 帧率低，相位截图会滞后一帧，以相位日志为准。
+
+## 电影画面还原 · 阶段 3：冰封海岸 UEG 港区（2026-12-18）
+
+- **天空**：`PortEnvironment.tsx` 由暖橙黄昏调为极地冷晨昏：天顶墨蓝 `(0.004,0.010,0.030)`、中层钢青、地平线冰灰蓝 `(0.255,0.370,0.470)`，朝日暖橙权重压到 0.70 且仅剩窄带；日面略收小、更冷白；星点阈值提前（0.26–0.68）；云层改冷灰蓝 + 少量暖边。
+- **海面 → 冰封海原**：`SEA_FRAG` 重写：fbm 冰层深浅 + 积雪斑块 + ridged fbm 冰裂线 + sastrugi 风纹；掠射角天空反射压到 0.34、雪斑低角度暖色碎光；远处融进冷雾；雾色/远景天际线 `#0f2032`、塔吊 `#122335`、海堤 `#8fa3b2` 同步冷化。
+- **地表植被 → 极地雪原**：`PortVegetation.tsx` 重写：原绿树列 → 18 个半椭球雪丘（`InstancedMesh`）+ 中央通道 4 条贴地雪壳（厚 0.16）+ 36 个起伏雪包；原绿篱 → 24 段压低雪堤（高 0.68）；原绿色草叶 → 稀疏矮霜草（约 1060 簇、高 0.14–0.32、冰蓝/霜白四色、风动 shader 顶点染白）；原花粉粒子 → 950 颗落雪 `Points`（顶点着色器下落 + 风漂 + 近地淡出）。删除绿树/花头/绿色材质。
+- **港区布光**：`PortScene.tsx` 背景 `#070f1c`、雾 `#708ba0 (130–540)`、半球光 `#9db8d6/#263241 0.74`、环境光 `0.24 #8aa6c4`、主光 `1.85 #ffdcc0`（冷晨昏低角度暖主光），去除暖橙「海滨黄昏」感；步行/交互/碰撞与 40 个命名节点保持不变。
+
+### 验证（2026-12-18）
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
+- 无头 Edge 1280×720 `shot-port-check.mjs`（`?view=port`，SwiftShader）：`view=port`、40 个命名节点（`ueg-* / port-ark-* / port-launch*`）在场、`errors=0`；截图 `screenshots/refactor-port.jpg`（冷蓝天空/雪床雪堤/霜草/落雪，绿草与暖橙黄昏消失）。

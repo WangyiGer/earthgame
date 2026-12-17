@@ -17,7 +17,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
-const WALL = '#7b868f'
+const WALL = '#8fa3b2'
+const FAR_SKYLINE_BASE = '#0f2032'
 /** 天空穹顶半径：必须小于相机 far(900) 再留相机偏移，避免被远裁剪面切出楔形缺口 */
 const SKY_RADIUS = 780
 /** 海面圆盘半径：比穹顶小一圈；穹顶向下多包 0.14 rad 遮住海天之间的缝 */
@@ -63,21 +64,21 @@ float sunAzimuthWeight(vec3 dir) {
   return clamp(dot(az, sunAz) * 0.5 + 0.5, 0.0, 1.0);
 }
 
-/** 黄昏天空底色（不含云与星）。dir 需归一化。 */
+/** 极地冷晨昏天空底色（不含云与星）。dir 需归一化。 */
 vec3 skyBase(vec3 dir) {
   vec3 sunDir = normalize(uSunDir);
   float h = max(dir.y, 0.0);
-  float warm = pow(sunAzimuthWeight(dir), 2.6);
-  // 天顶深靛 → 中层蓝灰 → 地平线（朝日暖橙 / 背日冷青灰）
-  vec3 zenith = vec3(0.010, 0.024, 0.068);
-  vec3 mid = mix(vec3(0.040, 0.095, 0.170), vec3(0.160, 0.130, 0.190), warm);
-  vec3 horizon = mix(vec3(0.120, 0.200, 0.270), vec3(1.050, 0.480, 0.190), warm);
-  vec3 col = mix(horizon, mid, smoothstep(0.0, 0.16, h));
-  col = mix(col, zenith, smoothstep(0.10, 0.56, h));
-  // 日晕：宽晕 + 收紧的内晕
+  float warm = pow(sunAzimuthWeight(dir), 3.2);
+  // 天顶深墨蓝 → 中层钢青 → 地平线（背日冰灰蓝 / 朝日只剩一窄条冷橙）
+  vec3 zenith = vec3(0.004, 0.010, 0.030);
+  vec3 mid = mix(vec3(0.035, 0.075, 0.130), vec3(0.115, 0.105, 0.125), warm);
+  vec3 horizon = mix(vec3(0.255, 0.370, 0.470), vec3(0.860, 0.430, 0.230), warm * 0.70);
+  vec3 col = mix(horizon, mid, smoothstep(0.0, 0.15, h));
+  col = mix(col, zenith, smoothstep(0.10, 0.58, h));
+  // 日晕：电影极地冷晨昏里太阳只是一颗偏低的冷白/淡金圆盘
   float sd = max(dot(dir, sunDir), 0.0);
-  col += vec3(1.0, 0.55, 0.22) * pow(sd, 16.0) * 0.32;
-  col += vec3(1.0, 0.72, 0.42) * pow(sd, 150.0) * 0.85;
+  col += vec3(1.0, 0.58, 0.30) * pow(sd, 22.0) * 0.16;
+  col += vec3(1.0, 0.80, 0.58) * pow(sd, 180.0) * 0.62;
   return col;
 }
 `
@@ -107,14 +108,14 @@ void main() {
     float c1 = fbm(uv * 1.30 + vec2(uTime * 0.004, 0.0));
     float c2 = fbm(uv * 3.10 - vec2(uTime * 0.007, 3.7));
     float dens = smoothstep(0.44, 0.72, c1) * (0.62 + 0.38 * c2);
-    float glow = pow(sunAzimuthWeight(dir), 2.2);
-    vec3 lit = mix(vec3(0.095, 0.135, 0.205), vec3(1.02, 0.46, 0.26), glow);
-    lit = mix(lit, vec3(1.05, 0.80, 0.55), pow(sunAzimuthWeight(dir), 9.0) * 0.55);
-    col = mix(col, lit, clamp(dens * band * 0.8, 0.0, 1.0));
+    float glow = pow(sunAzimuthWeight(dir), 2.6);
+    vec3 lit = mix(vec3(0.075, 0.115, 0.175), vec3(0.86, 0.42, 0.24), glow * 0.85);
+    lit = mix(lit, vec3(0.92, 0.76, 0.62), pow(sunAzimuthWeight(dir), 10.0) * 0.42);
+    col = mix(col, lit, clamp(dens * band * 0.72, 0.0, 1.0));
   }
 
   // 高空星点：只在高仰角且远离太阳处若隐若现
-  float starFade = smoothstep(0.30, 0.72, h) * (1.0 - 0.85 * pow(max(dot(dir, normalize(uSunDir)), 0.0), 24.0));
+  float starFade = smoothstep(0.26, 0.68, h) * (1.0 - 0.85 * pow(max(dot(dir, normalize(uSunDir)), 0.0), 24.0));
   if (starFade > 0.001) {
     vec3 g = floor(dir * 340.0);
     float r = hash21(g.xy + g.z * 7.13);
@@ -123,9 +124,9 @@ void main() {
     col += vec3(0.78, 0.86, 1.0) * star * starFade * 0.9;
   }
 
-  // 日面（略大于真实角径，黄昏日落更有戏）
+  // 日面（极地冷晨昏：略微收小的冷白/淡金圆盘）
   float sd = dot(dir, normalize(uSunDir));
-  col = mix(col, vec3(1.55, 1.20, 0.82), smoothstep(0.99952, 0.99976, sd));
+  col = mix(col, vec3(1.36, 1.12, 0.86), smoothstep(0.99962, 0.99982, sd));
 
   gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
   #include <tonemapping_fragment>
@@ -137,45 +138,50 @@ const SEA_FRAG = /* glsl */ `
 varying vec3 vWorldPos;
 ${SKY_COMMON}
 
-/** 四组方向波叠加的水面法线（解析梯度）；detail 随距离衰减，避免远处高频闪烁 */
-vec3 seaNormal(vec2 p, float t, float detail) {
-  vec2 g = vec2(0.0);
-  g += vec2(0.86, 0.51) * cos(dot(p, vec2(0.86, 0.51)) * 0.155 + t * 0.55) * 0.060;
-  g += vec2(-0.42, 0.91) * cos(dot(p, vec2(-0.42, 0.91)) * 0.270 + t * 0.82) * 0.050 * detail;
-  g += vec2(0.97, -0.24) * cos(dot(p, vec2(0.97, -0.24)) * 0.610 + t * 1.30) * 0.032 * detail;
-  g += vec2(-0.71, -0.70) * cos(dot(p, vec2(-0.71, -0.70)) * 1.250 + t * 2.05) * 0.017 * detail;
-  return normalize(vec3(-g.x, 1.0, -g.y));
-}
-
+/**
+ * 冰封海面（《流浪地球》港区外海全部冻成冰原）：
+ *   · fbm 生成冰层深浅 + 积雪斑块；
+ *   · ridged fbm 生成冰裂线（深色细缝）；
+ *   · 掠射角轻微天空反射 + 落雪上的低角度日光高光；
+ *   · 远处融进冷雾，与天际线剪影衔接。
+ */
 void main() {
   vec3 toCam = cameraPosition - vWorldPos;
   float dist = length(toCam);
   vec3 viewDir = toCam / max(dist, 1e-4);
+  vec2 p = vWorldPos.xz;
 
-  float detail = clamp(exp(-dist * 0.0042), 0.0, 1.0);
-  vec3 n = seaNormal(vWorldPos.xz, uTime, detail);
-  n = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.30 + 0.70 * detail));
+  float detail = clamp(exp(-dist * 0.006), 0.0, 1.0);
+  float n1 = fbm(p * 0.045);
+  float n2 = fbm(p * 0.17 + vec2(11.3, 4.7));
+  float n3 = fbm(p * 0.62 + vec2(3.1, 9.4));
+  float snow = smoothstep(0.40, 0.68, n1 * 0.62 + n2 * 0.28 + n3 * 0.10);
+  float ridge = 1.0 - abs(fbm(p * 0.085 + vec2(4.2, 1.6)) * 2.0 - 1.0);
+  float crack = smoothstep(0.90, 0.985, ridge) * smoothstep(0.35, 0.55, n2) * detail;
+  // 冰脊压痕：高频噪声拉出风吹雪纹
+  float sastrugi = (fbm(vec2(p.x * 0.55 + p.y * 0.12, p.y * 0.12)) - 0.5) * 0.10 * detail;
 
-  // 菲涅尔反射天空
-  vec3 refl = reflect(-viewDir, n);
-  refl.y = abs(refl.y) + 0.02;
-  vec3 reflCol = skyBase(normalize(refl));
-  float ndv = clamp(dot(n, viewDir), 0.0, 1.0);
-  float fres = 0.025 + 0.975 * pow(1.0 - ndv, 5.0);
-  vec3 deep = vec3(0.006, 0.028, 0.048);
-  vec3 col = mix(deep, reflCol, clamp(fres, 0.0, 1.0) * 0.94);
+  vec3 iceDeep = vec3(0.080, 0.155, 0.235);
+  vec3 iceMid = vec3(0.215, 0.330, 0.435);
+  vec3 snowCol = vec3(0.690, 0.790, 0.865);
+  vec3 col = mix(iceDeep, iceMid, clamp(n2 * 1.15 + n3 * 0.2, 0.0, 1.0));
+  col = mix(col, snowCol, clamp(snow * 0.88 + sastrugi, 0.0, 1.0));
+  col = mix(col, vec3(0.030, 0.060, 0.095), crack * 0.72);
 
-  // 太阳高光带（波面法线扰动出的碎金）
-  vec3 sunDir = normalize(uSunDir);
-  vec3 hv = normalize(viewDir + sunDir);
-  float nh = max(dot(n, hv), 0.0);
-  col += vec3(1.0, 0.64, 0.34) * (pow(nh, 420.0) * 3.4 + pow(nh, 42.0) * 0.28);
+  // 掠射角天空反射（冰面比海水弱很多）
+  vec3 refl = reflect(-viewDir, vec3(0.0, 1.0, 0.0));
+  float fres = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 5.0);
+  col = mix(col, skyBase(normalize(refl)) * 0.82, fres * 0.34);
 
-  // 远处雾化到地平线色，海天过渡不出硬边；雾色压到地平线色的 0.82，保留一道可见的海天分界线
-  // （完全融进天空时，远景剪影会像悬空贴在渐变上）
-  vec3 haze = skyBase(normalize(vec3(-viewDir.x, 0.015, -viewDir.z)));
-  float fogF = 1.0 - exp(-dist * 0.00155);
-  col = mix(col, haze * 0.82, clamp(fogF, 0.0, 1.0) * 0.88);
+  // 低角度日光在雪斑上的暖色碎光
+  vec3 hv = normalize(viewDir + normalize(uSunDir));
+  float glint = pow(max(hv.y, 0.0), 70.0) * 0.45 + pow(max(hv.y, 0.0), 420.0) * 0.8;
+  col += vec3(1.0, 0.70, 0.42) * glint * snow * 0.55 * detail;
+
+  // 远处雾化到地平线色
+  vec3 haze = skyBase(normalize(vec3(-viewDir.x, 0.018, -viewDir.z)));
+  float fogF = 1.0 - exp(-dist * 0.0016);
+  col = mix(col, haze * 0.84, clamp(fogF, 0.0, 1.0) * 0.88);
 
   gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
   #include <tonemapping_fragment>
@@ -241,7 +247,7 @@ const FAR_BELT: BeltBox[] = (() => {
 })()
 
 function FarSkyline() {
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#16283a' }), [])
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: FAR_SKYLINE_BASE }), [])
   const beltRef = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
     const im = beltRef.current
@@ -347,7 +353,7 @@ function FarSkyline() {
 export default function PortEnvironment({ sunDir }: { sunDir: [number, number, number] }) {
   const sunVec = useMemo(() => new THREE.Vector3(...sunDir).normalize(), [sunDir])
   const skyRef = useRef<THREE.Mesh>(null)
-  const craneMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#15232f' }), [])
+  const craneMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#122335' }), [])
 
   const skyMat = useMemo(
     () =>

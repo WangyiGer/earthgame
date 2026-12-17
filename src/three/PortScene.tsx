@@ -36,17 +36,17 @@ function PortAutoPlayerView() {
 export default function PortScene() {
   return (
     <>
-      <color attach="background" args={['#0b1626']} />
-      <fog attach="fog" args={['#3d4660', 150, 560]} />
+      <color attach="background" args={['#070f1c']} />
+      <fog attach="fog" args={['#708ba0', 130, 540]} />
 
-      {/* §304 黄昏布光：冷蓝天光托暗部，低角度暖橙主光（与日落天空同一方位）；
-          主光从 2.6 降到 1.7，避免白墙/停机坪在 ACES 下过曝成一片白 */}
-      <hemisphereLight args={['#a6c0dd', '#2b2f3a', 0.68]} />
-      <ambientLight intensity={0.27} color="#86a3c6" />
+      {/* 极地冷晨昏布光（冰封海岸）：冷蓝天光托起雪地，低角度偏冷淡金主光拉长阴影；
+          白墙/雪面在 ACES 下保持层次，不再出现暖橙黄昏的「海滨度假」感 */}
+      <hemisphereLight args={['#9db8d6', '#263241', 0.74]} />
+      <ambientLight intensity={0.24} color="#8aa6c4" />
       <directionalLight
         position={SUN_POSITION}
-        intensity={1.7}
-        color="#ffd3a4"
+        intensity={1.85}
+        color="#ffdcc0"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
