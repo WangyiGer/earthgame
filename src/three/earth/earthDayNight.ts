@@ -14,31 +14,35 @@ import * as THREE from 'three'
  *     背阳半球为夜侧，夜灯按 dot(sunDir, worldNormal) 掩码显现。
  */
 
-const UP = new THREE.Vector3(0, 1, 0)
+/** 正午太阳方向（斜上方 35°，与 earthSunDir(0.25) 对齐） */
 /**
  * 电影取景用「正午光向」：旧口径沿用 SUN_POSITION（x、z 均为负），
  * 从默认轨道机位 (0, y, +z) 看过去太阳在地球背面 —— 正午相位也会看到夜面。
  * 这里独立定义正午方向：相机前上方偏左来光，形成 3/4 受光面 + 右下晨昏线。
  */
 const NOON_RIG = new THREE.Vector3(-0.55, 0.42, 0.72).normalize()
-/** 正午太阳的水平投影（绕 Y 轴扫日出/日落方位用） */
-const HORIZ = new THREE.Vector3(NOON_RIG.x, 0, NOON_RIG.z).normalize()
+/** 白昼太阳方位扫描：从晨侧偏前（-1.4 rad）扫到昏侧（+0.8 rad），正午落在 -0.3 rad（3/4 左上受光） */
+const DAY_PHI0 = -1.4
+const DAY_SWEEP = 2.2
 
-/** 由相位求太阳单位方向（世界空间）。返回写入 out，避免每帧分配。 */
+/**
+ * 由相位求太阳单位方向（世界空间）。返回写入 out，避免每帧分配。
+ *
+ * 白昼半周期：太阳从左侧地平升到 35° 再落到右侧地平（方位 -1.4 → +0.8 rad，相机 +Z 一侧受光）；
+ * 黑夜半周期：太阳绕到地球背面（方位 +0.8 → -1.4+2π，午夜正好在 z<0 的背侧并沉降到 -30°），
+ * 默认轨道机位 (0, y, +z) 在夜半周期能看到完整夜面、城市灯带与万机喷流。
+ */
 export function earthSunDir(phase: number, out: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
   const p = ((phase % 1) + 1) % 1
   const day = p < 0.5
   const t = day ? p / 0.5 : (p - 0.5) / 0.5
-  // 高度角（弧度）：昼半周期 0→35°（斜上方来光，保留电影式晨昏线）→0；
-  // 夜半周期沉到地平以下（约 -30°，保留夜侧微弱冷色反光而非死黑）
+  // 高度角（弧度）：昼 0→35°→0；夜沉到地平以下（约 -30°，留微弱冷色反光）
   const elev = Math.sin(Math.PI * t) * (day ? 0.62 : -0.52)
-  // 方位角：正午 0，晨 -π/2，昏 +π/2（绕 Y 轴）
-  const az = (t - 0.5) * Math.PI
-  const horiz = HORIZ.clone().applyAxisAngle(UP, az)
-  out
-    .copy(horiz)
-    .multiplyScalar(Math.cos(elev))
-    .addScaledVector(UP, Math.sin(elev))
+  // 方位角连续绕行一周：白昼半周期只扫 DAY_SWEEP，黑夜半周期绕过背面补完 2π
+  const phi = day
+    ? DAY_PHI0 + DAY_SWEEP * t
+    : DAY_PHI0 + DAY_SWEEP + (Math.PI * 2 - DAY_SWEEP) * t
+  out.set(Math.sin(phi) * Math.cos(elev), Math.sin(elev), Math.cos(phi) * Math.cos(elev))
   return out.normalize()
 }
 

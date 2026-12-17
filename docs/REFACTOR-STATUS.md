@@ -238,3 +238,10 @@
 - `src/three/polar/polarStructures.tsx` `DriftingSnow`：900 粒吹雪原为默认方形点精灵；新增 64×64 径向柔边 `CanvasTexture`（`map`），粒径 `0.085 → 0.12`、透明度 0.44、卸载 dispose，吹雪变为柔边雪点。
 - `src/three/WeatherFX.tsx`：地球近地暴风雪（900 粒）同步加柔边雪片贴图，粒径 `0.09 → 0.12`、透明度 `0.75 * blend` 逻辑不变，保留近景/宏观雾衰减。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-polar-check.mjs` `errors=0`，`screenshots/refactor-polar.jpg` 已更新。
+
+## 电影画面还原 · 阶段 1 续 3：修正地球夜半周期太阳方位（2026-12-18）
+
+- **问题**：`earthSunDir(phase)` 夜半周期只把高度角压到 -30°，水平方位仍在正午同侧（z>0），默认轨道机位 (0, 9.6, 34) 在 `phase=0.78` 午夜仍看到被照亮的昼面，夜灯几乎不生效。
+- **修正**（`src/three/earth/earthDayNight.ts`）：太阳方位改为连续绕行一周——白昼半周期从晨侧 `-1.4 rad` 扫到昏侧 `+0.8 rad`（正午 `-0.3 rad`，3/4 左上来光保留原正午观感），黑夜半周期继续绕过地球背面补完 `2π`（午夜落在 z<0 背侧、高度约 -30°）。`earthSunDir` 连续无跳变，`SHARED_SUN_DIR` 同步驱动主光、大气、夜灯掩码、城灯点阵与万机喷流着色器。
+- **效果**（无头 `shot-film-earth.mjs`，`errors=0`）：`phase=0.78` 夜面首次呈现深蓝暗半球 + 暖色城市灯团 + 蓝白万机喷流 + 细亮大气边缘；`phase=0.25` 昼面保持 3/4 受光。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；`screenshots/film-earth-day.jpg`、`film-earth-night.jpg`、`film-earth-hud.jpg` 已更新。
