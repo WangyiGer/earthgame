@@ -212,7 +212,8 @@ function DoorLockScreen() {
 export /** §149 电影感：门区蒸汽氛围（Additive Points 单 draw call，缓慢升腾，参考帧左侧蒸汽） */
 function SteamVent() {
   const ref = useRef<THREE.Points>(null)
-  const count = 60
+  // 体积压小：60 颗 × size 0.2 在 2m 近距下每颗约 100px，叠加后读成一排镜头水渍
+  const count = 38
   /** 柔边径向蒸汽贴图：替换 PointsMaterial 默认方形点精灵，避免白色方块雨 */
   const sprite = useMemo(() => {
     const c = document.createElement('canvas')
@@ -220,8 +221,8 @@ function SteamVent() {
     c.height = 64
     const ctx = c.getContext('2d')!
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    g.addColorStop(0, 'rgba(255,255,255,0.9)')
-    g.addColorStop(0.42, 'rgba(228,243,255,0.38)')
+    g.addColorStop(0, 'rgba(255,255,255,0.55)')
+    g.addColorStop(0.42, 'rgba(228,243,255,0.22)')
     g.addColorStop(1, 'rgba(210,232,248,0)')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, 64, 64)
@@ -266,10 +267,10 @@ function SteamVent() {
       <pointsMaterial
         map={sprite}
         color="#d6ebfa"
-        size={0.2}
+        size={0.075}
         sizeAttenuation
         transparent
-        opacity={0.17}
+        opacity={0.12}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
       />

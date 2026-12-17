@@ -318,3 +318,10 @@
 - **乘梯 HUD 去开发痕**（`ElevatorRideHUD.tsx` / `App.tsx`）：右侧「VISUAL ASSETS」资产清单改为动态 `SYSTEM STATUS`（磁悬浮夹持 LOCKED / 缆索张力 98.4% / 舱压 101.3 kPa / 距天枢站实时 km / 阶段提示）；七幕字幕去掉与显示高度矛盾的公里区间（对流层/平流层改为 穿越云层/苍穹之上/近地轨道/轨道抬升/同步轨道接近）；乘梯期间隐藏 `RadioPanel` 字幕条，避免与左下遥测重叠。
 - 无头验收：`.tmp/shot-elevator.mjs` `errors=0`，`screenshots/elevator-ride-a.jpg`（ ascent 中段：地球弧面+上升流光+右侧缆索门架）、`elevator-ride-b.jpg`（同步轨道接近：天枢环+地球夜面城灯）；`elevator-ride-c` 确认到站切空间站。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：空间站蒸汽/微尘收小 + 港区桥架让位雪包（2026-12-18）
+
+- **空间站气闸蒸汽**（`stationInteriorAirlock.tsx` `SteamVent`）：60 颗 × size 0.2 在 2m 近距下每颗约 100px，叠加成一片“镜头水渍”；改为 38 颗 × size 0.075、opacity 0.12、贴图中心 alpha 0.9→0.55/0.38→0.22。
+- **环廊微尘**（`StationInteriorFX.tsx` `StationDustMotes`）：size 0.026→0.02、opacity 0.42→0.3，近景柔斑不再抢气闸门主体。`shot-station.mjs` `errors=0`，`screenshots/refactor-station.jpg` 更新——门区干净通透，柔边白团消失。
+- **港区电缆桥架让位雪包**（`portIslandGround.tsx`）：东侧 `CableTrayRun` x=6.8→5.55→4.3（主路肩）。雪包中心在 x≈7.6 且半径可达 1.7m（左缘到 ≈4.85），旧桥架压块（0.9×0.36×0.7 深色钢块）从雪面钻出成一排“黑色方条”；移后画面雪面前景干净。`shot-port-check.mjs` `errors=0`，`screenshots/refactor-port.jpg` 更新。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

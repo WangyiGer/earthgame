@@ -426,7 +426,9 @@ function PortGroundLayer() {
       {/* 电缆桥架：主路两侧（气闸门楼前后分段避让） */}
       <CableTrayRun x={-5.6} z0={-2} z1={-7.5} />
       <CableTrayRun x={-5.6} z0={-16.5} z1={-34} />
-      <CableTrayRun x={6.8} z0={-4} z1={-30} />
+      {/* 东侧桥架再外移到主路肩（x=4.3）：旧 x=6.8/5.55 都被向外鼓出的雪包（半径可达 1.7m）盖住，
+          桥架压块从雪面钻出成一排黑条 */}
+      <CableTrayRun x={4.3} z0={-4} z1={-30} />
       {/* 风机（岛缘，生命感） */}
       <WindTurbine x={-44} z={30} phase={0.7} />
       <WindTurbine x={46} z={26} phase={2.1} />

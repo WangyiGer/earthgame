@@ -467,10 +467,10 @@ function StationDustMotes() {
       <pointsMaterial
         map={moteTex}
         color="#9fc6e8"
-        size={0.026}
+        size={0.02}
         sizeAttenuation
         transparent
-        opacity={0.42}
+        opacity={0.3}
         alphaTest={0.01}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
