@@ -1,0 +1,328 @@
+/**
+ * 领航员号空间站内部 · 气闸门与走廊标识：AirlockGate / DoorLockScreen / SteamVent / RouteDoorSign / StationWindowBand
+ * 自 StationInterior.tsx 拆出（2026-12-18），对外经 StationInterior.tsx 统一再导出。
+ */
+
+import { useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useGame } from '../store/useStore'
+import AirlockDoor from './AirlockDoor'
+import { useDisposeOnUnmount } from './useDisposeOnUnmount'
+import { STATION_AIRLOCK_ID, STATION_AIRLOCK, STATION_RING } from '../game/stationLayout'
+import { ASTRO, CANOPY_BASE_Y, PIPE_R, RBox, frosted, mergedColoredRods, resin } from './station/StationAstroneerKit'
+import { RAYCAST_OFF, makeLockTexture, useStationAssets } from './stationInteriorCore'
+
+/** §269 到站厅门楣横幅：把气闸上方整片暖白墙收成一块 UEG 站牌，进门第一眼有信息焦点 */
+function makeHallBannerTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 256
+  const ctx = c.getContext('2d')!
+  const bg = ctx.createLinearGradient(0, 0, 0, 256)
+  bg.addColorStop(0, '#102432')
+  bg.addColorStop(1, '#050d14')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, 1024, 256)
+  ctx.strokeStyle = 'rgba(127,216,255,0.28)'
+  ctx.lineWidth = 2
+  ctx.strokeRect(8, 8, 1008, 240)
+  // UEG 环形徽记
+  ctx.strokeStyle = '#7fd8ff'
+  ctx.lineWidth = 5
+  ctx.beginPath(); ctx.arc(132, 124, 52, 0, Math.PI * 2); ctx.stroke()
+  ctx.lineWidth = 2
+  ctx.beginPath(); ctx.arc(132, 124, 34, 0, Math.PI * 2); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(132, 64); ctx.lineTo(132, 184); ctx.stroke()
+  ctx.beginPath(); ctx.moveTo(72, 124); ctx.lineTo(192, 124); ctx.stroke()
+  ctx.fillStyle = '#dff4ff'
+  ctx.font = '600 30px "Microsoft YaHei", sans-serif'
+  ctx.fillText('领航员号空间站', 228, 102)
+  ctx.fillStyle = '#7fd8ff'
+  ctx.font = '16px "Consolas", monospace'
+  ctx.fillText('UEG · NAVIGATOR ARK · LUNAR TRANSFER STATION', 230, 132)
+  ctx.fillStyle = '#8aa4b4'
+  ctx.font = '13px "Consolas", monospace'
+  ctx.fillText('AIRLOCK 01  ·  RING HABITAT  ·  DOCK A/B SECURED', 230, 160)
+  ctx.fillStyle = '#d9622c'
+  ctx.fillRect(228, 178, 620, 5)
+  ctx.fillStyle = '#5d8fa6'
+  ctx.font = '12px "Consolas", monospace'
+  ctx.fillText('T+1D  ·  O2 20.9%  ·  PWR 96.4%  ·  SPIN 0.28 RPM', 228, 206)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  return tex
+}
+
+export function AirlockGate() {
+  const { signAirlock, caution, ueg } = useStationAssets()
+  const banner = useMemo(makeHallBannerTexture, [])
+  useEffect(() => () => banner.dispose(), [banner])
+  const handle = useRef<THREE.Group>(null)
+  useFrame((_, delta) => {
+    if (handle.current) handle.current.rotation.z += delta * 0.35
+  })
+  const topY = 0.92 * Math.cos(Math.PI / 8) * 2
+  // GLB 外筒 0° 门洞的静缝只有 ±0.05 宽（Blender 双滑门板 y±1.28 内缘），
+  // 玩家视觉必然穿缝。门洞腔体：两片暗金属墙贴着外筒墙带（x≈0.12）盖住白甲板
+  // 与静缝，把开口视觉扩到连廊全宽（z±0.78），与 LINK 行走域（±0.72）对齐。
+  const WALL_X = 0.12
+  const JAMB_Z = (0.155 + 0.78) / 2
+  const JAMB_W = 0.78 - 0.155
+  // §223 气闸舱两侧粗管线：3 段异色圆管 → 1 个顶点色合并 mesh；管箍 → 1 个合并 mesh（共 2 draw call）
+  const LINK_PIPES = [
+    { z: 0.74, y: 1.86, c: ASTRO.orange },
+    { z: -0.74, y: 1.86, c: ASTRO.teal },
+    { z: 0.74, y: 2.02, c: ASTRO.honey },
+  ]
+  const linkPipeGeo = useMemo(
+    () => mergedColoredRods(LINK_PIPES.map((p) => ({ from: [-0.55, p.y, p.z], to: [1.15, p.y, p.z], r: PIPE_R, color: p.c }))),
+    [],
+  )
+  const linkClampGeo = useMemo(
+    () =>
+      mergedColoredRods(
+        LINK_PIPES.map((p) => ({ from: [0.3, p.y, p.z], to: [0.38, p.y, p.z], r: PIPE_R + 0.025, color: '#ffffff' })),
+      ),
+    [],
+  )
+  useDisposeOnUnmount(linkPipeGeo, linkClampGeo)
+  return (
+    <group>
+      {/* 门洞腔体侧墙：暖白圆角，收到门楣顶（1.70）让位玻璃顶盖；仍遮蔽 GLB 门缝与白甲板条 */}
+      {[1, -1].map((side) => (
+        <RBox key={side} size={[0.3, CANOPY_BASE_Y, JAMB_W]} radius={0.03} position={[WALL_X, CANOPY_BASE_Y / 2, side * JAMB_Z]}>
+          <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
+        </RBox>
+      ))}
+      {/* 门洞前缘立柱：亮橙圆角（Astroneer 门框语义） */}
+      {[1, -1].map((side) => (
+        <RBox key={'trim' + side} size={[0.1, CANOPY_BASE_Y, 0.1]} radius={0.04} position={[WALL_X + 0.18, CANOPY_BASE_Y / 2, side * 0.15]}>
+          <meshStandardMaterial {...frosted(ASTRO.orange)} />
+        </RBox>
+      ))}
+      {/* 门洞口警示条（腔体两侧地面） */}
+      {[1, -1].map((side) => (
+        <mesh key={'hz' + side} position={[WALL_X, 0.216, side * 0.86]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
+          <planeGeometry args={[0.36, 0.1]} />
+          <meshBasicMaterial color={ASTRO.orange} toneMapped={false} />
+        </mesh>
+      ))}
+      <AirlockDoor
+        id={STATION_AIRLOCK_ID}
+        position={[STATION_AIRLOCK.x, 0, 0]}
+        rotation={[0, Math.PI / 2, 0]}
+        width={1.5}
+        height={0.92}
+        color={ASTRO.orange}
+      />
+      {/* §245 到站厅隔墙开口的收口框（着色器在 x≈1.54 切开 ±0.86 / y<2.05）：
+          不加框会读成「墙被打穿」，加了门套才像正式通道 */}
+      {[1, -1].map((side) => (
+        <RBox key={'halljamb' + side} size={[0.1, 2.05, 0.1]} radius={0.03} position={[1.54, 2.05 / 2, side * 0.9]}>
+          <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
+        </RBox>
+      ))}
+      <RBox size={[0.1, 0.1, 1.9]} radius={0.03} position={[1.54, 2.05, 0]}>
+        <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
+      </RBox>
+      {/* 门楣：封住门框上方（暖白圆角） */}
+      <RBox size={[0.14, topY - 0.92, 1.7]} radius={0.03} position={[STATION_AIRLOCK.x, (0.92 + topY) / 2, 0]}>
+        <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
+      </RBox>
+      {/* 门楣：封住门框上方（暖白圆角）；§223 玻璃顶盖由 StationAstroneerKit 统一挂载（同绝对坐标，勿重复） */}
+      {/* AIRLOCK 铭牌 */}
+      <mesh position={[STATION_AIRLOCK.x - 0.09, 0.98, 0]} rotation={[0, -Math.PI / 2, 0]} raycast={RAYCAST_OFF}>
+        <planeGeometry args={[0.66, 0.5]} />
+        <meshBasicMaterial map={signAirlock} toneMapped={false} />
+      </mesh>
+      {/* §270 门楣站牌：原来挂在 y1.96 的空白墙上，默认平视时被顶部 HUD 盖住。
+          现在下移成门楣 fascia（y1.25，落在 .92…1.70 的门楣带下部），并把牌面/背板
+          抬到门楣盒前面（x0.715），进门第一眼就能读到站名，又不会和 HUD 标题打架。 */}
+      <mesh position={[0.70, 1.25, 0]} raycast={RAYCAST_OFF}>
+        <boxGeometry args={[0.03, 0.42, 1.58]} />
+        <meshStandardMaterial color="#263540" metalness={0.5} roughness={0.42} />
+      </mesh>
+      <mesh position={[0.718, 1.25, 0]} rotation={[0, Math.PI / 2, 0]} raycast={RAYCAST_OFF}>
+        <planeGeometry args={[1.5, 0.375]} />
+        <meshBasicMaterial map={banner} toneMapped={false} />
+      </mesh>
+      {/* 气闸手动阀轮：挂在门楣正面（铭牌上方），handle ref 每帧缓转（原先 ref 旋转却未挂载的死代码补实） */}
+      <group position={[STATION_AIRLOCK.x - 0.1, 1.32, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <group ref={handle} name="station-airlock-valve">
+          <mesh raycast={RAYCAST_OFF}>
+            <torusGeometry args={[0.13, 0.022, 10, 28]} />
+            <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.6, roughness: 0.35 })} />
+          </mesh>
+          {[0, 1, 2].map((k) => (
+            <mesh key={k} rotation={[0, 0, (k * Math.PI) / 3]} raycast={RAYCAST_OFF}>
+              <boxGeometry args={[0.26, 0.02, 0.02]} />
+              <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.6, roughness: 0.35 })} />
+            </mesh>
+          ))}
+          <mesh rotation={[Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
+            <cylinderGeometry args={[0.035, 0.035, 0.05, 14]} />
+            <meshStandardMaterial {...resin(ASTRO.orange, 0.6)} />
+          </mesh>
+        </group>
+      </group>
+      {/* §223 气闸舱两侧粗壮彩色管线（name 保留给 e2e-station-cine C1）：亮橙 / 青绿 / 蜜黄 */}
+      <group name="station-link-pipes">
+        <mesh geometry={linkPipeGeo} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial vertexColors roughness={0.5} metalness={0.25} envMapIntensity={0.5} />
+        </mesh>
+        <mesh geometry={linkClampGeo} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial vertexColors roughness={0.6} metalness={0.35} envMapIntensity={0.5} />
+        </mesh>
+      </group>
+      {/* §149 CAUTION stencil 警示：挪到左立柱前脸，不再被门楣站牌压住 */}
+      <mesh name="station-caution-sign" position={[0.815, 1.08, 1.06]} rotation={[0, Math.PI / 2, 0]} raycast={RAYCAST_OFF}>
+        <planeGeometry args={[0.5, 0.25]} />
+        <meshBasicMaterial map={caution} transparent toneMapped={false} />
+      </mesh>
+      {/* §149 UEG 编号标识：右立柱前脸 */}
+      <mesh name="station-ueg-mark" position={[0.815, 0.96, -1.06]} rotation={[0, Math.PI / 2, 0]} raycast={RAYCAST_OFF}>
+        <planeGeometry args={[0.22, 0.22]} />
+        <meshBasicMaterial map={ueg} transparent toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
+
+export /** §149 电影感：门锁状态屏（绿 UNLOCKED / 红 LOCKED，随门态切换，参考帧左侧小屏） */
+function DoorLockScreen() {
+  const open = useGame((s) => !!s.doors[STATION_AIRLOCK_ID])
+  const tex = useMemo(() => makeLockTexture(open), [open])
+  useEffect(() => () => tex.dispose(), [tex])
+  return (
+    <mesh
+      name="station-lock-screen"
+      position={[STATION_AIRLOCK.x - 0.1, 1.05, 0.55]}
+      rotation={[0, -Math.PI / 2, 0]}
+      raycast={RAYCAST_OFF}
+    >
+      <planeGeometry args={[0.3, 0.15]} />
+      <meshBasicMaterial map={tex} toneMapped={false} />
+    </mesh>
+  )
+}
+
+export /** §149 电影感：门区蒸汽氛围（Additive Points 单 draw call，缓慢升腾，参考帧左侧蒸汽） */
+function SteamVent() {
+  const ref = useRef<THREE.Points>(null)
+  const count = 60
+  const { positions, seeds } = useMemo(() => {
+    const rng = (i: number) => {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453
+      return x - Math.floor(x)
+    }
+    const positions = new Float32Array(count * 3)
+    const seeds = new Float32Array(count)
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = 0.9 + (rng(i) - 0.5) * 0.7
+      positions[i * 3 + 1] = 0.2 + rng(i + 999) * 1.5
+      positions[i * 3 + 2] = -0.6 + (rng(i + 500) - 0.5) * 0.6
+      seeds[i] = rng(i + 2000)
+    }
+    return { positions, seeds }
+  }, [])
+  useFrame((state) => {
+    if (!ref.current) return
+    const t = state.clock.elapsedTime
+    const arr = ref.current.geometry.attributes.position.array as Float32Array
+    for (let i = 0; i < count; i++) {
+      const ph = seeds[i]
+      const rise = (t * 0.12 + ph) % 1
+      arr[i * 3] = positions[i * 3] + Math.sin(t * 0.4 + ph * 6.28) * 0.1
+      arr[i * 3 + 1] = 0.2 + rise * 1.5
+      arr[i * 3 + 2] = positions[i * 3 + 2] + Math.cos(t * 0.3 + ph * 6.28) * 0.08
+    }
+    ref.current.geometry.attributes.position.needsUpdate = true
+  })
+  return (
+    <points ref={ref} name="station-steam-vent" frustumCulled={false} raycast={RAYCAST_OFF}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <pointsMaterial color="#dff4ff" size={0.09} sizeAttenuation transparent opacity={0.18} blending={THREE.AdditiveBlending} depthWrite={false} />
+    </points>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 站内独立曝光
+// ---------------------------------------------------------------------------
+
+export /**
+ * 航线门目的地铭牌：门楣上方告知「地球·电梯下行 / 月球·穿梭登机」。
+ * 门组 rotation Y=π/2，本地 +Z（门正面）朝世界 +X；铭牌同向旋转，
+ * 本地 +Z 偏置移到门正面（朝向到站厅/环廊来向），与 AIRLOCK 铭牌范式一致。
+ */
+function RouteDoorSign({
+  name,
+  position,
+  texture,
+  rotation = [0, Math.PI / 2, 0],
+  size = [0.42, 0.315],
+  y = 0.62,
+}: {
+  name: string
+  position: [number, number, number]
+  texture: THREE.CanvasTexture
+  rotation?: [number, number, number]
+  size?: [number, number]
+  y?: number
+}) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh name={name} position={[0, y, 0.09]} raycast={RAYCAST_OFF}>
+        <planeGeometry args={size} />
+        <meshBasicMaterial map={texture} toneMapped={false} />
+      </mesh>
+    </group>
+  )
+}
+
+export /**
+ * §245 舷窗玻璃带：与 StationModel 着色器裁出的开口严格对齐
+ * （外筒 r=7.42、y 0.40…1.52）。只补一层极淡的玻璃反射与上下窗框，
+ * 不做自发光 —— 旧版把窗带做成发光实心板，窗外景全被挡死。
+ */
+function StationWindowBand() {
+  const H = 1.12
+  const Y = 0.96
+  return (
+    <group position={[STATION_RING.cx, 0, STATION_RING.cz]}>
+      <mesh position={[0, Y, 0]} raycast={RAYCAST_OFF}>
+        <cylinderGeometry args={[7.42, 7.42, H, 96, 1, true]} />
+        <meshPhysicalMaterial
+          color="#cfe9ff"
+          roughness={0.05}
+          metalness={0}
+          transparent
+          opacity={0.07}
+          emissive="#cfe9ff"
+          emissiveIntensity={0.04}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      {[0.4, 1.52].map((y) => (
+        <mesh key={y} position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
+          <torusGeometry args={[7.43, 0.02, 6, 120]} />
+          <meshStandardMaterial color="#8e99a6" metalness={0.5} roughness={0.4} />
+        </mesh>
+      ))}
+      {Array.from({ length: 24 }, (_, i) => {
+        const a = (Math.PI * 2 * i) / 24
+        return (
+          <mesh key={i} position={[Math.cos(a) * 7.43, Y, Math.sin(a) * 7.43]} rotation={[0, -a, 0]} raycast={RAYCAST_OFF}>
+            <boxGeometry args={[0.05, H, 0.07]} />
+            <meshStandardMaterial color="#8e99a6" metalness={0.5} roughness={0.45} />
+          </mesh>
+        )
+      })}
+    </group>
+  )
+}

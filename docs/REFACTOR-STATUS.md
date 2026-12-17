@@ -50,23 +50,29 @@
   - `models/greebleEnergy.tsx`（558 行）：`BlinkDot` / `GlowRing` / `PlumeColumn` / `PlasmaJet` / `SteamPlume` / `RisingSparks` / `CityLights`。
   - `models/greebleArmor.tsx`（311 行）：`AntennaMast` / `CoilGate` / `TokamakCage` / `ArmorSkin` / `RivetBand`。
   - `models/greebleHolo.tsx`（320 行）：`HoloScanRing` / `EnergyRing` / `EnergyBars` / `EnergyFlow` / `HoloPanel` / `HoloDataRing`。
+- `src/three/StationInterior.tsx`（1,621 行 / 78KB）拆为 4 个模块 + 394 行主入口（保留默认导出 `StationInterior`、`StationModel`、`StationReadyProbe`，统一再导出拆出声明）：
+  - `stationInteriorCore.tsx`（160 行）：`RAYCAST_OFF` / 标识贴图生成器 / `useStationAssets` / GLB 常量 / `StationEnvMap`。
+  - `stationInteriorAirlock.tsx`（329 行）：`AirlockGate` / `DoorLockScreen` / `SteamVent` / `RouteDoorSign` / `StationWindowBand`。
+  - `stationInteriorDressing.tsx`（674 行）：`StationCrew` / `StationEmuAlcove` / `StationJunctionIdentities` / `StationWindowISS` / `StationDressing` / `HallDressing` / `AtriumRailing` / `AtriumCoreDressing`。
+  - `stationInteriorArrival.tsx`（117 行）：`StationExposure` / `StationArrivalGate` / `StationArrivalBlend` / `ArrivalCamera`。
 - 入口 barrel 文件加 `eslint-disable react-refresh/only-export-components`，避免拆分后再导出引入新的 fast-refresh 告警。
 
 ## 未完成
 
 - 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。
-- 阶段 4 其余大文件：`StationInterior.tsx`（78KB / 1,621 行）、`ElevatorComplex.tsx`（60KB）、`PortUegBase.tsx`（52KB）、`LunaBaseExternal.tsx`（50KB）、`game/engine.ts`（49KB）、`FirstPersonController.tsx`（46KB）、`materials/stationTextures.ts`（46KB）等仍为单文件。
+- 阶段 4 其余大文件：`ElevatorComplex.tsx`（60KB / 1,452 行）、`PortUegBase.tsx`（52KB）、`LunaBaseExternal.tsx`（50KB）、`game/engine.ts`（49KB）、`FirstPersonController.tsx`（46KB）、`materials/stationTextures.ts`（46KB）等仍为单文件。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
 - ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
 ## 门禁现状
 
 - `npx tsc -b`：0 错
-- `npx eslint src`：0 error / 78 warning
+- `npx eslint src`：0 error / 82 warning
 - `npx vitest run`：21 文件 229 passed
 - `npx vite build`：通过（约 15s）
 - 无头 Chromium 启动屏：0 console error，`data-testid` 三项均存在，截图 `screenshots/refactor-start.jpg`
 - 模型拆分后无头回归（`shot-hud.mjs`）：启动屏正常，进入月面场景模型（空间电梯/基地设施/地球天空）正常渲染，console error = 0，截图 `screenshots/refactor-hud.jpg`（Models.tsx 拆分与 Greebles.tsx 拆分后各跑一次，画面一致）
+- 空间站内部拆分后无头回归（`shot-station.mjs` → `setView('station')`）：`__stationSceneReady` 已置位，气闸舱门/中庭/贴图标识/GPU 粒子均正常渲染，console error = 0，截图 `screenshots/refactor-station.jpg`
 - 冰封地球：新增 `public/textures/earth-day-frozen-4k.jpg`（由 4K 昼面贴图经大陆/冰盖掩码 + 亮度 LUT 重调色：冰封海洋淡蓝、大陆积雪冷灰蓝），`EarthBody` 换用该贴图并把材质底色调到 `#cfe2f2`；月面 `EarthSky` 同步换冰封贴图并下调自发光强度 1.2→0.86，保证两处地球外观一致。
 - 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。
 - 万机地面辉光壳：新增 `public/textures/earth-landmask-2k.png`（与 JS 采样同口径的陆地掩码），`EnginePlumeField` 内加一层半径 `R*1.0035` 的加法混合球壳（自定义 shader 采样掩码）：夜侧大陆叠冷蓝斑驳辉光 + 缓慢呼吸闪烁，随 `uLit` 点火进度与比邻星暖色调同步，单 draw call。
