@@ -266,3 +266,12 @@
 - `earthDayNight.ts`：`DAY_PHI0` -1.4→-1.85 rad（`DAY_SWEEP` 保持 2.2），正午方位 -0.3→-0.75 rad，太阳从左侧更低角度斜扫地球，告别「正面平光蓝球」。
 - 效果（`shot-film-earth.mjs`，`errors=0`）：`phase=0.25` 昼面左侧明亮受光、右侧形成清晰晨昏线与云层/地表阴影过渡，球体立体感明显增强；`phase=0.78` 夜面不受影响，右下大气辉光边缘更完整。
 - 门禁：`tsc` 0 错、`eslint` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过；`screenshots/film-earth-day.jpg`、`film-earth-night.jpg` 更新。
+
+## 电影画面还原 · 阶段 2：首座行星发动机点火 · 低机位仰拍电影镜头（2026-12-18）
+
+- **3D 镜头接管**（`src/game/cinematics.ts`）：新增 `ignition` 演出脚本（7.6s，四幕：等离子注入 / 磁约束稳定 / 重聚变点火 / 全球直播接入）。机位由首座发动机球面点 `IGNITION_ENGINE_SPOT (lon=0.26π, lat=0.34)` 的当地法线 n / 东向 e / 北向 u 构造：贴地推近 → 抬头 → 光柱冲出画面上缘；机位高度 ≥0.78 保证站在地球外层大气壳（R≈8.56）之外，不在壳内被散射蓝雾糊满。
+- **CinematicCamera**（`src/three/CinematicCamera.tsx`）：`ignition` 从轨道**硬切**到低机位（不再跨 28 单位慢飞 4 秒），近地表用径向 `normalize(camPos)` 作为「上」方向（世界 +Y 会让塔身/喷流横躺）；结束后仍按 0.85s 归位并归还控制权。
+- **点火精模**（`EarthScene.IgnitionHeroEngine`）：仅在 `cinematic.kind==='ignition'` 时在 spots[0] 挂载完工态 `EngineArk`（7.6 高塔 + 等离子射流，×0.11 ≈ 2.5 单位巨构）；`EngineArk` 新增 `cinematic` 开关、`PlasmaJet` 新增 `calm` 克制态（四层等离子/神迹片/点光源 ×0.32、射流半径 0.52→0.22、高度 15→14），避免近景 Bloom 把整屏洗白。
+- **演出覆盖层**（`CinematicOverlay.tsx`）：地球轨道视图下 `ignition` 改为沉浸式——去掉 86% 暗底与白闪遮罩，点火序列日志面板收到左上角，把画面留给巨塔与光柱（月球/港区等其他视图仍走原暗底 UI）。
+- **无头验收**（`shot-ignition.mjs`，`errors=0`）：`__cine.kind=ignition`、`taken=true`、`cam=[4.78,2.73,6.97] fov=48.3`；`screenshots/ignition-closeup-a.jpg` 为塔基剪影 + 蓝白等离子光柱贯穿画面上缘，左上为点火序列面板；`ignition-closeup-b.jpg` 为抬头幕。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过。

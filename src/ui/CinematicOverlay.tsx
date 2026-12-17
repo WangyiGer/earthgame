@@ -92,8 +92,8 @@ function ChapterScene({ chapter }: { chapter: number }) {
   )
 }
 
-/** 首座行星发动机点火 */
-function IgnitionScene() {
+/** 首座行星发动机点火（immersive=true 时让位给 3D 低机位仰拍镜头，面板收到左下角） */
+function IgnitionScene({ immersive = false }: { immersive?: boolean }) {
   const [phase, setPhase] = useState(0)
   useEffect(() => {
     const ids = [900, 1900, 3000, 4200].map((t, i) => setTimeout(() => setPhase(i + 1), t))
@@ -108,19 +108,27 @@ function IgnitionScene() {
   const done = phase >= 4
   return (
     <div className="relative flex h-full flex-col items-center justify-center">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_60%,rgba(53,224,255,0.22),rgba(3,5,10,0.86)_58%)]" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[9vh] holo-stripes opacity-70" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[9vh] holo-stripes opacity-70" />
-      {done && <div className="holo-flash pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle,rgba(210,245,255,0.95),rgba(53,224,255,0.25)_45%,transparent_70%)]" />}
+      {immersive ? (
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(3,5,10,0.82)_0%,rgba(3,5,10,0.28)_34%,rgba(3,5,10,0)_58%)]" />
+      ) : (
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_60%,rgba(53,224,255,0.22),rgba(3,5,10,0.86)_58%)]" />
+      )}
+      <div className={`pointer-events-none absolute inset-x-0 top-0 h-[7vh] holo-stripes ${immersive ? 'opacity-40' : 'opacity-70'}`} />
+      <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-[7vh] holo-stripes ${immersive ? 'opacity-40' : 'opacity-70'}`} />
+      {done && !immersive && <div className="holo-flash pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle,rgba(210,245,255,0.95),rgba(53,224,255,0.25)_45%,transparent_70%)]" />}
 
       <motion.div
         initial={{ opacity: 0, scale: 0.94 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.5 }}
-        className="relative z-20 flex w-[min(660px,86vw)] flex-col items-center"
+        className={
+          immersive
+            ? 'absolute left-6 top-6 z-20 flex w-[min(380px,38vw)] flex-col items-start'
+            : 'relative z-20 flex w-[min(660px,86vw)] flex-col items-center'
+        }
       >
         <div className="holo-title tracking-[0.5em] text-danger">ALERT · PRIORITY ONE</div>
-        <div className="mt-2 text-[30px] font-bold tracking-[0.3em] text-white [text-shadow:0_0_28px_rgba(53,224,255,0.6)]">
+        <div className={`mt-2 font-bold tracking-[0.3em] text-white [text-shadow:0_0_28px_rgba(53,224,255,0.6)] ${immersive ? 'text-[22px]' : 'text-[30px]'}`}>
           点火序列
         </div>
         <div className="mt-1 text-[12px] tracking-[0.42em] text-accent-2">IGNITION SEQUENCE</div>
@@ -538,13 +546,15 @@ export default function CinematicOverlay() {
   const cinematic = useGame((s) => s.cinematic)
   const started = useGame((s) => s.started)
   const view = useGame((s) => s.view)
+  const planet = useGame((s) => s.planet)
   const badEnding = useGame((s) => s.milestones.badEnding)
   const endCinematic = useGame((s) => s.endCinematic)
 
   const kind = cinematic?.kind
   const startedAt = cinematic?.startedAt
-  /** 停转 / 万机点火已经接管 3D 相机：遮罩必须让位，否则看不到地球 */
-  const immersive = kind === 'stop' || kind === 'global' || kind === 'departure' || kind === 'heroEarth'
+  /** 停转 / 万机点火 / 启航 / 地球轨道首座点火已经接管 3D 相机：遮罩必须让位，否则看不到地球 */
+  const immersive =
+    kind === 'stop' || kind === 'global' || kind === 'departure' || kind === 'heroEarth' || (kind === 'ignition' && planet === 'earth')
   /** §286 坏结局是终局屏：不自动结束、ESC/点击背景都不能跳过，只能走面板按钮 */
   const terminal = kind === 'badEnd'
 
@@ -621,7 +631,7 @@ export default function CinematicOverlay() {
         >
           <div className={`absolute inset-0 scanlines ${immersive ? 'opacity-20' : 'opacity-50'}`} />
           {cinematic.kind === 'chapter' && <ChapterScene chapter={cinematic.chapter ?? 1} />}
-          {cinematic.kind === 'ignition' && <IgnitionScene />}
+          {cinematic.kind === 'ignition' && <IgnitionScene immersive={planet === 'earth'} />}
           {cinematic.kind === 'stop' && <StopScene />}
           {cinematic.kind === 'global' && <GlobalScene />}
           {cinematic.kind === 'departure' && <DepartureScene />}

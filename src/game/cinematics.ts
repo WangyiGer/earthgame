@@ -43,7 +43,7 @@ export interface CinematicCameraKey {
 }
 
 export interface CinematicScript {
-  kind: 'stop' | 'global' | 'departure' | 'arrival'
+  kind: 'stop' | 'global' | 'departure' | 'arrival' | 'ignition'
   /** 总时长（秒）：必须与 CinematicOverlay 的自动结束时间一致 */
   duration: number
   phases: CinematicPhase[]
@@ -57,7 +57,38 @@ export interface CinematicScript {
  *   global —— 从月平线高度抬升到轨道，把“点亮”铺满整颗星球；
  *   departure —— 持续后拉，给星空留出向后飞驰的空间。
  */
-export const CINEMATIC_SCRIPTS: Record<'stop' | 'global' | 'departure' | 'arrival', CinematicScript> = {
+/** 首座行星发动机所在经纬度（与 EarthScene.SurfaceEngines spots[0] 共用） */
+export const IGNITION_ENGINE_SPOT = { lon: Math.PI * 0.26, lat: 0.34 } as const
+
+/**
+ * 点火电影镜头（地球半径 8）：首座发动机低机位仰拍。
+ * 由发动机球面点 p 及当地法线 n / 东向 e / 北向 u 构造机位：
+ *   0–2.4s 贴地缓慢推近 → 2.2–4.5s 等离子喷出瞬间抬头 → 4.5–7.6s 光柱冲出画面上缘。
+ */
+const IGNITION_CAMERA: CinematicCameraKey[] = (() => {
+  const R = 8
+  const { lon, lat } = IGNITION_ENGINE_SPOT
+  const cl = Math.cos(lat)
+  const sl = Math.sin(lat)
+  const p: Vec3 = [R * cl * Math.cos(lon), R * sl, R * cl * Math.sin(lon)]
+  const n: Vec3 = [cl * Math.cos(lon), sl, cl * Math.sin(lon)]
+  const e: Vec3 = [-Math.sin(lon), 0, Math.cos(lon)]
+  const u: Vec3 = [-sl * Math.cos(lon), cl, -sl * Math.sin(lon)]
+  const at = (nOff: number, eOff: number, uOff: number): Vec3 => [
+    p[0] + n[0] * nOff + e[0] * eOff + u[0] * uOff,
+    p[1] + n[1] * nOff + e[1] * eOff + u[1] * uOff,
+    p[2] + n[2] * nOff + e[2] * eOff + u[2] * uOff,
+  ]
+  // 机位高度 ≥0.78：必须站在地球外层大气壳（R≈8.56）之外，否则从壳内侧看整片天空被散射蓝雾糊满
+  return [
+    { at: 0, pos: at(0.78, 1.55, -0.3), look: at(0.95, 0.05, -0.1), fov: 46 },
+    { at: 2.4, pos: at(0.78, 1.32, -0.22), look: at(1.1, 0.02, -0.05), fov: 48 },
+    { at: 4.5, pos: at(0.82, 1.12, -0.15), look: at(1.25, 0, 0), fov: 50 },
+    { at: 7.6, pos: at(0.92, 1.25, -0.1), look: at(1.5, 0, 0), fov: 52 },
+  ]
+})()
+
+export const CINEMATIC_SCRIPTS: Record<'stop' | 'global' | 'departure' | 'arrival' | 'ignition', CinematicScript> = {
   stop: {
     kind: 'stop',
     duration: 11,
@@ -124,6 +155,19 @@ export const CINEMATIC_SCRIPTS: Record<'stop' | 'global' | 'departure' | 'arriva
     ],
   },
 
+  ignition: {
+    kind: 'ignition',
+    duration: 7.6,
+    phases: [
+      { at: 0, id: 'plasma-inject', label: '等离子注入', en: 'PLASMA INJECTION' },
+      { at: 1.0, id: 'confinement', label: '磁约束稳定', en: 'CONFINEMENT STABLE' },
+      { at: 2.2, id: 'fusion-ignition', label: '重聚变点火', en: 'FUSION IGNITION' },
+      { at: 4.4, id: 'global-feed', label: '全球直播接入', en: 'GLOBAL FEED ONLINE' },
+    ],
+    camera: IGNITION_CAMERA,
+    cues: [],
+  },
+
   arrival: {
     kind: 'arrival',
     duration: 6,
@@ -146,7 +190,7 @@ export const CINEMATIC_SCRIPTS: Record<'stop' | 'global' | 'departure' | 'arriva
 
 export function cinematicScript(kind: CinematicKind | null | undefined): CinematicScript | null {
   // heroEarth 为纯相机 Hero Shot（HeroShotRig 驱动）；badEnd 为 UI 自驱动坏结局，均无分幕脚本
-  if (!kind || kind === 'chapter' || kind === 'ignition' || kind === 'heroEarth' || kind === 'badEnd') return null
+  if (!kind || kind === 'chapter' || kind === 'heroEarth' || kind === 'badEnd') return null
   return CINEMATIC_SCRIPTS[kind] ?? null
 }
 

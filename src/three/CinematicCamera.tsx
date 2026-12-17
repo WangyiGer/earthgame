@@ -25,6 +25,7 @@ import {
 } from '../game/cinematics'
 
 const UP = new THREE.Vector3(0, 1, 0)
+const tmpUp = new THREE.Vector3()
 const tmpPos = new THREE.Vector3()
 const tmpLook = new THREE.Vector3()
 const tmpMatrix = new THREE.Matrix4()
@@ -106,13 +107,24 @@ export default function CinematicCamera() {
         }
       }
 
-      const k = 1 - Math.exp(-LAMBDA_IN * dt)
-      cam.position.lerp(tmpPos, k)
-      tmpMatrix.lookAt(tmpPos, tmpLook, UP)
-      tmpQuat.setFromRotationMatrix(tmpMatrix)
-      cam.quaternion.slerp(tmpQuat, k)
-      cam.fov = THREE.MathUtils.damp(cam.fov, fov, 3, dt)
-      cam.updateProjectionMatrix()
+      if (script.kind === 'ignition') {
+        // 首座点火：从轨道直接硬切到地表低机位仰拍（再慢推），不跨 28 单位缓慢飞入。
+        // 近地表时用径向作为「上」方向，否则世界 +Y 会让发动机塔身和喷流斜躺成横光。
+        tmpUp.copy(tmpPos).normalize()
+        cam.position.copy(tmpPos)
+        tmpMatrix.lookAt(tmpPos, tmpLook, tmpUp)
+        cam.quaternion.setFromRotationMatrix(tmpMatrix)
+        cam.fov = fov
+        cam.updateProjectionMatrix()
+      } else {
+        const k = 1 - Math.exp(-LAMBDA_IN * dt)
+        cam.position.lerp(tmpPos, k)
+        tmpMatrix.lookAt(tmpPos, tmpLook, UP)
+        tmpQuat.setFromRotationMatrix(tmpMatrix)
+        cam.quaternion.slerp(tmpQuat, k)
+        cam.fov = THREE.MathUtils.damp(cam.fov, fov, 3, dt)
+        cam.updateProjectionMatrix()
+      }
 
       if (import.meta.env.DEV) {
         ;(window as unknown as { __cine?: unknown }).__cine = {

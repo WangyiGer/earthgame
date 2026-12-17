@@ -140,7 +140,7 @@ function EnginePlaceholder() {
  * 外层 scale=[1,grow,1] 保留建造期纵向生长动画；
  * 光柱从喷口（y≈7.2）向上喷出，与电影"细光柱贯穿天地"一致。
  */
-export default function EngineArk({ facility, color }: ModelProps) {
+export default function EngineArk({ facility, color, cinematic = false }: ModelProps & { cinematic?: boolean }) {
   const { grow, done } = enginePhase(facility)
   return (
     <group scale={[1, grow, 1]}>
@@ -157,15 +157,16 @@ export default function EngineArk({ facility, color }: ModelProps) {
       {done && (
         <>
           <PlasmaJet
-            height={15}
-            rBottom={0.52}
-            rTop={0.28}
+            height={14}
+            rBottom={cinematic ? 0.22 : 0.52}
+            rTop={cinematic ? 0.1 : 0.28}
             origin={[0, 7.25, 0]}
             coreColor="#f4fbff"
             midColor="#8fd0ff"
             haloColor="#3f96e8"
+            calm={cinematic}
           />
-          <RisingSparks count={64} radius={0.5} height={11} color="#cfeeff" origin={[0, 7.3, 0]} />
+          <RisingSparks count={cinematic ? 32 : 64} radius={0.5} height={11} color="#cfeeff" origin={[0, 7.3, 0]} />
           {/* 平台航灯 */}
           <BlinkDot position={[1.7, 6.95, 0]} color="#ff3b30" size={0.05} speed={2.2} />
           <BlinkDot position={[-1.7, 6.95, 0]} color="#ff3b30" size={0.05} speed={2.2} />

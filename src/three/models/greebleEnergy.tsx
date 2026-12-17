@@ -272,6 +272,7 @@ export function PlasmaJet({
   coreColor = '#f4fbff',
   midColor = '#8fd0ff',
   haloColor = '#3f96e8',
+  calm = false,
 }: {
   height?: number
   rBottom?: number
@@ -280,30 +281,33 @@ export function PlasmaJet({
   coreColor?: string
   midColor?: string
   haloColor?: string
+  /** 电影近景克制态：四层等离子/神迹片/点光源整体降亮（默认 false 保持远景狂暴） */
+  calm?: boolean
 }) {
   const plume = useMemo(() => getPlumeTexture(), [])
+  const dim = calm ? 0.32 : 1
   const mats = useMemo(
     () => [
-      makePlasmaMat(plume, haloColor, 0.55, 0.55, 0.10), // 外晕
-      makePlasmaMat(plume, midColor, 0.85, 0.95, 0.16),  // 中层
-      makePlasmaMat(plume, coreColor, 1.15, 1.45, 0.07), // 白热核
-      makePlasmaMat(plume, '#ffffff', 1.5, 2.1, 0.035),  // 内芯细丝
+      makePlasmaMat(plume, haloColor, 0.55 * dim, 0.55, 0.10), // 外晕
+      makePlasmaMat(plume, midColor, 0.85 * dim, 0.95, 0.16),  // 中层
+      makePlasmaMat(plume, coreColor, 1.15 * dim, 1.45, 0.07), // 白热核
+      makePlasmaMat(plume, '#ffffff', 1.5 * dim, 2.1, 0.035),  // 内芯细丝
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plume],
+    [plume, dim],
   )
   const groundMat = useMemo(() => {
     const m = new THREE.MeshBasicMaterial({
       map: getSoftCircleTex(),
       color: new THREE.Color(midColor),
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.34 * dim,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
     })
     return m
-  }, [midColor])
+  }, [midColor, dim])
 
   useFrame((s, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -313,9 +317,9 @@ export function PlasmaJet({
     }
     // 爆闪：整体亮度随机脉动（伪噪声，非正弦）
     const burst = 0.86 + 0.20 * Math.sin(t * 9.7) * Math.sin(t * 3.3 + 1.7) + 0.08 * Math.sin(t * 23.0)
-    mats[3].uniforms.uOpacity.value = 1.5 * burst
-    mats[2].uniforms.uOpacity.value = 1.15 * (0.9 + 0.14 * Math.sin(t * 5.1))
-    groundMat.opacity = 0.30 + 0.10 * Math.sin(t * 2.2)
+    mats[3].uniforms.uOpacity.value = 1.5 * burst * dim
+    mats[2].uniforms.uOpacity.value = 1.15 * (0.9 + 0.14 * Math.sin(t * 5.1)) * dim
+    groundMat.opacity = (0.30 + 0.10 * Math.sin(t * 2.2)) * dim
   })
 
   return (
@@ -365,15 +369,15 @@ export function PlasmaJet({
             userData={{ noFit: true }}
           >
             <planeGeometry args={[height * 0.55, rBottom * 1.6]} />
-            <meshBasicMaterial color={haloColor} transparent opacity={0.042} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+            <meshBasicMaterial color={haloColor} transparent opacity={0.042 * dim} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
           </mesh>
         )
       })}
 
       {/* 点光源：光柱照亮发动机与冰面（喷口/中段/上段） */}
-      <pointLight position={[0, 1.6, 0]} color={coreColor} intensity={26} distance={34} decay={1.6} />
-      <pointLight position={[0, height * 0.45, 0]} color={midColor} intensity={16} distance={26} decay={1.6} />
-      <pointLight position={[0, height * 0.85, 0]} color={haloColor} intensity={10} distance={20} decay={1.6} />
+      <pointLight position={[0, 1.6, 0]} color={coreColor} intensity={26 * dim} distance={34} decay={1.6} />
+      <pointLight position={[0, height * 0.45, 0]} color={midColor} intensity={16 * dim} distance={26} decay={1.6} />
+      <pointLight position={[0, height * 0.85, 0]} color={haloColor} intensity={10 * dim} distance={20} decay={1.6} />
     </group>
   )
 }

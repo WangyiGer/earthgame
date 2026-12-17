@@ -8,6 +8,7 @@ import { Deferred } from './boot/Deferred'
 import { BUILDING_MAP } from '../game/constants'
 import AtmosphereMotes from './AtmosphereMotes'
 import NavigatorArk from './models/NavigatorArk'
+import EngineArk from './models/EngineArk'
 import EarthFacilities from './EarthFacilities'
 import WeatherFX from './WeatherFX'
 import { DistantEngine, DistantSteering } from './DistantModels'
@@ -18,7 +19,7 @@ import EnvironmentCityLights from './earth/EnvironmentCityLights'
 import EarthLightsDirector from './earth/EarthLightsDirector'
 import StarStreaks from './earth/StarStreaks'
 import DeepSpaceBackdrop from './earth/DeepSpaceBackdrop'
-import { cinematicElapsed, cinematicSpinFactor } from '../game/cinematics'
+import { cinematicElapsed, cinematicSpinFactor, IGNITION_ENGINE_SPOT } from '../game/cinematics'
 import { isSceneClickAllowed } from './sceneGesture'
 import { choreo, resetChoreo } from './ignitionChoreo'
 import { EARTH_R } from './earthMath'
@@ -277,7 +278,7 @@ function SurfaceEngines() {
   const firstIgnition = useGame((s) => s.milestones.firstIgnition)
   const globalIgnition = useGame((s) => s.milestones.globalIgnition)
   const spots: { lon: number; lat: number; rotY: number }[] = [
-    { lon: Math.PI * 0.26, lat: 0.34, rotY: 0 },
+    { lon: IGNITION_ENGINE_SPOT.lon, lat: IGNITION_ENGINE_SPOT.lat, rotY: 0 },
     { lon: Math.PI * 0.42, lat: 0.18, rotY: 0.5 },
     { lon: Math.PI * 0.52, lat: 0.4, rotY: 1 },
     { lon: Math.PI * 0.62, lat: 0.2, rotY: 0.3 },
@@ -309,6 +310,23 @@ function SurfaceEngines() {
         </SurfacePlaced>
       ))}
     </group>
+  )
+}
+
+/**
+ * 首座点火电影镜头专用精模：仅在 ignition 演出期间出现于 spots[0]，
+ * 复用完工态 EngineArk（7.6 高塔 + 15 长等离子射流）按 0.11 缩放 ≈ 2.5 单位巨构，
+ * 配合 cinematics.ignition 低机位仰拍脚本呈现「11 km 重聚变巨塔」体量。
+ */
+function IgnitionHeroEngine() {
+  const kind = useGame((s) => s.cinematic?.kind)
+  if (kind !== 'ignition') return null
+  return (
+    <SurfacePlaced lon={IGNITION_ENGINE_SPOT.lon} lat={IGNITION_ENGINE_SPOT.lat} rotY={0}>
+      <group scale={0.11}>
+        <EngineArk facility={deco('earth_engine')} color="#bfe8ff" cinematic />
+      </group>
+    </SurfacePlaced>
   )
 }
 
@@ -591,6 +609,7 @@ export default function EarthScene() {
               {/* 《流浪地球》式万机喷流场：陆地上密布的蓝白光柱（单 Points draw call） */}
               <EnginePlumeField radius={R} />
               <SurfaceEngines />
+              <IgnitionHeroEngine />
               <SteeringChain />
             </Suspense>
             <Suspense fallback={null}>
