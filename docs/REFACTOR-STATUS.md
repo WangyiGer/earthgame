@@ -388,3 +388,11 @@
 - `scripts/visual/capture.mjs`：`openPage` 统一给 URL 追加 `?nolock=1`（复用 `src/lib/pointerLockNoLock.ts` 内存态 Pointer Lock），避免无头窗口锁宿主机光标及 Pointer Lock 被拒触发「模拟已暂停」遮罩；重跑 `luna` 预设 `errors=0 warnings=0`，`luna.jpg` 不再被暂停层遮挡。
 - 全量预设验证：`title / port / polar / earth / ignition / luna / frozen-city / station / elevator` 共 9 个预设全部跑通、`errors=0`（`station` 116.5s，`elevator` 84.1s 并成功到站切空间站），`screenshots/visual/` 产出 12 张基线图 + `summary.json`。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 4 续：港区太空电梯天梯缆索（2026-12-18）
+
+- 问题：港区冰封海岸已有气闸楼（`port-ark-airlock`）、雪檐和冰原，但气闸楼顶空无一物——电影里「一根天梯直插天空」的太空电梯母题在地面场景缺席，港区看起来只像普通机场。
+- 新增 `src/three/port/ElevatorTether.tsx`：从气闸楼顶梁中央 `(0, 9.35, -11.5)` 升起 380m 细亮缆索（半径 0.022→0.055，屏幕约 1–3px），外套低透明度加法能量鞘（0.09→0.2，opacity 0.10）、锚具箍 + 发光环，以及一颗沿缆索缓慢攀升的柔边轿厢光点（`useFrame` 单程约 26s，正弦渐隐、`glowTex` 卸载释放）；全部 `raycast={() => null}`，不带碰撞、不影响乘梯/交互探针。
+- 挂载：`PortScene.tsx` 在 `<EarthPortIsland full />` 之后条件常驻 `<ElevatorTether />`；仅港区独立视图生效，地球宏观/空间站零开销。
+- 无头验收：`node scripts/visual/capture.mjs port` `errors=0 warnings=0`；`screenshots/visual/port.jpg` 中气闸楼顶雪檐上方出现一根冷白细缆直穿夜空至画面上缘，带淡青能量晕，与左侧点火塔/雪地形成电影《流浪地球》式「地面基站 + 天梯」轮廓。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

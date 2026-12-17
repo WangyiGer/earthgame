@@ -12,6 +12,7 @@
 import { Suspense, useEffect } from 'react'
 import EarthPortIsland from './EarthPortIsland'
 import PortConstruction from './port/PortConstruction'
+import ElevatorTether from './port/ElevatorTether'
 import { SUN_POSITION } from './earth/EarthSun'
 import FirstPersonController from './FirstPersonController'
 import { useGame } from '../store/useStore'
@@ -62,6 +63,7 @@ export default function PortScene() {
       <Suspense fallback={null}>
         {/* §304 港区视图恢复完整外观：全部静态建筑（GLB）+ UEG 基地核心区；地球宏观场景仍按 §275 精简 */}
         <EarthPortIsland full />
+        <ElevatorTether />
         <PortConstruction />
       </Suspense>
       {/* 港区步行：area='port'，出生点岛心，E 触发发射/升降梯/施工（按 playerMode 激活） */}
