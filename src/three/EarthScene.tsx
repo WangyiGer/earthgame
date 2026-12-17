@@ -84,7 +84,7 @@ function EarthBody({
     [sunDirUniform],
   )
   const [dayMap, nightMap, cloudMap, cloudAlpha, normalMap, roughMap, bumpMap] = useTexture([
-    T('earth-day-4k-hi.jpg'),
+    T('earth-day-frozen-4k.jpg'),
     T('earth-night-4k-hi.jpg'),
     T('earth-clouds-4k-hi.jpg'),
     T('earth-clouds-alpha-2k.png'),
@@ -142,7 +142,7 @@ function EarthBody({
       >
         <sphereGeometry args={[R, 128, 96]} />
         <meshStandardMaterial
-          color="#b9d5ec"
+          color="#cfe2f2"
           map={dayMap}
           normalMap={normalMap}
           normalScale={new THREE.Vector2(0.62, 0.62)}

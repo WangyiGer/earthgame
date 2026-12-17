@@ -186,6 +186,85 @@ function HeroShotRig() {
   return null
 }
 
+/**
+ * 地球抵达运镜「深空推近」
+ * ----------------------------------------------------------------
+ * 每次切到地球宏观视图（SceneCanvas 以 key="earth" 重新挂载）时播放一次：
+ * 相机从深空远景（长焦 fov 34）平滑推近到默认俯瞰机位 (0,15,46) / fov 50，
+ * 让万机喷流地球在画面里由小变大"迎面而来"。期间借 cinematicCamera 旗标让
+ * OrbitControls / FocusCameraRig 停手；播完自动交还并恢复 fov=50。
+ * 只在 started && ORBIT && 非第一人称 && 无电影演出时触发。
+ */
+const EARTH_ARRIVE_FROM = new THREE.Vector3(0, 46, 128)
+const EARTH_ARRIVE_TO = new THREE.Vector3(0, 15, 46)
+const EARTH_ARRIVE_SECONDS = 3.2
+const EARTH_ARRIVE_FOV_FROM = 34
+const EARTH_ARRIVE_FOV_TO = 50
+function EarthArrivalRig({ enabled }: { enabled: boolean }) {
+  const camera = useThree((s) => s.camera)
+  const scene = useThree((s) => s.scene)
+  const played = useRef(false)
+  const done = useRef(false)
+  const owned = useRef(false)
+  const startAt = useRef(0)
+  const alive = useRef(enabled)
+  alive.current = enabled
+
+  // 归还相机所有权：只在确实由本 rig 拉起 cinematicCamera 且无别的电影演出接管时才清
+  const release = () => {
+    if (!owned.current) return
+    owned.current = false
+    const s = useGame.getState()
+    if (s.cinematicCamera && !s.cinematic) s.setCinematicCamera(false)
+  }
+
+  useEffect(() => {
+    if (!enabled || played.current || done.current) return
+    const st = useGame.getState()
+    // 别的电影演出正在接管相机：让位，不抢
+    if (st.cinematicCamera || st.cinematic) return
+    played.current = true
+    done.current = false
+    owned.current = true
+    startAt.current = performance.now()
+    st.setCinematicCamera(true)
+    if (camera.parent !== scene) scene.attach(camera)
+    camera.position.copy(EARTH_ARRIVE_FROM)
+    const cam = camera as THREE.PerspectiveCamera
+    cam.fov = EARTH_ARRIVE_FOV_FROM
+    cam.updateProjectionMatrix()
+    camera.lookAt(0, 0, 0)
+    return () => {
+      // StrictMode 双挂载时允许重播；未播完就卸载/条件失效则归还相机
+      played.current = false
+      release()
+    }
+  }, [enabled, camera, scene])
+
+  useFrame(() => {
+    if (!played.current || done.current) return
+    if (!alive.current) {
+      done.current = true
+      release()
+      return
+    }
+    const t = Math.min(1, (performance.now() - startAt.current) / 1000 / EARTH_ARRIVE_SECONDS)
+    // easeInOutCubic：起步缓、中段快、收尾稳
+    const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+    camera.position.lerpVectors(EARTH_ARRIVE_FROM, EARTH_ARRIVE_TO, e)
+    camera.lookAt(0, 0, 0)
+    const cam = camera as THREE.PerspectiveCamera
+    cam.fov = THREE.MathUtils.lerp(EARTH_ARRIVE_FOV_FROM, EARTH_ARRIVE_FOV_TO, e)
+    cam.updateProjectionMatrix()
+    camera.updateMatrixWorld(true)
+    if (t >= 1) {
+      done.current = true
+      release()
+    }
+  })
+  return null
+}
+
 /** Canvas 外的加载提示（普通 DOM，避免 drei Html/Loader 的 portal 卸载竞争） */
 function LoadingOverlay() {
   const { active } = useProgress()
@@ -486,6 +565,12 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
         <DevFreeCamera />
         {/* §166 Hero Shot：月面抬头见地球（经 cinematicCamera 旗标互斥） */}
         <HeroShotRig />
+        {/* 地球抵达运镜：切到地球宏观视图时深空推近一次 */}
+        <EarthArrivalRig
+          enabled={
+            planet === 'earth' && started && view === 'game' && gameState !== 'CINEMATIC' && gameState !== 'SCENE_TRANSITION'
+          }
+        />
         <SceneGestureInput />
         {macro ? (
           <>

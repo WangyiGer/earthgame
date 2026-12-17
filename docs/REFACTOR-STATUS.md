@@ -49,3 +49,5 @@
 - `npx vitest run`：21 文件 229 passed
 - `npx vite build`：通过（约 18s）
 - 无头 Chromium 启动屏：0 console error，`data-testid` 三项均存在，截图 `screenshots/refactor-start.jpg`
+- 冰封地球：新增 `public/textures/earth-day-frozen-4k.jpg`（由 4K 昼面贴图经大陆/冰盖掩码 + 亮度 LUT 重调色：冰封海洋淡蓝、大陆积雪冷灰蓝），`EarthBody` 换用该贴图并把材质底色调到 `#cfe2f2`；月面 `EarthSky` 同步换冰封贴图并下调自发光强度 1.2→0.86，保证两处地球外观一致。
+- 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。

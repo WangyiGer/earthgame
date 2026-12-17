@@ -82,7 +82,7 @@ export default function EarthSky() {
   }, [firstIgnition])
 
   const [dayMap, nightMap, cloudMap, cloudAlpha] = useTexture([
-    T('earth-day-4k-hi.jpg'),
+    T('earth-day-frozen-4k.jpg'),
     T('earth-night-4k-hi.jpg'),
     T('earth-clouds-4k-hi.jpg'),
     T('earth-clouds-alpha-2k.png'),
@@ -146,7 +146,7 @@ export default function EarthSky() {
             map={dayMap}
             emissiveMap={dayMap}
             emissive={new THREE.Color('#ffffff')}
-            emissiveIntensity={1.2}
+            emissiveIntensity={0.86}
             roughness={1}
             metalness={0}
             toneMapped={false}
