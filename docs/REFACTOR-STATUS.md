@@ -296,3 +296,9 @@
 - `PortVegetation.tsx`：雪丘半球网格 12×8 / 10×6 → 20×12 / 18×10，雪包高度 0.24–0.48 → 0.20–0.40，轮廓由多边形扁盘变圆润；雪床霜草密度减半（170/130→84/64，外缘 90→34），叶片加宽（基 0.045→0.085、尖 0.009→0.02）并由深蓝尖刺改为带微弱自发光（`#a9c2d6` × 0.22）的霜白冰茎，颜色提亮。
 - 无头验收 `shot-port-check.mjs`：`errors=0`、`screenshots/refactor-port.jpg` 更新——前景雪包边缘顺滑，霜草由蓝刺变霜白短茎。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 7 收口：清理过期 E2E 用例 + 新增可运行冒烟用例（2026-12-18）
+
+- 删除 5 条已过期 E2E（`debug-darkness` / `debug-grid` / `debug-probes` / `station-interior` / `elevator-earth-station`：依赖已下线的地球地表 FPS、旧气闸坐标 x≈-9.3 与旧 `__elevatorDoorPos` 钩子）及运行残留 `e2e/screenshots/`。
+- 新增 `e2e/smoke.spec.ts`：无头 Edge（SwiftShader）打开启动页 → `start-panel` 可见 → 点击「开始远征」→ `started=true` → `canvas` 可见 → 控制台 0 error；`npx playwright test` 1 passed（43.2s）。
+- 门禁：`tsc -b` 0 错、`vitest` 234 passed、`vite build` 通过。
