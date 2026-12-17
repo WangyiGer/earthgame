@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
+import { useShallow } from 'zustand/react/shallow'
 import { useGame } from '../store/useStore'
 import { BUILDING_MAP, LUNA_HALF, SHIP_CREDITS_PER_HE3, SHIP_TRAVEL_DAYS } from '../game/constants'
 import { isDaytime } from '../game/engine'
@@ -36,7 +37,17 @@ const Row = ({ k, v, color }: { k: string; v: string; color?: string }) => (
 )
 
 export default function CornerPanels() {
-  const { planet, phases, earthSpin, facilities, shipments, shipBuffer, buildQueue } = useGame()
+  const { planet, phases, earthSpin, facilities, shipments, shipBuffer, buildQueue } = useGame(
+    useShallow((s) => ({
+      planet: s.planet,
+      phases: s.phases,
+      earthSpin: s.earthSpin,
+      facilities: s.facilities,
+      shipments: s.shipments,
+      shipBuffer: s.shipBuffer,
+      buildQueue: s.buildQueue,
+    })),
+  )
   const [expanded, setExpanded] = useState(false)
   const phase = phases[planet]
   const daytime = isDaytime(planet, phase)

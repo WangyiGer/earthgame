@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
@@ -319,12 +320,14 @@ function GlobalScene() {
 /** 启航结局（F3）：加速闪光 → 星空后掠 → 淡出黑屏 → 项目标题 */
 function DepartureScene() {
   const phase = useGame((s) => s.cinematicPhase)
-  const state = useGame()
+  const { facilities, day, he3Shipped } = useGame(
+    useShallow((s) => ({ facilities: s.facilities, day: s.day, he3Shipped: s.stats.he3Shipped })),
+  )
   const continueSandbox = useGame((s) => s.continueSandbox)
   const backToTitle = useGame((s) => s.backToTitle)
   const endCinematic = useGame((s) => s.endCinematic)
 
-  const engines = state.facilities.filter((f) => f.defId === 'earth_engine' && isCompleted(f)).length
+  const engines = facilities.filter((f) => f.defId === 'earth_engine' && isCompleted(f)).length
   const black = phase >= 2
   const title = phase >= 3
 
@@ -405,9 +408,9 @@ function DepartureScene() {
             <div className="mt-4 flex items-center gap-4 font-mono-num text-xs tracking-[0.2em] text-ink-muted">
               <span>行星发动机 {engines} 座</span>
               <span className="text-[#3d5b6b]">|</span>
-              <span>战役用时 {Math.floor(state.day)} 天</span>
+              <span>战役用时 {Math.floor(day)} 天</span>
               <span className="text-[#3d5b6b]">|</span>
-              <span>累计货运 {Math.floor(state.stats.he3Shipped)} t</span>
+              <span>累计货运 {Math.floor(he3Shipped)} t</span>
             </div>
 
             {/* §173 片尾字幕：角色归宿（结局DoD「角色归宿+片尾字幕」） */}

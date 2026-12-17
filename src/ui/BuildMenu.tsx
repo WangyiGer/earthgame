@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
+import { useShallow } from 'zustand/react/shallow'
 import { useGame } from '../store/useStore'
 import { missionView } from '../game/objectives'
 import { BUILDINGS, CATEGORY_LABEL, TECH_DEFS, TIER_LABEL } from '../game/constants'
@@ -8,19 +9,40 @@ import { adjacencyHint } from '../game/synergy'
 import { LOG_FULL_RADIUS, RELAY_EXTEND } from '../game/logistics'
 import { creditShortfall } from './hudHelpers'
 import type { BuildingDef, Tier } from '../game/types'
+import { Icon } from './icons'
+import { Button, Panel, SectionLabel, Tag, cx } from './primitives'
 
-const tierColor = ['#8fb8cc', '#35e0ff', '#ffd9a0']
+const TIER_META: Record<Tier, { text: string; dot: string }> = {
+  0: { text: 'text-ink-muted', dot: 'bg-ink-muted' },
+  1: { text: 'text-accent', dot: 'bg-accent' },
+  2: { text: 'text-gold', dot: 'bg-gold' },
+}
 
 function CostLine({ def }: { def: BuildingDef }) {
   const parts: string[] = []
   if (def.cost.credits) parts.push(`₵${def.cost.credits}`)
   if (def.cost.alloy) parts.push(`合金${def.cost.alloy}`)
   if (def.cost.components) parts.push(`组件${def.cost.components}`)
-  return <span className="text-xs text-gold font-mono-num">{parts.join(' · ')}</span>
+  return <span className="font-mono-num text-xs text-gold">{parts.join(' · ')}</span>
 }
 
+/**
+ * 建造菜单（重构阶段 3）
+ * · useShallow 细选状态，原语 Panel / Button / SectionLabel / Tag / Stat + SVG Icon
+ * · 去掉 hex 字面色（#ffb545 等）改走语义 token；字符图标 ⬡ / ◈ 换成 Icon
+ * · 保留 e2e 契约：build-menu-collapsed / build-menu-toggle / build-mission-guide /
+ *   build-synergy-hint / build-logistics-hint / data-walk-hide / 按钮文本「收起 B」
+ */
 export default function BuildMenu() {
-  const { planet, chapter, buildDefId, setBuildDef, techTree } = useGame()
+  const { planet, chapter, buildDefId, setBuildDef, techTree } = useGame(
+    useShallow((s) => ({
+      planet: s.planet,
+      chapter: s.chapter,
+      buildDefId: s.buildDefId,
+      setBuildDef: s.setBuildDef,
+      techTree: s.techTree,
+    })),
+  )
   const [collapsed, setCollapsed] = useState(false)
   // T2-18 新手引导：当前章节第一个未完成检查点的推荐建筑 → 高亮 + 「任务」角标
   const currentMission = (() => {
@@ -59,6 +81,25 @@ export default function BuildMenu() {
   const tiers: Tier[] = [0, 1, 2]
   const selectedName = list.find((b) => b.id === buildDefId)?.name
 
+  const extraHints = buildDefId ? (
+    <>
+      {adjacencyHint(buildDefId) && (
+        <div data-testid="build-synergy-hint" className="mt-1 flex items-start gap-1.5 text-ok">
+          <Icon name="target" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{adjacencyHint(buildDefId)}</span>
+        </div>
+      )}
+      {buildDefId === 'luna_relay' && (
+        <div data-testid="build-logistics-hint" className="mt-1 flex items-start gap-1.5 text-ok">
+          <Icon name="target" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            货运中继：加速器满吞吐半径 {LOG_FULL_RADIUS}→{LOG_FULL_RADIUS + RELAY_EXTEND} 格；远址弹射不再衰减
+          </span>
+        </div>
+      )}
+    </>
+  ) : null
+
   if (collapsed) {
     return (
       <motion.div
@@ -73,24 +114,18 @@ export default function BuildMenu() {
           data-testid="build-menu-toggle"
           aria-expanded="false"
           onClick={() => setCollapsed(false)}
-          className="holo-panel holo-cut flex w-full items-center gap-2 px-3 py-2.5 text-left"
+          className="holo-panel holo-cut flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:border-accent/35"
         >
-          <span className="text-[13px] font-bold text-ink">建造菜单</span>
+          <Icon name="build" className="h-4 w-4 shrink-0 text-accent-2" />
+          <span className="text-[13px] font-bold tracking-[0.08em] text-ink">建造菜单</span>
           <span className="rounded border border-accent/27 px-1.5 py-0.5 font-mono-num text-xs text-accent-2">B</span>
           <span className="ml-auto truncate text-xs text-gold">{selectedName ?? '展开'}</span>
         </button>
         {buildDefId && (
-          <div className="holo-panel mt-1.5 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+          <Panel cut className="mt-1.5 px-3 py-2 text-xs leading-relaxed text-ink-muted">
             <div className="text-ink">点击地面放置 · 右键 / ESC 取消</div>
-            {adjacencyHint(buildDefId) && (
-              <div data-testid="build-synergy-hint" className="mt-1 text-ok">⬡ {adjacencyHint(buildDefId)}</div>
-            )}
-            {buildDefId === 'luna_relay' && (
-              <div data-testid="build-logistics-hint" className="mt-1 text-ok">
-                ⬡ 货运中继：加速器满吞吐半径 {LOG_FULL_RADIUS}→{LOG_FULL_RADIUS + RELAY_EXTEND} 格；远址弹射不再衰减
-              </div>
-            )}
-          </div>
+            {extraHints}
+          </Panel>
         )}
       </motion.div>
     )
@@ -102,127 +137,141 @@ export default function BuildMenu() {
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.5, delay: 0.15 }}
       data-walk-hide
-      className="absolute left-4 top-[104px] bottom-[96px] z-20 w-[var(--panel-w)] holo-panel holo-corner holo-cut scanlines holo-boot flex flex-col max-lg:left-2 max-lg:top-[88px] max-lg:bottom-[88px] max-md:max-h-[46vh] max-md:bottom-auto"
+      className="absolute left-4 top-[104px] bottom-[96px] z-20 w-[var(--panel-w)] max-lg:left-2 max-lg:top-[88px] max-lg:bottom-[88px] max-md:max-h-[46vh] max-md:bottom-auto"
     >
-      <div className="border-b border-accent/13 px-3 pb-2 pt-2.5">
-        <div className="flex items-center gap-2">
-          <div className="holo-title-block pb-1.5">
-            <div className="holo-title">建造菜单 · CONSTRUCTION</div>
+      <Panel
+        cut
+        corner
+        scanlines
+        className="holo-boot flex h-full flex-col max-md:max-h-[46vh]"
+      >
+        <div className="border-b border-line/70 px-3 pb-2 pt-2.5">
+          <div className="flex items-center gap-2">
+            <SectionLabel hint="CONSTRUCTION" className="flex-1">建造菜单</SectionLabel>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="build-menu-toggle"
+              aria-expanded="true"
+              onClick={() => setCollapsed(true)}
+              title="收起建造菜单（B）"
+              className="ml-auto px-2"
+            >
+              收起 B
+            </Button>
           </div>
-          <button
-            type="button"
-            data-testid="build-menu-toggle"
-            aria-expanded="true"
-            onClick={() => setCollapsed(true)}
-            className="holo-btn ml-auto rounded px-2 py-0.5 text-xs"
-            title="收起建造菜单（B）"
+          <div className="mt-1.5 flex items-center justify-between text-xs text-ink-faint">
+            <span className="flex items-center gap-1.5">
+              <Icon name={planet === 'luna' ? 'moon' : 'earth'} className="h-3.5 w-3.5" />
+              {planet === 'luna' ? '月球 LUNA 前哨' : '地球 EARTH 母星'}
+            </span>
+            <span className="font-mono-num tracking-[0.18em] text-amber">UEG·APPROVED</span>
+          </div>
+        </div>
+
+        {currentMission && (
+          <div
+            data-testid="build-mission-guide"
+            className="mx-2 mt-2 rounded border border-amber/40 bg-amber/8 px-2.5 py-1.5"
           >
-            收起 B
-          </button>
-        </div>
-        <div className="text-xs text-ink-faint mt-1.5 flex items-center justify-between">
-          <span>{planet === 'luna' ? '月球 LUNA 前哨' : '地球 EARTH 母星'}</span>
-          <span className="num-glow text-amber text-xs tracking-[0.2em]">UEG·APPROVED</span>
-        </div>
-      </div>
-
-      {currentMission && (
-        <div data-testid="build-mission-guide" className="mx-2 mt-2 rounded border border-[#ffb545]/40 bg-[#ffb545]/8 px-2.5 py-1.5">
-          <div className="text-xs font-bold tracking-[0.14em] text-[#ffb545]">◈ 当前任务 · {currentMission.title}</div>
-          <div className="mt-1 text-xs leading-snug text-[#e2cba2]">{currentMission.hint}</div>
-        </div>
-      )}
-      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 space-y-3">
-        {tiers.map((tier) => {
-          const items = list.filter((b) => b.tier === tier)
-          if (!items.length) return null
-          return (
-            <div key={tier}>
-              <div className="text-xs tracking-[0.3em] px-1 mb-1 flex items-center gap-1.5" style={{ color: tierColor[tier] }}>
-                <span className="inline-block w-1.5 h-1.5 rotate-45" style={{ background: tierColor[tier], boxShadow: `0 0 6px ${tierColor[tier]}` }} />
-                {TIER_LABEL[tier]}
-              </div>
-              <div className="space-y-1.5">
-                {items.map((b) => {
-                  const check = canBuild(useGame.getState(), b)
-                  const chapterLocked = chapter < b.unlockChapter
-                  const techLocked = !!b.requiresTech && !techTree.unlockedTechs.includes(b.requiresTech)
-                  const locked = chapterLocked || techLocked
-                  const selected = buildDefId === b.id
-                  const disabled = locked || !check.ok
-                  // 热区悬停提示：锁定原因 / 缺口原因（可建时无提示）
-                  const hint = locked
-                    ? chapterLocked
-                      ? `CH.${b.unlockChapter} 解锁`
-                      : `需要科技：${TECH_DEFS[b.requiresTech!].name}`
-                    : check.ok
-                      ? ''
-                      : (creditShortfall(useGame.getState(), b) ?? check.reason ?? '拨款不足')
-                  const recommended = highlightIds.includes(b.id) && !locked
-                  return (
-                    <button
-                      key={b.id}
-                      ref={(el) => { if (recommended && el) recRef.current = el }}
-                      disabled={disabled}
-                      title={hint || (recommended ? '当前章节任务推荐' : undefined)}
-                      onClick={() => {
-                        if (disabled) return
-                        setBuildDef(b.id)
-                        setCollapsed(true)
-                      }}
-                      className={`holo-btn holo-cut w-full text-left rounded px-2.5 py-1.5 ${
-                        recommended ? 'outline outline-1 outline-[#ffb545] bg-[#ffb545]/10' : ''
-                      } ${
-                        selected
-                          ? 'active'
-                          : locked
-                            ? 'holo-btn-locked'
-                            : check.ok
-                              ? 'holo-btn-ready'
-                              : 'holo-btn-need'
-                      }`}
-                      style={selected ? { boxShadow: 'inset 3px 0 0 rgba(255,106,26,0.9), 0 0 14px rgba(53,224,255,0.55)' } : undefined}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-bold tracking-wide">{b.name}</span>
-                        <span className="shrink-0 text-xs text-[#89b5cc]">{CATEGORY_LABEL[b.category]}</span>
-                      </div>
-                      <div className="flex items-center justify-between mt-1">
-                        <CostLine def={b} />
-                        <span className="text-xs text-[#7fa3b8] font-mono-num text-right">
-                          {chapterLocked
-                            ? `CH.${b.unlockChapter} 解锁`
-                            : techLocked
-                              ? `需要科技：${TECH_DEFS[b.requiresTech!].name}`
-                              : b.power < 0
-                                ? `${-b.power}MW`
-                                : b.power
-                                  ? `${b.power}MW`
-                                  : '—'}
-                        </span>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="flex items-center gap-1.5 text-xs font-bold tracking-[0.12em] text-amber">
+              <Icon name="target" className="h-3.5 w-3.5 shrink-0" />
+              当前任务 · {currentMission.title}
             </div>
-          )
-        })}
-      </div>
+            <div className="mt-1 text-xs leading-snug text-gold-2/80">{currentMission.hint}</div>
+          </div>
+        )}
 
-      <div className="px-3 py-2 border-t border-accent/13 text-xs text-ink-faint leading-relaxed">
-        {buildDefId ? '点击场景地面放置 · 再次点击菜单取消' : '选择建筑后在月面/地表点击放置'}
-        {buildDefId && adjacencyHint(buildDefId) && (
-          <div data-testid="build-synergy-hint" className="mt-1 text-ok">
-            ⬡ {adjacencyHint(buildDefId)}
-          </div>
-        )}
-        {buildDefId === 'luna_relay' && (
-          <div data-testid="build-logistics-hint" className="mt-1 text-ok">
-            ⬡ 货运中继：加速器满吞吐半径 {LOG_FULL_RADIUS}→{LOG_FULL_RADIUS + RELAY_EXTEND} 格；远址弹射不再衰减
-          </div>
-        )}
-      </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2 py-2">
+          {tiers.map((tier) => {
+            const items = list.filter((b) => b.tier === tier)
+            if (!items.length) return null
+            const meta = TIER_META[tier]
+            return (
+              <div key={tier}>
+                <div className={cx('mb-1 flex items-center gap-1.5 px-1 text-xs tracking-[0.22em]', meta.text)}>
+                  <span className={cx('inline-block h-1.5 w-1.5 rotate-45', meta.dot)} />
+                  {TIER_LABEL[tier]}
+                </div>
+                <div className="space-y-1.5">
+                  {items.map((b) => {
+                    const check = canBuild(useGame.getState(), b)
+                    const chapterLocked = chapter < b.unlockChapter
+                    const techLocked = !!b.requiresTech && !techTree.unlockedTechs.includes(b.requiresTech)
+                    const locked = chapterLocked || techLocked
+                    const selected = buildDefId === b.id
+                    const disabled = locked || !check.ok
+                    // 热区悬停提示：锁定原因 / 缺口原因（可建时无提示）
+                    const hint = locked
+                      ? chapterLocked
+                        ? `CH.${b.unlockChapter} 解锁`
+                        : `需要科技：${TECH_DEFS[b.requiresTech!].name}`
+                      : check.ok
+                        ? ''
+                        : (creditShortfall(useGame.getState(), b) ?? check.reason ?? '拨款不足')
+                    const recommended = highlightIds.includes(b.id) && !locked
+                    return (
+                      <button
+                        key={b.id}
+                        ref={(el) => {
+                          if (recommended && el) recRef.current = el
+                        }}
+                        disabled={disabled}
+                        title={hint || (recommended ? '当前章节任务推荐' : undefined)}
+                        onClick={() => {
+                          if (disabled) return
+                          setBuildDef(b.id)
+                          setCollapsed(true)
+                        }}
+                        className={cx(
+                          'holo-btn holo-cut w-full rounded px-2.5 py-1.5 text-left',
+                          recommended && 'bg-amber/10 outline outline-1 outline-amber',
+                          selected ? 'active' : locked ? 'holo-btn-locked' : check.ok ? 'holo-btn-ready' : 'holo-btn-need',
+                        )}
+                        style={
+                          selected
+                            ? { boxShadow: 'inset 3px 0 0 rgba(255,106,26,0.9), 0 0 14px rgba(53,224,255,0.55)' }
+                            : undefined
+                        }
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-bold tracking-wide">{b.name}</span>
+                          <span className="shrink-0 text-xs text-ink-muted">{CATEGORY_LABEL[b.category]}</span>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <CostLine def={b} />
+                          <span className="shrink-0 text-right font-mono-num text-xs text-ink-faint">
+                            {chapterLocked
+                              ? `CH.${b.unlockChapter} 解锁`
+                              : techLocked
+                                ? `需要科技：${TECH_DEFS[b.requiresTech!].name}`
+                                : b.power < 0
+                                  ? `${-b.power}MW`
+                                  : b.power
+                                    ? `${b.power}MW`
+                                    : '—'}
+                          </span>
+                        </div>
+                        {recommended && (
+                          <Tag tone="warn" className="mt-1.5">
+                            <Icon name="sparkle" className="h-3 w-3" />
+                            推荐
+                          </Tag>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        <div className="border-t border-line/70 px-3 py-2 text-xs leading-relaxed text-ink-faint">
+          {buildDefId ? '点击场景地面放置 · 再次点击菜单取消' : '选择建筑后在月面/地表点击放置'}
+          {extraHints}
+        </div>
+      </Panel>
     </motion.div>
   )
 }

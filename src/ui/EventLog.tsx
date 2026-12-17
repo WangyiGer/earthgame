@@ -1,18 +1,31 @@
 import { useMemo } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { useShallow } from 'zustand/react/shallow'
 import { useGame } from '../store/useStore'
 import { EVENT_MAP } from '../game/events'
+import { Icon } from './icons'
+import { Button, Panel, Tag, cx } from './primitives'
 
+/** 危险等级 → 语义色（CSS 变量，随设计系统 token 走） */
 const SEVERITY_COLOR: Record<string, string> = {
-  low: '#7cc8ff',
-  mid: '#ffb066',
-  high: '#ff9a9a',
+  low: 'var(--color-accent-2)',
+  mid: 'var(--color-amber)',
+  high: 'var(--color-danger)',
 }
 
-/** 事件日志面板：可折叠，分级筛选，时间倒序 */
+/**
+ * 事件日志面板（重构阶段 3）：可折叠，时间倒序，分级筛选。
+ * 保留 e2e 契约：data-testid="event-log" / "event-log-close"。
+ */
 export default function EventLog({ onClose }: { onClose?: () => void }) {
-  const state = useGame()
-  const { log, activeEvents, eventWarnings, day } = state
+  const { log, activeEvents, eventWarnings, day } = useGame(
+    useShallow((s) => ({
+      log: s.log,
+      activeEvents: s.activeEvents,
+      eventWarnings: s.eventWarnings,
+      day: s.day,
+    })),
+  )
 
   // 合并 activeEvents + eventWarnings + log 到统一条目
   const entries = useMemo(() => {
@@ -47,7 +60,7 @@ export default function EventLog({ onClose }: { onClose?: () => void }) {
         items.push({
           id: `warn-${w.id}-${w.atDay}`,
           time: w.atDay,
-          text: `⚠ 预警：${def.name} 将在 ${def.warnDays.toFixed(1)}d 后抵达`,
+          text: `预警：${def.name} 将在 ${def.warnDays.toFixed(1)}d 后抵达`,
           level: 'warn',
           category: def.category,
           planet: def.planet,
@@ -81,112 +94,108 @@ export default function EventLog({ onClose }: { onClose?: () => void }) {
     <motion.div
       initial={{ y: 8, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      className="holo-panel holo-corner holo-cut scanlines pointer-events-auto fixed bottom-[92px] left-1/2 z-50 w-[min(680px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden border-ok/24"
       data-testid="event-log"
+      className="pointer-events-auto fixed bottom-[92px] left-1/2 z-50 w-[min(680px,calc(100vw-32px))] -translate-x-1/2"
     >
-      {/* 头部 */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-ok/12">
-        <div className="flex items-center gap-2">
-          <span className="rounded-sm border border-ok/33 bg-ok/7 px-1.5 py-[1px] font-mono-num text-xs font-bold tracking-widest text-ok">
-            EVENT LOG
-          </span>
-          <span className="text-[12px] font-bold tracking-[0.1em] text-white">事件记录</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="font-mono-num text-xs text-ok">{entries.length}</span>
+      <Panel cut corner scanlines className="overflow-hidden">
+        {/* 头部 */}
+        <div className="flex items-center justify-between border-b border-line/70 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <Icon name="info" className="h-3.5 w-3.5 text-ok" />
+            <span className="text-[13px] font-bold tracking-[0.1em] text-ink">事件记录</span>
+            <Tag tone="ok">{entries.length}</Tag>
+          </div>
           {onClose && (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="ghost"
               data-testid="event-log-close"
               onClick={onClose}
-              className="holo-btn rounded px-2 py-0.5 text-xs"
               aria-label="关闭事件记录"
+              className="px-2"
             >
-              收起 ▾
-            </button>
+              收起
+              <Icon name="chevron-down" className="h-3.5 w-3.5" />
+            </Button>
           )}
         </div>
-      </div>
 
-      {/* 列表 */}
-      <AnimatePresence initial={false}>
-        <motion.div
-          key="list"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="max-h-[300px] overflow-y-auto p-2 space-y-1"
-        >
-          {entries.map((e) => {
-            const color = SEVERITY_COLOR[e.level === 'event' ? 'mid' : e.level] ?? '#ffb066'
-            const age = day - e.time
-            const ageText = age <= 0 ? '此刻' : `${age.toFixed(1)}d 前`
+        {/* 列表 */}
+        <AnimatePresence initial={false}>
+          <motion.div
+            key="list"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="max-h-[300px] space-y-1 overflow-y-auto p-2"
+          >
+            {entries.map((e) => {
+              const color = SEVERITY_COLOR[e.level === 'event' ? 'mid' : e.level] ?? 'var(--color-amber)'
+              const age = day - e.time
+              const ageText = age <= 0 ? '此刻' : `${age.toFixed(1)}d 前`
 
-            return (
-              <motion.div
-                key={e.id}
-                initial={{ opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 12 }}
-                transition={{ duration: 0.15, delay: 0.02 }}
-                className="flex items-start gap-2 rounded-sm px-2 py-1.5 bg-black/30 border border-transparent hover:border-accent/20 transition-colors"
-              >
-                <div className="flex-shrink-0 mt-[1px]">
-                  <span
-                    className={`inline-block w-[8px] h-[8px] rounded-full font-mono-num text-[7px] leading-none`}
-                    style={{
-                      background: color,
-                      boxShadow: `0 0 6px ${color}`,
-                      border: e.level === 'warn' ? '2px solid #ffb066' : 'none',
-                    }}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
+              return (
+                <motion.div
+                  key={e.id}
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 12 }}
+                  transition={{ duration: 0.15, delay: 0.02 }}
+                  className="flex items-start gap-2 rounded-sm border border-transparent bg-black/30 px-2 py-1.5 transition-colors hover:border-accent/20"
+                >
+                  <span className="mt-[5px] flex-shrink-0">
                     <span
-                      className={`truncate text-xs ${
-                        e.level === 'event' ? 'text-gold' :
-                        e.level === 'warn' ? 'text-amber' : 'text-ink-2'
-                      }`}
-                    >
-                      {e.text}
-                    </span>
-                    <span className="shrink-0 font-mono-num text-xs text-ink-faint">{ageText}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span
-                      className={`rounded-sm px-1 py-[1px] font-mono-num text-xs tracking-[0.14em] ${
-                        e.planet === 'luna' ? 'text-[#7cc8ff] border-[#7cc8ff55] bg-[#7cc8ff14]' :
-                        e.planet === 'earth' ? 'text-gold border-gold/33 bg-gold/8' :
-                        'text-violet border-violet/33 bg-violet/8'
-                      }`}
-                    >
-                      {e.planet.toUpperCase()}
-                    </span>
-                    <span
-                      className={`rounded-sm px-1 py-[1px] font-mono-num text-xs tracking-[0.14em] border bg-black/40`}
+                      className={cx('inline-block h-2 w-2 rounded-full')}
                       style={{
-                        color,
-                        borderColor: `${color}55`,
-                        background: `${color}14`,
+                        background: e.level === 'warn' ? 'transparent' : color,
+                        boxShadow: `0 0 6px ${color}`,
+                        border: e.level === 'warn' ? `2px solid ${color}` : 'none',
                       }}
-                    >
-                      {e.category.toUpperCase()}
-                    </span>
-                    {e.level === 'warn' && (
-                      <span className="holo-pulse text-xs text-amber">● 预警中</span>
-                    )}
-                    {e.level === 'event' && (
-                      <span className="text-xs text-ok">● 进行中</span>
-                    )}
+                    />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span
+                        className={cx(
+                          'truncate text-xs',
+                          e.level === 'event' ? 'text-gold' : e.level === 'warn' ? 'text-amber' : 'text-ink-2',
+                        )}
+                      >
+                        {e.text}
+                      </span>
+                      <span className="shrink-0 font-mono-num text-xs text-ink-faint">{ageText}</span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <Tag tone={e.planet === 'luna' ? 'accent' : e.planet === 'earth' ? 'gold' : 'neutral'}>
+                        {e.planet === 'luna' ? '月球' : e.planet === 'earth' ? '地球' : '全局'}
+                      </Tag>
+                      <span
+                        className="rounded-sm border px-1.5 py-0.5 font-mono-num text-xs leading-none tracking-[0.1em]"
+                        style={{ color, borderColor: `${color}55`, background: `${color}14` }}
+                      >
+                        {e.category.toUpperCase()}
+                      </span>
+                      {e.level === 'warn' && (
+                        <span className="holo-pulse flex items-center gap-1 text-xs text-amber">
+                          <span className="h-1 w-1 rounded-full bg-current" />
+                          预警中
+                        </span>
+                      )}
+                      {e.level === 'event' && (
+                        <span className="flex items-center gap-1 text-xs text-ok">
+                          <span className="h-1 w-1 rounded-full bg-current" />
+                          进行中
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </motion.div>
-            )
-          })}
-        </motion.div>
-      </AnimatePresence>
+                </motion.div>
+              )
+            })}
+          </motion.div>
+        </AnimatePresence>
+      </Panel>
     </motion.div>
   )
 }

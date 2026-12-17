@@ -14,15 +14,21 @@
   - `src/ui/icons.tsx`：25 个内联 SVG 图标，取代 emoji/字符图标。
   - `src/ui/primitives/`：`Panel` / `Button` / `SectionLabel` / `ProgressBar` / `Tag` / `Stat`。
   - 全量令牌化：`text-[8..11px]` 443 处 → `text-xs`；hex 工具类 937 处 → 216 处剩余（多为个别强调色）。
-- **阶段 3 · 逐屏重做（进行中）**
+- **阶段 3 · 逐屏重做**
   - `TopBar.tsx`：整文件重写，细粒度 selector（`useShallow`）+ 原语 + 图标。
   - `StartScreen.tsx`：控制台按钮/入口/装载条改用 `Icon` + `ProgressBar`，去除 `▶ ● ○ ▸ ↗` 字符图标，保留 e2e 契约文本与 `data-testid`。
   - `BootOverlay.tsx`：重做为纯 CSS 星空 poster + 三段真实探针步骤条 + 进度线，不写假进度。
-  - 全仓 `useGame()` 整 store 订阅已清零。
+  - `BottomBar.tsx`：重写，`useShallow` 细选 + 分段流速按钮（暂停改 SVG 图标）+ `clock/warning/info` 图标，保留 `event-log-toggle` / `data-walk-hide` 契约。
+  - `BuildMenu.tsx`：重写，`Panel/Button/SectionLabel/Tag` + `build/moon/earth/target/sparkle` 图标，去掉 `#ffb545` 等 hex 与 `⬡ ◈` 字符，保留全部 `data-testid`。
+  - `EventLog.tsx` / `EventStrip.tsx`：重写，`useShallow` 细选，严重度色走 CSS 变量 token，`● ⚠ ◆ 🔥` 改图标/圆点，日志降级为 `Tag` 徽标。
+  - `ObjectivePanel.tsx`：重写，`useShallow` + `ProgressBar`（章节进度/步骤进度）+ `check/chevron/warning/cube` 图标，保留 `objective-toggle` / `stop-window-warning`。
+  - `FacilityPanel.tsx`：重写，`useShallow` + `Panel/Button/ProgressBar` + 图标，保留全部设施操作 `data-testid`。
+  - `CornerPanels.tsx` / `CinematicOverlay.tsx`：整 store 订阅改为 `useShallow` 细选。
+  - 全仓 `useGame()` 整 store 订阅已清零（仅剩一条注释）。
 
 ## 未完成
 
-- 阶段 3 其余屏幕（BottomBar / BuildMenu / FacilityPanel / ObjectivePanel / 事件面板等）的逐屏重做：当前仅完成 token 化，未重排信息层级；剩余字符图标约 23 个文件。
+- 阶段 3 收尾：旧 HUD 组件（`CockpitHud` / `LunaMinimap` / `FacilityAlerts` / `EventLog` 之外的事件组件、角落面板等）仍有零散字符图标与 hex 字面色，未逐一重排；未在步行/指挥两种模式下全量截图对比。
 - 阶段 4：`Models.tsx`（3,254 行）等 3D 文件拆分。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
 - 规划中的 `docs/PRODUCT.md`、`docs/DESIGN.md` 尚未独立成文。
