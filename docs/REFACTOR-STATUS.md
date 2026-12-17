@@ -191,3 +191,17 @@
 ### 验证（2026-12-18）
 - `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
 - 无头 Edge 1600×900（`.tmp/shot-film-earth.mjs`）：`settled pos=(0.00,9.60,34.00) fov=50.0`、`__plumeStats {count:12000,clusters:900}`、r3 `calls 492 / triangles 557476`、`errors=0`；`screenshots/film-earth-hud.jpg` 中轨道环消失、喷流昼侧变冷蓝柔和、远景发动机不再读成圆形图标。
+
+## 电影画面还原 · 阶段 4（部分）：港区远景冰封城市地标群（2026-12-18）
+
+- **地标剪影群**（`src/three/PortEnvironment.tsx` 新增 `FrozenCity`，组名 `port-frozen-city`，31 个 mesh，全 `raycast={() => null}` 不参与碰撞）：
+  - 上海中心式扭转收分塔：18×8×15 阶梯基座 + 积雪檐 + 3 段错位扭转塔身（11→9→7）+ 塔冠 + 雪帽，总高约 84；
+  - 东方明珠式双球塔：15×6 基座 + 下球 r7.2 + 立柱 + 上球 r4.8 + 太空舱 r2.3 + 天线，总高约 85；
+  - 央视门楼式环塔：26×8 基座 + 两座 ±0.12 rad 倾斜塔腿（高 40）+ 顶部悬臂 + 雪帽；
+  - 三座半埋倾斜残楼（不同高度 38/46/52、倾角 -0.34…0.26）+ 4 处冰原雪丘/冰封裙楼（压扁半椭球，亮冷灰 `#aebfcd` 雪材质）；
+  - 全部布置在朝向冷橙晨光的地平线方位（a≈-2.34 rad，r 350–386），吃场景雾自然退成蓝灰剪影，与原有工业天际线/塔吊分层。
+- 远景雪材质独立 `snowMat` 并随 FarSkyline 卸载 dispose。
+
+### 验证（2026-12-18）
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
+- 无头 Edge 1280×720（`.tmp/shot-frozen-city.mjs`，`?view=port` + `__playerTeleport(-48,-50)` + `__playerSetView(0.77,-0.02)`）：`frozenCity=true / meshes=31 / errors=0`；截图 `screenshots/frozen-city-view.jpg` 可见远处高塔、双球塔、倾斜残楼与雪丘在浅色地平线前形成冰封城市剪影。
