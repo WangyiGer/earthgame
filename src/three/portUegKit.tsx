@@ -1,0 +1,397 @@
+/**
+ * UEG 地球基地 · 共享材质与零件：MAT / 警示带贴图 / 标识与旗帜材质 / 泛光灯 / 窗带 / 天线 / 卫星锅 / 探照光束
+ * 自 PortUegBase.tsx 拆出（2026-12-18），对外经 PortUegBase.tsx 统一再导出。
+ */
+
+import { useEffect, useMemo } from 'react'
+import * as THREE from 'three'
+import { BlinkDot } from './models/Greebles'
+
+export const MAT = {
+  concrete: new THREE.MeshStandardMaterial({ color: '#7b837f', roughness: 0.93, metalness: 0.08 }),
+  concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.88, metalness: 0.06 }),
+  concreteDark: new THREE.MeshStandardMaterial({ color: '#535b5a', roughness: 0.94, metalness: 0.08 }),
+  asphalt: new THREE.MeshStandardMaterial({ color: '#343c42', roughness: 0.97, metalness: 0.04 }),
+  steel: new THREE.MeshStandardMaterial({ color: '#39444b', roughness: 0.62, metalness: 0.58 }),
+  steelDark: new THREE.MeshStandardMaterial({ color: '#242d33', roughness: 0.72, metalness: 0.52 }),
+  white: new THREE.MeshStandardMaterial({ color: '#d6d9d1', roughness: 0.7, metalness: 0.16 }),
+  red: new THREE.MeshStandardMaterial({ color: '#a73a2e', roughness: 0.72, metalness: 0.18 }),
+  olive: new THREE.MeshStandardMaterial({ color: '#4b564a', roughness: 0.86, metalness: 0.1 }),
+  glass: new THREE.MeshStandardMaterial({
+    color: '#17313c',
+    roughness: 0.24,
+    metalness: 0.4,
+    emissive: '#0a1c24',
+    emissiveIntensity: 0.3,
+  }),
+  lineYellow: new THREE.MeshBasicMaterial({ color: '#b99b4b', transparent: true, opacity: 0.85 }),
+  lineWhite: new THREE.MeshBasicMaterial({ color: '#cdd4cf', transparent: true, opacity: 0.8 }),
+  glowWarm: new THREE.MeshBasicMaterial({
+    color: '#ffd59a',
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+  glowRed: new THREE.MeshBasicMaterial({
+    color: '#ff4a36',
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+  glowCyan: new THREE.MeshBasicMaterial({
+    color: '#7fe9ff',
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+}
+
+/* ---------------- 共享纹理（懒创建，避免每个建筑重复 canvas） ---------------- */
+
+let hazardTexture: THREE.CanvasTexture | null = null
+
+let hazardMaterial: THREE.MeshStandardMaterial | null = null
+
+export function getHazardMaterial(): THREE.MeshStandardMaterial {
+  if (hazardMaterial) return hazardMaterial
+  if (!hazardTexture) {
+    const c = document.createElement('canvas')
+    c.width = 128
+    c.height = 32
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#d9d9cf'
+    ctx.fillRect(0, 0, 128, 32)
+    ctx.fillStyle = '#a43b2f'
+    for (let x = -16; x < 144; x += 32) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x + 16, 0)
+      ctx.lineTo(x + 32, 32)
+      ctx.lineTo(x + 16, 32)
+      ctx.closePath()
+      ctx.fill()
+    }
+    hazardTexture = new THREE.CanvasTexture(c)
+    hazardTexture.wrapS = hazardTexture.wrapT = THREE.RepeatWrapping
+    hazardTexture.repeat.set(3, 1)
+    hazardTexture.colorSpace = THREE.SRGBColorSpace
+    hazardTexture.anisotropy = 4
+  }
+  hazardMaterial = new THREE.MeshStandardMaterial({
+    map: hazardTexture,
+    roughness: 0.8,
+    metalness: 0.15,
+  })
+  return hazardMaterial
+}
+
+let signTexture: THREE.CanvasTexture | null = null
+
+function getSignTexture(): THREE.CanvasTexture {
+  if (signTexture) return signTexture
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 256
+  const ctx = c.getContext('2d')!
+  ctx.clearRect(0, 0, 1024, 256)
+  ctx.fillStyle = '#e5e8e1'
+  ctx.font = 'bold 116px Arial, sans-serif'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('UEG', 28, 116)
+  ctx.fillStyle = '#ad3b2e'
+  ctx.fillRect(268, 36, 9, 128)
+  ctx.fillStyle = '#e5e8e1'
+  ctx.font = 'bold 48px "Microsoft YaHei", "PingFang SC", sans-serif'
+  ctx.fillText('加蓬联合实验基地', 302, 94)
+  ctx.fillStyle = '#97a4a0'
+  ctx.font = '24px Arial, sans-serif'
+  ctx.fillText('JOINT EXPERIMENTAL BASE  ·  LIBREVILLE', 304, 144)
+  ctx.fillStyle = '#c7a75a'
+  ctx.font = '22px "Microsoft YaHei", sans-serif'
+  ctx.fillText('地球联合政府 · 太空电梯 / 行星发动机一号机', 304, 188)
+  signTexture = new THREE.CanvasTexture(c)
+  signTexture.colorSpace = THREE.SRGBColorSpace
+  signTexture.anisotropy = 8
+  return signTexture
+}
+
+let emblemTexture: THREE.CanvasTexture | null = null
+
+function getEmblemTexture(): THREE.CanvasTexture {
+  if (emblemTexture) return emblemTexture
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 512
+  const ctx = c.getContext('2d')!
+  ctx.clearRect(0, 0, 512, 512)
+  ctx.strokeStyle = '#d9ded4'
+  ctx.lineWidth = 10
+  ctx.beginPath()
+  ctx.arc(256, 256, 190, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.ellipse(256, 256, 190, 74, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.ellipse(256, 256, 74, 190, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(256, 66)
+  ctx.lineTo(256, 446)
+  ctx.moveTo(66, 256)
+  ctx.lineTo(446, 256)
+  ctx.stroke()
+  ctx.fillStyle = '#e5e8e1'
+  ctx.font = 'bold 88px Arial, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('UEG', 256, 256)
+  ctx.font = 'bold 28px "Microsoft YaHei", "PingFang SC", sans-serif'
+  ctx.fillStyle = '#b23e31'
+  ctx.fillText('地球联合政府', 256, 352)
+  emblemTexture = new THREE.CanvasTexture(c)
+  emblemTexture.colorSpace = THREE.SRGBColorSpace
+  emblemTexture.anisotropy = 8
+  return emblemTexture
+}
+
+let flagTexture: THREE.CanvasTexture | null = null
+
+function getFlagTexture(): THREE.CanvasTexture {
+  if (flagTexture) return flagTexture
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 256
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#e7e9e2'
+  ctx.fillRect(0, 0, 512, 256)
+  ctx.fillStyle = '#a93a2e'
+  ctx.fillRect(0, 184, 512, 72)
+  ctx.fillStyle = '#2b3c44'
+  ctx.font = 'bold 96px Arial, sans-serif'
+  ctx.fillText('UEG', 38, 126)
+  ctx.fillStyle = '#2b3c44'
+  ctx.font = 'bold 26px "Microsoft YaHei", "PingFang SC", sans-serif'
+  ctx.fillText('地球联合政府', 300, 92)
+  ctx.fillStyle = '#67756f'
+  ctx.font = '18px Arial, sans-serif'
+  ctx.fillText('UNITED EARTH GOVERNMENT', 302, 126)
+  flagTexture = new THREE.CanvasTexture(c)
+  flagTexture.colorSpace = THREE.SRGBColorSpace
+  flagTexture.anisotropy = 4
+  return flagTexture
+}
+
+export function UegEmblemMaterial() {
+  const tex = useMemo(() => getEmblemTexture(), [])
+  const mat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    [tex],
+  )
+  useEffect(() => () => mat.dispose(), [mat])
+  return <primitive object={mat} attach="material" />
+}
+
+export function FlagMaterial() {
+  const tex = useMemo(() => getFlagTexture(), [])
+  const mat = useMemo(
+    () => new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false }),
+    [tex],
+  )
+  useEffect(() => () => mat.dispose(), [mat])
+  return <primitive object={mat} attach="material" />
+}
+
+export function SignMaterial() {
+  const tex = useMemo(() => getSignTexture(), [])
+  const mat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+    [tex],
+  )
+  useEffect(() => () => mat.dispose(), [mat])
+  return <primitive object={mat} attach="material" />
+}
+
+/* ---------------- 小部件 ---------------- */
+
+export function GlowStrip({
+  position,
+  size,
+  material = MAT.glowWarm,
+}: {
+  position: [number, number, number]
+  size: [number, number, number]
+  material?: THREE.Material
+}) {
+  return (
+    <mesh position={position} material={material} raycast={() => null}>
+      <boxGeometry args={size} />
+    </mesh>
+  )
+}
+
+export function HazardBand({
+  position,
+  size,
+}: {
+  position: [number, number, number]
+  size: [number, number, number]
+}) {
+  const mat = useMemo(() => getHazardMaterial(), [])
+  return (
+    <mesh position={position} material={mat} raycast={() => null}>
+      <boxGeometry args={size} />
+    </mesh>
+  )
+}
+
+export function Floodlight({
+  position,
+  height = 9,
+  light = true,
+}: {
+  position: [number, number, number]
+  height?: number
+  light?: boolean
+}) {
+  return (
+    <group position={position}>
+      <mesh position={[0, height / 2, 0]} castShadow>
+        <cylinderGeometry args={[0.08, 0.14, height, 6]} />
+        <primitive object={MAT.steelDark} attach="material" />
+      </mesh>
+      <mesh position={[0, height + 0.15, 0]} rotation={[0, 0.55, 0]}>
+        <boxGeometry args={[1.2, 0.32, 0.45]} />
+        <primitive object={MAT.steelDark} attach="material" />
+      </mesh>
+      {light && (
+        <mesh position={[0, height + 0.18, 0.24]} rotation={[0, 0.55, 0]} material={MAT.glowWarm} raycast={() => null}>
+          <boxGeometry args={[0.98, 0.1, 0.08]} />
+        </mesh>
+      )}
+      <BlinkDot position={[0, height + 0.36, 0]} color="#ff3b30" size={0.08} speed={2.4} />
+    </group>
+  )
+}
+
+export function WindowStrip({
+  position,
+  size,
+}: {
+  position: [number, number, number]
+  size: [number, number, number]
+}) {
+  return (
+    <mesh position={position} material={MAT.glass} raycast={() => null}>
+      <boxGeometry args={size} />
+    </mesh>
+  )
+}
+
+export function Antenna({
+  position,
+  height = 5,
+}: {
+  position: [number, number, number]
+  height?: number
+}) {
+  return (
+    <group position={position}>
+      <mesh position={[0, height / 2, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.06, 0.1, height, 6]} />
+        <primitive object={MAT.steelDark} attach="material" />
+      </mesh>
+      <mesh position={[0, height * 0.72, 0]} rotation={[0.35, 0, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.35, 0.05, 0.3, 10]} />
+        <primitive object={MAT.steel} attach="material" />
+      </mesh>
+      <BlinkDot position={[0, height, 0]} color="#ff3b30" size={0.1} speed={2.8} />
+    </group>
+  )
+}
+
+export function SatelliteDish({
+  position,
+  radius = 1.2,
+  yaw = 0,
+}: {
+  position: [number, number, number]
+  radius?: number
+  yaw?: number
+}) {
+  return (
+    <group position={position} rotation={[0, yaw, 0]}>
+      <mesh position={[0, 1.1, 0]} rotation={[0, 0, -0.28]} castShadow>
+        <cylinderGeometry args={[0.08, 0.12, 2.2, 6]} />
+        <primitive object={MAT.steelDark} attach="material" />
+      </mesh>
+      <group position={[0, 2.2, 0]} rotation={[-0.45, 0, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} castShadow>
+          <sphereGeometry args={[radius, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color="#d6d9d1" roughness={0.55} metalness={0.25} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, 0.08, 0.9]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.05, 0.05, 1.9, 6]} />
+          <primitive object={MAT.steelDark} attach="material" />
+        </mesh>
+      </group>
+      <BlinkDot position={[0, 3.1, 0]} color="#ff4a36" size={0.1} speed={2.6} />
+    </group>
+  )
+}
+
+export function SearchBeam({
+  position,
+  rotation,
+  height = 20,
+  radius = 2.4,
+  color = '#dff6ff',
+  opacity = 0.07,
+}: {
+  position: [number, number, number]
+  rotation: [number, number, number]
+  height?: number
+  radius?: number
+  color?: string
+  opacity?: number
+}) {
+  return (
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, height / 2, 0]} raycast={() => null}>
+        <cylinderGeometry args={[radius, 0.12, height, 16, 1, true]} />
+        <meshBasicMaterial
+          color={color}
+          transparent
+          opacity={opacity}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </group>
+  )
+}
+
+/* ---------------- 地面：场坪 / 道路 / 七向母题 ---------------- */
+
+export const RADIAL_LINES = Array.from({ length: 7 }, (_, i) => {
+  const a = (i / 7) * Math.PI * 2
+  const r = 7.4
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r, yaw: -a }
+})
