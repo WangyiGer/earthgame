@@ -14,7 +14,7 @@ const ROWS: [string, string][] = [
   ['预警条', '顶部红色/琥珀条 = 突发事件，倒计时与「建议」会提前给出'],
   ['防御', '磁层护盾拦陨石 · 散热塔压发动机过热 · 按建议扩建可减损'],
   ['维修', '受损设施点击后应急维修（合金+信用点），损失不会锁档'],
-  ['开关', '不想被打断？⚙ 系统面板可随时关闭事件（沙盒默认关闭）'],
+  ['开关', '不想被打断？在系统面板可随时关闭事件（沙盒默认关闭）'],
 ]
 
 export default function EventTutorial() {
@@ -57,20 +57,20 @@ export default function EventTutorial() {
   return (
     <div
       data-testid="event-tutorial"
-      className="pointer-events-auto fixed inset-x-0 bottom-32 z-40 mx-auto w-[440px] cursor-pointer rounded-lg border border-[#ff9a6a66] bg-[#1a0c08f2] p-4 backdrop-blur-sm"
+      className="pointer-events-auto fixed inset-x-0 bottom-32 z-40 mx-auto w-[440px] cursor-pointer rounded-lg border border-amber/45 bg-surface/95 p-4 backdrop-blur-sm"
       onClick={close}
     >
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[12px] font-bold tracking-[0.3em] text-amber">EVENT ALERT · 突发事件</span>
-        <span className="text-xs text-[#c99a80]">点击任意处关闭 · 只显示一次</span>
+        <span className="text-xs font-bold tracking-[0.3em] text-amber">EVENT ALERT · 突发事件</span>
+        <span className="text-xs text-gold-2/70">点击任意处关闭 · 只显示一次</span>
       </div>
       <div className="space-y-1.5">
         {ROWS.map(([k, v]) => (
           <div key={k} className="flex items-start gap-2 text-xs">
-            <span className="mt-[1px] min-w-[52px] shrink-0 rounded border border-amber/50 bg-[#2a1608] px-1.5 py-0.5 text-center font-bold text-gold">
+            <span className="mt-[1px] min-w-[52px] shrink-0 rounded border border-amber/50 bg-amber/15 px-1.5 py-0.5 text-center font-bold text-gold">
               {k}
             </span>
-            <span className="text-[#e8d4c4]">{v}</span>
+            <span className="text-gold-2">{v}</span>
           </div>
         ))}
       </div>

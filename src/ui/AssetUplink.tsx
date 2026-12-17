@@ -37,7 +37,7 @@ export default function AssetUplink() {
           <span className="relative grid h-5 w-5 shrink-0 place-items-center">
             <span className="absolute inset-[1px] rounded-full border border-accent/18" />
             <span className="absolute inset-0 animate-spin rounded-full border border-accent border-r-transparent border-t-transparent [animation-duration:3s]" />
-            <span className="h-1 w-1 rounded-full bg-accent shadow-[0_0_7px_#35e0ff]" />
+            <span className="h-1 w-1 rounded-full bg-accent shadow-[0_0_7px_var(--color-accent)]" />
           </span>
           <span className="min-w-0">
             <span className="block text-xs font-semibold leading-none tracking-[0.24em] text-accent-3">
@@ -60,14 +60,14 @@ export default function AssetUplink() {
         </div>
       </div>
 
-      <div className="relative mt-2 h-[10px] w-full overflow-hidden rounded-[2px] border border-accent/14 bg-[#050e18]">
+      <div className="relative mt-2 h-[10px] w-full overflow-hidden rounded-[2px] border border-accent/14 bg-bg">
         <div className="pointer-events-none absolute inset-0 opacity-15 [background-image:repeating-linear-gradient(90deg,transparent_0,transparent_9px,rgba(53,224,255,0.55)_9px,rgba(53,224,255,0.55)_10px)]" />
         <div
-          className="absolute inset-y-0 left-0 overflow-hidden rounded-r-[1px] bg-gradient-to-r from-[#0b5f7d] via-[#22b8de] to-[#bff8ff] shadow-[0_0_10px_rgba(53,224,255,0.65)] transition-[width] duration-300"
+          className="absolute inset-y-0 left-0 overflow-hidden rounded-r-[1px] bg-gradient-to-r from-accent/40 via-accent to-ink shadow-[0_0_10px_rgba(53,224,255,0.65)] transition-[width] duration-300"
           style={{ width: `${syncPct}%` }}
         >
-          <span className="absolute inset-0 animate-pulse bg-gradient-to-r from-transparent via-[#e8fcff4d] to-transparent" />
-          <span className="absolute inset-y-0 right-0 w-px bg-[#e8fcff] shadow-[0_0_8px_#35e0ff]" />
+          <span className="absolute inset-0 animate-pulse bg-gradient-to-r from-transparent via-ink/30 to-transparent" />
+          <span className="absolute inset-y-0 right-0 w-px bg-ink shadow-[0_0_8px_var(--color-accent)]" />
         </div>
         <div className="pointer-events-none absolute inset-0 opacity-55 [background-image:linear-gradient(90deg,rgba(3,5,10,0.78)_1px,transparent_1px)] [background-size:5%_100%]" />
       </div>

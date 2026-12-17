@@ -96,10 +96,10 @@ export default function NasaShowroomUI({ assetId, onChange }: NasaShowroomUIProp
                 {asset.enName}
               </div>
               <div className="text-xs text-ink-dim mt-1 leading-relaxed">{asset.desc}</div>
-              <div className="text-xs text-[#b89a72] mt-1 leading-relaxed">
+              <div className="text-xs text-gold-2/70 mt-1 leading-relaxed">
                 <span className="text-gold">用途 · </span>
                 {asset.usage}
-                {asset.tris > 0 && <span className="text-[#7f97a8]">{'  |  '}约 {asset.tris.toLocaleString()} 三角面</span>}
+                {asset.tris > 0 && <span className="text-ink-muted">{'  |  '}约 {asset.tris.toLocaleString()} 三角面</span>}
               </div>
             </div>
             <button onClick={() => step(1)} className="holo-btn holo-btn-gold rounded px-4 py-2 text-sm">

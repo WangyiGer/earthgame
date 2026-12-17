@@ -21,7 +21,7 @@ export default function RadioPanel() {
         transition={{ duration: 0.5 }}
         className="pointer-events-none absolute left-4 bottom-[190px] z-20 max-w-[420px] max-lg:hidden"
       >
-        <div className="holo-panel holo-cut scanlines px-3.5 py-2.5 border-l-2 border-l-[#ffd9a0]">
+        <div className="holo-panel holo-cut scanlines px-3.5 py-2.5 border-l-2 border-l-gold">
           <div className="flex items-baseline gap-2">
             <span className="text-[12px] font-bold tracking-[0.14em] text-gold">{radio.speaker}</span>
             <span className="text-xs tracking-[0.2em] text-ink-muted">{radio.role} · 电台</span>

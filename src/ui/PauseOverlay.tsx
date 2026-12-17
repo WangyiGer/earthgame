@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { useGame } from '../store/useStore'
 import { isAudioMuted, toggleAudioMuted } from '../audio/sound'
+import { Icon } from './icons'
+import { Button, Panel } from './primitives'
 
 /**
- * 第一阶段暂停覆盖层。
- * 唯一恢复入口：用户点击 → 重新请求 PointerLock → PlayerController.onLock 将状态切回 FPS_ACTIVE。
+ * 暂停覆盖层（重构阶段 3）：唯一恢复入口是点击 → 重新请求 PointerLock。
+ * 字符 / emoji（✓ 💾 ⚙ ▣）改 SVG Icon；hex 遮罩改 bg-bg token。
+ * 保留 e2e 契约：data-testid="pause-overlay" / "pause-save" / "pause-settings" / "pause-back-title"。
  */
 export default function PauseOverlay() {
   const started = useGame((s) => s.started)
@@ -43,58 +46,66 @@ export default function PauseOverlay() {
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') resume()
       }}
-      className="absolute inset-0 z-[80] flex items-center justify-center bg-[#02060c]/72 backdrop-blur-[3px] cursor-pointer select-none"
+      className="absolute inset-0 z-[80] flex cursor-pointer select-none items-center justify-center bg-bg/75 backdrop-blur-[3px]"
     >
-      <div className="holo-panel holo-corner holo-cut scanlines px-10 py-8 text-center min-w-[360px]">
-        <div className="text-xs tracking-[0.5em] text-accent-2">SIMULATION PAUSED</div>
-        <div className="text-[24px] font-bold tracking-[0.18em] text-white mt-3">点击屏幕继续游戏</div>
-        <div className="text-xs tracking-[0.16em] text-ink-dim mt-2">CLICK TO RESUME · 将重新锁定鼠标</div>
-        <div className="mt-5 pt-4 border-t border-accent/13 text-xs text-ink-faint tracking-[0.12em]">
+      <Panel cut corner scanlines className="min-w-[380px] px-10 py-8 text-center">
+        <div className="text-xs tracking-[0.36em] text-accent-2">模拟已暂停</div>
+        <div className="mt-3 text-[24px] font-bold tracking-[0.18em] text-ink">点击屏幕继续游戏</div>
+        <div className="mt-2 text-xs tracking-[0.14em] text-ink-dim">点击后重新锁定鼠标 · CLICK TO RESUME</div>
+        <div className="mt-5 border-t border-line/70 pt-4 text-xs tracking-[0.1em] text-ink-faint">
           ESC 或失去鼠标锁定会暂停 · WASD 移动 · 鼠标观察
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <button
+          <Button
+            variant="ghost"
             data-testid="pause-save"
             onClick={(e) => {
               e.stopPropagation()
               save()
               setSaved(true)
             }}
-            className="holo-btn holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
+            className="holo-cut px-3 py-1.5 tracking-[0.16em]"
           >
-            {saved ? '✓ 已保存' : '💾 保存进度'}
-          </button>
-          <button
+            <Icon name={saved ? 'check' : 'save'} className="h-3.5 w-3.5" />
+            {saved ? '已保存' : '保存进度'}
+          </Button>
+          <Button
+            variant="ghost"
             data-testid="pause-settings"
             onClick={(e) => {
               e.stopPropagation()
               setSystemOpen(true)
             }}
-            className="holo-btn holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
+            className="holo-cut px-3 py-1.5 tracking-[0.16em]"
           >
-            ⚙ 系统设置
-          </button>
-          <button
+            <Icon name="settings" className="h-3.5 w-3.5" />
+            系统设置
+          </Button>
+          <Button
+            variant="ghost"
             onClick={(e) => {
               e.stopPropagation()
               setMuted(toggleAudioMuted())
             }}
-            className="holo-btn holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
+            className="holo-cut px-3 py-1.5 tracking-[0.16em]"
           >
-            音效 · {muted ? '已静音 OFF' : '开启 ON'}
-          </button>
-          <button
+            <Icon name={muted ? 'sound-off' : 'sound-on'} className="h-3.5 w-3.5" />
+            音效 · {muted ? '已静音' : '开启'}
+          </Button>
+          <Button
+            variant="danger"
             data-testid="pause-back-title"
             onClick={(e) => {
               e.stopPropagation()
               backToTitle()
             }}
-            className="holo-btn holo-btn-danger holo-cut rounded px-3 py-1 text-xs tracking-[0.2em]"
+            className="holo-cut px-3 py-1.5 tracking-[0.16em]"
           >
-            ▣ 返回标题
-          </button>
+            <Icon name="arrow-left" className="h-3.5 w-3.5" />
+            返回标题
+          </Button>
         </div>
-      </div>
+      </Panel>
     </div>
   )
 }

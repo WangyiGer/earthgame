@@ -60,10 +60,10 @@ export default function EndingPanel() {
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.8 }}
-      className="pointer-events-auto fixed inset-x-0 top-16 z-[80] mx-auto w-[520px] rounded-lg border border-[#ffb545]/50 bg-surface/92 p-5 backdrop-blur"
+      className="pointer-events-auto fixed inset-x-0 top-16 z-[80] mx-auto w-[520px] rounded-lg border border-amber/50 bg-surface/92 p-5 backdrop-blur"
     >
       <div className="text-center">
-        <div className="text-xs tracking-[0.4em] text-[#ffb545]">NEW HOME ERA</div>
+        <div className="text-xs tracking-[0.4em] text-amber">NEW HOME ERA</div>
         <div className="mt-1 text-[22px] font-bold tracking-[0.2em] text-gold-2">新家园纪元</div>
         <div className="mt-1 text-xs text-ink-muted">比邻星殖民地进入持续发展阶段 —— 往后每一天，都是人类文明的新一页。</div>
       </div>
@@ -78,8 +78,8 @@ export default function EndingPanel() {
       <div className="mt-3 space-y-1">
         {ms.map(([k, ok]) => (
           <div key={k} className="flex items-center gap-2 text-xs">
-            <span className={ok ? 'text-[#7cffc4]' : 'text-[#3a4a5c]'}>{ok ? '✓' : '○'}</span>
-            <span className="text-[#b8d4e8]">{k}</span>
+            <span className={ok ? 'text-ok' : 'text-ink-faint'}>{ok ? '达成' : '未达成'}</span>
+            <span className="text-ink-2">{k}</span>
           </div>
         ))}
       </div>

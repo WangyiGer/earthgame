@@ -40,7 +40,7 @@ export default function PressurePanel() {
         <span data-testid="pressure-level" className="font-mono-num text-xs font-bold" style={{ color: tone }}>
           ● {label}
         </span>
-        <span className="text-xs text-accent-2">{showDetails ? '▲' : '▾'}</span>
+        <span className="text-xs text-accent-2">{showDetails ? '收起' : '展开'}</span>
       </button>
 
       {!showDetails ? (
@@ -65,20 +65,20 @@ export default function PressurePanel() {
               title="吹扫月尘（20 合金），恢复光伏效率"
               className="holo-btn rounded px-2 py-1 text-xs disabled:opacity-40"
             >
-              吹扫 ⚙20
+              吹扫 20
             </button>
           </div>
 
           {(rad < 1 || meteor !== null) && (
             <div className="mt-2 border-t border-accent/13 pt-2 text-xs">
               {rad < 1 && (
-                <div data-testid="radiation-row" className="flex justify-between text-[#ffb545]">
+                <div data-testid="radiation-row" className="flex justify-between text-amber">
                   <span>☢ 辐射期（18–21天）</span>
                   <span className="font-mono-num">乘员 ×{rad.toFixed(2)}</span>
                 </div>
               )}
               {meteor !== null && (
-                <div data-testid="meteor-row" className="mt-1 flex justify-between gap-2 text-[#ff5147]">
+                <div data-testid="meteor-row" className="mt-1 flex justify-between gap-2 text-danger">
                   <span>☄ 微陨石预报</span>
                   <span className="font-mono-num">{meteor.toFixed(1)} 天后</span>
                 </div>

@@ -198,13 +198,13 @@ export default function SceneTransitionOverlay() {
           而不是「死机」。不接管状态、不影响 releaseArrival 时序。 */}
       {(fading || holdWhite) && (
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col items-center justify-center gap-3">
-          <div className="animate-pulse font-mono-num text-xs font-bold tracking-[0.5em] text-[#123a4d]/80">
+          <div className="animate-pulse font-mono-num text-xs font-bold tracking-[0.5em] text-accent-3/80">
             SCENE TRANSFER
           </div>
-          <div className="h-[2px] w-[220px] overflow-hidden bg-[#123a4d]/15">
-            <div className="h-full w-1/3 animate-pulse bg-[#2a7fb0]" />
+          <div className="h-[2px] w-[220px] overflow-hidden bg-accent/15">
+            <div className="h-full w-1/3 animate-pulse bg-accent/70" />
           </div>
-          <div className="holo-caption text-[12px] font-semibold tracking-[0.18em] text-[#123a4d]/70">
+          <div className="holo-caption text-[12px] font-semibold tracking-[0.18em] text-accent-3/70">
             {caption}
           </div>
         </div>

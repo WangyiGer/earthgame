@@ -72,7 +72,7 @@ export default function SystemPanel() {
         className="pointer-events-auto fixed right-4 top-24 z-30 rounded border border-line-strong bg-surface/80 px-2.5 py-1.5 text-[12px] text-ink-muted hover:border-accent/60"
         title="产量统计 / 设置"
       >
-        ⚙
+        
       </button>
     )
   }
@@ -84,27 +84,27 @@ export default function SystemPanel() {
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`rounded px-2 py-1 text-xs tracking-[0.14em] ${tab === id ? 'bg-[#0d2233] text-accent' : 'text-ink-muted hover:text-ink'}`}
+              className={`rounded px-2 py-1 text-xs tracking-[0.14em] ${tab === id ? 'bg-surface-2 text-accent' : 'text-ink-muted hover:text-ink'}`}
             >
               {label}
             </button>
           ))}
         </div>
-        <button onClick={() => setOpen(false)} className="text-xs text-ink-muted hover:text-ink">✕</button>
+        <button onClick={() => setOpen(false)} className="text-xs text-ink-muted hover:text-ink">关闭</button>
       </div>
 
       {tab === 'catalog' ? (
         <div className="max-h-[340px] space-y-1 overflow-y-auto pr-1">
           <div className="text-xs tracking-[0.2em] text-ink-faint">地球轨道编队（真实 NASA 任务）</div>
           {SATELLITE_FLEET.map((s2, i) => (
-            <div key={'sat' + i} className="flex items-center justify-between rounded border border-[#132535] px-2 py-1 text-xs">
+            <div key={'sat' + i} className="flex items-center justify-between rounded border border-line px-2 py-1 text-xs">
               <span className="text-ink">{s2.label}</span>
               <span className="text-xs text-ink-faint">翼展 {s2.sizeM}m · {s2.radius.toFixed(1)}R</span>
             </div>
           ))}
           <div className="pt-2 text-xs tracking-[0.2em] text-ink-faint">建筑图鉴（{BUILDINGS.length}）</div>
           {BUILDINGS.map((b) => (
-            <div key={b.id} className="rounded border border-[#132535] px-2 py-1">
+            <div key={b.id} className="rounded border border-line px-2 py-1">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-ink">{b.name}</span>
                 <span className="text-xs tracking-[0.1em] text-ink-faint">
@@ -119,14 +119,14 @@ export default function SystemPanel() {
         <div>
           <div className="mb-1 text-xs tracking-[0.12em] text-ink-faint">4 秒滑窗 · 每分钟净变化{paused ? '（暂停中）' : ''}</div>
           {rateRow.map((r) => (
-            <div key={r.key} className="flex items-center justify-between border-b border-[#132535] py-1 text-xs">
+            <div key={r.key} className="flex items-center justify-between border-b border-line py-1 text-xs">
               <span className="text-ink-muted">{RATE_NAME[r.key] ?? r.key}</span>
-              <span className={`num-glow font-bold ${r.perMin > 0 ? 'text-[#7cffc4]' : r.perMin < 0 ? 'text-[#ff8a7a]' : 'text-ink-faint'}`}>
+              <span className={`num-glow font-bold ${r.perMin > 0 ? 'text-ok' : r.perMin < 0 ? 'text-danger' : 'text-ink-faint'}`}>
                 {r.perMin > 0 ? '+' : ''}{r.perMin}/分
               </span>
             </div>
           ))}
-          <div className="mt-1 text-xs text-[#3a4a5c]">电力为实时库存不折算 · 信用点含拨款波动</div>
+          <div className="mt-1 text-xs text-ink-faint">电力为实时库存不折算 · 信用点含拨款波动</div>
         </div>
       ) : (
         <div className="space-y-3">
@@ -136,7 +136,7 @@ export default function SystemPanel() {
               data-testid="volume-slider"
               type="range" min={0} max={1} step={0.05} value={volume}
               onChange={(e) => { const v = +e.target.value; setVol(v); setMasterVolume(v) }}
-              className="w-full accent-[#35e0ff]"
+              className="w-full accent-accent"
             />
           </div>
           <div>
@@ -164,13 +164,13 @@ export default function SystemPanel() {
                 <button
                   key={q}
                   onClick={() => setFxQuality(q)}
-                  className={`flex-1 rounded border px-2 py-1 text-xs ${fxQuality === q ? 'border-accent/70 bg-[#0d2233] text-accent' : 'border-line text-ink-muted'}`}
+                  className={`flex-1 rounded border px-2 py-1 text-xs ${fxQuality === q ? 'border-accent/70 bg-surface-2 text-accent' : 'border-line text-ink-muted'}`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <div className="mt-1 text-xs leading-relaxed text-[#3a4a5c]">
+            <div className="mt-1 text-xs leading-relaxed text-ink-faint">
               高=全后效+32采样太阳光 · 中=无氛围pass+24采样+渲染1.25x · 低=无太阳光+Bloom减半+渲染1x ·
               自动=按帧率在高/中/低间自动切换（&lt;40 降 / &gt;55 升）
             </div>
@@ -180,8 +180,8 @@ export default function SystemPanel() {
             <div className="grid grid-cols-1 gap-y-0.5">
               {KEYS.map(([k, v]) => (
                 <div key={k} className="flex items-center gap-2 text-xs">
-                  <span className="min-w-[86px] rounded border border-accent/30 bg-[#0d2233] px-1 text-center text-[#9fe8ff]">{k}</span>
-                  <span className="text-[#b8d4e8]">{v}</span>
+                  <span className="min-w-[86px] rounded border border-accent/30 bg-surface-2 px-1 text-center text-accent-2">{k}</span>
+                  <span className="text-ink-2">{v}</span>
                 </div>
               ))}
             </div>

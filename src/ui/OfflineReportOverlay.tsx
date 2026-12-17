@@ -32,7 +32,7 @@ export default function OfflineReportOverlay() {
   const gains = Object.entries(report.gains)
 
   return (
-    <div className="absolute inset-0 z-[70] grid place-items-center bg-[#02070d]/75 p-4">
+    <div className="absolute inset-0 z-[70] grid place-items-center bg-bg/75 p-4">
       <motion.div
         initial={{ opacity: 0, y: 14, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -54,15 +54,15 @@ export default function OfflineReportOverlay() {
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-          <div className="border border-accent/13 bg-[#07131f]/70 px-3 py-2.5">
+          <div className="border border-accent/13 bg-panel/70 px-3 py-2.5">
             <div className="text-xs tracking-[0.2em] text-ink-muted">折算运行</div>
             <div className="font-mono-num mt-1 text-[16px] text-ink">{formatDuration(report.simulatedSeconds)}</div>
           </div>
-          <div className="border border-accent/13 bg-[#07131f]/70 px-3 py-2.5">
+          <div className="border border-accent/13 bg-panel/70 px-3 py-2.5">
             <div className="text-xs tracking-[0.2em] text-ink-muted">效率</div>
             <div className="font-mono-num mt-1 text-[16px] text-accent-2">{Math.round(report.efficiency * 100)}%</div>
           </div>
-          <div className="border border-accent/13 bg-[#07131f]/70 px-3 py-2.5">
+          <div className="border border-accent/13 bg-panel/70 px-3 py-2.5">
             <div className="text-xs tracking-[0.2em] text-ink-muted">新完工</div>
             <div className="font-mono-num mt-1 text-[16px] text-gold">{report.completed} 座</div>
           </div>

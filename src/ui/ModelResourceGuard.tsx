@@ -39,7 +39,7 @@ export default function ModelResourceGuard() {
 
   return (
     <div className="model-guard" role="alert">
-      <div className="model-guard__title">⚠ 模型资源缺失</div>
+      <div className="model-guard__title">模型资源缺失</div>
       <div className="model-guard__body">
         找不到 <code>{missing}</code>。请确认 <b>models</b> 文件夹与游戏 exe 处于同一目录，未被移动、重命名或删除。
       </div>

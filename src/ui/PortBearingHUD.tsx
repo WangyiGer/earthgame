@@ -64,7 +64,7 @@ function BearingRow({
             {shown} m
           </span>
         </div>
-        <div className="mt-0.5 text-xs tracking-[0.12em] text-[#7fa4b8]">
+        <div className="mt-0.5 text-xs tracking-[0.12em] text-ink-muted">
           {sectorOf(angle)}
           {inRange ? ' · 已到范围' : ''}
         </div>

@@ -214,7 +214,7 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
                 {u && (
                   <div className="mt-1 text-xs tracking-[0.08em] text-amber">
                     → {uBuilding?.name ?? u.buildingId}
-                    <span className="ml-1 text-[#7f6e58]">[{u.buildingId}]</span>
+                    <span className="ml-1 text-gold-2/50">[{u.buildingId}]</span>
                   </div>
                 )}
               </button>
@@ -246,8 +246,8 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
                   data-building-name={userBuilding.name}
                   className="mt-1 text-xs tracking-[0.12em] text-amber"
                 >
-                  正式建筑映射 · {userBuilding.name} <span className="text-[#7f6e58]">[{userHires.buildingId}]</span>
-                  <span className="ml-1 text-[#9a8060]">· {userHires.mappingConfidence.toUpperCase()}</span>
+                  正式建筑映射 · {userBuilding.name} <span className="text-gold-2/50">[{userHires.buildingId}]</span>
+                  <span className="ml-1 text-gold-2/60">· {userHires.mappingConfidence.toUpperCase()}</span>
                 </div>
               )}
               {userHires && (

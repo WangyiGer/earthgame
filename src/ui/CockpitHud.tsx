@@ -365,7 +365,7 @@ function LockReticle({
         </div>
         {canDock && !docking && (
           <div
-            className="mt-2 inline-block px-2.5 py-1 text-xs tracking-[0.3em] text-[#04120a] font-semibold"
+            className="mt-2 inline-block px-2.5 py-1 text-xs tracking-[0.3em] text-bg font-semibold"
             style={{ background: '#7cffb2', boxShadow: '0 0 14px #7cffb266' }}
           >
             [E] 对接 / 锁定

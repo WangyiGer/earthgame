@@ -70,7 +70,7 @@ function Row({ k, v, accent }: { k: string; v: string; accent?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-accent/5 py-[3px] last:border-b-0">
       <span className="shrink-0 text-xs tracking-[0.12em] text-ink-faint">{k}</span>
-      <span className={`text-right text-xs ${accent ? 'text-gold' : 'text-[#c7e7f3]'}`}>{v}</span>
+      <span className={`text-right text-xs ${accent ? 'text-gold' : 'text-ink-2'}`}>{v}</span>
     </div>
   )
 }
@@ -112,7 +112,7 @@ function Toggle({ active, children, onClick, testId }: { active: boolean; childr
         active ? 'text-ink-2' : 'text-ink-faint'
       }`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-accent shadow-[0_0_8px_#35e0ff]' : 'bg-[#315267]'}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-accent shadow-[0_0_8px_var(--color-accent)]' : 'bg-line-strong'}`} />
       {children}
     </button>
   )
@@ -147,7 +147,7 @@ export default function SolarSystemUI({
     <div className="pointer-events-none fixed inset-0 z-[110] text-ink">
       {/* 顶部左侧：标题 / 历元 / 返回 */}
       <div className="pointer-events-auto absolute left-5 top-5 w-[min(390px,calc(100vw-2.5rem))]">
-        <div className="holo-panel holo-corner holo-cut scanlines bg-[#04101a]/90 p-4">
+        <div className="holo-panel holo-corner holo-cut scanlines bg-panel/90 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs tracking-[0.42em] text-accent-3">UEG · ORBITAL ATLAS</div>
@@ -179,7 +179,7 @@ export default function SolarSystemUI({
 
       {/* 右侧：选中天体资料卡 */}
       <div className="pointer-events-auto absolute right-5 top-5 w-[min(310px,calc(100vw-2.5rem))]">
-        <div className="holo-panel holo-corner holo-cut scanlines bg-[#04101a]/90 p-4" data-testid="solar-planet-panel" data-planet={selected.id}>
+        <div className="holo-panel holo-corner holo-cut scanlines bg-panel/90 p-4" data-testid="solar-planet-panel" data-planet={selected.id}>
           <div className="flex items-center justify-between text-xs tracking-[0.3em] text-accent-3">
             <span>PLANET DOSSIER</span>
             <span>{String(SOLAR_BODIES.findIndex((b) => b.id === selected.id) + 1).padStart(2, '0')} / {String(SOLAR_BODIES.length).padStart(2, '0')}</span>
@@ -232,7 +232,7 @@ export default function SolarSystemUI({
 
       {/* 底部：比例控制 / 视角 / 天体索引 */}
       <div className="pointer-events-auto absolute bottom-3 left-1/2 w-[min(1180px,94vw)] -translate-x-1/2">
-        <div className="holo-panel holo-cut bg-[#04101a]/92 px-3 py-2">
+        <div className="holo-panel holo-cut bg-panel/95 px-3 py-2">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <div className="flex items-center gap-1.5">
               <span className="text-xs tracking-[0.16em] text-ink-faint">轨道距离</span>

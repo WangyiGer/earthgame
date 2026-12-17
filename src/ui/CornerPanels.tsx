@@ -80,7 +80,7 @@ export default function CornerPanels() {
       >
         <span className="flex items-center justify-between gap-3">
           <span className="text-[12px] font-bold text-ink">{planet === 'luna' ? '月面态势' : '地球态势'}</span>
-          <span className="text-xs text-accent-2">{expanded ? '收起 ▲' : '详情 ▾'}</span>
+          <span className="text-xs text-accent-2">{expanded ? '收起' : '详情'}</span>
         </span>
         {!expanded && <span className="mt-1 block truncate text-xs text-ink-muted">{summary}</span>}
       </button>
@@ -100,7 +100,7 @@ export default function CornerPanels() {
             </Panel>
           ) : (
             <Panel title="月面周期" delay={0.05}>
-              <Row k="当前相位" v={daytime ? '☀ 月昼' : '☾ 月夜'} color={daytime ? '#d7f566' : '#7cc8ff'} />
+              <Row k="当前相位" v={daytime ? '月昼' : '月夜'} color={daytime ? 'text-ok' : 'text-accent-2'} />
               <Row k={daytime ? '距月夜' : '距月昼'} v={`${remain} 天`} />
               <Row k="月面温度" v={daytime ? '+118 ℃' : '−173 ℃'} />
               <Row k="太阳高度角" v={`${(Math.sin(phase * Math.PI * 2) * 90).toFixed(1)}°`} />

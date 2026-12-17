@@ -38,7 +38,7 @@ export default function HoloPanel() {
       data-walk-hide
     >
       {/* 遮罩 */}
-      <div className="absolute inset-0 bg-[#04060c]/70" onClick={() => setOpen(false)} />
+      <div className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
       {/* 面板主体 */}
       <div className="relative w-[520px] max-h-[80vh] overflow-auto holo-panel holo-cut p-6 pointer-events-auto">
         {/* 标题栏 */}

@@ -163,7 +163,7 @@ export default function StartScreen() {
       })}
 
       {/* 地球临边：用真实昼面贴图压暗，只留一条蓝白大气弧光在地平线上 */}
-      <div className="pointer-events-none absolute left-[-38vh] bottom-[-121vh] h-[150vh] w-[230vh] rounded-[50%] border-t border-[#9ce9ff66] bg-panel shadow-[0_-2px_38px_rgba(120,220,255,0.32)]">
+      <div className="pointer-events-none absolute left-[-38vh] bottom-[-121vh] h-[150vh] w-[230vh] rounded-[50%] border-t border-accent/40 bg-panel shadow-[0_-2px_38px_rgba(120,220,255,0.32)]">
         <div
           className="absolute inset-0 rounded-[50%] bg-cover"
           style={{
@@ -180,14 +180,14 @@ export default function StartScreen() {
       {/* 月球前景：双层山脊 + 基地微光，给「站在月面看地球」一个立足点 */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[15vh]">
         <div
-          className="absolute inset-0 bg-[#0a1219] opacity-80"
+          className="absolute inset-0 bg-bg opacity-80"
           style={{
             clipPath:
               'polygon(0 74%, 6% 66%, 12% 70%, 19% 58%, 26% 63%, 34% 50%, 41% 56%, 48% 46%, 55% 54%, 63% 48%, 70% 57%, 78% 52%, 86% 62%, 93% 58%, 100% 68%, 100% 100%, 0 100%)',
           }}
         />
         <div
-          className="absolute inset-0 bg-[#04070b] drop-shadow-[0_-1px_10px_rgba(53,224,255,0.22)]"
+          className="absolute inset-0 bg-bg drop-shadow-[0_-1px_10px_rgba(53,224,255,0.22)]"
           style={{
             clipPath:
               'polygon(0 86%, 8% 79%, 16% 83%, 24% 72%, 33% 78%, 42% 66%, 50% 74%, 58% 68%, 67% 77%, 75% 72%, 84% 81%, 92% 76%, 100% 84%, 100% 100%, 0 100%)',
@@ -229,7 +229,7 @@ export default function StartScreen() {
           <span className="hidden items-center gap-1.5 md:flex">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                assetsReady ? 'bg-accent shadow-[0_0_8px_#35e0ff]' : 'holo-pulse-amber bg-gold'
+                assetsReady ? 'bg-accent shadow-[0_0_8px_var(--color-accent)]' : 'holo-pulse-amber bg-gold'
               }`}
             />
             {assetsReady ? 'SYSTEMS NOMINAL' : 'SYNCING'}
@@ -310,7 +310,7 @@ export default function StartScreen() {
                 <span className="flex items-center gap-1.5">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      assetsReady ? 'bg-accent shadow-[0_0_8px_#35e0ff]' : 'holo-pulse-amber bg-gold'
+                      assetsReady ? 'bg-accent shadow-[0_0_8px_var(--color-accent)]' : 'holo-pulse-amber bg-gold'
                     }`}
                   />
                   <span
@@ -409,7 +409,7 @@ export default function StartScreen() {
                   </span>
                   <span
                     className={`mt-0.5 block truncate text-xs tracking-[0.1em] ${
-                      canContinue ? 'text-[#b89a72]' : 'text-ink-faint'
+                      canContinue ? 'text-gold-2/70' : 'text-ink-faint'
                     }`}
                   >
                     {!canContinue
@@ -483,7 +483,7 @@ export default function StartScreen() {
                   onClick={() => setView('polar')}
                   disabled={!assetsReady}
                   title={assetsReady ? '进入极地前哨全景' : '资源装载中，完成后自动解锁'}
-                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-gold/8 bg-gold/5 text-xs tracking-[0.16em] text-[#c9b090] transition-colors hover:border-gold/25 hover:bg-gold/6 hover:text-gold-2 disabled:opacity-40"
+                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-gold/8 bg-gold/5 text-xs tracking-[0.16em] text-gold-2/80 transition-colors hover:border-gold/25 hover:bg-gold/6 hover:text-gold-2 disabled:opacity-40"
                 >
                   极地前哨
                   <span className="font-mono-num text-xs text-gold/60">7</span>

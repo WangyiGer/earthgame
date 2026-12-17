@@ -29,7 +29,7 @@ export default function ChoicePanel() {
           exit={{ opacity: 0 }}
           className="pointer-events-auto fixed inset-x-0 bottom-24 z-[70] mx-auto w-[560px] max-w-[92vw] rounded-lg border border-warn/60 bg-surface/95 p-5 backdrop-blur"
         >
-          <div className="text-xs tracking-[0.4em] text-warn">CRISIS DECISION · 停转窗口</div>
+          <div className="text-xs tracking-[0.24em] text-warn">CRISIS DECISION · 停转窗口</div>
           <div className="mt-1 text-[14px] font-bold text-gold-2">{CRISIS_CHOICE.prompt}</div>
           <div className="mt-3 grid grid-cols-2 gap-3">
             {CRISIS_CHOICE.options.map((o) => (
@@ -37,11 +37,11 @@ export default function ChoicePanel() {
                 key={o.id}
                 data-testid={`choice-${o.id}`}
                 onClick={() => makeChoice(o.id)}
-                className="holo-btn holo-cut rounded border border-line-strong p-3 text-left transition-colors hover:border-[#ffb545]"
+                className="holo-btn holo-cut rounded border border-line-strong p-3 text-left transition-colors hover:border-amber"
               >
                 <div className="text-[13px] font-bold text-ink">{o.title}</div>
-                <div className="mt-1 text-xs text-[#7cffc4]">{o.desc}</div>
-                <div className="mt-1 text-xs text-[#ff8a80]">牺牲：{o.sacrifice}</div>
+                <div className="mt-1 text-xs text-ok">{o.desc}</div>
+                <div className="mt-1 text-xs text-danger">牺牲：{o.sacrifice}</div>
               </button>
             ))}
           </div>

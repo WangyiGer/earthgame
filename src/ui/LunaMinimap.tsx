@@ -125,14 +125,14 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
     >
       {/* 标题行 */}
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-bold tracking-[0.28em] text-[#7fd8ff]">{planet === 'luna' ? 'LUNA BASE MAP' : 'EARTH PORT MAP'} · TAB</span>
+        <span className="text-xs font-bold tracking-[0.28em] text-accent-2">{planet === 'luna' ? 'LUNA BASE MAP' : 'EARTH PORT MAP'} · TAB</span>
         <button data-testid="minimap-toggle" onClick={() => setOpen(false)} className="text-xs text-ink-muted hover:text-ink">
-          ✕
+          关闭
         </button>
       </div>
 
       {/* 图面 */}
-      <div className="relative h-[260px] w-[260px] overflow-hidden rounded border border-line bg-[#07101a]">
+      <div className="relative h-[260px] w-[260px] overflow-hidden rounded border border-line bg-panel">
         {/* 四区色块（仅月面） */}
         {planet === 'luna' && LUNA_ZONES.filter((z) => ZONE_STYLE[z.id]).map((z) => {
           const p0 = worldToMap(z.x0, z.z1)
@@ -173,7 +173,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
           >
             <div className="text-[12px] leading-none text-gold-2">{m.icon}</div>
             {!m.hideLabel && (
-              <div className="mt-0.5 whitespace-nowrap text-xs tracking-[0.08em] text-[#b8d4e8]">{m.label}</div>
+              <div className="mt-0.5 whitespace-nowrap text-xs tracking-[0.08em] text-ink-2">{m.label}</div>
             )}
           </button>
         ))}
@@ -214,7 +214,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
         <div ref={playerRef} className="absolute left-0 top-0">
           <div className="relative -translate-x-1/2 -translate-y-1/2">
             <div
-              className="h-0 w-0 border-x-[6px] border-b-[14px] border-x-transparent border-b-[#ff6b4a] drop-shadow-[0_0_4px_rgba(255,107,74,0.8)]"
+              className="h-0 w-0 border-x-[6px] border-b-[14px] border-x-transparent border-b-warn drop-shadow-[0_0_4px_rgba(255,107,74,0.8)]"
               style={{ transform: 'translateY(-6px)' }}
             />
           </div>
@@ -234,7 +234,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
 
       {/* 图例 */}
       <div className="mt-2 flex items-center gap-3 text-xs tracking-[0.1em] text-ink-muted">
-        <span className="text-[#ff6b4a]">▲ 你</span>
+        <span className="text-warn">当前位置</span>
         <span>白点 · 已建设施</span>
         <span>{planet === 'luna' ? '世界 ±200m' : '港区 ±60m'}</span>
       </div>

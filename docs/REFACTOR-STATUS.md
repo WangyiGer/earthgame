@@ -25,10 +25,11 @@
   - `FacilityPanel.tsx`：重写，`useShallow` + `Panel/Button/ProgressBar` + 图标，保留全部设施操作 `data-testid`。
   - `CornerPanels.tsx` / `CinematicOverlay.tsx`：整 store 订阅改为 `useShallow` 细选。
   - 全仓 `useGame()` 整 store 订阅已清零（仅剩一条注释）。
+  - 余下屏幕收尾：`FacilityAlerts.tsx` / `PauseOverlay.tsx` 重做（Icon 原语 + token），`ChoicePanel` / `WalkTutorial` / `EventTutorial` / `FacilityInfoCard` / `AssetUplink` 令牌化，其余 20+ 个 UI 文件批量清掉 hex 字面色与字符图标（`src/ui` 剩余 `[#hex]` 仅 1 处阴影色）。
 
 ## 未完成
 
-- 阶段 3 收尾：旧 HUD 组件（`CockpitHud` / `LunaMinimap` / `FacilityAlerts` / `EventLog` 之外的事件组件、角落面板等）仍有零散字符图标与 hex 字面色，未逐一重排；未在步行/指挥两种模式下全量截图对比。
+- 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。
 - 阶段 4：`Models.tsx`（3,254 行）等 3D 文件拆分。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
 - 规划中的 `docs/PRODUCT.md`、`docs/DESIGN.md` 尚未独立成文。

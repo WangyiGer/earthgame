@@ -72,7 +72,7 @@ export default function ShipBearingHUD() {
         </svg>
 
         <div className="min-w-0">
-          <div className="font-mono-num text-[19px] leading-none text-[#eaf9ff]">
+          <div className="font-mono-num text-[19px] leading-none text-ink">
             {shown}<span className="ml-1 text-xs text-accent-2">m</span>
           </div>
           <div className="mt-1 text-[12px] tracking-[0.1em] text-ink">

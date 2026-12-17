@@ -78,13 +78,13 @@ export default function ElevatorRideHUD() {
         initial={{ height: 0 }}
         animate={{ height: '9vh' }}
         transition={{ duration: 0.65 }}
-        className="absolute inset-x-0 top-0 bg-[#03060b]/92"
+        className="absolute inset-x-0 top-0 bg-bg/95"
       />
       <motion.div
         initial={{ height: 0 }}
         animate={{ height: '13vh' }}
         transition={{ duration: 0.65 }}
-        className="absolute inset-x-0 bottom-0 bg-[#03060b]/92"
+        className="absolute inset-x-0 bottom-0 bg-bg/95"
       />
       {/* 边缘青色扫描线 */}
       <div className="holo-stripes absolute inset-x-0 top-[9vh] h-[3px] opacity-60" />
@@ -152,7 +152,7 @@ export default function ElevatorRideHUD() {
         className="holo-panel holo-cut absolute right-5 top-[16vh] w-[178px] px-3 py-2.5 max-lg:hidden"
       >
         <div className="holo-title mb-1.5 text-xs tracking-[0.3em] text-accent-2">VISUAL ASSETS</div>
-        <div className="flex flex-col gap-1 text-xs leading-relaxed text-[#9fc6e8]">
+        <div className="flex flex-col gap-1 text-xs leading-relaxed text-ink-2">
           <div>· SM_SpaceElevator.glb</div>
           <div>· SM_OrbitalRing.glb</div>
           <div>· SM_NavigatorStation.glb</div>
@@ -174,7 +174,7 @@ export default function ElevatorRideHUD() {
           </span>
           <span className="text-xs tracking-[0.3em] text-accent-2">{stage.en}</span>
         </div>
-        <div className="mb-2.5 text-xs tracking-[0.16em] text-[#9fc6e8]">{stage.note}</div>
+        <div className="mb-2.5 text-xs tracking-[0.16em] text-ink-2">{stage.note}</div>
         <div className="relative h-[3px] w-full overflow-hidden bg-accent/13">
           <div
             className="h-full bg-gradient-to-r from-accent via-ink-2 to-gold transition-[width] duration-100 ease-linear"
@@ -191,9 +191,9 @@ export default function ElevatorRideHUD() {
       {/* 跳过 */}
       <button
         onClick={endRide}
-        className="pointer-events-auto absolute bottom-[3.4vh] right-6 cursor-pointer rounded-sm border border-accent/27 bg-[#061018aa] px-3 py-1.5 text-xs tracking-[0.28em] text-accent-2 transition hover:border-accent/67 hover:bg-[#0d2634] hover:text-white max-lg:bottom-[14.5vh] max-lg:right-3"
+        className="pointer-events-auto absolute bottom-[3.4vh] right-6 cursor-pointer rounded-sm border border-accent/27 bg-surface/90 px-3 py-1.5 text-xs tracking-[0.28em] text-accent-2 transition hover:border-accent/67 hover:bg-[#0d2634] hover:text-white max-lg:bottom-[14.5vh] max-lg:right-3"
       >
-        SKIP · 跳过 ▸
+        跳过
       </button>
     </div>
   )

@@ -35,7 +35,7 @@ export default function ElevatorRideButton() {
       <span className="text-base leading-none text-accent-2 holo-pulse">▲</span>
       <span className="flex flex-col items-start leading-tight">
         <span className="holo-title text-xs tracking-[0.3em] text-accent-2">RIDE THE ELEVATOR</span>
-        <span className="text-[13px] font-semibold text-ink group-hover:text-[#ffffff]">
+        <span className="text-[13px] font-semibold text-ink group-hover:text-white">
           乘坐太空电梯 · 直达同步轨道
         </span>
       </span>

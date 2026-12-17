@@ -64,9 +64,9 @@ export default function PortViewUI() {
           <div className="mt-1 text-[13px] font-bold tracking-[0.18em] text-white">
             巨构基座 · 三件套施工
           </div>
-          <div className="mt-2 h-[3px] w-full overflow-hidden rounded bg-[#20333d]">
+          <div className="mt-2 h-[3px] w-full overflow-hidden rounded bg-surface">
             <div
-              className="h-full bg-gradient-to-r from-[#ffb45e] via-gold to-ok transition-all duration-500"
+              className="h-full bg-gradient-to-r from-amber via-gold to-ok transition-all duration-500"
               style={{ width: `${(construction.count / PORT_CONSTRUCTION_TOTAL) * 100}%` }}
             />
           </div>
@@ -80,16 +80,16 @@ export default function PortViewUI() {
                     className="inline-block h-1.5 w-1.5 rounded-full"
                     style={{ backgroundColor: done ? site.accent : '#48606c', boxShadow: done ? `0 0 6px ${site.accent}` : 'none' }}
                   />
-                  <span className={done ? 'text-[#d8f6ff]' : 'text-[#8aa7b5]'}>{site.label}</span>
+                  <span className={done ? 'text-ink' : 'text-ink-muted'}>{site.label}</span>
                   {!done && (
                     <span
-                      className={`text-xs tracking-[0.04em] ${affordable ? 'text-ink-muted' : 'text-[#ff8a7a]'}`}
+                      className={`text-xs tracking-[0.04em] ${affordable ? 'text-ink-muted' : 'text-danger'}`}
                       title={affordable ? '资源足够，走近按 E 安装并扣费' : '资源不足，无法安装'}
                     >
                       {portSiteCostText(site)}
                     </span>
                   )}
-                  <span className="ml-auto text-xs tracking-[0.16em] text-[#6f8f9e]">
+                  <span className="ml-auto text-xs tracking-[0.16em] text-ink-faint">
                     {done ? 'ONLINE' : 'STANDBY'}
                   </span>
                 </div>
@@ -102,7 +102,7 @@ export default function PortViewUI() {
               : '走到北侧基座按 E 安装并扣一次资源；三件齐活后主梁通电。'}
           </div>
           <button
-            className="mt-2 text-xs tracking-[0.16em] text-[#6f8f9e] underline decoration-dotted underline-offset-2 hover:text-ink-dim"
+            className="mt-2 text-xs tracking-[0.16em] text-ink-faint underline decoration-dotted underline-offset-2 hover:text-ink-dim"
             onClick={() => portConstructionBus.reset()}
             data-testid="port-construction-reset"
             title="清空三座基座，回到待施工状态（不退还已扣资源）"
@@ -119,7 +119,7 @@ export default function PortViewUI() {
           title="播放 20 秒发射全流程（摆臂撤收 → 点火 → 离台 → 升空）"
           data-testid="port-play-launch"
         >
-          {launching ? '■ 中止发射' : '▲ 播放发射时序'}
+          {launching ? '中止发射' : '播放发射时序'}
         </button>
         <button
           className="holo-btn holo-btn-dark rounded px-4 py-2 text-xs tracking-[0.25em]"

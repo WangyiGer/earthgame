@@ -32,7 +32,7 @@ function SkipHint() {
     >
       <span className="rounded border border-accent/27 px-1.5 py-0.5 font-mono-num text-xs">ESC</span>
       或点击任意处跳过 · SKIP
-      <span className="text-accent">▸</span>
+      <span className="text-accent">当前</span>
     </motion.div>
   )
 }
@@ -132,7 +132,7 @@ function IgnitionScene() {
               initial={{ width: '0%' }}
               animate={{ width: done ? '100%' : `${phase * 25}%` }}
               transition={{ duration: 0.7, ease: 'easeOut' }}
-              className="h-full bg-gradient-to-r from-accent via-[#bfeeff] to-gold shadow-[0_0_18px_rgba(53,224,255,0.8)]"
+              className="h-full bg-gradient-to-r from-accent via-ink to-gold shadow-[0_0_18px_rgba(53,224,255,0.8)]"
             />
           </div>
           <div className="mt-1 flex justify-between font-mono-num text-xs text-ink-faint">
@@ -152,13 +152,13 @@ function IgnitionScene() {
               transition={{ duration: 0.3 }}
               className="flex items-center gap-2"
             >
-              <span className={i < phase || done ? 'text-ok' : 'text-ink-faint'}>{i < phase || done ? '✓' : '·'}</span>
+              <span className={i < phase || done ? 'text-ok' : 'text-ink-faint'}>{i < phase || done ? '完成' : '待'}</span>
               <span className={i < phase || done ? 'text-ink-2' : 'text-ink-faint'}>{l}</span>
             </motion.div>
           ))}
           {done && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="pt-1 text-[13px] tracking-[0.3em] text-gold">
-              ◆ 首座行星发动机点火成功 · IGNITION CONFIRMED
+              首座行星发动机点火成功 · IGNITION CONFIRMED
             </motion.div>
           )}
         </div>
@@ -209,7 +209,7 @@ function StopScene() {
           <span className="mb-4 text-[18px] tracking-[0.2em] text-ink-muted">°/d</span>
         </motion.div>
         <div className={`mt-1 text-[12px] tracking-[0.4em] ${stopped ? 'text-gold' : 'text-ink-faint'}`}>
-          {stopped ? '◆ 地球停转 · ROTATION HALTED' : '正在减速 · DECELERATING'}
+          {stopped ? '地球停转 · ROTATION HALTED' : '正在减速 · DECELERATING'}
         </div>
         <div className="mt-6 h-px w-[min(560px,70vw)] bg-gradient-to-r from-transparent via-accent/40 to-transparent" />
         <motion.p
@@ -310,7 +310,7 @@ function GlobalScene() {
           <span className="mb-3 text-[16px] tracking-[0.2em] text-ink-muted">% 总推力</span>
         </div>
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 3 }} className="mt-2 text-xs tracking-[0.32em] text-ok">
-          ◆ 行星发动机网络全功率运行 · FULL THRUST ACHIEVED
+          行星发动机网络全功率运行 · FULL THRUST ACHIEVED
         </motion.div>
       </div>
     </div>
@@ -407,9 +407,9 @@ function DepartureScene() {
             <div className="mt-6 h-px w-[min(520px,64vw)] bg-gradient-to-r from-transparent via-accent/40 to-transparent" />
             <div className="mt-4 flex items-center gap-4 font-mono-num text-xs tracking-[0.2em] text-ink-muted">
               <span>行星发动机 {engines} 座</span>
-              <span className="text-[#3d5b6b]">|</span>
+              <span className="text-ink-faint">|</span>
               <span>战役用时 {Math.floor(day)} 天</span>
-              <span className="text-[#3d5b6b]">|</span>
+              <span className="text-ink-faint">|</span>
               <span>累计货运 {Math.floor(he3Shipped)} t</span>
             </div>
 
@@ -429,7 +429,7 @@ function DepartureScene() {
                 }}
                 className="holo-btn holo-btn-gold rounded px-6 py-2 text-[12px] font-bold tracking-[0.26em]"
               >
-                ◇ 继续沙盒
+                继续沙盒
               </button>
               <button
                 onClick={(e) => {
@@ -469,7 +469,7 @@ function BadEndScene() {
   return (
     <div
       data-testid="bad-ending"
-      className="relative flex h-full flex-col items-center justify-center bg-[#0a0303]/92 text-center"
+      className="relative flex h-full flex-col items-center justify-center bg-bg/95 text-center"
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(255,60,40,0.16),rgba(10,3,3,0.9)_62%)]" />
       <motion.div
@@ -478,11 +478,11 @@ function BadEndScene() {
         transition={{ duration: 1.2 }}
         className="relative z-20 flex w-[min(620px,88vw)] flex-col items-center"
       >
-        <div className="holo-title tracking-[0.6em] text-[#ff5147]">MISSION FAILED · 停转窗口</div>
-        <div className="mt-4 text-[38px] font-bold tracking-[0.26em] text-[#ffd9d5] [text-shadow:0_0_40px_rgba(255,60,40,0.5)]">
+        <div className="holo-title tracking-[0.6em] text-danger">MISSION FAILED · 停转窗口</div>
+        <div className="mt-4 text-[38px] font-bold tracking-[0.26em] text-ink [text-shadow:0_0_40px_rgba(255,60,40,0.5)]">
           方舟未能开工
         </div>
-        <div className="mt-3 text-[13px] leading-relaxed tracking-[0.14em] text-[#e8b6b0]">
+        <div className="mt-3 text-[13px] leading-relaxed tracking-[0.14em] text-ink-dim">
           地球停转的那一刻，领航员号的龙骨还没有铺下。地下城的灯火渐次熄灭，
           最后一班电梯停在半空。人类没能赶上这扇窗口。
         </div>
@@ -495,14 +495,14 @@ function BadEndScene() {
             ['累计氦-3 出货', `${Math.floor(he3Shipped)} t`],
             ['时间线', '停转后 · 不可逆'],
           ].map(([k, v]) => (
-            <div key={k} className="flex items-center justify-between border-b border-[#ff514722] pb-1">
-              <span className="text-[#a87873]">{k}</span>
-              <span className="font-mono-num text-[#ffd9d5]">{v}</span>
+            <div key={k} className="flex items-center justify-between border-b border-danger/15 pb-1">
+              <span className="text-ink-muted">{k}</span>
+              <span className="font-mono-num text-ink">{v}</span>
             </div>
           ))}
         </div>
-        <div className="mt-5 h-px w-full bg-gradient-to-r from-transparent via-[#ff514766] to-transparent" />
-        <div className="mt-3 text-xs tracking-[0.22em] text-[#c98a84]">
+        <div className="mt-5 h-px w-full bg-gradient-to-r from-transparent via-danger/40 to-transparent" />
+        <div className="mt-3 text-xs tracking-[0.22em] text-ink-muted">
           {notice || '回到停转前，至少让方舟开工'}
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -525,7 +525,7 @@ function BadEndScene() {
             ▣ 返回标题 · 读取存档
           </button>
         </div>
-        <div className="mt-3 text-xs tracking-[0.3em] text-[#7a4a46]">
+        <div className="mt-3 text-xs tracking-[0.3em] text-ink-faint">
           终局已锁定 · 不再自动推进时间
         </div>
       </motion.div>

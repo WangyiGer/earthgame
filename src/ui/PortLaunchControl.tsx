@@ -78,7 +78,7 @@ export default function PortLaunchControl() {
             <span className="text-xs tracking-[0.08em] text-ink">{phaseOf(elapsed)}</span>
             <span className="font-mono-num text-[15px] leading-none text-gold">
               T+{elapsed.toFixed(1)}
-              <span className="ml-1 text-xs text-[#8f9aa4]">s</span>
+              <span className="ml-1 text-xs text-ink-muted">s</span>
             </span>
           </div>
           <div className="mt-2 h-[6px] w-full overflow-hidden rounded-sm bg-surface-2/80 border border-amber/20">
@@ -87,7 +87,7 @@ export default function PortLaunchControl() {
               style={{ width: `${pct}%` }}
             />
           </div>
-          <div className="mt-1.5 text-xs tracking-[0.12em] text-[#8f9aa4]">
+          <div className="mt-1.5 text-xs tracking-[0.12em] text-ink-muted">
             {elapsed >= TOTAL ? '演练结束 · 复位中' : `全流程 ${TOTAL}s · 剩余 ${Math.max(0, TOTAL - elapsed).toFixed(0)}s`}
           </div>
         </>

@@ -125,7 +125,7 @@ export default function CreditsPanel({ open, onClose }: CreditsPanelProps) {
           className="absolute inset-0 z-[85] flex items-center justify-center p-4"
         >
           <div
-            className="absolute inset-0 bg-[#02060c]/75 backdrop-blur-[3px]"
+            className="absolute inset-0 bg-bg/75 backdrop-blur-[3px]"
             onClick={requestClose}
           />
           <motion.div
@@ -152,7 +152,7 @@ export default function CreditsPanel({ open, onClose }: CreditsPanelProps) {
                 aria-label="关闭关于与素材署名"
                 className="holo-btn holo-cut shrink-0 px-3 py-1.5 text-xs tracking-[0.2em]"
               >
-                关闭 ✕
+                关闭
               </button>
             </div>
 

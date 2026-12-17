@@ -28,8 +28,8 @@ const STATUS_META: Record<
   },
   awaiting_repair: {
     label: '设施损坏',
-    className: 'text-danger border-danger/40 bg-[#ff3b300d]',
-    bar: 'bg-[#ff3b30]',
+    className: 'text-danger border-danger/40 bg-danger/10',
+    bar: 'bg-danger',
   },
   repairing: {
     label: '维修中',
@@ -111,7 +111,7 @@ export default function BuildQueuePanel() {
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, x: 16 }}
-                className="rounded border border-accent/13 bg-[#06111c]/80 px-2 py-1.5"
+                className="rounded border border-accent/13 bg-surface/80 px-2 py-1.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
