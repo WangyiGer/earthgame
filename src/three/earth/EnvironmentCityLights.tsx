@@ -61,7 +61,7 @@ const VERT = /* glsl */ `
     float dnNight = dnT * dnT * (3.0 - 2.0 * dnT);
     float maskK = mix(1.0, dnNight, uNightMask);
     vAlpha = k * (0.6 + 0.4 * tw) * (0.9 + 0.1 * relit) * maskK;
-    gl_PointSize = clamp(aSize * uPixelRatio * (120.0 / max(2.0, -mv.z)) * (1.0 + 0.9 * uBlue * relit), 1.0, 6.0);
+    gl_PointSize = clamp(aSize * uPixelRatio * (100.0 / max(2.0, -mv.z)) * (1.0 + 0.9 * uBlue * relit), 1.0, 4.5);
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -100,7 +100,8 @@ export default function EnvironmentCityLights() {
 
   const built = useMemo(() => {
     const rnd = mulberry32(20261104)
-    const total = HUBS.reduce((n, h) => n + h[2], 0)
+    const DETAIL = 2
+    const total = HUBS.reduce((n, h) => n + h[2] * DETAIL, 0)
     const pos = new Float32Array(total * 3)
     const color = new Float32Array(total * 3)
     const phase = new Float32Array(total)
@@ -111,7 +112,7 @@ export default function EnvironmentCityLights() {
     let i = 0
 
     for (const [lonD, latD, count, spread] of HUBS) {
-      for (let k = 0; k < count; k++) {
+      for (let k = 0; k < count * DETAIL; k++) {
         const lon = (lonD + gauss(rnd) * spread * 0.5) * D2R
         const lat = Math.max(-1.2, Math.min(1.2, (latD + gauss(rnd) * spread * 0.5) * D2R))
         const r = EARTH_R * 1.02
@@ -128,7 +129,7 @@ export default function EnvironmentCityLights() {
         color[i * 3 + 2] = c.b
 
         phase[i] = rnd() * Math.PI * 2
-        size[i] = 0.92 + rnd() * 0.6
+        size[i] = 0.55 + rnd() * 0.38
         delay[i] = ignitionDelay(lon, lat)
         i++
       }
@@ -138,7 +139,7 @@ export default function EnvironmentCityLights() {
       const hr = EARTH_R * 1.015
       hubs.push({
         pos: [hr * Math.cos(hb) * Math.cos(hl), hr * Math.sin(hb), hr * Math.cos(hb) * Math.sin(hl)],
-        size: 0.55 + rnd() * 0.4,
+        size: 0.48 + rnd() * 0.34,
         delay: ignitionDelay(hl, hb),
       })
     }
@@ -159,7 +160,7 @@ export default function EnvironmentCityLights() {
         map: radialGlowTexture(),
         color: '#ffcf94',
         transparent: true,
-        opacity: 0.13,
+        opacity: 0.1,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
@@ -201,7 +202,7 @@ export default function EnvironmentCityLights() {
       sprite.getWorldPosition(v)
       v.normalize()
       const night = NIGHT_MASK_ENABLED ? nightMaskFactor(v.dot(SHARED_SUN_DIR)) : 1
-      m.opacity = 0.13 * k * night * boost
+      m.opacity = 0.1 * k * night * boost
       m.color.set('#ffcf94').lerp(new THREE.Color('#bfe8ff'), earthLights.ignition * relit * 0.8)
     })
   })

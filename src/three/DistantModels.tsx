@@ -37,24 +37,25 @@ export function DistantEngine({ rotY = 0, color = '#80c8ff', lit = true, role = 
 
   return (
     <group rotation={[0, rotY, 0]}>
-      {/* 喷口基座：冷灰蓝金属 + 微弱冷色自发光，远景里读作"冰原上的发动机基座"而非黑块 */}
-      <mesh position={[0, 0.1, 0]}>
-        <cylinderGeometry args={[0.2, 0.3, 0.14, 8]} />
-        <meshStandardMaterial color="#7b93a6" metalness={0.65} roughness={0.38} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.22} />
+      {/* 喷口基座：冷灰蓝金属；俯瞰下刻意做小（半径 0.09/0.13），
+          避免 12 座发动机在地球夜面上读成一排「蓝色圆币」。 */}
+      <mesh position={[0, 0.05, 0]}>
+        <cylinderGeometry args={[0.09, 0.13, 0.08, 8]} />
+        <meshStandardMaterial color="#3d5060" metalness={0.65} roughness={0.42} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.12} />
       </mesh>
-      {/* 点火辉光圈：压成一道极细冷光圈，避免俯瞰时读成「圆形图标」 */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.18, 0]}>
-        <ringGeometry args={[0.2, 0.25, 20]} />
+      {/* 点火辉光圈：极细冷光圈 */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.1, 0]}>
+        <ringGeometry args={[0.085, 0.105, 20]} />
         <meshBasicMaterial ref={glowRef} color={color} transparent opacity={lit ? 0.16 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      {/* 细长等离子光柱（外柔晕 + 内亮芯），电影里是细芒而非白色粗钉 */}
-      <group ref={beamRef} position={[0, 0.18, 0]}>
-        <mesh position={[0, 0.95, 0]}>
-          <cylinderGeometry args={[0.055, 0.13, 1.9, 10, 1, true]} />
+      {/* 细长等离子光柱（外柔晕 + 内亮芯）：俯瞰视角读作细小光点 + 短芒 */}
+      <group ref={beamRef} position={[0, 0.1, 0]}>
+        <mesh position={[0, 0.85, 0]}>
+          <cylinderGeometry args={[0.03, 0.06, 1.7, 10, 1, true]} />
           <meshBasicMaterial ref={haloRef} color={color} transparent opacity={lit ? 0.26 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
-        <mesh position={[0, 0.95, 0]}>
-          <cylinderGeometry args={[0.016, 0.04, 1.9, 8, 1, true]} />
+        <mesh position={[0, 0.85, 0]}>
+          <cylinderGeometry args={[0.008, 0.02, 1.7, 8, 1, true]} />
           <meshBasicMaterial ref={coreRef} color="#dff2ff" transparent opacity={lit ? 0.62 : 0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       </group>
@@ -117,18 +118,20 @@ export function DistantElevator({ color = '#7fe9ff' }: { color?: string }) {
 export function DistantSteering({ rotY = 0, color = '#80c8ff' }: { rotY?: number; color?: string }) {
   return (
     <group rotation={[0, rotY, 0]}>
-      <mesh position={[0, 0.08, 0]}>
-        <cylinderGeometry args={[0.26, 0.32, 0.14, 10]} />
-        <meshStandardMaterial color="#7b93a6" metalness={0.65} roughness={0.4} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.5} />
+      {/* 俯瞰尺度缩小：原 0.26/0.32 的蓝色圆盘 + 1.1 长白喷流在整颗地球画面上
+          会读成 4 个「棒棒糖图标」；改为细小冷灰喷口 + 短细切向芒。 */}
+      <mesh position={[0, 0.035, 0]}>
+        <cylinderGeometry args={[0.11, 0.15, 0.07, 10]} />
+        <meshStandardMaterial color="#3d5060" metalness={0.65} roughness={0.42} emissive={new THREE.Color('#2c6f9e')} emissiveIntensity={0.18} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.18, 0]}>
-        <ringGeometry args={[0.22, 0.27, 20]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
+        <ringGeometry args={[0.085, 0.105, 20]} />
         <meshBasicMaterial color={color} transparent opacity={0.14} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      {/* 切向短喷流（沿局部 -X）：细长柔晕而非粗白钉 */}
-      <mesh position={[-0.72, 0.26, 0]} rotation={[0, 0, -Math.PI / 2]}>
-        <cylinderGeometry args={[0.03, 0.09, 1.1, 8, 1, true]} />
-        <meshBasicMaterial color="#bfefff" transparent opacity={0.34} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      {/* 切向短喷流（沿局部 -X）：细短柔晕 */}
+      <mesh position={[-0.4, 0.12, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <cylinderGeometry args={[0.012, 0.035, 0.62, 8, 1, true]} />
+        <meshBasicMaterial color="#bfefff" transparent opacity={0.3} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
     </group>
   )

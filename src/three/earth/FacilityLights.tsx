@@ -66,9 +66,9 @@ const BEAM_OUTER_A = 0.32
 const BEAM_INNER_A = 0.65
 const BEAM_TIP_A = 0.7
 
-/** 地面光晕 / 中心航灯的基础强度（P1：光晕 0.3 → 0.2） */
+/** 地面光晕 / 中心航灯的基础强度（2026-12：中心航灯 0.32→0.24，避免俯瞰读成「蓝色圆币」） */
 const GROUND_HALO_A = 0.2
-const BEACON_A = 0.32
+const BEACON_A = 0.24
 
 const VERT = /* glsl */ `
   attribute float aPhase;
@@ -298,7 +298,7 @@ export default function FacilityLights({
       </points>
 
       {/* 中心航灯：远景下这一颗最亮的点，负责“这是基地”的识别 */}
-      <sprite position={[0, padR * 0.26, 0]} scale={[padR * 1.25, padR * 1.25, 1]} raycast={() => null}>
+      <sprite position={[0, padR * 0.12, 0]} scale={[padR * 0.55, padR * 0.55, 1]} raycast={() => null}>
         <spriteMaterial
           ref={haloMat}
           map={core}
@@ -314,8 +314,8 @@ export default function FacilityLights({
       {/* 行星发动机：细长极光柱作为视觉锚点（与喷口灯群同轴），三段透明度统一乘距离淡出 */}
       {engine && (
         <group>
-          <mesh position={[0, 2.1, 0]} raycast={() => null}>
-            <cylinderGeometry args={[0.02, 0.11, 4.2, 8, 1, true]} />
+          <mesh position={[0, 1.5, 0]} raycast={() => null}>
+            <cylinderGeometry args={[0.012, 0.05, 3.0, 8, 1, true]} />
             <meshBasicMaterial
               ref={beamOuterMat}
               color="#9fe4ff"
@@ -327,8 +327,8 @@ export default function FacilityLights({
               toneMapped={false}
             />
           </mesh>
-          <mesh position={[0, 2.1, 0]} raycast={() => null}>
-            <cylinderGeometry args={[0.008, 0.03, 4.2, 6, 1, true]} />
+          <mesh position={[0, 1.5, 0]} raycast={() => null}>
+            <cylinderGeometry args={[0.006, 0.014, 3.0, 6, 1, true]} />
             <meshBasicMaterial
               ref={beamInnerMat}
               color="#f2fbff"
@@ -340,7 +340,7 @@ export default function FacilityLights({
               toneMapped={false}
             />
           </mesh>
-          <sprite position={[0, 4.25, 0]} scale={[0.75, 0.75, 1]} raycast={() => null}>
+          <sprite position={[0, 3.02, 0]} scale={[0.32, 0.32, 1]} raycast={() => null}>
             <spriteMaterial
               ref={beamTipMat}
               map={glow}

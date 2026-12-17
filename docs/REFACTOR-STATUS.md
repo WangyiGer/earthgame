@@ -245,3 +245,12 @@
 - **修正**（`src/three/earth/earthDayNight.ts`）：太阳方位改为连续绕行一周——白昼半周期从晨侧 `-1.4 rad` 扫到昏侧 `+0.8 rad`（正午 `-0.3 rad`，3/4 左上来光保留原正午观感），黑夜半周期继续绕过地球背面补完 `2π`（午夜落在 z<0 背侧、高度约 -30°）。`earthSunDir` 连续无跳变，`SHARED_SUN_DIR` 同步驱动主光、大气、夜灯掩码、城灯点阵与万机喷流着色器。
 - **效果**（无头 `shot-film-earth.mjs`，`errors=0`）：`phase=0.78` 夜面首次呈现深蓝暗半球 + 暖色城市灯团 + 蓝白万机喷流 + 细亮大气边缘；`phase=0.25` 昼面保持 3/4 受光。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；`screenshots/film-earth-day.jpg`、`film-earth-night.jpg`、`film-earth-hud.jpg` 已更新。
+
+## 电影画面还原 · 阶段 1 续 4：夜面「去图标化」（2026-12-18）
+
+- **城市灯光细化**（`EnvironmentCityLights.tsx`）：每城灯点 ×2（约 1200 颗）、单点尺寸 0.92–1.52→0.55–0.93、最大像素 6→4.5、核心柔光 0.13→0.10，灯团从「橙色爆米花块」变为细碎暖色灯网。
+- **行星发动机缩小**（`DistantModels.tsx`）：俯瞰专用 `DistantEngine` 基座半径 0.2/0.3→0.09/0.13、光柱长度 1.9→1.7 且外晕/亮芯半径各减半，夜面不再出现蓝色圆币 + 粗白钉。
+- **转向发动机去「棒棒糖」**：`DistantSteering` 4 座赤道机基座 0.26/0.32→0.11/0.15、喷流长 1.1→0.62 且更细更短；此前夜面 4 个蓝色圆盘 + 白杆的图标观感消失。
+- **玩家设施灯火收敛**（`FacilityLights.tsx`）：中心航灯 sprite padR×1.25→×0.55、不透明度 0.32→0.24，引擎光柱 4.2→3.0 且更细，顶端光斑 0.75→0.32。
+- **效果**：`phase=0.78` 夜面呈现干净的电影式构图——深蓝暗半球、细粒城市灯网、蓝白万机喷流、几道极细切向短芒与细亮大气边缘；`errors=0`。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 234 passed、`vite build` 通过；`screenshots/film-earth-night.jpg` 已更新。
