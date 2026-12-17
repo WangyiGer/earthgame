@@ -59,6 +59,25 @@ function GlowMat({ color = CYAN, opacity = 0.6 }: { color?: string; opacity?: nu
   )
 }
 
+/** 上升流光粒子柔边点贴图（无贴图时 PointsMaterial 渲染成白色方块） */
+let rideDotTex: THREE.CanvasTexture | null = null
+function getRideDotTex(): THREE.CanvasTexture {
+  if (rideDotTex) return rideDotTex
+  const c = document.createElement('canvas')
+  c.width = 32
+  c.height = 32
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(0.35, 'rgba(200,240,255,0.6)')
+  g.addColorStop(1, 'rgba(120,200,255,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 32, 32)
+  rideDotTex = new THREE.CanvasTexture(c)
+  rideDotTex.colorSpace = THREE.SRGBColorSpace
+  return rideDotTex
+}
+
 /* ------------------------------------------------------------------ */
 /* A. 缆绳束                                                            */
 /* ------------------------------------------------------------------ */
@@ -68,7 +87,8 @@ function TetherBundle() {
     const m = pulse.current
     if (!m) return
     const mat = m.material as THREE.MeshBasicMaterial
-    mat.opacity = 0.28 + Math.sin(s.clock.elapsedTime * 2.6) * 0.1
+    // 能量鞘降为极淡光晕：旧值 0.28±0.1 + 半径 0.125 在 1.75 侧距下读成一根实心青色塑料管
+    mat.opacity = 0.11 + Math.sin(s.clock.elapsedTime * 2.6) * 0.04
   })
 
   const H = TETHER_HEIGHT
@@ -76,8 +96,8 @@ function TetherBundle() {
     <group>
       {/* 中央主缆：深色碳纳米管束，自下而上略收分 */}
       <mesh position={[0, H / 2, 0]}>
-        <cylinderGeometry args={[0.075, 0.105, H, 10]} />
-        <meshStandardMaterial color="#1b2c34" metalness={0.86} roughness={0.34} />
+        <cylinderGeometry args={[0.06, 0.085, H, 10]} />
+        <meshStandardMaterial color="#22353e" metalness={0.86} roughness={0.34} />
       </mesh>
       {/* 6 根周边稳定缆 */}
       {Array.from({ length: 6 }, (_, i) => {
@@ -91,16 +111,16 @@ function TetherBundle() {
       })}
       {/* 能量光丝包覆（空心套管，additive） */}
       <mesh ref={pulse} position={[0, H / 2, 0]}>
-        <cylinderGeometry args={[0.125, 0.125, H, 12, 1, true]} />
-        <GlowMat opacity={0.32} />
+        <cylinderGeometry args={[0.09, 0.09, H, 12, 1, true]} />
+        <GlowMat color="#8fe2f5" opacity={0.12} />
       </mesh>
       {/* 高度箍环：给出明确的「正在向上」速度参照 */}
       {Array.from({ length: 12 }, (_, i) => {
         const y = 1.5 + i * 1.9
         return (
           <mesh key={i} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.52, 0.016, 6, 24]} />
-            <GlowMat opacity={0.62} />
+            <torusGeometry args={[0.46, 0.014, 6, 24]} />
+            <GlowMat opacity={0.45} />
           </mesh>
         )
       })}
@@ -348,9 +368,11 @@ function RisingParticles() {
     <points geometry={geom}>
       <pointsMaterial
         color="#a8f2ff"
-        size={0.06}
+        map={getRideDotTex()}
+        alphaTest={0.01}
+        size={0.085}
         transparent
-        opacity={0.85}
+        opacity={0.62}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
         sizeAttenuation
@@ -902,7 +924,8 @@ export function ElevatorRideCabin() {
     )
   })
 
-  const beam = 0.115
+  // 舱框收细：旧版 0.115 梁宽 + 0.036 竖梃在 16:9 下吃掉近三成画面，远景地球被切成窄条
+  const beam = 0.072
   // 舱内框架位于相机前 1.8 单位，场景方向光/环境光照不到；用 basic 自发光材质
   // 保证在纯黑太空背景下轮廓稳定可读，不依赖任何外部光源。
   const frameMat = () => (
@@ -933,26 +956,26 @@ export function ElevatorRideCabin() {
         {/* 两根竖梃：把舷窗分成三块，强化「舱内」构图 */}
         {[-1, 1].map((sign) => (
           <mesh key={sign} position={[sign * halfW * 0.34, 0, z]}>
-            <boxGeometry args={[0.036, halfH * 2, 0.05]} />
+            <boxGeometry args={[0.022, halfH * 2, 0.05]} />
             <meshBasicMaterial color="#416878" side={THREE.DoubleSide} toneMapped={false} />
           </mesh>
         ))}
 
         {/* 内缘青色灯带（加粗，暗背景下勾出舱体轮廓） */}
         <mesh position={[-halfW + beam, 0, z + 0.05]}>
-          <boxGeometry args={[0.022, halfH * 1.94, 0.022]} />
+          <boxGeometry args={[0.014, halfH * 1.94, 0.014]} />
           <GlowMat opacity={0.95} />
         </mesh>
         <mesh position={[halfW - beam, 0, z + 0.05]}>
-          <boxGeometry args={[0.022, halfH * 1.94, 0.022]} />
+          <boxGeometry args={[0.014, halfH * 1.94, 0.014]} />
           <GlowMat opacity={0.95} />
         </mesh>
         <mesh position={[0, halfH - beam, z + 0.05]}>
-          <boxGeometry args={[halfW * 1.94, 0.022, 0.022]} />
+          <boxGeometry args={[halfW * 1.94, 0.015, 0.015]} />
           <GlowMat opacity={0.8} />
         </mesh>
         <mesh position={[0, -halfH + beam, z + 0.05]}>
-          <boxGeometry args={[halfW * 1.94, 0.022, 0.022]} />
+          <boxGeometry args={[halfW * 1.94, 0.015, 0.015]} />
           <GlowMat color={WARM} opacity={0.55} />
         </mesh>
 

@@ -309,3 +309,12 @@
 - `PolarOutpostUI.tsx`：右上「返回标题」按钮补 `whitespace-nowrap`，修复新窄面板下折成两行。
 - 无头验收：`shot-film-earth.mjs`（`errors=0`，`film-earth-hud.jpg` / `film-earth-day.jpg` / `film-earth-night.jpg` 更新）、`shot-polar-check.mjs`（`errors=0`，`refactor-polar.jpg` 更新）——HUD 面板变硬朗切角军用终端，文字对比度与可读性保持。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 4：太空电梯乘梯镜头接入 + 视觉重构（2026-12-18）
+
+- **修复乘梯链路断线**（`EarthScene.tsx`）：`ElevatorRide` / `ElevatorRideWorld` / `ElevatorRideCabin` 此前在源码中存在但未挂载——地球轨道点「乘坐太空电梯」只会置 `elevatorRide=true`，相机不动、HUD 消失并卡住。现将 `ElevatorRide` 逻辑常驻地球场景，乘梯期间在自转根组下条件挂载缆绳世界（`ElevatorRideWorld`）、场景根层挂载舱内舷窗框（`ElevatorRideCabin`）；到站/跳过统一走 `finishOnce` 归位相机并切空间站。无头脚本直接调用 `startElevatorRide()` 验收：`cam` 沿锚点径向从地表逐帧上升，结束后 `ride=false, view=station, playerMode=true`，`errors=0`。
+- **机位退出缆索内部**（`ElevatorRide.tsx`）：侧向偏移 `0.18 + sin·0.08` → `1.75 + sin·0.22`，舱内移动 x 限位 ±0.55→±0.28、z ±0.7→±0.45；旧机位贴在半径 0.125 能量鞘和 1.36 门架环内部，近景能量鞘被切成半屏青色三角、辐条成黑色尖刺，现在门架环从左侧掠过、地球弧面与天枢环构图完整。
+- **缆索与粒子降噪**（`ElevatorRideVisuals.tsx`）：能量鞘半径 0.125→0.09、颜色 `#45e6ff`→`#8fe2f5`、脉冲 opacity `0.28±0.1`→`0.11±0.04`（消除实心青色塑料管）；主缆 0.075/0.105→0.06/0.085，高度箍环半径 0.52→0.46 / opacity 0.62→0.45；`RisingParticles` 增加 32×32 径向柔边贴图（去白色方块）并调 size 0.06→0.085 / opacity 0.85→0.62；舱框梁宽 0.115→0.072、竖梃 0.036→0.022、内缘灯带 0.022→0.014/0.015，远景不再被窗框切碎。
+- **乘梯 HUD 去开发痕**（`ElevatorRideHUD.tsx` / `App.tsx`）：右侧「VISUAL ASSETS」资产清单改为动态 `SYSTEM STATUS`（磁悬浮夹持 LOCKED / 缆索张力 98.4% / 舱压 101.3 kPa / 距天枢站实时 km / 阶段提示）；七幕字幕去掉与显示高度矛盾的公里区间（对流层/平流层改为 穿越云层/苍穹之上/近地轨道/轨道抬升/同步轨道接近）；乘梯期间隐藏 `RadioPanel` 字幕条，避免与左下遥测重叠。
+- 无头验收：`.tmp/shot-elevator.mjs` `errors=0`，`screenshots/elevator-ride-a.jpg`（ ascent 中段：地球弧面+上升流光+右侧缆索门架）、`elevator-ride-b.jpg`（同步轨道接近：天枢环+地球夜面城灯）；`elevator-ride-c` 确认到站切空间站。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

@@ -23,11 +23,11 @@ interface Stage {
 
 const STAGES: Stage[] = [
   { at: 0.0, cn: '锚地离站', en: 'BASE DEPARTURE', note: '赤道锚地 · 舱门闭锁 · 磁悬浮夹持就位' },
-  { at: 0.12, cn: '穿越对流层', en: 'TROPOSPHERE', note: '0 – 12 km · 云层掠过舷窗' },
-  { at: 0.28, cn: '平流层爬升', en: 'STRATOSPHERE', note: '12 – 50 km · 天空由蓝转靛' },
-  { at: 0.46, cn: '电离层 / 近地空间', en: 'IONOSPHERE', note: '大气辉光 · 星野显现' },
-  { at: 0.64, cn: '近地轨道', en: 'LOW EARTH ORBIT', note: '地球弧面展开 · 城市灯带可见' },
-  { at: 0.82, cn: '同步轨道接近', en: 'GEO APPROACH', note: '天枢环对接准备 · 减速' },
+  { at: 0.12, cn: '穿越云层', en: 'CLOUD LAYER', note: '云带掠过舷窗 · 锚地灯阵渐远' },
+  { at: 0.28, cn: '苍穹之上', en: 'ABOVE THE SKY', note: '天空转靛 · 大气辉光在脚下展开' },
+  { at: 0.46, cn: '近地轨道', en: 'LOW EARTH ORBIT', note: '地球弧面铺满舷窗 · 城市灯带可见' },
+  { at: 0.64, cn: '轨道抬升', en: 'ORBIT RAISE', note: '缆索持续收束 · 星野趋于静止' },
+  { at: 0.82, cn: '同步轨道接近', en: 'GEO APPROACH', note: '天枢环入画 · 对接准备 · 减速' },
   { at: 0.96, cn: '天枢站对接', en: 'DOCKING', note: '抵达 35,786 km · 压力平衡' },
 ]
 
@@ -144,20 +144,35 @@ export default function ElevatorRideHUD() {
         </div>
       </motion.div>
 
-      {/* 右侧：本阶段使用的资产提示（呼应「整理现有建模」） */}
+      {/* 右侧：乘梯系统状态（终端读数，随进度刷新） */}
       <motion.div
         initial={{ opacity: 0, x: 18 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ delay: 0.35, duration: 0.5 }}
-        className="holo-panel holo-cut absolute right-5 top-[16vh] w-[178px] px-3 py-2.5 max-lg:hidden"
+        className="holo-panel holo-cut absolute right-5 top-[16vh] w-[200px] px-3 py-2.5 max-lg:hidden"
       >
-        <div className="holo-title mb-1.5 text-xs tracking-[0.3em] text-accent-2">VISUAL ASSETS</div>
-        <div className="flex flex-col gap-1 text-xs leading-relaxed text-ink-2">
-          <div>· SM_SpaceElevator.glb</div>
-          <div>· SM_OrbitalRing.glb</div>
-          <div>· SM_NavigatorStation.glb</div>
-          <div>· ElevatorComplex / Port</div>
-          <div className="mt-1 text-ink-muted/80">缆绳 / 门架 / 舱体 程序化</div>
+        <div className="holo-title mb-2 text-xs tracking-[0.3em] text-accent-2">SYSTEM STATUS</div>
+        <div className="flex flex-col gap-1.5 text-xs leading-relaxed">
+          <div className="flex items-center justify-between">
+            <span className="tracking-[0.16em] text-ink-muted">磁悬浮夹持</span>
+            <span className="text-ok">LOCKED</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="tracking-[0.16em] text-ink-muted">缆索张力</span>
+            <span className="font-mono-num text-ink-2">98.4%</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="tracking-[0.16em] text-ink-muted">舱压</span>
+            <span className="font-mono-num text-ink-2">101.3 kPa</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="tracking-[0.16em] text-ink-muted">距天枢站</span>
+            <span className="font-mono-num text-gold">{Math.max(0, GEO_KM - altitude).toLocaleString('en-US')} km</span>
+          </div>
+          <div className="mt-0.5 h-px bg-accent/13" />
+          <div className="text-xs leading-relaxed text-ink-muted/85">
+            {p < 0.96 ? '磁悬浮轿厢持续爬升 · 请留在舷窗观察位' : '天枢环对接中 · 准备通过气闸进入站内'}
+          </div>
         </div>
       </motion.div>
 

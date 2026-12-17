@@ -183,7 +183,7 @@ export default function App() {
       <SoundBridge />
       {/* §167 电台叙事桥：章节/里程碑 → 角色台词 */}
       <RadioBridge />
-      <RadioPanel />
+      {!rideActive && <RadioPanel />}
       {/* §174 停转窗口两难选择（永久后果+牺牲） */}
       <ChoicePanel />
       {/* M1 相机模式：V/ESC 输入 + 顶部模式徽标 */}

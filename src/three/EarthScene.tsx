@@ -15,6 +15,8 @@ import { DistantEngine, DistantSteering } from './DistantModels'
 import { Moon } from './MoonFlight'
 import SolarSky from './sky/SolarSky'
 import CinematicCamera from './CinematicCamera'
+import ElevatorRide from './ElevatorRide'
+import { ElevatorRideCabin, ElevatorRideWorld } from './ElevatorRideVisuals'
 import EnvironmentCityLights from './earth/EnvironmentCityLights'
 import EarthLightsDirector from './earth/EarthLightsDirector'
 import StarStreaks from './earth/StarStreaks'
@@ -488,6 +490,8 @@ export default function EarthScene() {
   const { scene } = useThree()
   const select = useGame((s) => s.select)
   const starSystem = useGame((s) => s.starSystem)
+  /** 乘梯过场：缆绳/门架/终点站与舱内舷窗框只在演出期间挂载（平时不在地球轨道里立 24 单位长塔） */
+  const elevatorRide = useGame((s) => s.elevatorRide)
 
   /**
    * §202d 换景就绪探针：地球场景首帧渲染后置位 window.__earthSceneReady，
@@ -622,6 +626,12 @@ export default function EarthScene() {
               {/* 玩家建造的设施 */}
               <EarthFacilities />
             </Suspense>
+            {/* 太空电梯乘梯过场：缆绳束 + 5 层夹持门架 + 同步轨道终点站（锚点 lon=0.6π, lat=0.02） */}
+            {elevatorRide && (
+              <Suspense fallback={null}>
+                <ElevatorRideWorld />
+              </Suspense>
+            )}
           </Deferred>
         </group>
       </Suspense>
@@ -665,6 +675,9 @@ export default function EarthScene() {
       <CinematicDirector3D />
       {/* 演出相机接管（stop/global/departure）：与 UI、音效共用 store 时间轴 */}
       <CinematicCamera />
+      {/* 太空电梯乘梯：相机沿缆绳径向上升四幕运镜，到站切空间站（与 ElevatorRideHUD 共用时间轴） */}
+      <ElevatorRide rootRef={rootRef} />
+      {elevatorRide && <ElevatorRideCabin />}
       {/* 万机点火：全球断电 / 涟漪复亮的灯光总线 */}
       <EarthLightsDirector />
       {/* 启航：星空后掠拖尾 + 中央引擎光斑 */}

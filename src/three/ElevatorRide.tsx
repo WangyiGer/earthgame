@@ -126,7 +126,9 @@ export default function ElevatorRide({ rootRef }: ElevatorRideProps) {
     //   幕3 巡航(0.55-0.85) 抬头看缆绳上端（轨道终点站方向），星空开阔
     //   幕4 对接(p>0.85)   正对终点站减速收敛 —— 震动归零
     // 相机全程贴缆绳轴（舱内），侧移只留 0.18 的舷窗呼吸感。
-    const offset = 0.18 + Math.sin(p * Math.PI) * 0.08
+    // 侧移放大到 1.75：旧值 0.18 让相机贴在半径 0.125 的缆索能量鞘和 1.36 的门架环内部，
+    // 近景下能量鞘被切成占半屏的青色大三角、辐条变黑色尖刺。现在整条门架环从左侧掠过。
+    const offset = 1.75 + Math.sin(p * Math.PI) * 0.22
     // 轿厢内移动：W/S = 朝/背舷窗方向（水平切向的反向投影），A/D = 侧向，
     // Space = 上升；全部钳制在舱框净空间内（异星探险家式「在船里走动」）。
     const k = keys.current
@@ -139,10 +141,10 @@ export default function ElevatorRide({ rootRef }: ElevatorRideProps) {
     const toward = new THREE.Vector3(0, 0, 0).sub(anchor).setY(0).normalize()
     cabinOffset.current.x = THREE.MathUtils.clamp(
       cabinOffset.current.x + strafeIn * CABIN_SPEED * dt * Math.sign(toward.dot(side) || 1),
-      -0.55, 0.55)
+      -0.28, 0.28)
     cabinOffset.current.z = THREE.MathUtils.clamp(
       cabinOffset.current.z + fwdIn * CABIN_SPEED * dt,
-      -0.7, 0.7)
+      -0.45, 0.45)
     cabinOffset.current.y = THREE.MathUtils.clamp(
       cabinOffset.current.y + upIn * 0.3 * dt, 0.1, 0.75)
     const camPos = anchor
