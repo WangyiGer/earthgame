@@ -30,8 +30,10 @@ import { radialGlowTexture } from './glowTexture'
 const T = (f: string) => `/textures/${f}`
 const COUNT = 12000
 const CLUSTERS = 900
-const PLUME_LEN = 0.5 // 光柱长度（世界单位，R=8）——轨道尺度下只留 10–16px 细芒
-const BASE_EXTENT = 0.34 // 喷口光晕基准尺度（世界单位）
+// 单点 quad 收到 0.77 世界单位（旧 1.15）：12000 个 quad 每个直径曾达地球直径 ~14%，
+// 相邻陆地喷口在轨道视角下糊成大片白蓝「刷痕」盖住海洋与大陆轮廓；收小后才是万机蓝绒。
+const PLUME_LEN = 0.34 // 光柱长度（世界单位，R=8）——轨道尺度下只留 10–16px 细芒
+const BASE_EXTENT = 0.22 // 喷口光晕基准尺度（世界单位）
 const QUAD_EXTENT = PLUME_LEN * 1.45 + BASE_EXTENT * 1.25 // 单点 quad 覆盖直径
 
 /** mulberry32 确定性随机，保证每次进入陆地分布一致 */
@@ -265,8 +267,8 @@ export default function EnginePlumeField({ radius }: { radius: number }) {
             vec3 col = mix(deep, cyan, clamp(energy * 1.2, 0.0, 1.0));
             col = mix(col, white, heat);
             col *= uTint;
-            float nightBoost = mix(1.18, 0.58, vDay);
-            float a = clamp(energy * vLit * nightBoost * 0.78, 0.0, 1.15);
+            float nightBoost = mix(1.0, 0.42, vDay);
+            float a = clamp(energy * vLit * nightBoost * 0.72, 0.0, 1.15);
             if (a < 0.012) discard;
             gl_FragColor = vec4(col * a, a);
           }

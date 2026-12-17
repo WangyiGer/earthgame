@@ -339,3 +339,10 @@
 - 改法：未激活时光柱 0.075→0.015、外锥 0.18→0.025、电弧 0.03→0.012、塔顶灯 intensity 3→0.8、顶端球 `#557586`→`#2f4250`，JSX 初始 opacity 同步 0.04→0.012 / 0.1→0.02；激活态数值（beam 0.2+0.18·pulse / halo 0.7+0.22·pulse / lamp 28+16·pulse）不变。现在熄塔是沉默的深色塔身，并网重启后才点燃冲天蓝束。
 - 无头验收：`shot-polar-check.mjs` `errors=0`，`screenshots/refactor-polar.jpg` 更新——前中景两座停用塔不再拖出宽青带，月面/雪原/基地模型成为主体。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 1 续：陆地万机喷流场收细（2026-12-18）
+
+- 问题：`EnginePlumeField.tsx` 每个喷口 quad 直径 1.15 世界单位（≈地球直径 14%），12000 个 quad 叠加后大陆上糊成大片白蓝「刷痕」，把海洋与大陆轮廓盖住；昼面尤其严重。
+- 改法：`PLUME_LEN 0.5→0.34`、`BASE_EXTENT 0.34→0.22`（`QUAD_EXTENT 1.15→0.77`，面积约降 55%）；片元 `nightBoost mix(1.18,0.58,vDay) → mix(1.0,0.42,vDay)`、alpha 系数 `0.78→0.72`。陆地掩码采样 / 12000 点 / 900 簇 / 点火进度逻辑不变。
+- 无头验收：`shot-film-earth.mjs` `errors=0`，`film-earth-day.jpg` / `film-earth-night.jpg` / `film-earth-hud.jpg` 更新——昼面北美/南美轮廓与云层清晰，蓝白喷流退成贴着大陆的细绒；夜面城灯与喷流层次分明。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
