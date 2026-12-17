@@ -25,7 +25,7 @@
   - `FacilityPanel.tsx`：重写，`useShallow` + `Panel/Button/ProgressBar` + 图标，保留全部设施操作 `data-testid`。
   - `CornerPanels.tsx` / `CinematicOverlay.tsx`：整 store 订阅改为 `useShallow` 细选。
   - 全仓 `useGame()` 整 store 订阅已清零（仅剩一条注释）。
-  - 余下屏幕收尾：`FacilityAlerts.tsx` / `PauseOverlay.tsx` 重做（Icon 原语 + token），`ChoicePanel` / `WalkTutorial` / `EventTutorial` / `FacilityInfoCard` / `AssetUplink` 令牌化，其余 20+ 个 UI 文件批量清掉 hex 字面色与字符图标（`src/ui` 剩余 `[#hex]` 仅 1 处阴影色）。
+  - 余下屏幕收尾：`FacilityAlerts.tsx` / `PauseOverlay.tsx` 重做（Icon 原语 + token），`ChoicePanel` / `WalkTutorial` / `EventTutorial` / `FacilityInfoCard` / `AssetUplink` 令牌化，其余 20+ 个 UI 文件批量清掉 hex 字面色与字符图标。（2026-12-18 复核：`src/ui` 仍有 20 个文件共 92 处内联 hex，多为 rgba 光晕/描边阴影；本轮已把 `CockpitHud` / `LunaMinimap` / `PolarOutpostUI` 三屏清零为令牌 + `color-mix`。）
 
 ## 流浪地球风格地球（2026-12-18）
 
@@ -85,16 +85,19 @@
 
 ## 未完成
 
-- 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。
+- 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` 三屏已清掉裸 hex（改用 `@theme` 令牌 + `color-mix` 派生透明度），`StationUI` / `SystemPanel` 已无裸 hex；信息层级未逐屏重排，未在步行/指挥两种模式下全量截图对比。
+- 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`，用户已明确不打安装包）与 e2e 入 CI。**2026-12-18 复核结论：暂不把 e2e 接入 CI**——
+  - `e2e/station-interior.spec.ts` 与 `e2e/elevator-earth-station.spec.ts` 的坐标/链路已过期：前者仍用气闸门旧址 x≈-9.3（现 `STATION_AIRLOCK.x = 0.62`，到站厅改为蜂腰形、全息台移入 120° 控制舱）；后者依赖的地球地表 FPS / `__elevatorDoorPos` 已随「地球地表空间删除」下线（`startTravel('station-earth')` 直接 return，`FirstPersonController` 现只挂 luna / station / port 三处），现在的乘梯入口是地球轨道视图的「乘坐太空电梯」按钮。
+  - 本机只能用 SwiftShader 无头软渲染：空间站场景实测 rAF ≈ **1 帧 / 20s**，`useFrame` 的 `dt` 被钳到 0.05 → 按 W 2.6s 只走 0.1 单位，靠按键长按位移/门动画（1.4s 全程、80% 才放行）的断言在无 GPU 环境不可能通过，入 CI 会稳定红灯。待有 GPU runner 或提供低配渲染开关后再重写并接入。
 - 阶段 4 其余大文件：活跃文件中超 800 行的只剩 `models/orbitModels.tsx`（1,090 行，由 Models.tsx 拆出的独立题材模块）、`models/earthIndustryModels.tsx`（1,048 行）、`audio/sound.ts`（892 行，WebAudio 引擎含模块级单例状态，拆分需连同运行时一起重构）、`models/lunarModels.tsx`（885 行）、`FirstPersonController.tsx`（822 行组件本体）；另有 4 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行）、`ElevatorRideVisuals.tsx`（38KB / 981 行），暂不拆分，待确认是否清理。
-- 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
+- 阶段 5 的 Tauri 存档落盘：`tauri-plugin-fs`（或等价落盘方案；用户已明确不打安装包）。
 - ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
 ## 门禁现状
 
 - `npx tsc -b`：0 错
 - `npx eslint src`：0 error / 80 warning
-- `npx vitest run`：21 文件 229 passed
+- `npx vitest run`：21 文件 230 passed
 - `npx vite build`：通过（约 15s）
 - 无头 Chromium 启动屏：0 console error，`data-testid` 三项均存在，截图 `screenshots/refactor-start.jpg`
 - 模型拆分后无头回归（`shot-hud.mjs`）：启动屏正常，进入月面场景模型（空间电梯/基地设施/地球天空）正常渲染，console error = 0，截图 `screenshots/refactor-hud.jpg`（Models.tsx 拆分与 Greebles.tsx 拆分后各跑一次，画面一致）
@@ -107,6 +110,8 @@
 - `EarthPortIsland` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：`ueg-ground` 等 40 个命名节点在场、岛面建筑与陈设渲染一致，console error = 0，截图 `screenshots/refactor-port.jpg`
 - `PortLaunchSite` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：40 个命名节点（含 `port-launch-site`）在场，画面一致，console error = 0，截图 `screenshots/refactor-port.jpg`
 - 拆分器 `.tmp/split_tsx.py` 修正两处跨组引用识别：按 strip 注释后的全文（含函数签名行与类型注解，如 `Mats` / `V3`）扫描未声明在本组内的顶层声明，避免签名里的类型引用漏 import 或漏提升导出
+- **H2 全息台交互点修复**：`INTERACTIONS.station` 里 `station-holotable` 仍是控制舱搬到 120° 舱室之前的旧坐标 `[-16.3, 0.26, 0]`（落在可行走域外，玩家永远触发不了）。现在 `stationLayout.ts` 新增单一来源 `STATION_HOLO_TABLE_U = 8.15` 与 `STATION_HOLO_TABLE_WORLD = cabinToWorld(CONTROL_CABIN, 8.15, 0)`，`StationCabins.tsx` 渲染、`STATION_CABIN_PROPS` 碰撞、`firstPersonConfig.ts` 交互三处共用；新增 vitest 回归（全息台交互点在控制舱内、桌旁 u−1.1 处 `stationAllows=true`、旧坐标在域外）。无头实测：站到控制舱 u=7.05 处 `playerPrompt = "[E] 访问全息台"`，按 E 后 `holoPanelOpen = true`，console error = 0
+- **`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` 令牌化**：全部裸 hex 改为 `@theme` 令牌（`--color-ok/amber/accent/accent-2/ink/gold/bg`、`--tx-secondary`），`${color}99` 之类的 hex 透明度拼接改为 `color-mix(in srgb, var(--…) N%, transparent)`；三文件 hex 计数 29+3+8 → 0。无头回归：`?view=polar` 极地前哨面板（状态灯/遥测行颜色）与月面 HUD 小地图（四区色块/透明度）渲染正常，console error = 0（`screenshots/refactor-polar.jpg`、`screenshots/refactor-hud.jpg`）
 - 拆分出的 3D 零件/工具模块统一加 `eslint-disable react-refresh/only-export-components`（组件与常量函数同文件，非 HMR 边界），eslint 告警从 100 回落到 79（基线 77）
 - 冰封地球：新增 `public/textures/earth-day-frozen-4k.jpg`（由 4K 昼面贴图经大陆/冰盖掩码 + 亮度 LUT 重调色：冰封海洋淡蓝、大陆积雪冷灰蓝），`EarthBody` 换用该贴图并把材质底色调到 `#cfe2f2`；月面 `EarthSky` 同步换冰封贴图并下调自发光强度 1.2→0.86，保证两处地球外观一致。
 - 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。

@@ -89,6 +89,9 @@ export const STATION_ALCOVES: { x: number; z: number }[] = Array.from({ length: 
   return { x: STATION_RING.cx + STATION_ALCOVE_R * Math.cos(a), z: STATION_RING.cz + STATION_ALCOVE_R * Math.sin(a) }
 })
 
+/** 控制舱全息台在舱体局部坐标系的径向位置（渲染 StationCabins / 碰撞表 / FPS 交互点三处同源） */
+export const STATION_HOLO_TABLE_U = 8.15
+
 /** 中央全息台世界半径（GLB 基座 lathe r4.2×0.3，含数据柱）——在域外，仅供 FX/导视参考 */
 export const STATION_HOLO_TABLE_R = 1.45
 
@@ -182,13 +185,20 @@ export const STATION_CABIN_PROPS: readonly CabinProp[] = [
   { id: 'station-control-console-1', cabin: CONTROL_CABIN, u: 8.78, v: -0.35, r: 0.42 },
   { id: 'station-control-console-2', cabin: CONTROL_CABIN, u: 8.78, v: 0.35, r: 0.42 },
   { id: 'station-control-console-3', cabin: CONTROL_CABIN, u: 8.78, v: 1.05, r: 0.42 },
-  { id: 'station-control-holo', cabin: CONTROL_CABIN, u: 8.15, v: 0, r: 0.34 },
+  { id: 'station-control-holo', cabin: CONTROL_CABIN, u: STATION_HOLO_TABLE_U, v: 0, r: 0.34 },
   // 泊位舱：侧墙铺位 ×2 + 货箱 ×2
   { id: 'station-berth-bunk-0', cabin: BERTH_CABIN, u: 7.7, v: 0.82, r: 0.38 },
   { id: 'station-berth-bunk-1', cabin: BERTH_CABIN, u: 8.4, v: 0.82, r: 0.38 },
   { id: 'station-berth-crate-0', cabin: BERTH_CABIN, u: 7.8, v: -0.78, r: 0.34 },
   { id: 'station-berth-crate-1', cabin: BERTH_CABIN, u: 8.45, v: -0.78, r: 0.34 },
 ]
+
+/**
+ * 控制舱全息台世界坐标：由舱体局部 (u=STATION_HOLO_TABLE_U, v=0) 换算。
+ * FirstPersonController 的 `station-holotable` 交互点必须用这个值 —— 旧坐标
+ * [-16.3, 0.26, 0] 是控制舱搬到 120° 舱室之前的遗留值，落在可行走域外。
+ */
+export const STATION_HOLO_TABLE_WORLD = cabinToWorld(CONTROL_CABIN, STATION_HOLO_TABLE_U, 0)
 
 /** 舱室中心（e2e 走位 / 探针取证用） */
 export function cabinCenter(def: CabinDef): { x: number; z: number } {

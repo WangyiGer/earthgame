@@ -5,7 +5,7 @@
 
 import { useGame } from '../store/useStore'
 import { BUILDING_MAP } from '../game/constants'
-import { STATION_AIRLOCK, STATION_AIRLOCK_ID } from '../game/stationLayout'
+import { STATION_AIRLOCK, STATION_AIRLOCK_ID, STATION_HOLO_TABLE_WORLD } from '../game/stationLayout'
 import { collisionRegistry } from './collisionRegistry'
 import { GRID, gridToWorld, baseHeightAt } from './terrainMath'
 import { WALK_EYE } from './camera/groundHeight'
@@ -104,8 +104,8 @@ export const INTERACTIONS: Record<PlayerArea, InteractionSpec[]> = {
       closedLabel: '开启气闸门', openLabel: '关闭气闸门', action: 'none',
     },
     {
-      /** H2 全息台：E 打开轨道管理面板 */
-      id: 'station-holotable', position: [-16.3, 0.26, 0], range: 2.0,
+      /** H2 全息台：E 打开轨道管理面板（坐标与碰撞表同源：STATION_HOLO_TABLE_WORLD） */
+      id: 'station-holotable', position: [STATION_HOLO_TABLE_WORLD.x, 0.26, STATION_HOLO_TABLE_WORLD.z], range: 2.0,
       closedLabel: '访问全息台', openLabel: '关闭全息台', action: 'holotable',
     },
   ],

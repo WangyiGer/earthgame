@@ -4,6 +4,7 @@ import {
   BERTH_CABIN,
   CONTROL_CABIN,
   STATION_CABIN_PROPS,
+  STATION_HOLO_TABLE_U,
   cabinToWorld,
   type CabinDef,
 } from '../../game/stationLayout'
@@ -476,7 +477,7 @@ function ControlCabin() {
         )
       })}
       {/* 中央可达全息台座（替代中庭域外全息台的可达件） */}
-      <group ref={holo} name="station-control-holo" position={[8.15 - def.r0, 0, 0]}>
+      <group ref={holo} name="station-control-holo" position={[STATION_HOLO_TABLE_U - def.r0, 0, 0]}>
         <mesh position={[0, 0.08, 0]} raycast={RAYCAST_OFF}>
           <cylinderGeometry args={[0.16, 0.19, 0.16, 20]} />
           <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.4, roughness: 0.5 })} />

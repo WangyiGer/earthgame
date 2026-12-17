@@ -58,7 +58,8 @@ export default function PolarOutpostUI() {
 
   const phaseLabel =
     phase === 'online' ? '阵列在线' : phase === 'charging' ? '同步中' : phase === 'linking' ? '并网中' : '阵列离线'
-  const phaseColor = phase === 'online' ? '#7cffb2' : phase === 'charging' ? '#ffd9a0' : '#7fb4cc'
+  const phaseColor =
+    phase === 'online' ? 'var(--color-ok)' : phase === 'charging' ? 'var(--color-gold)' : 'var(--color-ink-muted)'
 
   return (
     <div
@@ -202,10 +203,10 @@ export default function PolarOutpostUI() {
         </div>
         <div className="mt-4 space-y-2">
           {[
-            ['电网负载', `${Math.round((counts.linked / counts.totalModels) * 100)}%`, '#ffd9a0'],
-            ['塔阵列', `${counts.active} / ${counts.totalPylons} BEAM`, '#74e7ff'],
-            ['冰层隧道', counts.complete ? 'OPEN' : 'SEALED', counts.complete ? '#7cffb2' : '#ffb066'],
-            ['环境', '−54°C · AURORA / CLEAR', '#9fc4d4'],
+            ['电网负载', `${Math.round((counts.linked / counts.totalModels) * 100)}%`, 'var(--color-gold)'],
+            ['塔阵列', `${counts.active} / ${counts.totalPylons} BEAM`, 'var(--color-accent)'],
+            ['冰层隧道', counts.complete ? 'OPEN' : 'SEALED', counts.complete ? 'var(--color-ok)' : 'var(--color-amber)'],
+            ['环境', '−54°C · AURORA / CLEAR', 'var(--tx-secondary)'],
           ].map(([label, value, color]) => (
             <div key={label} className="flex items-center justify-between border-b border-accent/10 pb-1.5">
               <span className="text-xs tracking-[0.12em] text-ink-muted">{label}</span>

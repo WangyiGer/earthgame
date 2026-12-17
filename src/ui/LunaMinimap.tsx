@@ -24,11 +24,13 @@ const worldToMap = (x: number, z: number) => ({
   top: ((mapHalf - z) / (mapHalf * 2)) * 100,
 })
 
+/** 分区色块用设计令牌（src/index.css @theme）；透明度用 color-mix 派生，不拼 hex 后缀 */
 const ZONE_STYLE: Record<string, { color: string; label: string }> = {
-  launch: { color: '#ffb545', label: '核心起降区' },
-  industry: { color: '#7fd8ff', label: '工业加工区' },
-  habitat: { color: '#7cffc4', label: '生活居住区' },
+  launch: { color: 'var(--color-amber)', label: '核心起降区' },
+  industry: { color: 'var(--color-accent-2)', label: '工业加工区' },
+  habitat: { color: 'var(--color-ok)', label: '生活居住区' },
 }
+const withAlpha = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`
 
 /** 高模档案馆弧线中点（与 LunaHighArchive 的 7 座展台同一条弧线；地图专用） */
 const ARCHIVE_AT: [number, number] = [72, -82]
@@ -148,13 +150,13 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
                 top: `${p0.top}%`,
                 width: `${Math.max(2, p1.left - p0.left)}%`,
                 height: `${Math.max(2, p1.top - p0.top)}%`,
-                borderColor: `${st.color}55`,
-                background: `${st.color}12`,
+                borderColor: withAlpha(st.color, 33),
+                background: withAlpha(st.color, 7),
               }}
             >
               <span
                 className="absolute left-1 top-0.5 whitespace-nowrap text-xs tracking-[0.12em]"
-                style={{ color: `${st.color}cc` }}
+                style={{ color: withAlpha(st.color, 80) }}
               >
                 {st.label}
               </span>

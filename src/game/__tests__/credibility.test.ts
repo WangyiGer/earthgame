@@ -18,7 +18,17 @@ import {
   EARTH_STORM_REACTOR_RELIEF_CAP,
   PROXIMA_FLARE_SOLAR_MULT,
 } from '../constants'
-import { stationAllows, STATION_HALL, STATION_AIRLOCK, STATION_COLUMNS } from '../stationLayout'
+import {
+  stationAllows,
+  stationCabinAt,
+  STATION_HALL,
+  STATION_AIRLOCK,
+  STATION_COLUMNS,
+  STATION_HOLO_TABLE_WORLD,
+  STATION_HOLO_TABLE_U,
+  CONTROL_CABIN,
+  cabinToWorld,
+} from '../stationLayout'
 import type { Facility, GameState, PlanetId } from '../types'
 
 const fac = (defId: string, planet: PlanetId): Facility =>
@@ -118,5 +128,19 @@ describe('红牌12 · 空间站行走域边界', () => {
   it('电梯井隔墙前后不可穿行（x≈3.50）', () => {
     expect(stationAllows(3.4, 0, true)).toBe(false)
     expect(stationAllows(3.0, 0, true)).toBe(true)
+  })
+  it('全息台交互点落在控制舱内且可从舱内走位够到（旧坐标 [-16.3,0,0] 已在域外）', () => {
+    // 交互点 = 碰撞表同源的世界坐标，必须仍属于控制舱行走域（不被 props 碰撞吃掉）
+    const w = STATION_HOLO_TABLE_WORLD
+    expect(stationCabinAt(w.x, w.z)?.id).toBe('control')
+    // 站在桌旁径向内侧 1.1 单位（u = 8.15 - 1.1 = 7.05，在舱门窄条/舱室交界）应可站立：
+    // 道具碰撞圈 r=0.34（+身体余量 0.45）之外、交互 range 2.0 之内。
+    const stand = cabinToWorld(CONTROL_CABIN, STATION_HOLO_TABLE_U - 1.1, 0)
+    expect(stationCabinAt(stand.x, stand.z)?.id).toBe('control')
+    expect(stationAllows(stand.x, stand.z, true)).toBe(true)
+    expect(Math.hypot(stand.x - w.x, stand.z - w.z)).toBeLessThan(2.0)
+    // 旧坐标回归护栏：[-16.3, 0.26, 0] 不在任何行走域内
+    expect(stationCabinAt(-16.3, 0)).toBeNull()
+    expect(stationAllows(-16.3, 0, true)).toBe(false)
   })
 })

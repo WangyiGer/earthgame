@@ -15,6 +15,21 @@ import { approachSnapshot, DOCK_RANGE } from '../three/rocket/approach'
  */
 const POLL_MS = 100
 
+/**
+ * HUD 颜色统一走设计令牌（src/index.css @theme），不写裸 hex；
+ * 半透明光晕用 color-mix 从同一令牌派生，主题改色时座舱自动跟随。
+ */
+const C = {
+  ok: 'var(--color-ok)',
+  amber: 'var(--color-amber)',
+  accent: 'var(--color-accent)',
+  accent2: 'var(--color-accent-2)',
+  ink: 'var(--color-ink)',
+  muted: 'var(--tx-secondary)',
+  bg: 'var(--color-bg)',
+} as const
+const withAlpha = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`
+
 function fmtTime(t: number): string {
   const m = Math.floor(t / 60)
   const s = t - m * 60
@@ -121,7 +136,7 @@ export default function CockpitHud() {
               className="h-full"
               style={{
                 width: `${fuelPct.toFixed(1)}%`,
-                background: fuelPct > 30 ? '#7cffb2' : '#ffb066',
+                background: fuelPct > 30 ? C.ok : C.amber,
                 boxShadow: '0 0 6px currentColor',
                 transition: 'width 180ms linear',
               }}
@@ -196,7 +211,7 @@ export default function CockpitHud() {
           <div className="h-[3px] w-full bg-ok/13 overflow-hidden">
             <div
               className="h-full bg-ok"
-              style={{ width: `${(a.progress * 100).toFixed(1)}%`, boxShadow: '0 0 8px #7cffb2' }}
+              style={{ width: `${(a.progress * 100).toFixed(1)}%`, boxShadow: `0 0 8px ${C.ok}` }}
             />
           </div>
         </div>
@@ -214,7 +229,7 @@ export default function CockpitHud() {
       {!approaching && !docking && !t.locked && !t.blending && (
         <div
           className="absolute left-1/2 top-[calc(50%+96px)] -translate-x-1/2 text-xs tracking-[0.28em] text-accent-2 animate-pulse"
-          style={{ textShadow: '0 0 10px #35e0ff' }}
+          style={{ textShadow: `0 0 10px ${C.accent}` }}
         >
           CLICK TO TAKE CONTROL
         </div>
@@ -240,7 +255,7 @@ function TransferBurnPanel({
 }) {
   // 方向箭头：prograde 朝上（接近），retro 朝下（远离），none 灰态
   const active = burn !== 'none'
-  const color = burn === 'prograde' ? '#7cffb2' : burn === 'retro' ? '#ffb066' : '#9fb8cc'
+  const color = burn === 'prograde' ? C.ok : burn === 'retro' ? C.amber : C.muted
   const arrowDir = burn === 'retro' ? 'rotate(180deg)' : 'none'
   return (
     <div className="absolute left-1/2 bottom-[150px] -translate-x-1/2 holo-panel holo-cut px-5 py-3 text-center">
@@ -272,11 +287,11 @@ function TransferBurnPanel({
           </div>
         </div>
         <div className="border-l border-accent/13 pl-4 ml-1">
-          <div className="font-mono-num text-[15px] text-ink" style={{ textShadow: '0 0 8px #35e0ff44' }}>
+          <div className="font-mono-num text-[15px] text-ink" style={{ textShadow: `0 0 8px ${withAlpha(C.accent, 27)}` }}>
             {rangeText}
           </div>
           <div className="text-xs tracking-[0.24em] text-ink-dim mt-0.5">距离</div>
-          <div className="font-mono-num text-[12px] mt-1" style={{ color: active ? color : '#9fb8cc' }}>
+          <div className="font-mono-num text-[12px] mt-1" style={{ color: active ? color : C.muted }}>
             {eta !== null ? `ETA ${fmtTime(eta)}` : 'ETA --'}
           </div>
           {windowLeft !== null && (
@@ -297,10 +312,10 @@ function KeyCap({ label, active }: { label: string; active: boolean }) {
     <span
       className="inline-flex items-center justify-center w-5 h-5 rounded-sm border text-xs font-bold"
       style={{
-        borderColor: active ? '#7cffb2' : '#9fb8cc66',
-        color: active ? '#04120a' : '#9fb8cc',
-        background: active ? '#7cffb2' : 'transparent',
-        boxShadow: active ? '0 0 8px #7cffb288' : undefined,
+        borderColor: active ? C.ok : withAlpha(C.muted, 40),
+        color: active ? C.bg : C.muted,
+        background: active ? C.ok : 'transparent',
+        boxShadow: active ? `0 0 8px ${withAlpha(C.ok, 53)}` : undefined,
       }}
     >
       {label}
@@ -324,7 +339,7 @@ function LockReticle({
   text: string
   progress: number
 }) {
-  const color = docking ? '#7cffb2' : aborting ? '#ffb066' : canDock ? '#7cffb2' : '#7fe9ff'
+  const color = docking ? C.ok : aborting ? C.amber : canDock ? C.ok : C.accent2
   const size = 92
   const arm = 18
   const corner = (rot: number) => (
@@ -350,14 +365,14 @@ function LockReticle({
       <div className="relative" style={{ width: size, height: size }}>
         {[0, 90, 180, 270].map(corner)}
         {/* §151 对齐十字线：四向细刻度，帮助玩家对准对接港 */}
-        <div className="absolute left-1/2 top-0 h-2 w-px -translate-x-1/2" style={{ background: `${color}99` }} />
-        <div className="absolute left-1/2 bottom-0 h-2 w-px -translate-x-1/2" style={{ background: `${color}99` }} />
-        <div className="absolute top-1/2 left-0 w-2 h-px -translate-y-1/2" style={{ background: `${color}99` }} />
-        <div className="absolute top-1/2 right-0 w-2 h-px -translate-y-1/2" style={{ background: `${color}99` }} />
+        <div className="absolute left-1/2 top-0 h-2 w-px -translate-x-1/2" style={{ background: `${withAlpha(color, 60)}` }} />
+        <div className="absolute left-1/2 bottom-0 h-2 w-px -translate-x-1/2" style={{ background: `${withAlpha(color, 60)}` }} />
+        <div className="absolute top-1/2 left-0 w-2 h-px -translate-y-1/2" style={{ background: `${withAlpha(color, 60)}` }} />
+        <div className="absolute top-1/2 right-0 w-2 h-px -translate-y-1/2" style={{ background: `${withAlpha(color, 60)}` }} />
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full" style={{ background: color }} />
       </div>
       <div className="mt-3 text-center">
-        <div className="font-mono-num text-[20px] tracking-[0.08em]" style={{ color, textShadow: `0 0 12px ${color}66` }}>
+        <div className="font-mono-num text-[20px] tracking-[0.08em]" style={{ color, textShadow: `0 0 12px ${withAlpha(color, 40)}` }}>
           {text}
         </div>
         <div className="text-xs tracking-[0.34em] text-ink-dim mt-0.5">
@@ -366,18 +381,18 @@ function LockReticle({
         {canDock && !docking && (
           <div
             className="mt-2 inline-block px-2.5 py-1 text-xs tracking-[0.3em] text-bg font-semibold"
-            style={{ background: '#7cffb2', boxShadow: '0 0 14px #7cffb266' }}
+            style={{ background: C.ok, boxShadow: `0 0 14px ${withAlpha(C.ok, 40)}` }}
           >
             [E] 对接 / 锁定
           </div>
         )}
         {rejected && (
-          <div className="mt-2 text-xs tracking-[0.24em] text-amber" style={{ textShadow: '0 0 10px #ffb06666' }}>
+          <div className="mt-2 text-xs tracking-[0.24em] text-amber" style={{ textShadow: `0 0 10px ${withAlpha(C.amber, 40)}` }}>
             距离过远 · 继续接近
           </div>
         )}
         {aborting && (
-          <div className="mt-2 text-xs tracking-[0.24em] text-amber" style={{ textShadow: '0 0 10px #ffb06666' }}>
+          <div className="mt-2 text-xs tracking-[0.24em] text-amber" style={{ textShadow: `0 0 10px ${withAlpha(C.amber, 40)}` }}>
             GO AROUND · 复飞
           </div>
         )}
@@ -402,7 +417,7 @@ function Row({
       <span className="text-xs tracking-[0.22em] text-accent-2">{label}</span>
       <span
         className="font-mono-num text-[13px] leading-none"
-        style={{ color: accent ? '#7cffb2' : '#dff6ff', textShadow: accent ? '0 0 10px #7cffb266' : undefined }}
+        style={{ color: accent ? C.ok : C.ink, textShadow: accent ? `0 0 10px ${withAlpha(C.ok, 40)}` : undefined }}
       >
         {value}
         <span className="text-xs text-ink-dim ml-1">{unit}</span>
@@ -412,11 +427,11 @@ function Row({
 }
 
 function Status({ label, state, tone }: { label: string; state: string; tone: 'ok' | 'idle' | 'warn' }) {
-  const color = tone === 'ok' ? '#7cffb2' : tone === 'warn' ? '#ffb066' : '#9fb8cc'
+  const color = tone === 'ok' ? C.ok : tone === 'warn' ? C.amber : C.muted
   return (
     <div className="flex items-center justify-between mt-1">
       <span className="text-xs tracking-[0.16em] text-ink-dim">{label}</span>
-      <span className="text-xs font-semibold" style={{ color, textShadow: `0 0 8px ${color}55` }}>
+      <span className="text-xs font-semibold" style={{ color, textShadow: `0 0 8px ${withAlpha(color, 33)}` }}>
         {state}
       </span>
     </div>
