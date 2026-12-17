@@ -595,7 +595,31 @@ function Wreck({ position }: { position: [number, number, number] }) {
   )
 }
 
-export /** 低吹雪：一个 Points 完成近地面雪粒，带风向漂移和回卷。 */
+/** 雪原地表冷雾：几片低矮雾带随风缓慢横移，给平坦雪原增加纵深与 −54℃ 体感 */
+export function GroundMist() {
+  const ref = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    if (ref.current) ref.current.position.x = Math.sin(clock.elapsedTime * 0.055) * 2.4
+  })
+  const banks: [number, number, number, number, number, number][] = [
+    [-16, 1.5, -14, 34, 6.2, 0.085],
+    [17, 1.8, -22, 38, 6.8, 0.075],
+    [-9, 1.3, -34, 30, 5.2, 0.07],
+    [13, 1.4, -42, 42, 6.4, 0.06],
+    [0, 2.0, -58, 58, 8.0, 0.075],
+  ]
+  return (
+    <group name="polar-ground-mist" ref={ref}>
+      {banks.map(([x, y, z, sx, sy, op], i) => (
+        <sprite key={i} position={[x, y, z]} scale={[sx, sy, 1]} raycast={() => null}>
+          <spriteMaterial map={getMistTexture()} color="#b9d9ec" transparent opacity={op} depthWrite={false} />
+        </sprite>
+      ))}
+    </group>
+  )
+}
+
+export /** 漂雪粒子：缓慢下落 + 横向风偏，循环回收；柔边精灵避免读成白色方块。 */
 function DriftingSnow({ count = 900 }: { count?: number }) {
   const ref = useRef<THREE.Points>(null)
   /** 柔边雪花精灵贴图：替换默认方形点精灵，避免吹雪读成白色小方块 */

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { exposePolarDebug, polarCounts, usePolar } from './polarState'
 import { ARRAY_CENTER, HIGH_DIST, HIGH_MAX, ORANGE, PROTOTYPE_LAYOUT, PYLON_POSITIONS, PolarCelestial, PolarEnvironment, PolarSky, SnowGround } from './polarKit'
-import { CentralSpire, CommTower, DriftingSnow, EnergyPylon, LatticeTower, PolarLights, PrototypeArray, RailCorridor, Tunnel, Wreck } from './polarStructures'
+import { CentralSpire, CommTower, DriftingSnow, EnergyPylon, GroundMist, LatticeTower, PolarLights, PrototypeArray, RailCorridor, Tunnel, Wreck } from './polarStructures'
 
 export default function PolarOutpost() {
   const links = usePolar((s) => s.links)
@@ -76,6 +76,7 @@ export default function PolarOutpost() {
       ))}
       <PrototypeArray highIds={highIds} links={links} onConnect={connectModel} />
       <DriftingSnow />
+      <GroundMist />
       {/* 完成时阵列中心的上升光柱：与 4 座等离子塔的天空光柱形成闭环 */}
       {counts.complete && (
         <group position={[ARRAY_CENTER[0], 20, ARRAY_CENTER[1]]}>
@@ -93,4 +94,4 @@ export default function PolarOutpost() {
 /* ---- 拆出模块统一再导出（外部 from './PolarOutpost' 导入不变） ---- */
 export type { PrototypeLayout } from './polarKit'
 export { ARRAY_CENTER, ARRAY_DECK_RADIUS, TUNNEL_Z, HIGH_DIST, HIGH_MAX, PROTOTYPE_LAYOUT, PYLON_POSITIONS, METAL, METAL_DARK, SNOW_WHITE, CYAN, ORANGE, lowAsset, highAsset, HighUnit, PolarEnvironment, PolarSky, PolarCelestial, SnowGround } from './polarKit'
-export { RailCorridor, Tunnel, EnergyPylon, PrototypeArray, LatticeTower, CommTower, CentralSpire, Wreck, DriftingSnow, PolarLights } from './polarStructures'
+export { RailCorridor, Tunnel, EnergyPylon, PrototypeArray, LatticeTower, CommTower, CentralSpire, Wreck, DriftingSnow, GroundMist, PolarLights } from './polarStructures'

@@ -374,3 +374,10 @@
 - 接入点：`PortArk.tsx` 按 GLB 建筑类型挂接——`airlock`（w12.8 d10.2 y9.3，26 根冰挂）、`hangar`（y9.62，`side=-1`，实测檐口 z=-10m）、`shed`（y7.35）、`dome-a/b`（雪帽 cap 0.24/0.26，球心 y4.05，按 footprint 半径）；`portUegBuildings.tsx` 的 CommandCenter / Barracks / FieldHospital / OperationsAnnex / Armory 与 `portUegLogistics.tsx` 的 Warehouse 同步加雪檐，覆盖 UEG 基地核心区箱体建筑。
 - 无头验收：`node scripts/visual/capture.mjs port` `errors=0 warnings=0`；`screenshots/visual/port.jpg` 中气闸楼顶出现连续积雪层与下垂冰挂，右侧穹顶顶部出现雪帽与檐边雪堆，地面雪包—建筑屋顶—远景冰原形成连续冬季层次；冰挂不遮挡门洞与交互路径（仅 y>9m 檐口装饰）。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：极地雪原冷雾（2026-12-18）
+
+- 问题：`?view=polar` 开局正对轨道与原型阵列，前景大面积平雪原只有均匀纹理，缺少 −54℃ 冰原的大气层次与纵深。
+- 改法：`polarStructures.tsx` 新增 `GroundMist`——5 张 `getMistTexture()` 柔边 sprite（`#b9d9ec`、opacity 0.06–0.085、scale 30–58×5–8），贴近地面（y1.3–2.0）铺在轨道两侧与阵列前方（z −14…−58）；整组按 `sin(t*0.055)*2.4` 缓慢横移；`raycast={() => null}` 不挡塔基点击。挂载到 `PolarOutpost` `<DriftingSnow />` 之后并统一再导出。
+- 无头验收：`node scripts/visual/capture.mjs polar` `errors=0 warnings=0`；`screenshots/visual/polar.jpg` 中雪原近景/中景出现低对比冷雾带，塔架与阵列轮廓仍清晰，UI 可读性未受影响。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
