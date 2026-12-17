@@ -302,3 +302,10 @@
 - 删除 5 条已过期 E2E（`debug-darkness` / `debug-grid` / `debug-probes` / `station-interior` / `elevator-earth-station`：依赖已下线的地球地表 FPS、旧气闸坐标 x≈-9.3 与旧 `__elevatorDoorPos` 钩子）及运行残留 `e2e/screenshots/`。
 - 新增 `e2e/smoke.spec.ts`：无头 Edge（SwiftShader）打开启动页 → `start-panel` 可见 → 点击「开始远征」→ `started=true` → `canvas` 可见 → 控制台 0 error；`npx playwright test` 1 passed（43.2s）。
 - 门禁：`tsc -b` 0 错、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 6：UEG HUD 工业终端化（2026-12-18）
+
+- `src/index.css`：`.holo-panel` 由「蓝色玻璃圆角卡片」改为煤钢底工业仪表——面板底色 `rgba(12,34,52,.72)→(5,11,22,.78)` 加深为 `rgba(17,28,38,.82)→(6,10,16,.88)`，叠加 3px 细水平扫描纹 + 顶部冷光棱线（`inset 0 1px 0 rgba(190,230,255,.09)`），边框收硬 `border-radius 8px→2px`、blur 10→8；hover 改为细边提亮 + 14px 克制泛光（去掉原来的 22px 厚内发光）；`.holo-corner` 角标 10px→12px、opacity .7→.85。
+- `PolarOutpostUI.tsx`：右上「返回标题」按钮补 `whitespace-nowrap`，修复新窄面板下折成两行。
+- 无头验收：`shot-film-earth.mjs`（`errors=0`，`film-earth-hud.jpg` / `film-earth-day.jpg` / `film-earth-night.jpg` 更新）、`shot-polar-check.mjs`（`errors=0`，`refactor-polar.jpg` 更新）——HUD 面板变硬朗切角军用终端，文字对比度与可读性保持。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

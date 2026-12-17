@@ -196,7 +196,7 @@ export default function PolarOutpostUI() {
           <button
             type="button"
             onClick={backToTitle}
-            className="holo-btn holo-cut px-2 py-0.5 text-xs tracking-[0.16em] text-ink-dim"
+            className="holo-btn holo-cut whitespace-nowrap px-2 py-0.5 text-xs tracking-[0.16em] text-ink-dim"
           >
             返回标题
           </button>

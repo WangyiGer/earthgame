@@ -57,8 +57,9 @@
 
   /* 背景 */
   --bg-deep: #03050a;
-  --bg-panel-from: rgba(12, 34, 52, 0.72);
-  --bg-panel-to: rgba(5, 11, 22, 0.78);
+  /* 工业终端底色：煤钢蓝黑渐变（比旧版更沉、更少玻璃反光），前景靠细扫描纹与高光棱线读层次 */
+  --bg-panel-from: rgba(17, 28, 38, 0.82);
+  --bg-panel-to: rgba(6, 10, 16, 0.88);
 
   /* 文字色阶 */
   --tx-bright: #ffffff;
@@ -96,22 +97,38 @@ html, body, #root {
   font-variant-numeric: tabular-nums;
 }
 
-/* ============ 玻璃拟态全息面板 ============ */
+/* ============ UEG 工业终端面板 ============
+ * 去掉「蓝色玻璃卡片」的软圆角与厚内发光：煤钢底 + 极细水平扫描纹 + 顶部冷光棱线，
+ * 边框收硬（2px 圆角），切角仍由 .holo-cut 负责，整体读作车载/舰载工业仪表。 */
 .holo-panel {
-  background: linear-gradient(135deg, var(--bg-panel-from), var(--bg-panel-to));
-  border: 1px solid var(--holo-cyan-dim);
-  box-shadow: 0 0 0 1px rgba(53, 224, 255, 0.05), 0 8px 32px rgba(0, 0, 0, 0.55),
-    inset 0 0 24px rgba(53, 224, 255, 0.05);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-radius: 8px;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(140, 196, 220, 0.028) 0px,
+      rgba(140, 196, 220, 0.028) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, rgba(198, 232, 248, 0.06) 0%, transparent 22%),
+    linear-gradient(135deg, var(--bg-panel-from), var(--bg-panel-to));
+  border: 1px solid rgba(72, 128, 152, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(190, 230, 255, 0.09),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 6px 22px rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 2px;
   transition: border-color 0.22s ease, box-shadow 0.22s ease;
 }
-/* 面板 hover 反馈：边界提亮 + 外发光增强（不动 layout，只换绘制） */
+/* 面板 hover 反馈：边框提亮到青蓝 + 克制的边缘泛光（不再整块发光） */
 .holo-panel:hover {
-  border-color: rgba(53, 224, 255, 0.42);
-  box-shadow: 0 0 0 1px rgba(53, 224, 255, 0.08), 0 8px 32px rgba(0, 0, 0, 0.55),
-    0 0 22px rgba(53, 224, 255, 0.16), inset 0 0 26px rgba(53, 224, 255, 0.08);
+  border-color: rgba(53, 224, 255, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(190, 230, 255, 0.12),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 6px 22px rgba(0, 0, 0, 0.58),
+    0 0 14px rgba(53, 224, 255, 0.12);
 }
 
 .holo-panel-gold {
@@ -140,11 +157,11 @@ html, body, #root {
 .holo-corner::after {
   content: "";
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   border-color: var(--holo-cyan);
   border-style: solid;
-  opacity: 0.7;
+  opacity: 0.85;
   pointer-events: none;
 }
 .holo-corner::before {
