@@ -335,7 +335,7 @@ export default function StartScreen() {
                     aria-pressed={selectedSlot === slot}
                     onClick={() => setSelectedSlot(slot)}
                     title={exists ? `CH.${chapter ?? 1} · T+${Math.floor(day ?? 1)}d${savedAt ? ` · ${fmtAgo(savedAt)}` : ''}` : '空槽位'}
-                    className={`h-12 rounded-sm border px-1.5 text-left transition-colors ${
+                    className={`h-12 rounded-sm border px-1.5 text-left transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-gold ${
                       selectedSlot === slot
                         ? 'border-gold/70 bg-gold/6 shadow-[0_0_12px_rgba(255,217,160,0.18)]'
                         : 'border-accent/10 bg-accent/5 hover:border-accent/25 hover:bg-accent/6'
@@ -468,7 +468,7 @@ export default function StartScreen() {
                   onClick={() => setView('showroom')}
                   disabled={!assetsReady}
                   title={assetsReady ? '巡览 34 座地月巨构' : '资源装载中，完成后自动解锁'}
-                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-accent/8 bg-accent/5 text-xs tracking-[0.16em] text-ink-muted transition-colors hover:border-accent/25 hover:bg-accent/6 hover:text-white disabled:opacity-40"
+                  className="group flex h-11 flex-1 items-center justify-center gap-1.5 rounded-sm border border-accent/8 bg-accent/5 text-xs tracking-[0.16em] text-ink-muted transition-colors hover:border-accent/25 hover:bg-accent/6 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-40"
                 >
                   工业档案
                   <span className="font-mono-num text-xs text-accent/60">34</span>
@@ -482,7 +482,7 @@ export default function StartScreen() {
                   onClick={() => setView('polar')}
                   disabled={!assetsReady}
                   title={assetsReady ? '进入极地前哨全景' : '资源装载中，完成后自动解锁'}
-                  className="group flex h-9 flex-1 items-center justify-center gap-1.5 rounded-sm border border-gold/8 bg-gold/5 text-xs tracking-[0.16em] text-gold-2/80 transition-colors hover:border-gold/25 hover:bg-gold/6 hover:text-gold-2 disabled:opacity-40"
+                  className="group flex h-11 flex-1 items-center justify-center gap-1.5 rounded-sm border border-gold/8 bg-gold/5 text-xs tracking-[0.16em] text-gold-2/80 transition-colors hover:border-gold/25 hover:bg-gold/6 hover:text-gold-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-gold disabled:opacity-40"
                 >
                   极地前哨
                   <span className="font-mono-num text-xs text-gold/60">7</span>

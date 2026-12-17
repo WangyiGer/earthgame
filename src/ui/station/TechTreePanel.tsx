@@ -295,13 +295,21 @@ export default function TechTreePanel() {
   const tech = selected ? TECH_DEFS[selected] : null
 
   return (
-    <div className="absolute inset-0 z-50 grid place-items-center bg-bg/55 p-4" onClick={() => setSystemOpen(false)}>
+    <div className="absolute inset-0 z-50 grid place-items-center bg-bg/55 p-4">
+      <button
+        type="button"
+        aria-label="关闭科技树"
+        onClick={() => setSystemOpen(false)}
+        className="absolute inset-0 cursor-pointer"
+      />
       <motion.div
         initial={{ opacity: 0, scale: 0.98, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.22 }}
-        onClick={(e) => e.stopPropagation()}
-        className="holo-panel holo-cut scanlines relative aspect-[1000/760] w-[min(94vw,1120px)] border-accent/27 overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="全息科技树"
+        className="holo-panel holo-cut scanlines relative z-10 aspect-[1000/760] w-[min(94vw,1120px)] border-accent/27 overflow-hidden"
       >
         <div className="relative z-10 flex h-full flex-col">
           <div className="flex items-center justify-between border-b border-accent/13 px-5 py-3">

@@ -161,3 +161,13 @@
 ### 验证（2026-12-18）
 - `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
 - 无头 Edge 1280×720 `shot-port-check.mjs`（`?view=port`，SwiftShader）：`view=port`、40 个命名节点（`ueg-* / port-ark-* / port-launch*`）在场、`errors=0`；截图 `screenshots/refactor-port.jpg`（冷蓝天空/雪床雪堤/霜草/落雪，绿草与暖橙黄昏消失）。
+
+## 电影画面还原 · 阶段 6：UI 可访问性与交互修复（2026-12-18）
+
+- **遮罩/对话框语义化**：`HoloPanel.tsx` 遮罩 `div onClick` → 原生 `<button aria-label="关闭轨道管理台">`，面板加 `role="dialog" aria-modal aria-labelledby tabIndex=-1`，打开时聚焦面板并支持 Esc 关闭；`Station/TechTreePanel.tsx` 整屏遮罩改为原生按钮 + 面板 `role="dialog" aria-label="全息科技树"`；`PauseOverlay.tsx` 去掉外层 `role="button" tabIndex` 与真实按钮嵌套，改为铺满背景的原生 `<button aria-label="点击继续游戏">`（点击冒泡到外层 resume 一次），保留全部 `data-testid` 契约。
+- **触控与焦点**：`primitives/Button.tsx` 尺寸 `sm 28→32px / md 36→40px / lg 44→48px`；`StartScreen.tsx` 存档槽与「工业档案 / 极地前哨」按钮补 `focus-visible` 1px 焦点环，两个次级入口高度 `h-9 → h-11`（44px）。
+- **减少动态效果**：`App.tsx` 根部包 `<MotionConfig reducedMotion="user">`，系统开启 `prefers-reduced-motion` 时全站 framer-motion 位移动画自动禁用。
+
+### 验证（2026-12-18）
+- `npx tsc -b` 0 错；`npx eslint src` 0 error / 80 warning；`npx vitest run` 21 文件 230 passed；`npx vite build` 通过。
+- 无头 Edge：`shot-start.mjs` 启动屏 DOM 正常、`errors=0`、`screenshots/refactor-start.jpg`；`shot-hud.mjs` 进入月面 HUD 正常、`errors=0`、`screenshots/refactor-hud.jpg`，按钮尺寸调整后布局未破。

@@ -15,9 +15,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'h-7 px-2.5 text-xs tracking-[0.1em]',
-  md: 'h-9 px-3.5 text-[13px] tracking-[0.12em]',
-  lg: 'h-11 px-4 text-sm tracking-[0.14em]',
+  sm: 'h-8 px-2.5 text-xs tracking-[0.1em]',
+  md: 'h-10 px-3.5 text-[13px] tracking-[0.12em]',
+  lg: 'h-12 px-4 text-sm tracking-[0.14em]',
 }
 
 const VARIANT: Record<ButtonVariant, string> = {

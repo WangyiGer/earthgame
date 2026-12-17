@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useGame } from '../store/useStore'
 import { INFINITE_RESOURCES_ENABLED } from '../lib/infiniteResources'
 
@@ -6,6 +7,7 @@ import { INFINITE_RESOURCES_ENABLED } from '../lib/infiniteResources'
  * ----------------------------------------------------------------
  * 全息投影风格的轨道管理面板：资源总览 + 科技点 + 建造队列。
  * 只在 view=station 且 holoPanelOpen=true 时渲染。
+ * 可访问性：遮罩用原生按钮（可 Tab 聚焦）、面板 role=dialog + 打开时聚焦、Esc 关闭。
  */
 
 export default function HoloPanel() {
@@ -16,8 +18,23 @@ export default function HoloPanel() {
   const techTree = useGame((s) => s.techTree)
   const facilities = useGame((s) => s.facilities)
   const day = useGame((s) => s.day)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const isOpen = open && view === 'station'
 
-  if (!open || view !== 'station') return null
+  useEffect(() => {
+    if (!isOpen) return
+    panelRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isOpen, setOpen])
+
+  if (!isOpen) return null
 
   const resRows: [string, string, string][] = [
     ['氦-3', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.he3}`, 'var(--color-accent-2)'],
@@ -37,15 +54,27 @@ export default function HoloPanel() {
       data-testid="holo-panel"
       data-walk-hide
     >
-      {/* 遮罩 */}
-      <div className="absolute inset-0 bg-bg/70" onClick={() => setOpen(false)} />
+      {/* 遮罩：原生 button 可键盘聚焦/触发；点击关闭 */}
+      <button
+        type="button"
+        aria-label="关闭轨道管理台"
+        className="absolute inset-0 cursor-pointer bg-bg/70"
+        onClick={() => setOpen(false)}
+      />
       {/* 面板主体 */}
-      <div className="relative w-[520px] max-h-[80vh] overflow-auto holo-panel holo-cut p-6 pointer-events-auto">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="holo-panel-title"
+        tabIndex={-1}
+        className="relative w-[520px] max-h-[80vh] overflow-auto holo-panel holo-cut p-6 pointer-events-auto outline-none focus-visible:ring-1 focus-visible:ring-accent"
+      >
         {/* 标题栏 */}
         <div className="flex items-center justify-between mb-4">
           <div>
             <div className="text-xs tracking-[0.35em] text-accent-2">NAVIGATOR STATION</div>
-            <div className="text-[18px] font-bold tracking-[0.12em] text-white mt-0.5">轨道管理台</div>
+            <div id="holo-panel-title" className="text-[18px] font-bold tracking-[0.12em] text-white mt-0.5">轨道管理台</div>
           </div>
           <button
             onClick={() => setOpen(false)}

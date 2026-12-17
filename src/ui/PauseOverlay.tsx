@@ -40,15 +40,16 @@ export default function PauseOverlay() {
   return (
     <div
       data-testid="pause-overlay"
-      role="button"
-      tabIndex={0}
       onClick={resume}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') resume()
-      }}
       className="absolute inset-0 z-[80] flex cursor-pointer select-none items-center justify-center bg-bg/75 backdrop-blur-[3px]"
     >
-      <Panel cut corner scanlines className="min-w-[380px] px-10 py-8 text-center">
+      {/* 语义化继续按钮铺满背景：键盘 Tab + Enter 可触发（click 冒泡到外层 resume 一次），避免外层 role=button 嵌套真实按钮 */}
+      <button
+        type="button"
+        aria-label="点击继续游戏"
+        className="absolute inset-0 z-0 cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      />
+      <Panel cut corner scanlines className="relative z-10 min-w-[380px] px-10 py-8 text-center">
         <div className="text-xs tracking-[0.36em] text-accent-2">模拟已暂停</div>
         <div className="mt-3 text-[24px] font-bold tracking-[0.18em] text-ink">点击屏幕继续游戏</div>
         <div className="mt-2 text-xs tracking-[0.14em] text-ink-dim">点击后重新锁定鼠标 · CLICK TO RESUME</div>

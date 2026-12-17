@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { MotionConfig } from 'framer-motion'
 import { useGame } from './store/useStore'
 import BootOverlay from './ui/BootOverlay'
 import { isSlowBoot } from './three/boot/flags'
@@ -174,6 +175,7 @@ export default function App() {
   }, [])
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="relative w-screen h-screen overflow-hidden bg-bg">
       {/* 模型资源缺失兜底红框（桌面成品；缺失时覆盖全屏提示） */}
       <ModelResourceGuard />
@@ -312,5 +314,6 @@ export default function App() {
       {/* 模式切换淡入淡出：MACRO↔FPS、进出 CINEMATIC 的硬切遮罩 */}
       <ModeFadeOverlay />
     </div>
+    </MotionConfig>
   )
 }
