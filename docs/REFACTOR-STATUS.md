@@ -381,3 +381,10 @@
 - 改法：`polarStructures.tsx` 新增 `GroundMist`——5 张 `getMistTexture()` 柔边 sprite（`#b9d9ec`、opacity 0.06–0.085、scale 30–58×5–8），贴近地面（y1.3–2.0）铺在轨道两侧与阵列前方（z −14…−58）；整组按 `sin(t*0.055)*2.4` 缓慢横移；`raycast={() => null}` 不挡塔基点击。挂载到 `PolarOutpost` `<DriftingSnow />` 之后并统一再导出。
 - 无头验收：`node scripts/visual/capture.mjs polar` `errors=0 warnings=0`；`screenshots/visual/polar.jpg` 中雪原近景/中景出现低对比冷雾带，塔架与阵列轮廓仍清晰，UI 可读性未受影响。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 7：视觉还原基线与无头 `?nolock` 加固（2026-12-18）
+
+- 新增 `docs/视觉还原基线.md`：登记 9 个预设的入口/产物/必看要点、当前快照判读、已知差距与维护约定（含阶段 4 外部仰拍、阶段 6 统一调色/冷凝霜边等待办）。
+- `scripts/visual/capture.mjs`：`openPage` 统一给 URL 追加 `?nolock=1`（复用 `src/lib/pointerLockNoLock.ts` 内存态 Pointer Lock），避免无头窗口锁宿主机光标及 Pointer Lock 被拒触发「模拟已暂停」遮罩；重跑 `luna` 预设 `errors=0 warnings=0`，`luna.jpg` 不再被暂停层遮挡。
+- 全量预设验证：`title / port / polar / earth / ignition / luna / frozen-city / station / elevator` 共 9 个预设全部跑通、`errors=0`（`station` 116.5s，`elevator` 84.1s 并成功到站切空间站），`screenshots/visual/` 产出 12 张基线图 + `summary.json`。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

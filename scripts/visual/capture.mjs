@@ -90,7 +90,10 @@ async function openPage(browser, url = `${BASE}/`) {
     if (LOCK_NOISE.test(text)) { warnings.push(text.slice(0, 120)); return }
     errors.push('console:' + text.slice(0, 200))
   })
-  await page.goto(url, { waitUntil: 'load', timeout: 180_000 })
+  // ?nolock=1：内存态 Pointer Lock（见 src/lib/pointerLockNoLock.ts），
+  // 保证无头窗口不锁宿主机光标，也不会因 Pointer Lock 被拒弹出"模拟已暂停"。
+  const urlWithNoLock = `${url}${url.includes('?') ? '&' : '?'}nolock=1`
+  await page.goto(urlWithNoLock, { waitUntil: 'load', timeout: 180_000 })
   return { page, errors, warnings }
 }
 
