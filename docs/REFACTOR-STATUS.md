@@ -325,3 +325,10 @@
 - **环廊微尘**（`StationInteriorFX.tsx` `StationDustMotes`）：size 0.026→0.02、opacity 0.42→0.3，近景柔斑不再抢气闸门主体。`shot-station.mjs` `errors=0`，`screenshots/refactor-station.jpg` 更新——门区干净通透，柔边白团消失。
 - **港区电缆桥架让位雪包**（`portIslandGround.tsx`）：东侧 `CableTrayRun` x=6.8→5.55→4.3（主路肩）。雪包中心在 x≈7.6 且半径可达 1.7m（左缘到 ≈4.85），旧桥架压块（0.9×0.36×0.7 深色钢块）从雪面钻出成一排“黑色方条”；移后画面雪面前景干净。`shot-port-check.mjs` `errors=0`，`screenshots/refactor-port.jpg` 更新。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：月面太阳风暴天幕改「赤红地平线渐层」（2026-12-18）
+
+- 问题：`EventFX.tsx` `SolarStormFX` 用一层不透明度 0.14 的 `#ff3a10` 均匀红色球壳罩住整个天空，太阳风暴预警期（开局 FPS 即预警）月面整片天空成暗红色，读感像火星而不是月球；违背电影里黑星空 + 低空赤红辉光的口径。
+- 改法：天幕 `MeshBasicMaterial` → 自定义 `ShaderMaterial`，按 `normalize(position).y` 从地平线（暖红 `vec3(1.0,0.34,0.14)`）向天顶（smoothstep -0.02..0.52 衰减到 0）渐隐，`uOpacity = 0.28*k`；地平线热霾 opacity 0.2→0.16、风暴方向光 1.5→1.1；高能粒子流（260 条线状流光）不变。
+- 无头验收：`shot-hud.mjs` `errors=0`，`screenshots/refactor-hud.jpg` 更新——月面天顶恢复漆黑星空，只在地平线右缘保留一窄条赤红风暴辉光，HUD 预警事件条仍清晰可读。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。

@@ -34,7 +34,7 @@ function warningStrength(
  * ================================================================ */
 function SolarStormFX({ strength }: { strength: number }) {
   const groupRef = useRef<THREE.Group>(null)
-  const domeMat = useRef<THREE.MeshBasicMaterial>(null)
+  const domeMat = useRef<THREE.ShaderMaterial>(null)
   const hazeMat = useRef<THREE.MeshBasicMaterial>(null)
   const streakMat = useRef<THREE.LineBasicMaterial>(null)
   const headMat = useRef<THREE.PointsMaterial>(null)
@@ -78,8 +78,10 @@ function SolarStormFX({ strength }: { strength: number }) {
     if (!groupRef.current.visible) return
     const t = s.clock.elapsedTime
     // 材质强度：天幕偏红是核心读感，粒子流次之
-    if (domeMat.current) domeMat.current.opacity = 0.14 * k
-    if (hazeMat.current) hazeMat.current.opacity = 0.2 * k
+    // 太阳风暴天幕改为「地平线红晕 + 天顶保持漆黑」的渐层：整片天空染红会像火星，
+    // 电影里的月面太阳风暴是黑星空下的赤红低空辉光 + 高能粒子流。
+    if (domeMat.current) domeMat.current.uniforms.uOpacity.value = 0.28 * k
+    if (hazeMat.current) hazeMat.current.opacity = 0.16 * k
     if (streakMat.current) streakMat.current.opacity = 0.5 * k
     if (headMat.current) headMat.current.opacity = 0.85 * k
     if (lightRef.current) lightRef.current.intensity = 1.5 * k
@@ -115,17 +117,35 @@ function SolarStormFX({ strength }: { strength: number }) {
 
   return (
     <group ref={groupRef} name="fx-solar">
-      {/* 红色天幕（从内部看整个天空偏红）*/}
+      {/* 地平线红晕天幕（从内部看：vH 越低越红，天顶透明保黑）*/}
       <mesh raycast={() => null} frustumCulled={false}>
-        <sphereGeometry args={[150, 24, 16]} />
-        <meshBasicMaterial
+        <sphereGeometry args={[150, 28, 18]} />
+        <shaderMaterial
           ref={domeMat}
-          color="#ff3a10"
           side={THREE.BackSide}
           transparent
-          opacity={0}
-          blending={THREE.AdditiveBlending}
           depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          uniforms={{ uOpacity: { value: 0 } }}
+          vertexShader={/* glsl */ `
+            varying float vH;
+            void main() {
+              vH = normalize(position).y;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `}
+          fragmentShader={/* glsl */ `
+            uniform float uOpacity;
+            varying float vH;
+            void main() {
+              float horizon = 1.0 - smoothstep(-0.02, 0.52, vH);
+              float band = pow(horizon, 1.7);
+              vec3 col = mix(vec3(0.42, 0.07, 0.03), vec3(1.0, 0.34, 0.14), horizon);
+              gl_FragColor = vec4(col * band * uOpacity, 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }
+          `}
         />
       </mesh>
       {/* 地平线热霾（贴地一圈橙红雾带）*/}
