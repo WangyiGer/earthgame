@@ -232,3 +232,9 @@
 - **运载车不再挡住出生点视野**（`src/three/LunaScene.tsx`、`src/three/TransportVehicle.tsx`）：4 辆车原沿半径 14/17 巡航，而玩家出生点在 `(4.5, 17.8)`（r≈18.4），外侧车队几乎贴着镜头掠过，第一人称画面下方出现巨大黑色车体+橙色警示块；改为半径 34 / 38、速度 0.10 / 0.085 的基地外环车队，并新增 `heightAt(x,z)` 贴地高度采样，随月面起伏贴地。
 - **大气尘埃去方形化**（`src/three/AtmosphereMotes.tsx`）：月面 240 个与地球共用的 `PointsMaterial` 默认方形点精灵在远处读成「白色纸屑/方块雨」；新增 64×64 程序化径向柔边 `CanvasTexture` 作为 `map`，粒径 ×1.35、卸载 dispose，月面与地球低空尘埃改为柔和圆点。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-hud.mjs` `errors=0`，`screenshots/refactor-hud.jpg` 中出生点前景已无遮挡、悬浮白色方块消失。
+
+## 电影画面还原 · 阶段 5（部分 4）：极地吹雪与近地暴风雪软粒子（2026-12-18）
+
+- `src/three/polar/polarStructures.tsx` `DriftingSnow`：900 粒吹雪原为默认方形点精灵；新增 64×64 径向柔边 `CanvasTexture`（`map`），粒径 `0.085 → 0.12`、透明度 0.44、卸载 dispose，吹雪变为柔边雪点。
+- `src/three/WeatherFX.tsx`：地球近地暴风雪（900 粒）同步加柔边雪片贴图，粒径 `0.09 → 0.12`、透明度 `0.75 * blend` 逻辑不变，保留近景/宏观雾衰减。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 22 文件 234 passed、`vite build` 通过；无头 `shot-polar-check.mjs` `errors=0`，`screenshots/refactor-polar.jpg` 已更新。

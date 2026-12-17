@@ -40,6 +40,23 @@ const DEPTH_HAZE_ENABLED =
 
 export default function WeatherFX() {
   const pointsRef = useRef<THREE.Points>(null)
+  /** 柔边雪片贴图：替换默认方形点精灵，近地暴风雪不再读成白色纸屑 */
+  const snowSprite = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 64
+    const ctx = c.getContext('2d')!
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, 'rgba(255,255,255,0.95)')
+    g.addColorStop(0.4, 'rgba(238,247,255,0.55)')
+    g.addColorStop(1, 'rgba(225,240,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 64)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  useEffect(() => () => snowSprite.dispose(), [snowSprite])
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
 
@@ -130,8 +147,9 @@ export default function WeatherFX() {
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <pointsMaterial
+        map={snowSprite}
         color="#e8f0f8"
-        size={0.09}
+        size={0.12}
         sizeAttenuation
         transparent
         opacity={0}

@@ -597,6 +597,23 @@ function Wreck({ position }: { position: [number, number, number] }) {
 export /** 低吹雪：一个 Points 完成近地面雪粒，带风向漂移和回卷。 */
 function DriftingSnow({ count = 900 }: { count?: number }) {
   const ref = useRef<THREE.Points>(null)
+  /** 柔边雪花精灵贴图：替换默认方形点精灵，避免吹雪读成白色小方块 */
+  const sprite = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 64
+    const ctx = c.getContext('2d')!
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, 'rgba(255,255,255,0.95)')
+    g.addColorStop(0.4, 'rgba(225,242,255,0.5)')
+    g.addColorStop(1, 'rgba(210,232,250,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 64)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }, [])
+  useEffect(() => () => sprite.dispose(), [sprite])
   const { positions, speeds } = useMemo(() => {
     const positions = new Float32Array(count * 3)
     const speeds = new Float32Array(count)
@@ -633,7 +650,15 @@ function DriftingSnow({ count = 900 }: { count?: number }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial color="#d9efff" size={0.085} sizeAttenuation transparent opacity={0.46} depthWrite={false} />
+      <pointsMaterial
+        map={sprite}
+        color="#d9efff"
+        size={0.12}
+        sizeAttenuation
+        transparent
+        opacity={0.44}
+        depthWrite={false}
+      />
     </points>
   )
 }
