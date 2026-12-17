@@ -211,11 +211,12 @@ function EnergyPylon({ index, active, position, onToggle }: { index: number; act
     const t = state.clock.elapsedTime
     flash.current += delta
     const pulse = 0.5 + 0.5 * Math.sin(t * 2.1 + index * 1.4)
-    if (beam.current) beam.current.opacity = active ? 0.2 + pulse * 0.18 : 0.075
-    if (halo.current) halo.current.opacity = active ? 0.7 + pulse * 0.22 : 0.18
-    if (lamp.current) lamp.current.intensity = active ? 28 + pulse * 16 : 3
+    // 未并网 = 停用：光柱/光环压到几乎不可见，避免未激活塔也像亮着两根青色宽光带
+    if (beam.current) beam.current.opacity = active ? 0.2 + pulse * 0.18 : 0.015
+    if (halo.current) halo.current.opacity = active ? 0.7 + pulse * 0.22 : 0.025
+    if (lamp.current) lamp.current.intensity = active ? 28 + pulse * 16 : 0.8
     arcMats.current.forEach((m, k) => {
-      m.opacity = active ? 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(t * 5 + k * 1.7)) : 0.03
+      m.opacity = active ? 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(t * 5 + k * 1.7)) : 0.012
     })
   })
 
@@ -266,21 +267,21 @@ function EnergyPylon({ index, active, position, onToggle }: { index: number; act
       {/* 顶端能量球 */}
       <mesh position={[0, 19.8, 0]} raycast={() => null}>
         <sphereGeometry args={[0.72, 16, 12]} />
-        <meshBasicMaterial color={active ? '#d7fbff' : '#557586'} toneMapped={false} />
+        <meshBasicMaterial color={active ? '#d7fbff' : '#2f4250'} toneMapped={false} />
       </mesh>
       {/* 冲天能量束：内芯 + 外锥 */}
       <mesh position={[0, 60, 0]} raycast={() => null}>
         <cylinderGeometry args={[0.18, 0.42, 80, 10, 1, true]} />
-        <meshBasicMaterial ref={beam} color={CYAN} transparent opacity={0.04} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial ref={beam} color={CYAN} transparent opacity={0.012} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 58, 0]} raycast={() => null}>
         <cylinderGeometry args={[2.8, 0.18, 78, 16, 1, true]} />
-        <meshBasicMaterial ref={halo} color={CYAN} transparent opacity={0.1} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial ref={halo} color={CYAN} transparent opacity={0.02} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       {lightning.map(({ line }, k) => (
         <primitive key={k} object={line} />
       ))}
-      <pointLight ref={lamp} position={[0, 19, 0]} color={CYAN} intensity={3} distance={45} decay={1.5} />
+      <pointLight ref={lamp} position={[0, 19, 0]} color={CYAN} intensity={0.8} distance={45} decay={1.5} />
       {/* 基座蒸汽：两张软雾 sprite */}
       {[-2.2, 2.4].map((x, k) => (
         <sprite key={k} position={[x, 1.8 + k * 0.5, 2.4]} scale={[9, 5, 1]} raycast={() => null}>

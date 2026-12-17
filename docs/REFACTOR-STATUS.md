@@ -332,3 +332,10 @@
 - 改法：天幕 `MeshBasicMaterial` → 自定义 `ShaderMaterial`，按 `normalize(position).y` 从地平线（暖红 `vec3(1.0,0.34,0.14)`）向天顶（smoothstep -0.02..0.52 衰减到 0）渐隐，`uOpacity = 0.28*k`；地平线热霾 opacity 0.2→0.16、风暴方向光 1.5→1.1；高能粒子流（260 条线状流光）不变。
 - 无头验收：`shot-hud.mjs` `errors=0`，`screenshots/refactor-hud.jpg` 更新——月面天顶恢复漆黑星空，只在地平线右缘保留一窄条赤红风暴辉光，HUD 预警事件条仍清晰可读。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：极地未并网等离子塔熄束（2026-12-18）
+
+- 问题：`polarStructures.tsx` `EnergyPylon` 未激活（0/4 beam、T1–T4 OFF）时仍把 80m 高光柱 / 78m 外锥维持在 opacity 0.075/0.18，近景下像两根从塔顶垂下的青色宽板；未亮塔与已亮塔读不出区别。
+- 改法：未激活时光柱 0.075→0.015、外锥 0.18→0.025、电弧 0.03→0.012、塔顶灯 intensity 3→0.8、顶端球 `#557586`→`#2f4250`，JSX 初始 opacity 同步 0.04→0.012 / 0.1→0.02；激活态数值（beam 0.2+0.18·pulse / halo 0.7+0.22·pulse / lamp 28+16·pulse）不变。现在熄塔是沉默的深色塔身，并网重启后才点燃冲天蓝束。
+- 无头验收：`shot-polar-check.mjs` `errors=0`，`screenshots/refactor-polar.jpg` 更新——前中景两座停用塔不再拖出宽青带，月面/雪原/基地模型成为主体。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 234 passed、`vite build` 通过。
