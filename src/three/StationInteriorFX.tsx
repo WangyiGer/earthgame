@@ -400,8 +400,27 @@ function EmergencyBeacons() {
  * 环廊 + 到站厅上空缓慢漂移的微尘，Additive 冷蓝，掩盖 GLB 边缘塑料感、加生活气息。
  * 不注册碰撞、raycast 关闭，纯氛围层。
  */
+/** 微尘柔边贴图：径向渐变圆点，替换 PointsMaterial 默认方块点精灵 */
+function makeMoteTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 32
+  c.height = 32
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(0.35, 'rgba(255,255,255,0.6)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 32, 32)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 function StationDustMotes() {
   const ref = useRef<THREE.Points>(null)
+  const moteTex = useMemo(() => makeMoteTexture(), [])
+  useEffect(() => () => moteTex.dispose(), [moteTex])
   const count = 260
   const { positions, seeds } = useMemo(() => {
     const rng = (i: number) => {
@@ -446,11 +465,13 @@ function StationDustMotes() {
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
       <pointsMaterial
+        map={moteTex}
         color="#9fc6e8"
-        size={0.022}
+        size={0.026}
         sizeAttenuation
         transparent
-        opacity={0.46}
+        opacity={0.42}
+        alphaTest={0.01}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
       />

@@ -254,3 +254,9 @@
 - **玩家设施灯火收敛**（`FacilityLights.tsx`）：中心航灯 sprite padR×1.25→×0.55、不透明度 0.32→0.24，引擎光柱 4.2→3.0 且更细，顶端光斑 0.75→0.32。
 - **效果**：`phase=0.78` 夜面呈现干净的电影式构图——深蓝暗半球、细粒城市灯网、蓝白万机喷流、几道极细切向短芒与细亮大气边缘；`errors=0`。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest run` 234 passed、`vite build` 通过；`screenshots/film-earth-night.jpg` 已更新。
+
+## 电影画面还原 · 阶段 5 续：空间站站内微尘柔边（2026-12-18）
+
+- `StationInteriorFX.tsx` 的 `station-dust-motes`（260 颗环廊/到站厅上空微尘）此前使用无贴图 `PointsMaterial`，在深色背景上渲染为白色小方块（`refactor-station.jpg` 残留方块点来源）。
+- 新增 32×32 径向渐变 `makeMoteTexture()` 柔边圆点贴图（卸载 dispose），size 0.022→0.026、opacity 0.46→0.42、alphaTest 0.01；站内只剩柔边蒸汽团与光斑，无方块噪点。
+- 无头 `shot-station.mjs`：`shot=ok`、`errors=0`；`screenshots/refactor-station.jpg` 更新。门禁：`tsc` 0 错、`eslint` 0 error、`vitest` 234 passed、`vite build` 通过。
