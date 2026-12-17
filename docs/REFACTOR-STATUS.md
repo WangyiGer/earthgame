@@ -64,6 +64,10 @@
   - `lunaBaseMaterials.tsx`（235 行）：`applyFilmDesaturation` / `applyHabitatInteriorGlow` / `HabitatWarmSpill` / `convergeEmissive` / `SMELTER_PALETTE` / `applyIndustrialSmelterDetail` / `onG9G10Ready`。
   - `lunaBaseProps.tsx`（572 行）：`SHOW_STATIC_CREW` / `DishFoundation` / `Corridor` / `LightPole` / `LunaModulesCluster` / `HexapodCargoVehicle` / `CrewFigures` / `MyScifiAssets` / `G9G10Assets` / `BASE_MODELS` 与资源 URL 常量。
 - `src/three/FirstPersonController.tsx`（980 行 / 46KB）抽出配置与碰撞层 → `firstPersonConfig.ts`（170 行：`PlayerArea` / `InteractionSpec` / `initialPlayerState` / `INTERACTIONS` 交互点表 / 门位常量 / `blockedAt` 月面与港区碰撞），主文件降到 822 行（仅保留 `FirstPersonController` 组件与全部再导出，外部导入零改动）。
+- `src/three/PortLaunchSite.tsx`（826 行 / 29KB）拆为 3 个模块 + 35 行主入口（保留默认导出 `PortLaunchSite`，统一再导出拆出声明）：
+  - `portLaunchKit.tsx`（169 行）：`V3` / `Mats` / 色调表 / `useMats` / `Glow` / 光柱 shader 与 `LightShaft` / 烟雾贴图与粒子数量常量。
+  - `portLaunchRocket.tsx`（437 行）：`LaunchMount` / `LaunchVehicle` / `TOWER_LEVELS` / `ServiceTower` / `LaunchPadEffects`。
+  - `portLaunchSiteProps.tsx`（217 行）：`FLOODLIGHTS` / `Floodlights` / `LightningMasts` / `FuelFarm` / `WaterTower` / `ControlBunker` / `CrawlerTransporter` / `CONTAINERS` / `Containers` / `Apron`。
 - `src/three/EarthPortIsland.tsx`（1,042 行 / 39KB）拆为 3 个模块 + 159 行主入口（保留默认导出 `EarthPortIsland`，统一再导出拆出声明）：
   - `portIslandKit.tsx`（251 行）：配色常量 / `SHOW_PORT_STATIC_BUILDINGS` / `PORT_FUNCTIONAL_BUILDINGS` / `useAlloy` / `GlowStrip` / 停机坪与警示带贴图 / `HazardBand`。
   - `portIslandGround.tsx`（442 行）：`LandingZone` / `FloodlightTower` / `BeaconLighthouse` / `CargoStack` / `CableTrayRun` / `WindTurbine` / `ServiceVehicle` / `AntennaPost` / `PortGroundLayer`。
@@ -82,14 +86,14 @@
 ## 未完成
 
 - 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。
-- 阶段 4 其余大文件：活跃文件中超 800 行的只剩 `models/orbitModels.tsx`（1,090 行，由 Models.tsx 拆出的独立题材模块）、`models/earthIndustryModels.tsx`（1,048 行）、`ElevatorRideVisuals.tsx`（981 行）、`audio/sound.ts`（892 行）、`models/lunarModels.tsx`（885 行）、`PortLaunchSite.tsx`（825 行）、`FirstPersonController.tsx`（822 行组件本体）；另有 3 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行），暂不拆分，待确认是否清理。
+- 阶段 4 其余大文件：活跃文件中超 800 行的只剩 `models/orbitModels.tsx`（1,090 行，由 Models.tsx 拆出的独立题材模块）、`models/earthIndustryModels.tsx`（1,048 行）、`audio/sound.ts`（892 行，WebAudio 引擎含模块级单例状态，拆分需连同运行时一起重构）、`models/lunarModels.tsx`（885 行）、`FirstPersonController.tsx`（822 行组件本体）；另有 4 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行）、`ElevatorRideVisuals.tsx`（38KB / 981 行），暂不拆分，待确认是否清理。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
 - ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
 ## 门禁现状
 
 - `npx tsc -b`：0 错
-- `npx eslint src`：0 error / 78 warning
+- `npx eslint src`：0 error / 80 warning
 - `npx vitest run`：21 文件 229 passed
 - `npx vite build`：通过（约 15s）
 - 无头 Chromium 启动屏：0 console error，`data-testid` 三项均存在，截图 `screenshots/refactor-start.jpg`
@@ -101,6 +105,8 @@
 - 极地前哨拆分后无头回归（`shot-polar-check.mjs` → `?view=polar`）：极光天穹/雪原/轨道/等离子塔/高模阵列全部正常渲染，console error = 0，截图 `screenshots/refactor-polar.jpg`
 - `FirstPersonController` 配置层拆出后无头回归（`shot-station.mjs` → `setView('station')`）：FPS 控制器正常激活（`gameState=FPS_ACTIVE`、`__stationSceneReady` 置位），站内渲染正常，console error = 0，截图 `screenshots/refactor-station.jpg`
 - `EarthPortIsland` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：`ueg-ground` 等 40 个命名节点在场、岛面建筑与陈设渲染一致，console error = 0，截图 `screenshots/refactor-port.jpg`
+- `PortLaunchSite` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：40 个命名节点（含 `port-launch-site`）在场，画面一致，console error = 0，截图 `screenshots/refactor-port.jpg`
+- 拆分器 `.tmp/split_tsx.py` 修正两处跨组引用识别：按 strip 注释后的全文（含函数签名行与类型注解，如 `Mats` / `V3`）扫描未声明在本组内的顶层声明，避免签名里的类型引用漏 import 或漏提升导出
 - 拆分出的 3D 零件/工具模块统一加 `eslint-disable react-refresh/only-export-components`（组件与常量函数同文件，非 HMR 边界），eslint 告警从 100 回落到 79（基线 77）
 - 冰封地球：新增 `public/textures/earth-day-frozen-4k.jpg`（由 4K 昼面贴图经大陆/冰盖掩码 + 亮度 LUT 重调色：冰封海洋淡蓝、大陆积雪冷灰蓝），`EarthBody` 换用该贴图并把材质底色调到 `#cfe2f2`；月面 `EarthSky` 同步换冰封贴图并下调自发光强度 1.2→0.86，保证两处地球外观一致。
 - 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。
