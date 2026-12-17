@@ -68,6 +68,14 @@
   - `portLaunchKit.tsx`（169 行）：`V3` / `Mats` / 色调表 / `useMats` / `Glow` / 光柱 shader 与 `LightShaft` / 烟雾贴图与粒子数量常量。
   - `portLaunchRocket.tsx`（437 行）：`LaunchMount` / `LaunchVehicle` / `TOWER_LEVELS` / `ServiceTower` / `LaunchPadEffects`。
   - `portLaunchSiteProps.tsx`（217 行）：`FLOODLIGHTS` / `Floodlights` / `LightningMasts` / `FuelFarm` / `WaterTower` / `ControlBunker` / `CrawlerTransporter` / `CONTAINERS` / `Containers` / `Apron`。
+- `src/audio/sound.ts`（892 行 / 33KB，6 个调用方）拆为 2 个纯模块 + 634 行运行时入口（`export *` 统一再导出，外部 `from './audio/sound'` 导入不变）：
+  - `audio/soundSpecs.ts`（218 行）：`SoundId` / `SoundBus` / `FilterSpec` / `ToneLayer` / `NoiseLayer` / `SoundLayer` / `SoundSpec` 类型与声明式音效表 `SOUND_SPECS`（纯数据，无 DOM）。
+  - `audio/soundSpatial.ts`（60 行）：`SPATIAL` 参数 + `spatialGainAt` / `spatialDistanceAt` / `spatialPanAt` 三个纯数学函数（与 AudioContext 无关）。
+  - 运行时（AudioContext 惰性建图、master/bus、风噪与章节音乐单例、采样缓存、空间声部、`playSound` / `playSoundAt` / snapshot）留在 `sound.ts`。
+- `src/three/models/orbitModels.tsx`（1,091 行）拆为 5 个按模型划分的模块 + 15 行 barrel：`orbitSpaceStation.tsx`（255，`SpaceStation`）/ `orbitPlanetaryEngine.tsx`（330，`PlanetaryEngine`）/ `orbitSpaceElevator.tsx`（238，`ClimberPod` + `SpaceElevator`）/ `orbitSteeringArray.tsx`（189，`SteeringArray`）/ `orbitOrbitalRing.tsx`（132，`RingPod` + `OrbitalRing`）。
+- `src/three/models/earthIndustryModels.tsx`（1,049 行）拆为 4 个模块 + 14 行 barrel：`earthIndustryCivic.tsx`（261，`UndercityGate` / `DomeCity` / `StorageDepot`）/ `earthIndustryPlant.tsx`（297，`AlloyWorks` / `ComponentPlant` / `CoolingTowers`）/ `earthIndustryLogistics.tsx`（277，`CargoCar` / `ScanLight` / `MassDriver` / `LoopPod` / `SuperconductorLoop`）/ `earthIndustryDefense.tsx`（253，`MagnetShieldArray` / `DampenerBase`）。
+- `src/three/models/lunarModels.tsx`（886 行）拆为 3 个模块 + 13 行 barrel：`lunarPowerModels.tsx`（387，`LunaEngine` / `FusionTokamak` / `SolarPanel` / `SolarBlanket` / `BatteryBank`）/ `lunarBaseModels.tsx`（395，`He3Excavator` / `HabitatModule` / `IceDrill` / `RegolithPrinter`）/ `lunarShipyardModels.tsx`（128，`LunarShipyard`）。
+- 拆分器 `.tmp/split_tsx.py` 再修两处：`parse_imports` 跳过文件头注释块（原来遇到首行 `/* eslint-disable … */` 会解析出空 import 表）；`.tsx` 拆出模块自动加 `eslint-disable react-refresh/only-export-components` 头（本轮 12 个纯组件模型模块该指令其实是 unused，已移除，eslint 保持 0 error / 80 warning）。
 - `src/three/EarthPortIsland.tsx`（1,042 行 / 39KB）拆为 3 个模块 + 159 行主入口（保留默认导出 `EarthPortIsland`，统一再导出拆出声明）：
   - `portIslandKit.tsx`（251 行）：配色常量 / `SHOW_PORT_STATIC_BUILDINGS` / `PORT_FUNCTIONAL_BUILDINGS` / `useAlloy` / `GlowStrip` / 停机坪与警示带贴图 / `HazardBand`。
   - `portIslandGround.tsx`（442 行）：`LandingZone` / `FloodlightTower` / `BeaconLighthouse` / `CargoStack` / `CableTrayRun` / `WindTurbine` / `ServiceVehicle` / `AntennaPost` / `PortGroundLayer`。
@@ -89,7 +97,7 @@
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`，用户已明确不打安装包）与 e2e 入 CI。**2026-12-18 复核结论：暂不把 e2e 接入 CI**——
   - `e2e/station-interior.spec.ts` 与 `e2e/elevator-earth-station.spec.ts` 的坐标/链路已过期：前者仍用气闸门旧址 x≈-9.3（现 `STATION_AIRLOCK.x = 0.62`，到站厅改为蜂腰形、全息台移入 120° 控制舱）；后者依赖的地球地表 FPS / `__elevatorDoorPos` 已随「地球地表空间删除」下线（`startTravel('station-earth')` 直接 return，`FirstPersonController` 现只挂 luna / station / port 三处），现在的乘梯入口是地球轨道视图的「乘坐太空电梯」按钮。
   - 本机只能用 SwiftShader 无头软渲染：空间站场景实测 rAF ≈ **1 帧 / 20s**，`useFrame` 的 `dt` 被钳到 0.05 → 按 W 2.6s 只走 0.1 单位，靠按键长按位移/门动画（1.4s 全程、80% 才放行）的断言在无 GPU 环境不可能通过，入 CI 会稳定红灯。待有 GPU runner 或提供低配渲染开关后再重写并接入。
-- 阶段 4 其余大文件：活跃文件中超 800 行的只剩 `models/orbitModels.tsx`（1,090 行，由 Models.tsx 拆出的独立题材模块）、`models/earthIndustryModels.tsx`（1,048 行）、`audio/sound.ts`（892 行，WebAudio 引擎含模块级单例状态，拆分需连同运行时一起重构）、`models/lunarModels.tsx`（885 行）、`FirstPersonController.tsx`（822 行组件本体）；另有 4 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行）、`ElevatorRideVisuals.tsx`（38KB / 981 行），暂不拆分，待确认是否清理。
+- 阶段 4 其余大文件（2026-12-18 复核）：活跃源码中超过 800 行的只剩 `FirstPersonController.tsx`（822 行组件本体，大量 ref/useFrame 耦合单组件；配置/碰撞层已拆到 `firstPersonConfig.ts`）；其次 `StationInteriorFX.tsx` 708 行（未过阈值）。`Models.tsx` 题材模块现已细化到单模型文件（orbit/earthIndustry/lunar 各 barrel 13–15 行），`sound.ts` 634 行。另有 4 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行）、`ElevatorRideVisuals.tsx`（38KB / 981 行），暂不拆分，待确认是否清理。
 - 阶段 5 的 Tauri 存档落盘：`tauri-plugin-fs`（或等价落盘方案；用户已明确不打安装包）。
 - ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
@@ -109,6 +117,7 @@
 - `FirstPersonController` 配置层拆出后无头回归（`shot-station.mjs` → `setView('station')`）：FPS 控制器正常激活（`gameState=FPS_ACTIVE`、`__stationSceneReady` 置位），站内渲染正常，console error = 0，截图 `screenshots/refactor-station.jpg`
 - `EarthPortIsland` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：`ueg-ground` 等 40 个命名节点在场、岛面建筑与陈设渲染一致，console error = 0，截图 `screenshots/refactor-port.jpg`
 - `PortLaunchSite` 拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：40 个命名节点（含 `port-launch-site`）在场，画面一致，console error = 0，截图 `screenshots/refactor-port.jpg`
+- `sound.ts` 与 3 个模型题材模块（orbitModels / earthIndustryModels / lunarModels）拆分后门禁：`tsc` 0 错、`eslint` 0 error / 80 warning、`vitest` 21 文件 230 passed、`vite build` 通过；无头回归 `shot-hud.mjs`（月面场景/任务面板/小地图正常，console error = 0，`screenshots/refactor-hud.jpg`）与 `shot-port-check.mjs`（`?view=port` 40 个命名节点在场，console error = 0，`screenshots/refactor-port.jpg`）
 - 拆分器 `.tmp/split_tsx.py` 修正两处跨组引用识别：按 strip 注释后的全文（含函数签名行与类型注解，如 `Mats` / `V3`）扫描未声明在本组内的顶层声明，避免签名里的类型引用漏 import 或漏提升导出
 - **H2 全息台交互点修复**：`INTERACTIONS.station` 里 `station-holotable` 仍是控制舱搬到 120° 舱室之前的旧坐标 `[-16.3, 0.26, 0]`（落在可行走域外，玩家永远触发不了）。现在 `stationLayout.ts` 新增单一来源 `STATION_HOLO_TABLE_U = 8.15` 与 `STATION_HOLO_TABLE_WORLD = cabinToWorld(CONTROL_CABIN, 8.15, 0)`，`StationCabins.tsx` 渲染、`STATION_CABIN_PROPS` 碰撞、`firstPersonConfig.ts` 交互三处共用；新增 vitest 回归（全息台交互点在控制舱内、桌旁 u−1.1 处 `stationAllows=true`、旧坐标在域外）。无头实测：站到控制舱 u=7.05 处 `playerPrompt = "[E] 访问全息台"`，按 E 后 `holoPanelOpen = true`，console error = 0
 - **`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` 令牌化**：全部裸 hex 改为 `@theme` 令牌（`--color-ok/amber/accent/accent-2/ink/gold/bg`、`--tx-secondary`），`${color}99` 之类的 hex 透明度拼接改为 `color-mix(in srgb, var(--…) N%, transparent)`；三文件 hex 计数 29+3+8 → 0。无头回归：`?view=polar` 极地前哨面板（状态灯/遥测行颜色）与月面 HUD 小地图（四区色块/透明度）渲染正常，console error = 0（`screenshots/refactor-polar.jpg`、`screenshots/refactor-hud.jpg`）
