@@ -78,7 +78,7 @@ export default function LaunchHaze() {
 
       {/* 座舱移交白闪 */}
       <div
-        className="absolute inset-0 bg-[#eaf7ff]"
+        className="absolute inset-0 bg-ink"
         style={{ opacity: flash * 0.82, transition: 'opacity 260ms ease-out' }}
       />
     </div>

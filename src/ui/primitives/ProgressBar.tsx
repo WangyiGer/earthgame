@@ -7,7 +7,7 @@ import { cx } from './cx'
 export type ProgressTone = 'accent' | 'gold' | 'ok' | 'warn' | 'danger'
 
 const FILL: Record<ProgressTone, string> = {
-  accent: 'bg-gradient-to-r from-[#0d7fa8] to-accent',
+  accent: 'bg-gradient-to-r from-accent-deep to-accent',
   gold: 'bg-gradient-to-r from-amber to-gold',
   ok: 'bg-ok',
   warn: 'bg-amber',

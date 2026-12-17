@@ -23,7 +23,7 @@ function Panel({
       transition={{ duration: 0.3, delay }}
       className={`holo-panel holo-corner holo-cut w-[var(--panel-w-sm)] px-3.5 py-2.5 ${gold ? 'holo-panel-gold' : ''}`}
     >
-      <div className="holo-title" style={gold ? { color: '#ffd9a0' } : undefined}>{title}</div>
+      <div className="holo-title" style={gold ? { color: 'var(--color-gold)' } : undefined}>{title}</div>
       <div className="mt-1.5 space-y-1 text-[12px]">{children}</div>
     </motion.div>
   )
@@ -95,7 +95,7 @@ export default function CornerPanels() {
               <Row
                 k="地球自转"
                 v={earthSpin < 0.01 ? '0.00°/d 已停转' : `${spinDeg}°/d`}
-                color={earthSpin < 0.99 ? '#ffd9a0' : undefined}
+                color={earthSpin < 0.99 ? 'text-gold' : undefined}
               />
             </Panel>
           ) : (
@@ -109,13 +109,13 @@ export default function CornerPanels() {
 
           {planet === 'earth' ? (
             <Panel title="太空电梯" delay={0.1} gold>
-              <Row k="赤道锚点" v={elevatorBuilt ? '已锁定' : '未建成'} color={elevatorBuilt ? '#ffd9a0' : '#6f97ab'} />
-              <Row k="天枢站" v={elevatorBuilt ? '同步轨道已锁定' : '未建成'} color={elevatorBuilt ? '#ffd9a0' : '#6f97ab'} />
+              <Row k="赤道锚点" v={elevatorBuilt ? '已锁定' : '未建成'} color={elevatorBuilt ? 'text-gold' : 'text-ink-faint'} />
+              <Row k="天枢站" v={elevatorBuilt ? '同步轨道已锁定' : '未建成'} color={elevatorBuilt ? 'text-gold' : 'text-ink-faint'} />
               <Row k="状态来源" v={elevatorBuilt ? '结构遥测' : '等待基站完工'} />
             </Panel>
           ) : (
             <Panel title="质量加速器" delay={0.1} gold>
-              <Row k="轨道状态" v={massDriverBuilt ? '在线' : '未建成'} color={massDriverBuilt ? '#ffd9a0' : '#6f97ab'} />
+              <Row k="轨道状态" v={massDriverBuilt ? '在线' : '未建成'} color={massDriverBuilt ? 'text-gold' : 'text-ink-faint'} />
               <Row k="在途货舱" v={massDriverBuilt ? `${transitCount} 艘` : '—'} />
               <Row k="航程" v={`${SHIP_TRAVEL_DAYS} 天`} />
               <Row k="氦-3 运价" v={`${SHIP_CREDITS_PER_HE3} ₵/t`} />

@@ -93,7 +93,7 @@ export default function SceneTransitionOverlay() {
   const r = route ?? 'luna-station'
   const toLuna = r === 'earth-luna' || r === 'station-luna'
   const toStation = r === 'luna-station'
-  const accent = toLuna ? '#ffb066' : '#7fd8ef'
+  const accent = toLuna ? 'var(--color-amber)' : 'var(--color-accent-2)'
   const title = fading
     ? 'SCENE TRANSFER'
     : flying
@@ -162,7 +162,7 @@ export default function SceneTransitionOverlay() {
         <div className="absolute top-[86px] left-1/2 -translate-x-1/2 text-center">
           <div className="holo-caption-title text-xs tracking-[0.5em]" style={{ color: accent }}>{title}</div>
           <div className="holo-caption text-[13px] font-semibold tracking-[0.18em] text-white mt-1">{caption}</div>
-          <div className="mt-2.5 h-[2px] w-[240px] mx-auto overflow-hidden" style={{ background: `${accent}33` }}>
+          <div className="mt-2.5 h-[2px] w-[240px] mx-auto overflow-hidden" style={{ background: `color-mix(in srgb, ${accent} 20%, transparent)` }}>
             <div
               className="h-full"
               style={{ width: `${Math.min(100, (elapsed / progressTotal) * 100).toFixed(1)}%`, background: accent, boxShadow: `0 0 8px ${accent}` }}

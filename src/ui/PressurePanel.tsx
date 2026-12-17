@@ -17,7 +17,7 @@ export default function PressurePanel() {
   const rad = radiationMult({ day } as never)
   const meteor = microMeteorForecast({ day } as never)
   const lvl = supplyLevel({ stress } as never, planet)
-  const tone = lvl === 1 ? '#7cffb2' : lvl > 0 ? '#ffb545' : '#ff5147'
+  const tone = lvl === 1 ? 'var(--color-ok)' : lvl > 0 ? 'var(--color-amber)' : 'var(--color-danger)'
   const label = lvl === 1 ? '运行正常' : lvl > 0 ? '供电降效 ×0.7' : '设施停摆'
   const days = (stress?.[planet] ?? 0).toFixed(1)
   const alertDetails = lvl !== 1 || dust > 0.2 || rad < 1 || meteor !== null
@@ -89,7 +89,7 @@ export default function PressurePanel() {
           <div className="mt-2 border-t border-accent/13 pt-2">
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-muted">士气 {Math.round(morale)}</span>
-              <span className="font-mono-num" style={{ color: morale < 50 ? '#ffb545' : '#7cffb2' }}>
+              <span className="font-mono-num" style={{ color: morale < 50 ? 'var(--color-amber)' : 'var(--color-ok)' }}>
                 产能 ×{moraleMult({ morale } as never).toFixed(2)}
               </span>
             </div>

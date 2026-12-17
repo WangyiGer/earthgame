@@ -296,7 +296,7 @@ function GlobalScene() {
               transition={{ delay: d.delay, duration: 0.45 }}
               className="h-[7px] w-[7px] rounded-[1px]"
               style={{
-                background: (d.r + d.c) % 7 === 0 ? '#ffd9a0' : '#35e0ff',
+                background: (d.r + d.c) % 7 === 0 ? 'var(--color-gold)' : 'var(--color-accent)',
                 boxShadow: '0 0 8px rgba(53,224,255,0.75)',
               }}
             />

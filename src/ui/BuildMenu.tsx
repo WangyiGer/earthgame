@@ -29,7 +29,7 @@ function CostLine({ def }: { def: BuildingDef }) {
 /**
  * 建造菜单（重构阶段 3）
  * · useShallow 细选状态，原语 Panel / Button / SectionLabel / Tag / Stat + SVG Icon
- * · 去掉 hex 字面色（#ffb545 等）改走语义 token；字符图标 ⬡ / ◈ 换成 Icon
+ * · 去掉硬编码 hex 字面色改走语义 token；字符图标 ⬡ / ◈ 换成 Icon
  * · 保留 e2e 契约：build-menu-collapsed / build-menu-toggle / build-mission-guide /
  *   build-synergy-hint / build-logistics-hint / data-walk-hide / 按钮文本「收起 B」
  */

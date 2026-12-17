@@ -191,7 +191,7 @@ export default function ElevatorRideHUD() {
       {/* 跳过 */}
       <button
         onClick={endRide}
-        className="pointer-events-auto absolute bottom-[3.4vh] right-6 cursor-pointer rounded-sm border border-accent/27 bg-surface/90 px-3 py-1.5 text-xs tracking-[0.28em] text-accent-2 transition hover:border-accent/67 hover:bg-[#0d2634] hover:text-white max-lg:bottom-[14.5vh] max-lg:right-3"
+        className="pointer-events-auto absolute bottom-[3.4vh] right-6 cursor-pointer rounded-sm border border-accent/27 bg-surface/90 px-3 py-1.5 text-xs tracking-[0.28em] text-accent-2 transition hover:border-accent/67 hover:bg-panel hover:text-white max-lg:bottom-[14.5vh] max-lg:right-3"
       >
         跳过
       </button>

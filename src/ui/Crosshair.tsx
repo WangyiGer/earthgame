@@ -6,7 +6,7 @@
 const OUTLINE = '0 0 0 1px rgba(2,10,16,0.85)'
 
 export default function Crosshair({ interact }: { interact: boolean }) {
-  const color = interact ? '#7cffb2' : '#dff6ff'
+  const color = interact ? 'var(--color-ok)' : 'var(--color-ink)'
   const nearby = interact ? 'true' : 'false'
 
   return (
@@ -15,7 +15,7 @@ export default function Crosshair({ interact }: { interact: boolean }) {
       data-nearby={nearby}
       data-mode="walk"
       className="pointer-events-none absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 transition-[filter] duration-200"
-      style={{ filter: interact ? 'drop-shadow(0 0 5px #7cffb2)' : 'none' }}
+      style={{ filter: interact ? 'drop-shadow(0 0 5px var(--color-ok))' : 'none' }}
       aria-hidden
     >
       <span data-testid="walk-reticle" data-nearby={nearby} className="absolute inset-0" />

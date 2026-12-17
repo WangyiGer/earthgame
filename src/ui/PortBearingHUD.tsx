@@ -46,16 +46,16 @@ function BearingRow({
   return (
     <div className="flex items-center gap-2.5">
       <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden className="shrink-0">
-        <circle cx="16" cy="16" r="13" fill="none" stroke="#35e0ff44" strokeWidth="1" />
+        <circle cx="16" cy="16" r="13" fill="none" stroke="var(--color-accent)" strokeOpacity={0.27} strokeWidth="1" />
         <g transform={`rotate(${(angle * 180) / Math.PI} 16 16)`}>
           <path
             d="M16 6 L19.6 15 L16 13 L12.4 15 Z"
-            fill={inRange ? '#7cffb2' : '#7fe9ff'}
-            stroke="#04121a"
+            fill={inRange ? 'var(--color-ok)' : 'var(--color-accent-2)'}
+            stroke="var(--color-surface-2)"
             strokeWidth="0.7"
           />
         </g>
-        <circle cx="16" cy="16" r="1.5" fill="#dff6ff" />
+        <circle cx="16" cy="16" r="1.5" fill="var(--color-ink)" />
       </svg>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">

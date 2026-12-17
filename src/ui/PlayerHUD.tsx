@@ -63,7 +63,7 @@ export default function PlayerHUD() {
       (!b.requiresTech || techTree.unlockedTechs.includes(b.requiresTech)),
   ).slice(0, 9)
   const def = buildDefId ? BUILDING_MAP[buildDefId] : null
-  const crosshairColor = build && ghost ? (ghost.valid ? '#7cffb2' : '#ff5a5a') : '#dff6ff'
+  const crosshairColor = build && ghost ? (ghost.valid ? 'var(--color-ok)' : 'var(--color-danger)') : 'var(--color-ink)'
   const promptText = gameState === 'FPS_ACTIVE' && playerPrompt ? playerPrompt.replace(/^\[E\]\s*/, '') : null
 
   return (

@@ -78,7 +78,7 @@ export default function PortViewUI() {
                 <div key={site.id} className="flex items-center gap-2 text-xs" data-testid={`port-site-row-${site.id}`}>
                   <span
                     className="inline-block h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: done ? site.accent : '#48606c', boxShadow: done ? `0 0 6px ${site.accent}` : 'none' }}
+                    style={{ backgroundColor: done ? site.accent : 'var(--color-ink-faint)', boxShadow: done ? `0 0 6px ${site.accent}` : 'none' }}
                   />
                   <span className={done ? 'text-ink' : 'text-ink-muted'}>{site.label}</span>
                   {!done && (

@@ -73,7 +73,7 @@ export default function BootOverlay({ planet }: { planet: 'luna' | 'earth' }) {
   const label = doneCount === 0 ? '正在加载场景模块…' : doneCount === 1 ? '编译地形与光照…' : doneCount === 2 ? '渲染首帧…' : '场景就绪'
   const progress = doneCount === 3 ? 1 : (doneCount + 0.5) / 4
 
-  const accent = planet === 'earth' ? '#7fc6ff' : '#d8d2c4'
+  const accent = planet === 'earth' ? 'var(--color-accent-2)' : 'var(--color-gold-2)'
   const planetLabel = planet === 'earth' ? '地球轨道' : '月面着陆'
   const horizon =
     planet === 'earth'
@@ -108,7 +108,7 @@ export default function BootOverlay({ planet }: { planet: 'luna' | 'earth' }) {
       <div
         className="pointer-events-none absolute -bottom-[52vh] left-1/2 h-[56vh] w-[150vw] -translate-x-1/2 rounded-[50%] border"
         style={{
-          borderColor: `${accent}22`,
+          borderColor: `color-mix(in srgb, ${accent} 13%, transparent)`,
           background: 'radial-gradient(ellipse at 50% 0%, rgba(53,224,255,0.08), rgba(3,5,10,0.92) 72%)',
         }}
       />

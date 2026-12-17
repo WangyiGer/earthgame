@@ -168,8 +168,8 @@ export default function StartScreen() {
         style={{
           backgroundImage: "url('/textures/start-earth-wandering.jpg')",
           backgroundPosition: '50% 42%',
-          maskImage: 'linear-gradient(to top, #000 0%, #000 60%, rgba(0,0,0,0.55) 82%, transparent 100%)',
-          WebkitMaskImage: 'linear-gradient(to top, #000 0%, #000 60%, rgba(0,0,0,0.55) 82%, transparent 100%)',
+          maskImage: 'linear-gradient(to top, black 0%, black 60%, rgba(0,0,0,0.55) 82%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to top, black 0%, black 60%, rgba(0,0,0,0.55) 82%, transparent 100%)',
         }}
       />
       {/* 地球弧光外晕 + 地平线冷蓝散射 */}
@@ -205,19 +205,19 @@ export default function StartScreen() {
       <header className="absolute inset-x-0 top-0 z-20 flex h-14 items-center justify-between px-6 xl:px-10">
         <div className="flex items-center gap-3">
           <svg viewBox="0 0 32 32" className="h-7 w-7 shrink-0" aria-hidden="true">
-            <circle cx="16" cy="16" r="14" fill="none" stroke="#35e0ff" strokeOpacity="0.45" />
+            <circle cx="16" cy="16" r="14" fill="none" stroke="var(--color-accent)" strokeOpacity="0.45" />
             <ellipse
               cx="16"
               cy="16"
               rx="14"
               ry="5.5"
               fill="none"
-              stroke="#35e0ff"
+              stroke="var(--color-accent)"
               strokeOpacity="0.3"
               transform="rotate(-18 16 16)"
             />
-            <path d="M7 22 L16 8 L25 22" fill="none" stroke="#dff6ff" strokeWidth="1.4" strokeLinejoin="round" />
-            <path d="M11 22 L16 14 L21 22" fill="none" stroke="#ffd9a0" strokeWidth="1" strokeLinejoin="round" />
+            <path d="M7 22 L16 8 L25 22" fill="none" stroke="var(--color-ink)" strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M11 22 L16 14 L21 22" fill="none" stroke="var(--color-gold)" strokeWidth="1" strokeLinejoin="round" />
           </svg>
           <div className="leading-none">
             <div className="text-xs tracking-[0.34em] text-ink-2">UNITED EARTH GOVERNMENT</div>

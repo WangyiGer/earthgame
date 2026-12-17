@@ -20,13 +20,13 @@ export default function HoloPanel() {
   if (!open || view !== 'station') return null
 
   const resRows: [string, string, string][] = [
-    ['氦-3', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.he3}`, '#7fe9ff'],
-    ['合金', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.alloy}`, '#c8d8e8'],
-    ['组件', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.components}`, '#ffd9a0'],
-    ['电力', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.power}`, '#7cffb2'],
-    ['水', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.water}`, '#9fd9ef'],
-    ['拨款', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.credits}`, '#ffd700'],
-    ['人员', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.crew}`, '#e8c8ff'],
+    ['氦-3', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.he3}`, 'var(--color-accent-2)'],
+    ['合金', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.alloy}`, 'var(--color-ink-2)'],
+    ['组件', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.components}`, 'var(--color-gold)'],
+    ['电力', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.power}`, 'var(--color-ok)'],
+    ['水', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.water}`, 'var(--color-ink-dim)'],
+    ['拨款', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.credits}`, 'var(--color-gold)'],
+    ['人员', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.crew}`, 'var(--color-violet)'],
   ]
 
   const stationFacilities = facilities.filter((f) => f.planet === 'earth')

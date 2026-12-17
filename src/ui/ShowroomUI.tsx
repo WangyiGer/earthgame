@@ -8,7 +8,7 @@ import { WEAPON_ASSETS, WEAPON_ASSET_MAP } from '../three/weapon-assets'
 import { VEHICLE_ASSETS, VEHICLE_ASSET_MAP } from '../three/vehicle-assets'
 import { EARTH_CLUSTER_DEMO_INFO } from '../three/models/EarthClusters'
 
-const tierColor = ['#8fb8cc', '#35e0ff', '#ffd9a0']
+const tierColor = ['var(--tx-secondary)', 'var(--color-accent)', 'var(--color-gold)']
 
 /** 展示间分组：地球建筑 / 月球建筑 / 空间站 / 装备库 / 高保真真实资产 */
 const GROUPS: { key: string; label: string; en: string; ids: string[] }[] = [

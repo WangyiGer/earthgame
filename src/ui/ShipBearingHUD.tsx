@@ -57,18 +57,19 @@ export default function ShipBearingHUD() {
 
       <div className="mt-1.5 flex items-center gap-3">
         <svg width="38" height="38" viewBox="0 0 32 32" aria-hidden className="shrink-0">
-          <circle cx="16" cy="16" r="14" fill="none" stroke="#35e0ff44" strokeWidth="1" />
-          <circle cx="16" cy="2.5" r="1.4" fill="#35e0ff66" />
+          <circle cx="16" cy="16" r="14" fill="none" stroke="var(--color-accent)" strokeOpacity={0.27} strokeWidth="1" />
+          <circle cx="16" cy="2.5" r="1.4" fill="var(--color-accent)" fillOpacity={0.4} />
           <g transform={`rotate(${(angle * 180) / Math.PI} 16 16)`}>
             <path
               d="M16 5 L20.5 15 L16 12.8 L11.5 15 Z"
-              fill={inRange ? '#7cffb2' : '#7fe9ff'}
-              stroke="#04121a"
+              fill={inRange ? 'var(--color-ok)' : 'var(--color-accent-2)'}
+              stroke="var(--color-surface-2)"
               strokeWidth="0.7"
             />
-            <line x1="16" y1="15" x2="16" y2="24" stroke={inRange ? '#7cffb2' : '#7fe9ff88'} strokeWidth="1.4" />
+            <line x1="16" y1="15" x2="16" y2="24" stroke={inRange ? 'var(--color-ok)' : 'var(--color-accent-2)'}
+            strokeOpacity={inRange ? 1 : 0.53} strokeWidth="1.4" />
           </g>
-          <circle cx="16" cy="16" r="1.8" fill="#dff6ff" />
+          <circle cx="16" cy="16" r="1.8" fill="var(--color-ink)" />
         </svg>
 
         <div className="min-w-0">

@@ -25,11 +25,11 @@ const STATUS_LABEL = {
 
 const STATUS_CLASS = {
   unlocked:
-    'border-gold/80 bg-gold/10 shadow-[0_0_18px_rgba(255,217,160,0.14)] text-[#ffe9c8]',
+    'border-gold/80 bg-gold/10 shadow-[0_0_18px_rgba(255,217,160,0.14)] text-gold-2',
   available:
     'border-accent-2/80 bg-accent/10 shadow-[0_0_20px_rgba(53,224,255,0.22)] text-ink',
-  locked: 'border-[#31566b]/60 bg-[#08131e]/75 text-ink-faint opacity-60',
-  travel: 'border-[#c98aff]/60 bg-[#c98aff]/8 text-[#e2c9ff] opacity-85',
+  locked: 'border-line-strong/60 bg-surface/75 text-ink-faint opacity-60',
+  travel: 'border-violet/60 bg-violet/8 text-violet opacity-85',
   insufficient: 'border-amber/60 bg-amber/8 text-gold opacity-80',
 }
 
@@ -73,7 +73,7 @@ function TechEdge({ from, to }: { from: TechDef; to: TechDef }) {
       x2={to.ui.x}
       y2={to.ui.y}
       vectorEffect="non-scaling-stroke"
-      stroke={lit ? '#ffd9a0' : '#274d62'}
+      stroke={lit ? 'var(--color-gold)' : 'var(--color-line-strong)'}
       strokeWidth={lit ? 1.2 : 0.8}
       strokeDasharray={lit ? '0' : '1.2 1.4'}
       opacity={lit ? 0.9 : 0.75}
@@ -136,7 +136,7 @@ function UnlockConfirm({ id, onClose }: { id: TechId; onClose: () => void }) {
   }
 
   return (
-    <div className="absolute inset-0 z-30 grid place-items-center bg-[#02070d]/72 p-4">
+    <div className="absolute inset-0 z-30 grid place-items-center bg-bg/72 p-4">
       <motion.div
         initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
@@ -146,7 +146,7 @@ function UnlockConfirm({ id, onClose }: { id: TechId; onClose: () => void }) {
         <div className="flex items-start justify-between">
           <div>
             <div className="holo-title">RESEARCH CONFIRM</div>
-            <div className="mt-2 text-[18px] font-bold tracking-wide text-[#ffe9c8]">{def.name}</div>
+            <div className="mt-2 text-[18px] font-bold tracking-wide text-gold-2">{def.name}</div>
             <div className="text-xs tracking-[0.25em] text-ink-dim">{def.enName}</div>
           </div>
           <button type="button" onClick={onClose} className="text-accent-2 hover:text-white">✕</button>
@@ -166,7 +166,7 @@ function UnlockConfirm({ id, onClose }: { id: TechId; onClose: () => void }) {
           </div>
         )}
         {def.requiresTravelCount ? (
-          <div className={`mt-3 text-xs ${missingTravel > 0 ? 'text-[#c98aff]' : 'text-ink-dim'}`}>
+          <div className={`mt-3 text-xs ${missingTravel > 0 ? 'text-violet' : 'text-ink-dim'}`}>
             物流要求：累计 {def.requiresTravelCount} 航次地月物流（当前 {state.stats.travelCount ?? 0}
             {missingTravel > 0 ? `，还差 ${missingTravel}` : '，已满足'}）
           </div>
@@ -185,7 +185,7 @@ function UnlockConfirm({ id, onClose }: { id: TechId; onClose: () => void }) {
             type="button"
             disabled={status !== 'available'}
             onClick={confirm}
-            className="holo-btn holo-cut px-5 py-2 text-xs tracking-[0.2em] text-[#ffe9c8] disabled:opacity-35 disabled:cursor-not-allowed"
+            className="holo-btn holo-cut px-5 py-2 text-xs tracking-[0.2em] text-gold-2 disabled:opacity-35 disabled:cursor-not-allowed"
           >
             确认研发
           </button>
@@ -295,7 +295,7 @@ export default function TechTreePanel() {
   const tech = selected ? TECH_DEFS[selected] : null
 
   return (
-    <div className="absolute inset-0 z-50 grid place-items-center bg-[#02070d]/55 p-4" onClick={() => setSystemOpen(false)}>
+    <div className="absolute inset-0 z-50 grid place-items-center bg-bg/55 p-4" onClick={() => setSystemOpen(false)}>
       <motion.div
         initial={{ opacity: 0, scale: 0.98, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -350,14 +350,14 @@ export default function TechTreePanel() {
             </div>
 
             <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
-              <span className="font-mono-num border border-accent/20 bg-[#08131e]/80 px-2 py-1 text-xs text-accent-2">
+              <span className="font-mono-num border border-accent/20 bg-surface/80 px-2 py-1 text-xs text-accent-2">
                 {Math.round(view.scale * 100)}%
               </span>
               <button
                 type="button"
                 data-tech-reset=""
                 onClick={() => setView({ x: 0, y: 0, scale: 1 })}
-                className="holo-btn holo-cut border-accent/27 bg-[#08131e]/80 px-2.5 py-1 text-xs tracking-[0.2em] text-ink hover:brightness-125"
+                className="holo-btn holo-cut border-accent/27 bg-surface/80 px-2.5 py-1 text-xs tracking-[0.2em] text-ink hover:brightness-125"
               >
                 重置视图
               </button>

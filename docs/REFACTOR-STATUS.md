@@ -25,7 +25,7 @@
   - `FacilityPanel.tsx`：重写，`useShallow` + `Panel/Button/ProgressBar` + 图标，保留全部设施操作 `data-testid`。
   - `CornerPanels.tsx` / `CinematicOverlay.tsx`：整 store 订阅改为 `useShallow` 细选。
   - 全仓 `useGame()` 整 store 订阅已清零（仅剩一条注释）。
-  - 余下屏幕收尾：`FacilityAlerts.tsx` / `PauseOverlay.tsx` 重做（Icon 原语 + token），`ChoicePanel` / `WalkTutorial` / `EventTutorial` / `FacilityInfoCard` / `AssetUplink` 令牌化，其余 20+ 个 UI 文件批量清掉 hex 字面色与字符图标。（2026-12-18 复核：`src/ui` 仍有 20 个文件共 92 处内联 hex，多为 rgba 光晕/描边阴影；本轮已把 `CockpitHud` / `LunaMinimap` / `PolarOutpostUI` 三屏清零为令牌 + `color-mix`。）
+  - 余下屏幕收尾：`FacilityAlerts.tsx` / `PauseOverlay.tsx` 重做（Icon 原语 + token），`ChoicePanel` / `WalkTutorial` / `EventTutorial` / `FacilityInfoCard` / `AssetUplink` 令牌化，其余 20+ 个 UI 文件批量清掉 hex 字面色与字符图标。（2026-12-18 复核并清零：`src/ui` 裸 hex 92 → 14，仅剩非 CSS 例外——`InteractionDoor.tsx` 10 处 three.js 材质色、`CinematicOverlay.tsx` 4 处行星插画径向渐变；其余全部改为 `@theme` 令牌、`color-mix` 或 SVG 透明度属性，详见文末。）
 
 ## 流浪地球风格地球（2026-12-18）
 
@@ -94,7 +94,7 @@
 
 ## 未完成
 
-- 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` 三屏已清掉裸 hex（改用 `@theme` 令牌 + `color-mix` 派生透明度），`StationUI` / `SystemPanel` 已无裸 hex；信息层级未逐屏重排，未在步行/指挥两种模式下全量截图对比。
+- 阶段 3 收尾：`src/ui` 组件裸 hex 已清零（92 → 14，剩余均为非 CSS 例外：`InteractionDoor.tsx` 10 处 three.js 材质色 + `CinematicOverlay.tsx` 4 处行星插画径向渐变），`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / 其余 18 个 UI 文件统一改用 `@theme` 令牌 + `color-mix`；信息层级未逐屏重排，未在步行/指挥两种模式下全量截图对比。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`，用户已明确不打安装包）与 e2e 入 CI。**2026-12-18 复核结论：暂不把 e2e 接入 CI**——
   - `e2e/station-interior.spec.ts` 与 `e2e/elevator-earth-station.spec.ts` 的坐标/链路已过期：前者仍用气闸门旧址 x≈-9.3（现 `STATION_AIRLOCK.x = 0.62`，到站厅改为蜂腰形、全息台移入 120° 控制舱）；后者依赖的地球地表 FPS / `__elevatorDoorPos` 已随「地球地表空间删除」下线（`startTravel('station-earth')` 直接 return，`FirstPersonController` 现只挂 luna / station / port 三处），现在的乘梯入口是地球轨道视图的「乘坐太空电梯」按钮。
   - 本机只能用 SwiftShader 无头软渲染：空间站场景实测 rAF ≈ **1 帧 / 20s**，`useFrame` 的 `dt` 被钳到 0.05 → 按 W 2.6s 只走 0.1 单位，靠按键长按位移/门动画（1.4s 全程、80% 才放行）的断言在无 GPU 环境不可能通过，入 CI 会稳定红灯。待有 GPU runner 或提供低配渲染开关后再重写并接入。
@@ -132,3 +132,6 @@
 - 极光冷蓝化：`Aurora.tsx` 太阳系极光由翠绿 `#66e8a8` 改为冷青蓝 `#5fd8ff`，两层帷幕不透明度 0.5/0.3→0.34/0.2（比邻星橙红保留），与冰封地球/蓝白喷流统一色调。
 - 远景发动机基座去黑块：`DistantModels.tsx` 中 `DistantEngine` 喷口基座与 `DistantSteering` 圆盘改为冷灰蓝金属 `#7b93a6` + 冷色自发光 `#2c6f9e`（0.5），并略微缩小；`DistantEngine` 未点火时点火辉光圈保留 20% 待命亮度，俯瞰视角不再出现一坨坨黑色金属块。
 - 地球宏观视角 HUD 去噪：`PlayerHUD.tsx` 在 `view==='game' && planet==='earth'` 时不再渲染第一人称准星与 WASD 提示；`App.tsx` 的 `FacilityAlerts compact` 与 `LunaMinimap`（原显示“EARTH PORT MAP”）限定为 `planet==='luna'`，地球俯瞰画面不再出现港区地图与 FPS 文案。
+- **`src/ui` 其余 18 个文件批量令牌化（阶段 3 收尾）**：`TechTreePanel`（15→0，状态卡片/SVG 连线/确认弹窗改用 `gold-2` / `line-strong` / `surface` / `violet` / `bg` 与 `var(--color-*)`）、`CornerPanels`（8→0；注意 `Row color` 接收的是 Tailwind class 而非 inline 色值，改为 `text-gold` / `text-ink-faint`）、`HoloPanel` / `ShowroomUI` / `PressurePanel` / `Crosshair` / `PlayerHUD` / `InteractPrompt` / `BootOverlay` / `SceneTransitionOverlay` / `StartScreen` / `PortBearingHUD` / `ShipBearingHUD` / `PortViewUI` / `CinematicOverlay` / `LaunchHaze` / `ProgressBar` / `ElevatorRideHUD` / `BuildMenu` 注释全部处理；`${accent}22` / `${accent}33` 透明度拼接改为 `color-mix(in srgb, … N%, transparent)`；SVG 的 `#rrggbbaa` 后缀拆为 `strokeOpacity` / `fillOpacity`；`index.css` 新增 `--color-accent-deep: #0d7fa8`（进度条渐变起点）。
+  - 门禁：`tsc` 0 错、`eslint` 0 error / 80 warning、`vitest` 21 文件 230 passed、`vite build` 通过（12.9s）。
+  - 无头回归：`shot-hud.mjs`（启动屏 `StartScreen` + 月面 HUD/资源面板，`hudDom` 三项正常，`errors=0`，`screenshots/refactor-start2.jpg`、`screenshots/refactor-hud.jpg`）；`shot-polar-check.mjs`（极地前哨，`errors=0`，`screenshots/refactor-polar.jpg`）；`shot-port-check.mjs`（港区 40 个命名节点在场，`errors=0`，`screenshots/refactor-port.jpg`）。

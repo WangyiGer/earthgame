@@ -43,7 +43,7 @@ export default function InteractPrompt({ interact, label, degraded, hitDistance,
           <>
             <span
               className="rounded px-1.5 py-0.5 font-mono-num text-xs leading-none text-surface-2"
-              style={{ background: interact ? '#7cffb2' : '#ffd9a0' }}
+              style={{ background: interact ? 'var(--color-ok)' : 'var(--color-gold)' }}
             >
               {interact ? 'E' : '!'}
             </span>
