@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 领航员号空间站内部 · 共享工具与全局资源：RAYCAST_OFF / 标识贴图生成 / useStationAssets / GLB 常量 / 站体环境反射贴图
  * 自 StationInterior.tsx 拆出（2026-12-18），对外经 StationInterior.tsx 统一再导出。

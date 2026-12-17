@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * UEG 地球基地 · 共享材质与零件：MAT / 警示带贴图 / 标识与旗帜材质 / 泛光灯 / 窗带 / 天线 / 卫星锅 / 探照光束
  * 自 PortUegBase.tsx 拆出（2026-12-18），对外经 PortUegBase.tsx 统一再导出。

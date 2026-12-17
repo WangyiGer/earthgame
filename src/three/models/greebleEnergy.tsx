@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * Greebles 发光/喷流件：航灯 / 辉光环 / 等离子柱 / 等离子射流 / 蒸汽 / 火花 / 城市灯点
  * 自 Greebles.tsx 拆出（2026-12-18），对外经 Greebles.tsx 统一再导出。

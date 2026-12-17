@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 领航员号空间站内部 · 站内陈设与中庭：StationCrew / StationEmuAlcove / StationJunctionIdentities / StationWindowISS / StationDressing / HallDressing / AtriumRailing / AtriumCoreDressing
  * 自 StationInterior.tsx 拆出（2026-12-18），对外经 StationInterior.tsx 统一再导出。

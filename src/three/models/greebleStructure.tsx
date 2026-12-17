@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * Greebles 结构件：桁架 / 格构塔 / 散热片 / 栈道 / 检修环 / 梯 / 线槽 / 径向桁架 / 环甲 / 管道
  * 自 Greebles.tsx 拆出（2026-12-18），对外经 Greebles.tsx 统一再导出。

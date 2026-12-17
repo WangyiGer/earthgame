@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 建筑模型共享工具（自 Models.tsx 拆出，2026-12-18）
  * ModelProps / ModelComponent 类型 + 阶段进度推断 phaseInfo + 统一材质工厂（bodyMat/metalMat/armorMat/warnMat/steelMat）+ WarnBar 警示条。

@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 月面基地外部 · 程序化材质处理：胶片去饱和 / 居住舱暖光溢出 / 自发光收敛 / 冶炼厂色板与细节 / G9G10 就绪回调
  * 自 LunaBaseExternal.tsx 拆出（2026-12-18），对外经 LunaBaseExternal.tsx 统一再导出。

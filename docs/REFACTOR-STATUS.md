@@ -63,6 +63,9 @@
   - `lunaBaseLod.tsx`（277 行）：`LodSpec` / `LOD_TIERS` / `LodEntry` / `LunaLodManager` / `LodController` / `ExtGlbPlaceholder` / `BaseModel`。
   - `lunaBaseMaterials.tsx`（235 行）：`applyFilmDesaturation` / `applyHabitatInteriorGlow` / `HabitatWarmSpill` / `convergeEmissive` / `SMELTER_PALETTE` / `applyIndustrialSmelterDetail` / `onG9G10Ready`。
   - `lunaBaseProps.tsx`（572 行）：`SHOW_STATIC_CREW` / `DishFoundation` / `Corridor` / `LightPole` / `LunaModulesCluster` / `HexapodCargoVehicle` / `CrewFigures` / `MyScifiAssets` / `G9G10Assets` / `BASE_MODELS` 与资源 URL 常量。
+- `src/three/polar/PolarOutpost.tsx`（1,024 行 / 42KB）拆为 2 个模块 + 96 行主入口（保留默认导出 `PolarOutpost`，统一再导出拆出声明）：
+  - `polar/polarKit.tsx`（293 行）：布局常量 `ARRAY_CENTER` / `PROTOTYPE_LAYOUT` / `PYLON_POSITIONS` / 配色、`smoothstep`、`polarTerrainHeight`、`lowAsset` / `highAsset` / `HighUnit`、`PolarEnvironment` / `PolarSky` / `PolarCelestial` / `SnowGround`。
+  - `polar/polarStructures.tsx`（657 行）：`RailCorridor` / `Tunnel` / `EnergyPylon` / `Cable` / `PrototypeUnit` / `PrototypeArray` / `LatticeTower` / `CommTower` / `CentralSpire` / `Wreck` / `DriftingSnow` / `PolarLights`。
 - `src/game/engine.ts`（1,177 行 / 49KB，18 个调用方）拆为 4 个子模块 + 132 行主入口（仅保留 `tick` 调度与全部再导出，外部 `from './engine'` 导入零改动）：
   - `game/engineKit.ts`（209 行）：`SHIP_BATCH` / `isDaytime` / `cycleDays` / `TickResult` / `RES_LABEL` / `sameRecord` / `grant` / `computeCapacities` / `rewardText` / `countComplete` / `consumablesOk` / `updateThrust` / `tickShipping`。
   - `game/engineEvents.ts`（370 行）：`settlePlanet` / `tickEvents`（与 `tick` 互相调用，依赖 ESM 函数声明提升，dev 运行时与单测均已验证）。
@@ -74,14 +77,14 @@
 ## 未完成
 
 - 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。
-- 阶段 4 其余大文件：`ElevatorComplex.tsx`（60KB / 1,452 行，`src` 内当前无引用）、`FirstPersonController.tsx`（46KB / 980 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`polar/PolarOutpost.tsx`（42KB）、`ElevatorPort.tsx`（41KB）等仍为单文件。
+- 阶段 4 其余大文件：`FirstPersonController.tsx`（46KB / 980 行，核心 FPS 控制器，配置/交互表 148 行可拆但组件本体仍 ~830 行，需连同 hook 逻辑一起重构）；另有 3 个 `src` 内零引用的遗留大文件 `ElevatorComplex.tsx`（60KB / 1,452 行）、`materials/stationTextures.ts`（46KB / 1,220 行）、`ElevatorPort.tsx`（41KB / 1,026 行），暂不拆分，待确认是否清理。
 - 阶段 5：Tauri 存档落盘（`tauri-plugin-fs`）与 e2e 入 CI。
 - ~~`docs/PRODUCT.md` / `docs/DESIGN.md`~~ 已补齐（产品说明 + 设计系统与视觉规范）。
 
 ## 门禁现状
 
 - `npx tsc -b`：0 错
-- `npx eslint src`：0 error / 95 warning（拆分后辅助/入口模块带来的 react-refresh 与既有 hooks 依赖告警）
+- `npx eslint src`：0 error / 79 warning
 - `npx vitest run`：21 文件 229 passed
 - `npx vite build`：通过（约 15s）
 - 无头 Chromium 启动屏：0 console error，`data-testid` 三项均存在，截图 `screenshots/refactor-start.jpg`
@@ -90,6 +93,8 @@
 - 港区 UEG 基地拆分后无头回归（`shot-port-check.mjs` → `?view=port`）：`ueg-ground` 等 40 个命名节点在场、预制建筑/穹顶/水塔正常渲染，console error = 0，截图 `screenshots/refactor-port.jpg`
 - 月面基地外部拆分后无头回归（`shot-hud.mjs`，进入月面场景）：LOD 基地模型/车船/陈设正常渲染，画面与拆分前一致，console error = 0，截图 `screenshots/refactor-hud.jpg`
 - 引擎拆分后门禁：`vitest run` 21 文件 229 passed（含 active/engine-branches 等 tick 单测），`vite build` 通过，`shot-hud.mjs` 进入月面后时间推进到 T+11.5d、资源与任务面板正常，console error = 0
+- 极地前哨拆分后无头回归（`shot-polar-check.mjs` → `?view=polar`）：极光天穹/雪原/轨道/等离子塔/高模阵列全部正常渲染，console error = 0，截图 `screenshots/refactor-polar.jpg`
+- 拆分出的 3D 零件/工具模块统一加 `eslint-disable react-refresh/only-export-components`（组件与常量函数同文件，非 HMR 边界），eslint 告警从 100 回落到 79（基线 77）
 - 冰封地球：新增 `public/textures/earth-day-frozen-4k.jpg`（由 4K 昼面贴图经大陆/冰盖掩码 + 亮度 LUT 重调色：冰封海洋淡蓝、大陆积雪冷灰蓝），`EarthBody` 换用该贴图并把材质底色调到 `#cfe2f2`；月面 `EarthSky` 同步换冰封贴图并下调自发光强度 1.2→0.86，保证两处地球外观一致。
 - 地球抵达运镜：`SceneCanvas.tsx` 新增 `EarthArrivalRig`，每次切到地球宏观视图从深空远景 `(0,46,128) / fov 34` 以 easeInOutCubic 推近到默认机位 `(0,15,46) / fov 50`（3.2s），期间借 `cinematicCamera` 旗标让 OrbitControls 停手、播完归还；StrictMode 双挂载可重播。
 - 万机地面辉光壳：新增 `public/textures/earth-landmask-2k.png`（与 JS 采样同口径的陆地掩码），`EnginePlumeField` 内加一层半径 `R*1.0035` 的加法混合球壳（自定义 shader 采样掩码）：夜侧大陆叠冷蓝斑驳辉光 + 缓慢呼吸闪烁，随 `uLit` 点火进度与比邻星暖色调同步，单 draw call。

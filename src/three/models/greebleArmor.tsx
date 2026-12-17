@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * Greebles 细节/装甲件：天线 / 线圈闸门 / 托卡马克笼 / 装甲蒙皮 / 铆钉带
  * 自 Greebles.tsx 拆出（2026-12-18），对外经 Greebles.tsx 统一再导出。
