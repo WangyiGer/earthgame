@@ -27,6 +27,12 @@
   - 全仓 `useGame()` 整 store 订阅已清零（仅剩一条注释）。
   - 余下屏幕收尾：`FacilityAlerts.tsx` / `PauseOverlay.tsx` 重做（Icon 原语 + token），`ChoicePanel` / `WalkTutorial` / `EventTutorial` / `FacilityInfoCard` / `AssetUplink` 令牌化，其余 20+ 个 UI 文件批量清掉 hex 字面色与字符图标（`src/ui` 剩余 `[#hex]` 仅 1 处阴影色）。
 
+## 流浪地球风格地球（2026-12-18）
+
+- 新增 `src/three/earth/EnginePlumeField.tsx`：从 4K 昼面贴图采样陆地像素生成 2000 个真实落在大陆上的行星发动机点位，单次 draw call 的 `THREE.Points` 自定义着色器同时绘制喷口亮核、蓝色光池与沿屏幕径向拉伸的锥形等离子光柱；带逐点闪烁与点火进度（基线 50% 点亮 → 首座点火加密 → 万机点火全亮）。
+- `EarthScene.tsx`：地球昼面压冷（`#b9d5ec`）、夜灯改冷白（`#d6ecff`），接入 `EnginePlumeField`。
+- `EarthAtmosphere.tsx`：昼侧/夜侧大气调蓝、rim 加宽加亮，外晕壳放大。
+
 ## 未完成
 
 - 阶段 3 收尾：`CockpitHud` / `LunaMinimap` / `PolarOutpostUI` / `StationUI` / `SystemPanel` 等仅做了令牌与符号清理，信息层级未逐屏重排；未在步行/指挥两种模式下全量截图对比。

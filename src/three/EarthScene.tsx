@@ -25,6 +25,7 @@ import { EARTH_R } from './earthMath'
 import EarthSatellites from './earth/EarthSatellites'
 import EarthSun, { SUN_POSITION } from './earth/EarthSun'
 import EarthAtmosphere from './earth/EarthAtmosphere'
+import EnginePlumeField from './earth/EnginePlumeField'
 import { NIGHT_MASK_ENABLED, SHARED_SUN_DIR, syncSharedSunDir } from './earth/earthDayNight'
 import type { Facility } from '../game/types'
 
@@ -141,7 +142,7 @@ function EarthBody({
       >
         <sphereGeometry args={[R, 128, 96]} />
         <meshStandardMaterial
-          color="#dbe5ef"
+          color="#b9d5ec"
           map={dayMap}
           normalMap={normalMap}
           normalScale={new THREE.Vector2(0.62, 0.62)}
@@ -151,8 +152,8 @@ function EarthBody({
           roughness={1}
           metalness={0.08}
           emissiveMap={nightMap}
-          emissive={new THREE.Color('#ffd9a0')}
-          emissiveIntensity={1.0}
+          emissive={new THREE.Color('#d6ecff')}
+          emissiveIntensity={1.05}
           onBeforeCompile={compileNightMask}
           // 注入了自定义 uniform，必须自带缓存键，避免 three 复用标准材质程序丢 uniform
           customProgramCacheKey={() => 'earth-night-mask'}
@@ -570,6 +571,8 @@ export default function EarthScene() {
               延后 1 帧，各组独立 Suspense，一个重件挂起不拖住地球本体。 */}
           <Deferred frames={1}>
             <Suspense fallback={null}>
+              {/* 《流浪地球》式万机喷流场：陆地上密布的蓝白光柱（单 Points draw call） */}
+              <EnginePlumeField radius={R} />
               <SurfaceEngines />
               <SteeringChain />
             </Suspense>

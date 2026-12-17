@@ -22,12 +22,12 @@ export default function EarthAtmosphere({
   const material = useMemo(() => {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        uDayColor: { value: new THREE.Color('#62c8ff') },
-        uNightColor: { value: new THREE.Color('#173a63') },
+        uDayColor: { value: new THREE.Color('#79d9ff') },
+        uNightColor: { value: new THREE.Color('#1e4f8e') },
         uTermColor: { value: new THREE.Color('#ff9a4e') },
         uSunDir: { value: SHARED_SUN_DIR },
-        uPower: { value: 3.1 },
-        uIntensity: { value: 1.0 },
+        uPower: { value: 2.7 },
+        uIntensity: { value: 1.18 },
       },
       vertexShader: /* glsl */ `
         varying vec3 vWorldNormal;
@@ -86,7 +86,7 @@ export default function EarthAtmosphere({
         <sphereGeometry args={[radius, 72, 48]} />
       </mesh>
       {/* 外层：更宽更淡的日冕/散射晕，给地球轮廓一点空气感 */}
-      <mesh material={material} scale={scale * 1.045} raycast={() => null}>
+      <mesh material={material} scale={scale * 1.06} raycast={() => null}>
         <sphereGeometry args={[radius, 64, 40]} />
       </mesh>
     </group>
