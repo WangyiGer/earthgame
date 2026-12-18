@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
@@ -6,6 +6,8 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { GALLERY_ASSETS, type GalleryAsset } from './gallery-assets'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
+import { getDetailNormalTexture } from './studio/studioTextures'
+import { isSceneClickAllowed } from './sceneGesture'
 import { mergedBoxes, type BoxSpec } from './models/Greebles'
 
 /**
@@ -121,6 +123,8 @@ function GalleryModel({
   const spinRef = useRef<THREE.Group>(null)
   const innerRef = useRef<THREE.Group>(null)
   const { scene } = useGLTF(`/models/gallery/${asset.file}`)
+  // 共享微表面细节法线（256² 无缝周期噪声）：给无贴图的 Blender 展品补拉丝/铸造微起伏
+  const detailNormal = useMemo(() => getDetailNormalTexture(), [])
 
   const model = useMemo(() => {
     const cloned = skeletonClone(scene)
@@ -136,13 +140,21 @@ function GalleryModel({
           // 保留 Blender PBR 预设（金属度 / 粗糙度 / 清漆 / 自发光强度），
           // 只抬环境反射强度让金属在展台上吃满 RoomEnvironment。
           std.envMapIntensity = 1.25
+          // 自发光灯芯（G_BeaconLamp）跳过；其余材质补微细节法线（不改金属度/粗糙度）
+          const em = std.emissive
+          const isEmissive = !!em && em.r + em.g + em.b > 0.01
+          if (!isEmissive && !std.normalMap && mesh.geometry?.attributes?.uv) {
+            const ns = asset.normalScale ?? 0.1
+            std.normalMap = detailNormal
+            std.normalScale = new THREE.Vector2(ns, ns)
+          }
           std.needsUpdate = true
         }
       }
     })
     cloned.updateMatrixWorld(true)
     return cloned
-  }, [scene])
+  }, [scene, detailNormal, asset.normalScale])
 
   useLayoutEffect(() => {
     if (spinRef.current) spinRef.current.rotation.y = asset.initialSpinY ?? 0
@@ -189,25 +201,51 @@ function GalleryModel({
   )
 }
 
-/** 单座展台 + 展品 + 选中光效 */
+/** 单座展台 + 展品 + 选中光效；整组可点击直接选中（hover 亮环 + 手型指针） */
 function Exhibit({
   asset,
   index,
   selected,
+  onSelect,
 }: {
   asset: GalleryAsset
   index: number
   selected: boolean
+  onSelect: () => void
 }) {
   const angle = index * STEP
   const x = Math.sin(angle) * RING_RADIUS
   const z = Math.cos(angle) * RING_RADIUS
   const [modelH, setModelH] = useState(2.2)
   const onMeasure = useMemo(() => (h: number) => setModelH(h), [])
+  const [hover, setHover] = useState(false)
   const tagY = PLINTH_TOP + modelH + TAG_LIFT
 
+  // 离开场景时复位手型指针（防止组件卸载后光标残留）
+  useEffect(() => {
+    return () => {
+      document.body.style.cursor = ''
+    }
+  }, [])
+
   return (
-    <group position={[x, 0, z]}>
+    <group
+      position={[x, 0, z]}
+      name={`gallery-exhibit-${asset.id}`}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (isSceneClickAllowed() && !selected) onSelect()
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        setHover(true)
+        document.body.style.cursor = 'pointer'
+      }}
+      onPointerOut={() => {
+        setHover(false)
+        document.body.style.cursor = ''
+      }}
+    >
       {/* 展台：深色金属圆台（上窄下宽）+ 台面嵌环 */}
       <mesh position={[0, PLINTH_TOP / 2, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[1.16, 1.34, PLINTH_TOP, 40]} />
@@ -217,21 +255,21 @@ function Exhibit({
       <mesh position={[0, PLINTH_TOP * 0.52, 0]}>
         <torusGeometry args={[1.235, 0.028, 10, 56]} />
         <meshStandardMaterial
-          color={selected ? asset.color : '#31465a'}
+          color={selected || hover ? asset.color : '#31465a'}
           metalness={0.9}
           roughness={0.28}
           emissive={asset.color}
-          emissiveIntensity={selected ? 1.5 : 0.12}
+          emissiveIntensity={selected ? 1.5 : hover ? 0.6 : 0.12}
           toneMapped={false}
         />
       </mesh>
-      {/* 台面发光环（选中提亮） */}
+      {/* 台面发光环（选中提亮 / 悬停半亮） */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, PLINTH_TOP + 0.004, 0]}>
         <ringGeometry args={[0.9, 1.1, 56]} />
         <meshBasicMaterial
           color={asset.color}
           transparent
-          opacity={selected ? 0.62 : 0.2}
+          opacity={selected ? 0.62 : hover ? 0.42 : 0.2}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
           side={THREE.DoubleSide}
@@ -244,7 +282,7 @@ function Exhibit({
         <meshBasicMaterial
           color={asset.color}
           transparent
-          opacity={selected ? 0.46 : 0.14}
+          opacity={selected ? 0.46 : hover ? 0.28 : 0.14}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
           side={THREE.DoubleSide}
@@ -369,7 +407,13 @@ function GalleryHall() {
   )
 }
 
-export default function ModelGallery({ assetId }: { assetId: string }) {
+export default function ModelGallery({
+  assetId,
+  onChange,
+}: {
+  assetId: string
+  onChange?: (id: string) => void
+}) {
   const idx = Math.max(
     0,
     GALLERY_ASSETS.findIndex((a) => a.id === assetId),
@@ -440,7 +484,13 @@ export default function ModelGallery({ assetId }: { assetId: string }) {
       {/* 环形展台阵列：整体缓动旋转，把选中展品送到正前方 (+Z) */}
       <group ref={ringRef}>
         {GALLERY_ASSETS.map((asset, i) => (
-          <Exhibit key={asset.id} asset={asset} index={i} selected={i === idx} />
+          <Exhibit
+            key={asset.id}
+            asset={asset}
+            index={i}
+            selected={i === idx}
+            onSelect={() => onChange?.(asset.id)}
+          />
         ))}
       </group>
     </>

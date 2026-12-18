@@ -30,6 +30,8 @@ export interface GalleryAsset {
   targetSize: number
   /** 展示时自转初始角度（弧度） */
   initialSpinY?: number
+  /** 共享微表面细节法线强度（0–0.2；漆面小、铸铁大；自发光灯芯不受影响） */
+  normalScale?: number
   /** 标签主色 / 光锥色 */
   color: string
   /** 三角面数（QA 实测） */
@@ -53,6 +55,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     craft: '钛合金主环 + 铜合金锁耳 · 三级倒角 + 加权法线',
     targetSize: 3.1,
     initialSpinY: 0.35,
+    normalScale: 0.12,
     color: '#7fe9ff',
     tris: 4912,
     verts: 2504,
@@ -69,6 +72,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     craft: 'bmesh 旋转成型 + 智能 UV · 铸铁 / 钛 / 铜三材质',
     targetSize: 3.3,
     initialSpinY: 0.6,
+    normalScale: 0.16,
     color: '#ffb36b',
     tris: 11348,
     verts: 5704,
@@ -85,6 +89,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     craft: '铝 / 钛 / 铜三材质 · 球冠端盖 + 环形箍带',
     targetSize: 3.5,
     initialSpinY: 0.4,
+    normalScale: 0.12,
     color: '#8fe3ff',
     tris: 10408,
     verts: 5236,
@@ -101,6 +106,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     craft: '红色清漆（clearcoat）+ 钛 / 铜 / 镀膜玻璃四材质',
     targetSize: 3.7,
     initialSpinY: -0.5,
+    normalScale: 0.06,
     color: '#ff8a70',
     tris: 12688,
     verts: 6380,
@@ -117,6 +123,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     craft: '钛 / 铜双金属 + 自发光灯芯（KHR emissive_strength 7）',
     targetSize: 3.6,
     initialSpinY: 0.25,
+    normalScale: 0.1,
     color: '#ffb04a',
     tris: 6376,
     verts: 3222,

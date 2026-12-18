@@ -199,7 +199,7 @@ export default function App() {
       {view === 'gallery' ? (
         <>
           <SceneCanvas cameraPosition={[0, 4.9, 15.2]} target={[0, 2.1, 0]} minDistance={7} maxDistance={32}>
-            <Suspense fallback={<SceneFallback />}><ModelGallery assetId={galleryAssetId} /></Suspense>
+            <Suspense fallback={<SceneFallback />}><ModelGallery assetId={galleryAssetId} onChange={setGalleryAssetId} /></Suspense>
           </SceneCanvas>
           <GalleryUI assetId={galleryAssetId} onChange={setGalleryAssetId} />
         </>

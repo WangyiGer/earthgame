@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
@@ -22,14 +22,33 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
   )
   const asset = GALLERY_ASSETS[idx]
   const step = (dir: number) => onChange(GALLERY_ASSETS[(idx + dir + n) % n].id)
+  /** 自动巡展：每 4.5 s 轮到下一件（点目录 / 点展台 / 按方向键仍可随时接管） */
+  const [auto, setAuto] = useState(false)
 
-  // 方向键切换展品（本组件仅在 gallery 视图挂载，不会干扰其它视图）
+  useEffect(() => {
+    if (!auto) return
+    const timer = window.setTimeout(() => {
+      onChange(GALLERY_ASSETS[(idx + 1) % n].id)
+    }, 4500)
+    return () => window.clearTimeout(timer)
+  }, [auto, idx, n, onChange])
+
+  // 键盘：← → 切换展品，1–5 直达指定展品（本组件仅在 gallery 视图挂载，不会干扰其它视图）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-      e.preventDefault()
-      const dir = e.key === 'ArrowRight' ? 1 : -1
-      onChange(GALLERY_ASSETS[(idx + dir + n) % n].id)
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        const dir = e.key === 'ArrowRight' ? 1 : -1
+        onChange(GALLERY_ASSETS[(idx + dir + n) % n].id)
+        return
+      }
+      if (e.key >= '1' && e.key <= '9') {
+        const i = Number(e.key) - 1
+        if (i < n) {
+          e.preventDefault()
+          onChange(GALLERY_ASSETS[i].id)
+        }
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -50,10 +69,17 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
             手工硬表面建模 · Blender 5.3 无头管线
           </div>
           <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-            CLICK EXHIBIT TO FOCUS · DRAG TO ORBIT · SCROLL TO ZOOM
+            CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM
           </div>
         </div>
         <div className="flex gap-2">
+          <button
+            onClick={() => setAuto((v) => !v)}
+            title="每 4.5 秒自动轮到下一件展品"
+            className={`holo-btn rounded px-4 py-2 text-xs tracking-[0.2em] ${auto ? 'active text-gold-2' : ''}`}
+          >
+            {auto ? '⏸ 停止巡展' : '▶ 自动巡展'}
+          </button>
           <button
             onClick={() => setView('showroom')}
             className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
@@ -93,6 +119,7 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
             <button
               key={a.id}
               onClick={() => onChange(a.id)}
+              title={`按 ${i + 1} 直达 · 点击展台也可选中`}
               className={`holo-btn w-full text-left rounded px-2.5 py-1.5 ${a.id === asset.id ? 'active' : ''}`}
             >
               <div className="flex items-center justify-between">
