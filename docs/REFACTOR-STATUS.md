@@ -496,3 +496,10 @@
   - 22 颗极淡漆皮起泡点；保留原有檐口压暗 / 34 条流痕 / 20 处锈斑 / 底部霜层与霜晶。
 - 无头验收：探针复核 UEG 指挥楼东墙——浅色墙面可见低对比板缝、细竖锈流与成簇褐斑，不再出现大块黑斑/粗暴条纹；`errors=0`。`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（15.9s / 19.5s）；`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：GLB 港区建筑成簇掉漆与更密风化采样（2026-12-18）
+
+- 问题：GLB 气闸楼/机库/穹顶/棚屋的 `getGlbWeatherTexture` 只有雨痕/水渍云斑/锈点，缺局部掉漆与锈水流挂；且 `repeat 0.34` 使单面墙只采样约 11% 贴图，细节命中率低（`elevator-base.jpg` 白墙仍显干净）。
+- 改法（`src/three/portUegKit.tsx` `getGlbWeatherTexture`）：在既有平铺贴图上追加 6 簇环绕平铺（`wrapX` 左右接缝不截断）的细碎掉漆——每簇 5–9 片 5–7 边不规则漆片（浅色底漆唇边 1.24× + 深褐露底 alpha 0.26–0.44）+ 淡底漆晕 + 簇底 1–2 条细锈水；另加 14 条细长锈水流痕（宽 0.7–2.3px、长 28–108px、上浓下淡）；平铺重复率由 `0.34` 提到 `0.68`（每面墙可见更多文字级风化细节）。
+- 无头验收：`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（15.9s / 19.3s）；人工 Read 复核——气闸楼白墙下沿、穹顶基座与机库深色墙出现低对比掉漆斑簇与细锈流，不糊不脏、窗带/发光干净。`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

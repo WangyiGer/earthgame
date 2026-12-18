@@ -269,10 +269,88 @@ export function getGlbWeatherTexture(): THREE.CanvasTexture | null {
       ctx.beginPath(); ctx.moveTo(dx, y); ctx.lineTo(dx + Math.cos(ang) * l, y + Math.sin(ang) * l); ctx.stroke()
     })
   }
+  // 局部掉漆簇（浅色漆皮下露深褐金属/锈底）+ 细锈水：按 wrapX 环绕平铺，左右接缝处不截断
+  for (let i = 0; i < 6; i++) {
+    const cx = rnd() * 256
+    const cy = 34 + rnd() * 186
+    const spread = 3 + rnd() * 6
+    const chips = 5 + Math.floor(rnd() * 5)
+    const haloR = spread * 2.6
+    wrapX(cx, (dx) => {
+      const halo = ctx.createRadialGradient(dx, cy, 0, dx, cy, haloR)
+      halo.addColorStop(0, 'rgba(172,156,136,0.16)')
+      halo.addColorStop(1, 'rgba(172,156,136,0)')
+      ctx.fillStyle = halo
+      ctx.fillRect(dx - haloR, cy - haloR, haloR * 2, haloR * 2)
+    })
+    for (let c = 0; c < chips; c++) {
+      const px = cx + (rnd() - 0.5) * spread * 1.8
+      const py = cy + (rnd() - 0.5) * spread * 1.2
+      const r = 1.1 + rnd() * 2.8
+      const n = 5 + Math.floor(rnd() * 3)
+      const pts: [number, number][] = []
+      for (let k = 0; k < n; k++) {
+        const ang = (k / n) * Math.PI * 2 + rnd() * 0.4
+        const rr = r * (0.55 + rnd() * 0.6)
+        pts.push([Math.cos(ang) * rr * 1.35, Math.sin(ang) * rr * 0.75])
+      }
+      const fillA = 0.26 + rnd() * 0.18
+      const edgeA = 0.16 + rnd() * 0.12
+      const chipCol = `rgba(${92 + Math.floor(rnd() * 18)},${72 + Math.floor(rnd() * 14)},${52 + Math.floor(rnd() * 12)},${fillA})`
+      wrapX(px, (dx) => {
+        ctx.beginPath()
+        pts.forEach(([qx, qy], k) => {
+          const ex = dx + qx * 1.24
+          const ey = py + qy * 1.24
+          if (k === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey)
+        })
+        ctx.closePath()
+        ctx.fillStyle = `rgba(228,222,208,${edgeA})`
+        ctx.fill()
+        ctx.beginPath()
+        pts.forEach(([qx, qy], k) => (k === 0 ? ctx.moveTo(dx + qx, py + qy) : ctx.lineTo(dx + qx, py + qy)))
+        ctx.closePath()
+        ctx.fillStyle = chipCol
+        ctx.fill()
+      })
+    }
+    // 掉漆簇底部的细锈流挂
+    const drips = 1 + Math.floor(rnd() * 2)
+    for (let d = 0; d < drips; d++) {
+      const dx0 = cx + (rnd() - 0.5) * spread * 1.5
+      const y0 = cy + spread * 0.7 + rnd() * 3
+      const len = 12 + rnd() * 30
+      const w = 0.8 + rnd() * 1.8
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + len)
+      g.addColorStop(0, 'rgba(118,68,36,0.34)')
+      g.addColorStop(0.4, 'rgba(126,78,44,0.18)')
+      g.addColorStop(1, 'rgba(126,78,44,0)')
+      wrapX(dx0, (dx) => {
+        ctx.fillStyle = g
+        ctx.fillRect(dx, y0, w, len)
+      })
+    }
+  }
+  // 细长锈水流痕（沿墙面向下，宽度 0.7–2px）
+  for (let i = 0; i < 14; i++) {
+    const x = rnd() * 256
+    const y0 = 10 + rnd() * 170
+    const len = 28 + rnd() * 80
+    const w = 0.7 + rnd() * 1.6
+    const a = 0.12 + rnd() * 0.14
+    const g = ctx.createLinearGradient(0, y0, 0, Math.min(256, y0 + len))
+    g.addColorStop(0, `rgba(116,68,38,${a})`)
+    g.addColorStop(0.5, `rgba(124,78,46,${a * 0.55})`)
+    g.addColorStop(1, 'rgba(124,78,46,0)')
+    wrapX(x, (dx) => {
+      ctx.fillStyle = g
+      ctx.fillRect(dx, y0, w, len)
+    })
+  }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(0.34, 0.34)
+  tex.repeat.set(0.68, 0.68)
   tex.anisotropy = 4
   glbWeatherTexture = tex
   return tex
