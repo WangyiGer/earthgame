@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { COCKPIT_MOUNT, cockpitFrame } from './cockpit'
 
@@ -34,10 +34,115 @@ const MID = '#2c343c'
 const DARK = '#1a2026'
 const ACCENT = '#5fd0f0'
 
+/** 舷窗边缘冷凝霜/薄膜脏迹贴图：中心透明，四边结霜并带蕨状霜晶、水珠与淡擦痕 */
+function makeCockpitFrostTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')!
+  ctx.clearRect(0, 0, 256, 256)
+  // 四边霜层（向内衰减）
+  const edge = (x0: number, y0: number, x1: number, y1: number, rw: number, rh: number, a: number) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1)
+    g.addColorStop(0, `rgba(222,242,252,${a})`)
+    g.addColorStop(1, 'rgba(222,242,252,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, rw, rh)
+  }
+  edge(0, 0, 0, 78, 256, 78, 0.62)
+  edge(0, 256, 0, 184, 256, 72, 0.42)
+  edge(0, 0, 58, 0, 58, 256, 0.46)
+  edge(256, 0, 200, 0, 56, 256, 0.5)
+  let s = 0x51ed270b
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+  // 蕨状霜晶：从边缘向内生长的分叉细线
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 42; i++) {
+    const fromTop = rnd() < 0.45
+    const fromLeft = !fromTop && rnd() < 0.5
+    let x = fromTop ? rnd() * 256 : fromLeft ? rnd() * 26 : 230 + rnd() * 20
+    let y = fromTop ? rnd() * 26 : 30 + rnd() * 200
+    const dir = fromTop ? Math.PI / 2 : fromLeft ? 0 : Math.PI
+    const len = 18 + rnd() * 54
+    ctx.strokeStyle = `rgba(238,250,255,${0.22 + rnd() * 0.28})`
+    ctx.lineWidth = 0.8 + rnd() * 0.9
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    for (let k = 0; k < 4; k++) {
+      const step = len / 4
+      const ang = dir + (rnd() - 0.5) * 0.7
+      x += Math.cos(ang) * step
+      y += Math.sin(ang) * step
+      ctx.lineTo(x, y)
+      if (k < 3) {
+        const bl = 5 + rnd() * 12
+        const ba = ang + (rnd() < 0.5 ? 0.9 : -0.9)
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + Math.cos(ba) * bl, y + Math.sin(ba) * bl)
+        ctx.moveTo(x, y)
+      }
+    }
+    ctx.stroke()
+  }
+  // 冷凝水珠与小冰晶点
+  for (let i = 0; i < 70; i++) {
+    const edgeBias = rnd()
+    const x = edgeBias < 0.4 ? rnd() * 56 : edgeBias < 0.8 ? 200 + rnd() * 56 : rnd() * 256
+    const y = rnd() < 0.35 ? rnd() * 60 : rnd() * 256
+    const r = 0.7 + rnd() * 2.2
+    ctx.fillStyle = `rgba(232,247,255,${0.18 + rnd() * 0.3})`
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+  }
+  // 薄膜油污：几条淡淡的擦痕弧与低对比晕斑
+  for (let i = 0; i < 5; i++) {
+    const x = 50 + rnd() * 150
+    const y = 60 + rnd() * 140
+    const rr = 26 + rnd() * 36
+    ctx.strokeStyle = 'rgba(196,216,228,0.08)'
+    ctx.lineWidth = 2.4
+    ctx.beginPath(); ctx.arc(x, y, rr, 0.3 + rnd(), 1.1 + rnd()); ctx.stroke()
+  }
+  // 四周羽化：把贴片外沿擦成透明，避免出现矩形贴片硬边
+  ctx.globalCompositeOperation = 'destination-out'
+  const feather = (x0: number, y0: number, x1: number, y1: number, rw: number, rh: number) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1)
+    g.addColorStop(0, 'rgba(0,0,0,1)')
+    g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, rw, rh)
+  }
+  feather(0, 0, 16, 0, 16, 256)
+  feather(256, 0, 240, 0, 16, 256)
+  feather(0, 0, 0, 16, 256, 16)
+  feather(0, 256, 0, 240, 256, 16)
+  ctx.globalCompositeOperation = 'source-over'
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
+  return tex
+}
+
 export default function CockpitCabin() {
   const group = useRef<THREE.Group>(null)
   const pos = useMemo(() => new THREE.Vector3(), [])
   const quat = useMemo(() => new THREE.Quaternion(), [])
+  const frostTex = useMemo(makeCockpitFrostTexture, [])
+  const frostMat = useMemo(
+    () => new THREE.MeshBasicMaterial({
+      map: frostTex,
+      color: '#e6f5ff',
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    }),
+    [frostTex],
+  )
+  useEffect(() => () => {
+    frostMat.dispose()
+    frostTex.dispose()
+  }, [frostMat, frostTex])
 
   // 贴着"自己所在的那一级"落位：parent 就是 LunarRocket 里的 s2 组。
   // 用 parent 而不是外部传入的 ref —— 子组件的 layout effect 早于父组件的 ref 挂载。
@@ -131,6 +236,23 @@ export default function CockpitCabin() {
         <boxGeometry args={[POST_X * 2.35, 0.34, 0.16]} />
         <meshStandardMaterial color={MID} metalness={0.4} roughness={0.55} />
       </mesh>
+      {/* 舷窗边缘冷凝霜与薄膜脏迹：贴左右立柱内侧与窗楣下沿，中心视线保持通透 */}
+      {[-1, 1].map((s) => (
+        <mesh
+          key={`frost-${s}`}
+          position={[s * 0.386, 0.15, -0.604]}
+          rotation={[0, s * 0.52, 0]}
+          material={frostMat}
+          raycast={() => null}
+          renderOrder={2}
+        >
+          <planeGeometry args={[0.1, 0.56]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.286, -0.585]} rotation={[-0.14, 0, 0]} material={frostMat} raycast={() => null} renderOrder={2}>
+        <planeGeometry args={[0.72, 0.12]} />
+      </mesh>
+
       {/* 遮光檐 */}
       <mesh position={[0, 0.36, POST_Z + 0.2]} rotation={[0.5, 0, 0]} raycast={() => null}>
         <boxGeometry args={[POST_X * 2.2, 0.02, 0.3]} />

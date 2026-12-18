@@ -465,3 +465,11 @@
   - 新增冰封塔吊（a=-2.46, r=368）：4m 基座、42m 标准节竖桅（5 道横撑）、27m 吊臂 + 8.5m 平衡臂、司机室、两根斜拉索、15m 垂吊钢索与吊钩、桅顶雪帽。
 - 无头验收：`node scripts/visual/capture.mjs frozen-city` `errors=0 warnings=0`（18.8s）；人工 Read 复核：天际线出现上海中心桅杆/环梁、门楼交叉撑、残楼断顶钢架与塔吊剪影，原幕墙/雪帽/薄霜海堤保持，无穿帮。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 6 续：火箭座舱舷窗冷凝霜边（2026-12-18）
+
+- 问题：泊位舱舷窗已有霜边，火箭座舱 `CockpitCabin.tsx` 扇形舷窗仍是干净直边；早先手动 `setGameState('ROCKET_COCKPIT')` 截图偏黑导致误判不可见而回滚。
+- 事实核验：写临时探针走真实流程（标题页点「开始远征」→ 等 8s → `startRocket('luna-station')`），约 27–39s 抵达 `ROCKET_COCKPIT` 且 `__cockpit.blend=1`，`errors=0`；真实画面中央是对接中的空间站环，左右为舱壁/窗柱，霜边在此视角清晰可见。
+- 改法：`src/three/rocket/CockpitCabin.tsx` 新增 `makeCockpitFrostTexture()`（256²：四边霜层渐变、42 簇蕨状分叉霜晶、70 颗冷凝水珠、5 道低对比油膜擦痕弧，并用 `destination-out` 对四周 16px 羽化消除矩形贴片硬边）；左右窗柱内侧 `x=±0.386, y=0.15, z=-0.604` 挂 `0.10×0.56` 贴片（绕 y 转 `±0.52`），窗楣下沿 `y=0.286, z=-0.585` 挂 `0.72×0.12` 贴片（绕 x 转 `-0.14`）；`MeshBasicMaterial` `opacity 0.72 / depthWrite false / DoubleSide / toneMapped false / raycast null`，组件卸载时 dispose 贴图与材质。
+- 无头验收：真实流程截图 `.tmp/cockpit-real.jpg` 复核——左右窗柱与窗楣两上角出现柔和蕨状霜晶/水珠，中心空间站与 HUD 未被遮挡；`errors=0`。未改 14 张既有基线截图，`elevator` 等预设不受影响。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:diff` 14/14 通过。
