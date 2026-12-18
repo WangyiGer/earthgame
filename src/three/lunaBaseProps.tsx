@@ -15,7 +15,7 @@ import { lunaNightFactor, damp } from './luna/lunaPhaseLight'
 import { BlinkDot, mergedBoxes, mergedRods, brightColor, type BoxSpec } from './models/Greebles'
 import ModelWrapper from './ModelWrapper'
 import { layoutLunaBase, LUNA_LANDMARKS, type PlacedAsset } from './lunaBaseLayout'
-import { onG9G10Ready } from './lunaBaseMaterials'
+import { onG9G10Ready, applyLunarRegolithDust } from './lunaBaseMaterials'
 
 export /**
  * 用户 2026-11-13：「月球基地不要有静态的生物」。
@@ -346,8 +346,12 @@ function LunaModulesCluster({
   scale?: number
 }) {
   const { scene } = useGLTF(LUNA_MODULES_URL)
-  const model = useMemo(() => skeletonClone(scene), [scene])
   const y = walkGroundLuna(position[0], position[1])
+  const model = useMemo(() => {
+    const m = skeletonClone(scene)
+    applyLunarRegolithDust(m, y, 2.8)
+    return m
+  }, [scene, y])
   return (
     <primitive
       object={model}

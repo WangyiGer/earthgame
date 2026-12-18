@@ -228,6 +228,88 @@ export const applyIndustrialSmelterDetail = (root: THREE.Object3D): void => {
   })
 }
 
+/**
+ * 月尘挂附 / 积尘做旧（2026-12-18）
+ * ---------------------------------------------------------------
+ * 月面基地 22 件外部 GLB 与连片聚落原本只有 C5 去饱和，舱壁/储罐/塔架表面干净发亮，
+ * 贴近看像塑料模型。这里在 `color_fragment` 后按世界高度叠加程序化月尘：
+ *   · 贴地渐变 `pow(1-hn, 1.55)`（h 为世界 y 相对模型落地点，dustTop 随资产尺寸取 2.5–9m）；
+ *   · 风向尘舌：xz 低频 value-noise 叠纵向拉伸条带，向上渐隐；
+ *   · 积尘横棱：每 0.75m 一条随高度衰减的水平积灰带（模拟水平板沿/加强筋落尘）；
+ *   · 尘粒斑点：世界空间随机 hash 白点，集中在底部。
+ * 通过 uniform 传入 groundY / dustTop（不写死 shader 常量），同 program 可被不同落点复用；
+ * 材质先按模型 clone 再改，避免共享 GLB 材质的多个实例互相覆盖落点。窗带/信标/全息/透明不碰。
+ */
+export const applyLunarRegolithDust = (root: THREE.Object3D, groundY: number, dustTop: number): void => {
+  const cloned = new Map<THREE.Material, THREE.Material>()
+  const skip = /WindowBands|WarmGlow|Beacon|Holo|Glow|Light|Lamp|Glass|Window/i
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    const raw = mesh.material as THREE.Material | THREE.Material[] | undefined
+    if (!raw) return
+    const next = (Array.isArray(raw) ? raw : [raw]).map((mat) => {
+      const sm = mat as THREE.MeshStandardMaterial
+      if (!sm.isMeshStandardMaterial) return mat
+      const key = `${mesh.name} ${sm.name ?? ''}`
+      if (skip.test(key) || sm.transparent || sm.depthWrite === false) return mat
+      if (sm.userData.__lunaDust) return mat
+      let c = cloned.get(mat) as THREE.MeshStandardMaterial | undefined
+      if (!c) {
+        c = sm.clone()
+        c.userData = { ...c.userData, __lunaDust: true }
+        cloned.set(mat, c)
+        const prevCompile = c.onBeforeCompile
+        c.onBeforeCompile = (shader, renderer) => {
+          prevCompile(shader, renderer)
+          shader.uniforms.uLunaGround = { value: groundY }
+          shader.uniforms.uLunaDustTop = { value: dustTop }
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vLunaDustWorld;')
+            .replace(
+              '#include <worldpos_vertex>',
+              '#include <worldpos_vertex>\nvLunaDustWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+            )
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+varying vec3 vLunaDustWorld;
+uniform float uLunaGround;
+uniform float uLunaDustTop;
+float lunaHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float lunaNoise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(lunaHash(i), lunaHash(i + vec2(1.0, 0.0)), f.x), mix(lunaHash(i + vec2(0.0, 1.0)), lunaHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`,
+            )
+            .replace(
+              '#include <color_fragment>',
+              `#include <color_fragment>
+{
+  vec3 lw = vLunaDustWorld;
+  float lh = max(lw.y - uLunaGround, 0.0);
+  float lhn = clamp(lh / max(uLunaDustTop, 0.5), 0.0, 1.0);
+  float lcoat = pow(1.0 - lhn, 1.55);
+  float lw1 = lunaNoise(lw.xz * 0.42 + vec2(lw.y * 0.23, -lw.y * 0.14));
+  float ltongue = lunaNoise(vec2((lw.x + lw.z * 0.45) * 1.15, lw.y * 0.5));
+  float lband = 0.5 + 0.5 * sin(lw.x * 1.3 + sin(lw.z * 0.9) * 1.2);
+  float ledge = smoothstep(0.41, 0.5, abs(fract(lw.y * 0.75 + lw1 * 0.12) - 0.5)) * lcoat;
+  float speck = step(0.86, lunaHash(floor(vec2(lw.x * 5.5 + lw.z * 3.1, lw.y * 6.5)))) * lcoat;
+  float dust = lcoat * (0.34 + 0.5 * lw1 + 0.22 * lband) + lcoat * smoothstep(0.58, 0.9, ltongue) * 0.3 + ledge * 0.3 + speck * 0.22;
+  dust = clamp(dust, 0.0, 0.92);
+  vec3 dustCol = mix(vec3(0.27, 0.26, 0.24), vec3(0.44, 0.42, 0.385), clamp(lw1 * 0.65 + lband * 0.35, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, dustCol, dust * 0.8);
+}`,
+            )
+        }
+      }
+      return c
+    })
+    mesh.material = Array.isArray(raw) ? next : next[0]
+  })
+}
+
 export /** G9/G10 三件共用回调：先 C5 去饱和 0.72，再收敛非橙 emissive（与 BaseModel 同口径）。 */
 const onG9G10Ready = (_variant: 'full' | 'lod', group: THREE.Object3D): void => {
   applyFilmDesaturation(group, 0.72)

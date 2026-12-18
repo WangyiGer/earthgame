@@ -292,5 +292,5 @@ export default function LunaBaseExternal() {
 
 /* ---- 拆出模块统一再导出（外部 from './LunaBaseExternal' 导入不变） ---- */
 export { LOD_TIERS, LunaLodManager, LodController, BaseModel } from './lunaBaseLod'
-export { applyFilmDesaturation, applyHabitatInteriorGlow, HabitatWarmSpill, applyIndustrialSmelterDetail, onG9G10Ready } from './lunaBaseMaterials'
+export { applyFilmDesaturation, applyHabitatInteriorGlow, HabitatWarmSpill, applyIndustrialSmelterDetail, applyLunarRegolithDust, onG9G10Ready } from './lunaBaseMaterials'
 export { SHOW_STATIC_CREW, DishFoundation, BASE_MODELS, optUrl, lodOptUrl, modelKey, Corridor, LightPole, ARCHIVE_FAR_HIDE, MODULES_FAR_HIDE, LunaModulesCluster, HexapodCargoVehicle, CrewFigures, MyScifiAssets, G9G10Assets } from './lunaBaseProps'

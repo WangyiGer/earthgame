@@ -473,3 +473,14 @@
 - 改法：`src/three/rocket/CockpitCabin.tsx` 新增 `makeCockpitFrostTexture()`（256²：四边霜层渐变、42 簇蕨状分叉霜晶、70 颗冷凝水珠、5 道低对比油膜擦痕弧，并用 `destination-out` 对四周 16px 羽化消除矩形贴片硬边）；左右窗柱内侧 `x=±0.386, y=0.15, z=-0.604` 挂 `0.10×0.56` 贴片（绕 y 转 `±0.52`），窗楣下沿 `y=0.286, z=-0.585` 挂 `0.72×0.12` 贴片（绕 x 转 `-0.14`）；`MeshBasicMaterial` `opacity 0.72 / depthWrite false / DoubleSide / toneMapped false / raycast null`，组件卸载时 dispose 贴图与材质。
 - 无头验收：真实流程截图 `.tmp/cockpit-real.jpg` 复核——左右窗柱与窗楣两上角出现柔和蕨状霜晶/水珠，中心空间站与 HUD 未被遮挡；`errors=0`。未改 14 张既有基线截图，`elevator` 等预设不受影响。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:diff` 14/14 通过。
+
+## 电影画面还原 · 阶段 5 续：月面基地舱体月尘挂附（2026-12-18）
+
+- 问题：月面基地 22 件外部 GLB 与连片聚落虽已去饱和，但舱壁/储罐/塔架表面干净发亮，缺少月尘沉积；上一轮已补月壤堆脚，舱体本身仍像塑料模型。
+- 改法：`src/three/lunaBaseMaterials.tsx` 新增 `applyLunarRegolithDust(root, groundY, dustTop)`：
+  - 先按模型 clone 材质（`Map` 复用，避免共享 GLB 材质的多个实例互相覆盖落点），跳过 `WindowBands / WarmGlow / Beacon / Holo / Glow / Light / Lamp / Glass / Window` 与透明材质；
+  - 注入 varying `vLunaDustWorld`，uniform `uLunaGround / uLunaDustTop` 传递落地点与尘高（不写死 shader 常量，同 program 可复用）；
+  - `color_fragment` 后叠加：贴地渐变 `pow(1-hn,1.55)` + 低频 xz value-noise 尘斑 + 纵向拉伸「风向尘舌」+ 每 0.75m 随高度衰减的水平积尘棱 + 世界空间 hash 尘粒白点，向 `vec3(0.27..0.44)` 月尘灰混色（上限 0.92×0.8）。
+  - 接线：`lunaBaseLod.tsx` 的 `BaseModel` `onFull / onLod` 在 `applyFilmDesaturation` 之前调用（`dustTop=clamp(targetSize*0.18, 2.5, 9)`，并补依赖 `groundY / targetSize`）；`lunaBaseProps.tsx` 的 `LunaModulesCluster` 在 `useMemo` 克隆后调用（`dustTop 2.8`）；`LunaBaseExternal.tsx` 统一再导出。
+- 无头验收：`node scripts/visual/capture.mjs luna` `errors=0 warnings=0`（77.5s），shader 编译无报错；临时探针（`.tmp/luna-dust.mjs`，已删）进入第一人称传送到 `hab-gateway` 旁复核，舱体下半部可见贴地积尘与斑驳暗化，上半部保持干净，窗带/暖光未染色。`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
