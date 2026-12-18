@@ -827,3 +827,18 @@
 - **产物**：`docs/showcase/motion/engine-nozzle.mp4`（1.78 MB）、`docs/showcase/motion/nav-beacon.mp4`（1.47 MB），均 4.0 s / 24 fps / 1600×900 / 40 SPP（96 帧，渲染约 4.5 s/帧，两条合计约 13 分钟，RTX 5060 Laptop OptiX）；`docs/showcase/scenes/engine-nozzle.jpg` 与 `nav-beacon.jpg` + `scenes-board.jpg` 已随体积升级以 160 SPP 重渲并重新合成（其余 3 张不变）；`docs/showcase/README.md` 追加「真体积光效与动效短片」小节。
 - **复核**：用 `imageio_ffmpeg` 内置 ffmpeg 抽帧核对两条短片首 / 中 / 末帧（相机推进成立、画面无穿帮、帧率时长正确）；两条 mp4 3.56 / 2.95 Mbps。本次仍为 Blender/Pillow 静态管线与作品集，不改动游戏运行时代码。
 - **剩余差距**：动效仅 02 / 05 两条 4 s 镜头（其余 3 个场景未做 motion rig）；镜头运动为线性贝塞尔缓动（无景深跟焦 / 手持抖动）；体积为均匀介质 + 渐变强度（无湍流噪声扰动，尾焰形态偏雕塑感）；展品 GLB 仍为无贴图 PBR 预设、未替换进游戏内实际建筑（阶段 Q/R 遗留）。
+
+## 建模展示馆 · 阶段 V：五场景全覆盖动效短片 + 体积湍流（2026-12-19）
+
+> 触发：阶段 U 交付后用户「继续」。补齐阶段 U「剩余差距」前两项：① 其余 3 个场景补 motion rig，5 个场景各出一条 4 s 动效短片；② 体积尾焰 / 光柱加入 4D Noise 湍流扰动（静态纹理更细密，动效中随 W 演化）。
+
+- **体积湍流（`mat_volume_glow` 新参数 `turb_scale / turb_amount / turb_speed`）**：Generated 坐标 → 4D Noise（Detail 3.0 / Roughness 0.55 / Distortion 0.35）→ `MULTIPLY_ADD`（× 1.2·amount + 1 − 0.6·amount）→ 与 `FlickerMul` 相乘后驱动 Emission Strength；动效模式下对 Noise `W` 在 frame 1 → frame N+1 打关键帧（0 → speed × 时长）实现流动感。参数：尾焰外焰 1.7 / 0.58 / 1.15、内芯 2.3 / 0.4 / 1.45（强度同步抬至 4.0→10.8、10.5→34.0 补偿均值），信标光柱 1.15 / 0.32 / 0.7（2.8→0.25）。静帧模式 W=0 只取空间湍流。
+- **新增 `anim_emit(mat_name, base, lo, hi, cycles, phase, blink)`**：遍历材质节点找 Emission，对其 Strength 打余弦脉动关键帧（`blink=True` 用 c³ 做尖峰快闪），用于普通自发光材质。
+- **3 个新 motion rig（`render_gallery_scenes.py`）**：
+  - 01 `docking-collar`：相机 (−5.2,−13.2,3.5)→(−3.95,−13.05,3.95) 横移绕飞、目标 (0.9,0,2.55)→(0.92,0,2.62)；`M_CyanEmit` 9.0 呼吸 2 次、`M_RedEmit` 22 快闪 4 次、`M_GreenEmit` 16 快闪 3 次（相差 0.5）、`M_WarmEmit` 7.0 1.5 次微亮。
+  - 03 `he3-cryo-tank`：相机 (−6.6,−10.8,2.0)→(−5.56,−10.16,2.16) 推近、目标 (−0.5,0.7,1.95)→(−0.5,0.68,2.0)；`M_CyanEmit` 9.0 呼吸 1.8 次、`M_WarmLamp` 26 微闪 2 次、`LampSpot` 2400 同步 ±6%。
+  - 04 `habitat-module`：相机 (−7.0,−11.4,2.25)→(−6.15,−10.35,2.37) 推近、目标 (0,0.9,1.75)→(−0.1,0.9,1.8)；`M_WarmWindow` 14 呼吸 1.5 次、`M_CyanEmit` 8.0 脉动 2 次、`M_RedBeacon` 26 快闪 4 次。
+  - `main()` 移除「仅 02/05 可动效」的跳过逻辑，5 个场景全部可按 `--anim` 出片。
+- **产物**：`docs/showcase/motion/{docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon}.mp4` 共 5 条（1.32–1.78 MB，均 4.00 s / 24 fps / 1600×900 / H.264 High / yuv420p，2.64–3.56 Mbps，40 SPP × 96 帧）；全量 5 条一次后台渲染约 28 分钟（引擎 6.7 s/帧、信标 3.3 s/帧、其余 2–3 s/帧，RTX 5060 Laptop OptiX）；02/05 静帧随湍流升级以 160 SPP 重渲并重新合成，`scenes-board.jpg` 同步更新；`docs/showcase/README.md` 动效小节改为 5 条清单与新命令。
+- **复核**：`imageio_ffmpeg` 内置 ffmpeg 逐条抽帧（01 首/末帧、02 首/末帧、03 首帧、04 末帧）核对镜头运动、灯光脉动与湍流尾焰形态；逐条校验 ffmpeg 输出时长 / 分辨率 / 帧率 / 码率；日志 5 条 `rendered motion` + `DONE`、无 Traceback。仍只改 Blender 渲染脚本与 docs 作品集，未改游戏运行时代码。
+- **剩余差距**：动效均为 4 s 缓动单镜头（无景深跟焦 / 多镜头剪辑 / 转场与字幕）；地球自转与云层未随时间推进；展品 GLB 仍为无贴图 PBR 预设（未烘焙法线 / 粗糙度 / 磨损贴图），也未替换进游戏内实际建筑（阶段 Q/R 遗留）。

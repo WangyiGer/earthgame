@@ -74,22 +74,30 @@ python scripts/blender/compose_scenes.py
 
 02 主引擎尾焰与 05 信标光柱已从「锥体表面 + 渐隐材质」升级为 **Cycles 真体积发光**
 （`mat_volume_glow`：闭合锥体内 Volume Emission，Generated 坐标做径向离轴羽化 × 轴向渐变，
-`FlickerMul` 节点供动画相乘）；同时 `render_gallery_scenes.py` 新增 `--anim` 动效模式：
-相机关键帧推近 / 横移（`anim_camera`）+ 光效高频抖动 / 呼吸脉动（`anim_flicker_mat / anim_pulse_mat /
-anim_light`），经 Blender 内置 FFmpeg 直接输出 H.264 MP4（1600×900 · 24 fps · 96 帧 = 4.0 s · 40 SPP）。
+`FlickerMul` 节点供动画相乘；**4D Noise 湍流扰动**在强度上起伏，静态出细密云絮质感、动效模式随 W 演化）；
+同时 `render_gallery_scenes.py` 的 `--anim` 动效模式已覆盖全部 5 个场景：
+相机关键帧推近 / 横移 / 绕飞（`anim_camera`）+ 光效抖动 / 脉动（`anim_flicker_mat / anim_pulse_mat /
+anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender 内置 FFmpeg 输出 H.264 MP4
+（1600×900 · 24 fps · 96 帧 = 4.0 s · 40 SPP）。
 
 | 文件 | 场景 | 镜头与动效 | 规格 |
 | --- | --- | --- | --- |
-| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；内芯尾焰高频抖动、外焰 3 次脉动、点光同步 | 1600×900 · 24 fps · 4.0 s · 1.78 MB |
-| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动 | 1600×900 · 24 fps · 4.0 s · 1.47 MB |
+| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮 | 1600×900 · 24 fps · 4.0 s · 1.40 MB |
+| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；湍流尾焰：内芯高频抖动 + 4D 演化、外焰 3 次脉动、点光同步 | 1600×900 · 24 fps · 4.0 s · 1.78 MB |
+| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁 | 1600×900 · 24 fps · 4.0 s · 1.32 MB |
+| `motion/habitat-module.mp4` | 04 月面常驻基地 | 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪 | 1600×900 · 24 fps · 4.0 s · 1.57 MB |
+| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动 | 1600×900 · 24 fps · 4.0 s · 1.46 MB |
 
 ```powershell
-# 动效短片（默认输出 .tmp/showcase/motion/<id>.mp4；约 2.5–4.5 s/帧，RTX 5060 Laptop OptiX）
+# 动效短片（默认输出 .tmp/showcase/motion/<id>.mp4；体积场景约 6.5 s/帧、其余约 2–3 s/帧，RTX 5060 Laptop OptiX）
 & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b `
-  --python scripts/blender/render_gallery_scenes.py -- --anim engine-nozzle,nav-beacon `
+  --python scripts/blender/render_gallery_scenes.py -- `
+  --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon `
   --out .tmp/showcase/motion --frames 96 --fps 24 --samples 40
 ```
 
 - 体积设置：`volume_bounces 0` / `volume_step_rate 0.5` / `volume_max_steps 512`（防径向层纹）；
   Blender 5.x 视频输出须先设 `image_settings.media_type='VIDEO'` 再设 `file_format='FFMPEG'`。
-- 静帧重渲：尾焰 / 光柱升级后 02、05 两张静帧已按 160 SPP 重渲并重新合成（其余 3 张不变）。
+- 湍流参数：尾焰外焰 `turb_scale 1.7 / amount 0.58 / speed 1.15`、内芯 `2.3 / 0.4 / 1.45`、
+  信标光柱 `1.15 / 0.32 / 0.7`；静帧（非动效模式）W 固定为 0，只取空间湍流纹理。
+- 静帧重渲：尾焰 / 光柱加湍流后 02、05 两张静帧已按 160 SPP 重渲并重新合成（其余 3 张不变）。
