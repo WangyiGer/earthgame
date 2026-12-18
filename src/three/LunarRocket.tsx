@@ -302,14 +302,14 @@ export default function LunarRocket() {
 
     if (rig.current) {
       rig.current.position.set(bx, by + DECK_OFFSET + lift, bz)
-      rig.current.rotation.z = inSequence && lt > 1 ? Math.sin(lt * 0.9) * 0.018 : 0
-      rig.current.rotation.x = inSequence && lt > 2.2 ? Math.sin(lt * 0.62) * 0.012 : 0
       // 座舱段给一个约 2.9°/s 的缓滚：相机挂在舱里，滚转 = 整个视野缓慢平移，
       // 这是"滑行中"最强的体感线索（否则画面完全静止，读作悬停）。
       // 交会段必须把滚转收干净：对接要求姿态稳定，而且空间站挂在二级组下，
       // 船一转，窗外的站就跟着转，看起来像"空间站在自转"。
       if (gs === 'ROCKET_COCKPIT') roll.current += delta * 0.05
-      else if (gs === 'ROCKET_APPROACH') roll.current = THREE.MathUtils.damp(roll.current, 0, 1.1, delta)
+      else if (gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING' || gs === 'SCENE_TRANSITION') roll.current = THREE.MathUtils.damp(roll.current, 0, 1.1, delta)
+      rig.current.rotation.z = inSequence && lt > 1 ? Math.sin(lt * 0.9) * 0.018 : 0
+      rig.current.rotation.x = inSequence && lt > 2.2 ? Math.sin(lt * 0.62) * 0.012 : 0
       rig.current.rotation.y = coasting || gs === 'ROCKET_DOCKING' ? roll.current : 0
     }
 

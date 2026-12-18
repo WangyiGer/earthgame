@@ -151,20 +151,59 @@ function CargoCrates() {
 }
 
 function ServiceArm() {
+  // 阶段 P：壁挂检修臂重做 —— 壁挂座 + 肩球关节 + 上臂 → 肘关节（橙色关节箍）→ 前臂 →
+  // 腕环 → 青绿工具头（发光线圈 + 镜头），外加一根贴背上沿垂下的线缆。
   return (
     <group name="medcargo-arm" position={[-0.4, FLOOR_TOP + 1.44, -1.24]}>
-      {/* 壁挂座 + 竖臂 → 斜臂 → 工具头（青绿）：挂在背板左上角，避开铭牌文字 */}
-      <RBox size={[0.1, 0.12, 0.06]} radius={0.02} position={[0, 0, 0]}>
-        <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
+      {/* 壁挂座（带螺栓帽的厚背板） */}
+      <RBox size={[0.13, 0.17, 0.05]} radius={0.015} position={[0, -0.01, -0.005]}>
+        <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.45 })} />
       </RBox>
-      <RBox size={[0.04, 0.24, 0.04]} radius={0.012} position={[0.04, 0.05, 0.05]} rotation={[0, 0, -0.5]}>
+      <mesh position={[-0.045, 0.055, 0.022]} rotation={[Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
+        <cylinderGeometry args={[0.01, 0.01, 0.012, 8]} />
+        <meshStandardMaterial {...frosted(ASTRO.warmWhite, { metalness: 0.5 })} />
+      </mesh>
+      <mesh position={[0.045, 0.055, 0.022]} rotation={[Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
+        <cylinderGeometry args={[0.01, 0.01, 0.012, 8]} />
+        <meshStandardMaterial {...frosted(ASTRO.warmWhite, { metalness: 0.5 })} />
+      </mesh>
+      {/* 肩关节球 */}
+      <mesh position={[0.015, 0.0, 0.04]} raycast={RAYCAST_OFF}>
+        <sphereGeometry args={[0.036, 14, 10]} />
+        <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.4 })} />
+      </mesh>
+      {/* 上臂：肩 → 肘（斜向上外） */}
+      <RBox size={[0.042, 0.24, 0.042]} radius={0.012} position={[0.06, 0.045, 0.075]} rotation={[0.5, 0, -0.5]}>
         <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
       </RBox>
-      <RBox size={[0.036, 0.28, 0.036]} radius={0.012} position={[-0.01, -0.02, 0.14]} rotation={[0.6, 0, 0.15]}>
+      {/* 肘关节球 + 橙色关节箍 */}
+      <mesh position={[0.045, 0.125, 0.128]} raycast={RAYCAST_OFF}>
+        <sphereGeometry args={[0.032, 14, 10]} />
+        <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.4 })} />
+      </mesh>
+      <mesh position={[0.045, 0.125, 0.128]} raycast={RAYCAST_OFF}>
+        <torusGeometry args={[0.034, 0.007, 6, 18]} />
+        <meshStandardMaterial {...frosted(ASTRO.orange, { roughness: 0.5 })} />
+      </mesh>
+      {/* 前臂：肘 → 腕（向前下方伸向货箱上方） */}
+      <RBox size={[0.036, 0.26, 0.036]} radius={0.011} position={[0.01, 0.045, 0.2]} rotation={[0.9, 0, 0.2]}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
       </RBox>
-      <RBox size={[0.06, 0.06, 0.06]} radius={0.018} position={[-0.03, -0.14, 0.24]}>
+      {/* 腕环 + 工具头（青绿发光树脂） */}
+      <mesh position={[-0.015, -0.035, 0.275]} raycast={RAYCAST_OFF}>
+        <torusGeometry args={[0.03, 0.008, 6, 16]} />
+        <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.5 })} />
+      </mesh>
+      <RBox size={[0.06, 0.06, 0.065]} radius={0.018} position={[-0.02, -0.075, 0.295]}>
         <meshStandardMaterial {...resin(ASTRO.teal, 1.1)} />
+      </RBox>
+      {/* 工具头镜头（青绿亮点，朝下） */}
+      <RBox size={[0.024, 0.018, 0.024]} radius={0.006} position={[-0.02, -0.112, 0.3]}>
+        <meshStandardMaterial {...resin(ASTRO.teal, 1.7)} />
+      </RBox>
+      {/* 线缆：贴背板上沿垂下，弯进上臂根部 */}
+      <RBox size={[0.012, 0.012, 0.2]} radius={0.004} position={[-0.07, 0.05, 0.04]} rotation={[0.2, 0.3, 0]}>
+        <meshStandardMaterial {...frosted(ASTRO.navy, { roughness: 0.6, metalness: 0.2 })} />
       </RBox>
     </group>
   )

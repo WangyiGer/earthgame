@@ -233,7 +233,23 @@ export default function MossCoreBay() {
     () => mergedBeveledBoxes([{ p: [0.55, 2.12, -1.3], s: [0.2, 0.07, 0.06] }], 0.012),
     [],
   )
-  useDisposeOnUnmount(signTex, wallTex, hazardTex, grilleTex, pillarGeo, tubeGeo, cableGeo, railGeo, lampGeo)
+  /* 数据流：26 颗缓慢上浮的红色微尘 + 一条沿光点墙上下扫过的扫描光条（阶段 P） */
+  const MOTE_N = 26
+  const moteGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry()
+    const arr = new Float32Array(MOTE_N * 3)
+    for (let i = 0; i < MOTE_N; i++) {
+      arr[i * 3] = (hash01(i * 3.1) - 0.5) * 1.66
+      arr[i * 3 + 1] = 0.35 + hash01(i * 7.7) * 1.9
+      arr[i * 3 + 2] = -1.28 + hash01(i * 5.3) * 0.52
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(arr, 3))
+    return g
+  }, [])
+  const motesRef = useRef<THREE.Points>(null)
+  const scanRef = useRef<THREE.Mesh>(null)
+
+  useDisposeOnUnmount(signTex, wallTex, hazardTex, grilleTex, pillarGeo, tubeGeo, cableGeo, railGeo, lampGeo, moteGeo)
 
   /* 红光带：16 条共用一份平面几何 + 一份 resin 材质（1 draw call） */
   const stripRef = useRef<THREE.InstancedMesh>(null)
@@ -249,11 +265,31 @@ export default function MossCoreBay() {
     m.instanceMatrix.needsUpdate = true
   }, [])
 
-  /* 呼吸闪烁：全组件唯一的 useFrame，只写光点墙这一块共享材质 */
+  /* 呼吸闪烁 + 数据流（全组件唯一 useFrame）：光点墙呼吸、扫描光条、微尘上浮 */
   const dotsMat = useRef<THREE.MeshStandardMaterial>(null)
-  useFrame((state) => {
+  useFrame((state, delta) => {
+    const t = state.clock.elapsedTime
     const m = dotsMat.current
-    if (m) m.emissiveIntensity = 1.8 + Math.sin(state.clock.elapsedTime * 1.3) * 0.25
+    if (m) m.emissiveIntensity = 1.8 + Math.sin(t * 1.3) * 0.25
+    const s = scanRef.current
+    if (s) {
+      // 扫描条：y 0.82 ↔ 2.07 往返（周期 ≈ 7 s），过 Bloom 像一行正在逐行刷新的数据
+      const k = 0.5 - 0.5 * Math.cos(t * 0.9)
+      s.position.y = 0.82 + k * 1.25
+      const sm = s.material as THREE.MeshBasicMaterial
+      sm.opacity = 0.26 + 0.2 * (0.5 + 0.5 * Math.sin(t * 2.1))
+    }
+    const p = motesRef.current
+    if (p) {
+      const attr = p.geometry.attributes.position as THREE.BufferAttribute
+      const arr = attr.array as Float32Array
+      for (let i = 0; i < MOTE_N; i++) {
+        const iy = i * 3 + 1
+        arr[iy] += delta * (0.05 + (i % 5) * 0.018)
+        if (arr[iy] > 2.28) arr[iy] = 0.35
+      }
+      attr.needsUpdate = true
+    }
   })
 
   const a = (MOSS_ANGLE * Math.PI) / 180
@@ -279,6 +315,24 @@ export default function MossCoreBay() {
           metalness={0}
         />
       </mesh>
+      {/* 扫描光条：贴在光点墙前方 0.01，上下扫过（useFrame 驱动） */}
+      <mesh ref={scanRef} position={[0, 1.2, -1.312]} raycast={RAYCAST_OFF} name="moss-scan">
+        <planeGeometry args={[1.5, 0.024]} />
+        <meshBasicMaterial color="#ffd9cf" transparent opacity={0.4} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </mesh>
+      {/* 数据流微尘：柱阵前缓慢上浮的红色光点（26 颗，单 draw call） */}
+      <points ref={motesRef} geometry={moteGeo} name="moss-motes" raycast={RAYCAST_OFF} frustumCulled={false}>
+        <pointsMaterial
+          color="#ff7a62"
+          size={0.02}
+          sizeAttenuation
+          transparent
+          opacity={0.85}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          toneMapped={false}
+        />
+      </points>
 
       {/* ── 量子柱阵：4 根近黑计算柱（0.35×2.2×0.35）── */}
       <mesh geometry={pillarGeo} name="moss-pillars" raycast={RAYCAST_OFF}>

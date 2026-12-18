@@ -13,7 +13,7 @@ import { approach, approachSnapshot, metersToUnits, stepApproach } from './appro
 import { GlowRing, BlinkDot, RisingSparks } from '../models/Greebles'
 
 /**
- * 交会目标：领航员号空间站（阶段 D · D2）
+ * 交会目标：领航员号空间站（阶段 D · D2 / 阶段 P 站外精修）
  * ================================================================
  * 位置完全由 `approach.range` 决定，而不是播一段"空间站飞过来"的动画：
  *   站心 = 座椅位置 + 座椅前向 × (船头长度 + range/10 + 站半径)
@@ -22,11 +22,15 @@ import { GlowRing, BlinkDot, RisingSparks } from '../models/Greebles'
  * 挂在二级组（`stage2`）下，因此随箭体的姿态一起走；座舱段滚转已经归零，
  * 对接时空间站不会跟着船一起转（否则读作"空间站在自转"）。
  *
- * 模型来自 `电影还原工坊/blender/build_navigator_v3.py`：
- *   300 m 主环、副环、长脊柱、开放桁架与真实舱室；玩法线使用同几何的
- *   无内嵌贴图 GLB，按材质合并为 14 个网格，控制 draw call 与显存峰值。
+ * 坐标系（阶段 P 重写，务必按这条理解）：
+ *   seatPos / seatQuat 来自 cockpitFrame()，是 **stage2 局部空间**；
+ *   本组是 stage2 的子节点，所以 g.position 也是局部坐标。
+ *   阶段 P 之前用 `g.lookAt(aim)` —— Object3D.lookAt 把参数当**世界坐标**，
+ *   真实飞行里 stage2 有 ~90° 姿态，导致环面被转成侧立（12 km 外只见一条斜线）。
+ *   现在改用局部空间的 Matrix4.lookAt(seatPos, g.position, up)：+Z 正对飞船、
+ *   环面竖直、上方向与飞船舱顶对齐（地球在画面下方）。
  *
- * 单位：模型组内部按 STATION_SIZE 归一化，外层只负责摆位。
+ * 单位：模型组内部按 V3_MODEL_SCALE 归一化，外层只负责摆位。
  */
 
 /**
@@ -63,6 +67,16 @@ const USE_V3_MODEL = !(
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).has('stationLegacy')
 )
+/**
+ * 阶段 P：方舟化加装与新主环的径向分层（单位：游戏单位，1 = 10 m）
+ *   v3 内环 2.18 → 367 ｜ 方舟居住舱环 9.2×S → 342（326–358）正好嵌在内环里侧
+ *   板阵圈 12.1 / 13.3 ×S → 450 / 494 ｜ v3 主环 493–573 ｜ 方舟外挂舱 573–584 ｜ 天线 →714
+ */
+const ARK_SCALE = MODEL_TO_UNITS * 10 * 1.068
+/** 环缘导航信标半径：贴住新主环外缘（3.44 模型单位 × V3_MODEL_SCALE ≈ 579），不埋进环体 */
+const NAV_BEACON_R = STATION_RING_DIAMETER / 2 + 56
+/** 站体缓慢自转（rad/s）：电影里领航员号是转着的巨环，也给 12 km 远景一点生命感 */
+const STATION_SPIN = 0.028
 
 /**
  * §199 材质手感调优：电影级金属机械感（太阳硬光下高光过渡 + 局部反射环境）。
@@ -89,11 +103,16 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
   const fwd = useMemo(() => new THREE.Vector3(), [])
   const right = useMemo(() => new THREE.Vector3(), [])
   const up = useMemo(() => new THREE.Vector3(), [])
-  const aim = useMemo(() => new THREE.Vector3(), [])
+  const lookM = useMemo(() => new THREE.Matrix4(), [])
   const framed = useRef(false)
   /** §257：站体首次可见时把贴图各向异性压到 4×（只做一次） */
   const anisoCapped = useRef(false)
   const beacon = useRef<THREE.MeshStandardMaterial>(null)
+  /** 阶段 P：v3 站体自转（外圈巨环绕轴缓转） */
+  const spinRef = useRef<THREE.Group>(null)
+  /** 阶段 P：站体主光 target（局部空间原点，跟着站体一起走） */
+  const keyTarget = useMemo(() => new THREE.Object3D(), [])
+  const rimTarget = useMemo(() => new THREE.Object3D(), [])
   // §151 对接演出：捕获夹爪 ×3 + 接触闪光
   const claws = useRef<(THREE.Group | null)[]>([])
   const contactFx = useRef<THREE.Group>(null)
@@ -155,13 +174,39 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
       m.envMap = env
       m.needsUpdate = true
     }
+    // 阶段 P：v3 程序化站体 + 对接港 + 夹爪（除 ArkUpgrade 自己管的那部分）同样挂环境反射：
+    // 巨型纯色装甲盒没有环境高光会读成"灰塑料"。
+    const g = groupRef.current
+    const extra = new Set<THREE.MeshStandardMaterial>()
+    if (g) {
+      g.traverse((o) => {
+        const mesh = o as THREE.Mesh
+        if (!mesh.isMesh) return
+        // ArkUpgrade 子树自带 env（0.22）—— 不抢它的材质
+        let p: THREE.Object3D | null = mesh
+        while (p && p !== g) {
+          if (p.name === 'ark-upgrade') return
+          p = p.parent
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+        for (const m of mats) {
+          if (m instanceof THREE.MeshStandardMaterial && !tunedMats.current.includes(m) && !extra.has(m)) {
+            extra.add(m)
+            m.envMap = env
+            m.envMapIntensity = 0.38
+            m.needsUpdate = true
+          }
+        }
+      })
+    }
     pmrem.dispose()
     return () => {
       for (const m of tunedMats.current) m.envMap = null
+      for (const m of extra) m.envMap = null
       env.dispose()
       ;(envScene as unknown as { dispose?: () => void }).dispose?.()
     }
-  }, [gl])
+  }, [gl, groupRef])
 
   useFrame((state, delta) => {
     const g = groupRef.current
@@ -175,6 +220,8 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
       return
     }
     g.visible = true
+    // 阶段 P：巨环缓转（只在可见时累加，12 km 外给远景一点生命感；对接港在组内不转）
+    if (spinRef.current) spinRef.current.rotation.z = state.clock.elapsedTime * STATION_SPIN
     // §257：各向异性在别处（模型增强链）可能被重新抬回 8×，而 195 张 512² 贴图按 8× 建
     // 采样器要 6s+。站体首次可见的这一帧、在 gl.render 之前再压一次，确保首传用 4×。
     if (!anisoCapped.current) {
@@ -208,7 +255,7 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
       cockpitFrame(stage2, stage2.getObjectByName(COCKPIT_MOUNT) ?? null, seatPos, seatQuat)
       framed.current = true
     }
-    // 座椅坐标系的三轴（局部）：前向 = -Z
+    // 座椅坐标系的三轴（stage2 局部）：前向 = -Z
     fwd.set(0, 0, -1).applyQuaternion(seatQuat)
     right.set(1, 0, 0).applyQuaternion(seatQuat)
     up.set(0, 1, 0).applyQuaternion(seatQuat)
@@ -217,11 +264,11 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
     g.position.copy(seatPos).addScaledVector(fwd, dist)
     // 复飞时把站甩到舷窗右上方：只改距离不改横向，读作"原地缩小"而不是"擦肩而过"
     g.position.addScaledVector(right, approach.lateral).addScaledVector(up, approach.lateral * 0.55)
-    // 站面 +Z 朝向飞船（Object3D.lookAt 是 +Z 朝目标，和 Matrix4.lookAt 相反）
-    aim.copy(g.position).addScaledVector(fwd, -1)
-    g.lookAt(aim)
+    // 站面 +Z 朝向飞船、环面竖直、上方向对齐舱顶（全在 stage2 局部空间里算，避免 lookAt 混用世界坐标）
+    lookM.lookAt(seatPos, g.position, up)
+    g.quaternion.setFromRotationMatrix(lookM)
 
-    // 对接环信标：进入窗口转绿并加速闪烁
+    // 对接环信标（旧 GLB 回滚链路）：进入窗口转绿并加速闪烁
     if (beacon.current) {
       const snap = approachSnapshot()
       const t = state.clock.elapsedTime
@@ -230,11 +277,10 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
       beacon.current.emissiveIntensity = 1.2 + hot * 3.2
     }
 
-    // §193 捕获夹爪：随 HARD MATE 进度从对接环外缘收拢到锁紧半径（g 局部 XY 面，
-    // 塔顶对接环外缘半径 = 5.28m/2 × 0.1 = 0.264 单位）
+    // §151 捕获夹爪：随 HARD MATE 进度从对接环外缘收拢到锁紧半径（站体局部 XY 面，贴住对接舱门）
     const snap = approachSnapshot()
     const p = snap.mode === 'docking' || snap.mode === 'docked' ? snap.progress : 0
-    const clawR = 0.36 - 0.1 * p
+    const clawR = 0.44 - 0.16 * p
     claws.current.forEach((c, i) => {
       if (!c) return
       const a = (i / 3) * Math.PI * 2 + Math.PI / 6
@@ -251,46 +297,21 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
 
   return (
     <>
-      {/* §201 对接港结构：10.5km 巨构的飞船级港口（塔顶 DOCK_FACE_Z 平面）——
-          22m 对接视角的近景：280m 平台环 + 下垂支柱 + 面板 + 港区补光 + 暖橙标识灯 */}
-      <group name="dock-port-structure" position={[0, 0, DOCK_FACE_Z]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
-          <torusGeometry args={[14, 0.6, 8, 64]} />
-          <meshStandardMaterial color="#3e4854" metalness={0.6} roughness={0.45} />
-        </mesh>
-        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-          const a = (i / 8) * Math.PI * 2
-          return (
-            <mesh key={i} position={[Math.cos(a) * 14, Math.sin(a) * 14, -0.6]} rotation={[0, 0, a + Math.PI / 2]} raycast={() => null}>
-              <boxGeometry args={[6, 5, 1.2]} />
-              <meshStandardMaterial color={i % 2 ? '#2e3742' : '#8892a0'} metalness={0.6} roughness={0.45} />
-            </mesh>
-          )
-        })}
-        {[0, 1, 2, 3].map((i) => {
-          const a = (i / 4) * Math.PI * 2
-          return (
-            <mesh key={i} position={[Math.cos(a) * 14, Math.sin(a) * 14, -4]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
-              <cylinderGeometry args={[0.4, 0.4, 8, 6]} />
-              <meshStandardMaterial color="#59636e" metalness={0.6} roughness={0.45} />
-            </mesh>
-          )
-        })}
-        {/* 物理光照口径：照亮 30-100 单位外的港区结构需要数千坎德拉 */}
-        <pointLight position={[0, 0, -6]} intensity={5000} distance={200} decay={1.8} color="#e8f2ff" />
-        {[0, 1, 2, 3].map((i) => {
-          const a = (i / 4) * Math.PI * 2
-          return <BlinkDot key={i} position={[Math.cos(a) * 14, Math.sin(a) * 14, 0.8]} color="#ffb066" size={0.5} speed={1.6 + i * 0.2} />
-        })}
-      </group>
       {/* §201 地球弧形背景：白幕转场后已在地球轨道（挂 stage2 直系，不随站体 lookAt 旋转） */}
       <ApproachEarth />
       <group ref={groupRef} name="approachStation" visible={false}>
+        {/* 阶段 P：站体专属光照（局部空间灯，挂在站体组内随动）。
+            key：前方偏右上来的冷白主光——保证朝向飞船的对接端与环面装甲无论世界姿态如何都有硬光塑形；
+            rim：下方/侧后方的蓝色反照（来自地球）把背光侧从纯黑抬到可读。均不投影。 */}
+        <primitive object={keyTarget} position={[0, 0, 0]} />
+        <primitive object={rimTarget} position={[0, 0, 0]} />
+        <directionalLight position={[260, 520, 900]} target={keyTarget} intensity={0.62} color="#eef4ff" />
+        <directionalLight position={[-620, -300, 420]} target={rimTarget} intensity={0.22} color="#6f9fd0" />
       <Suspense fallback={null}>
         {USE_V3_MODEL ? (
-          /* WP-2 v3 精模主链（48 段主环 + 内环 + 辐条 + 中央舱 + 脊柱 + 太阳翼 + 发动机 + 对接瓣） */
-          <group name="approach-station-v3" scale={V3_MODEL_SCALE}>
-            {/* compact 简化层：对接链远景/近景合批用普通盒，避开高细分倒角盒的三角峰值 */}
+          /* WP-2 v3 精模主链（阶段 P v4：主环模块化 + 对接塔分层 + 舷窗灯带 + 缓转） */
+          <group ref={spinRef} name="approach-station-v3" scale={V3_MODEL_SCALE}>
+            {/* compact 简化层：对接链远景/近景合批用实例化盒，避开高细分倒角盒的三角峰值 */}
             <NavigatorStationModel compact />
           </group>
         ) : (
@@ -299,23 +320,69 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
         )}
       </Suspense>
       {/* §200 方舟化加装：THE ARK ISS 原型（多层环/辐条/板阵/挂舱），与站体同空间随动；
-          §201 scale = MODEL_TO_UNITS×10：基准半径 15.08×34.813 = 525 = 新站体半径 */}
-      <ArkUpgrade scale={MODEL_TO_UNITS * 10} />
+          阶段 P：scale 1.068 → 外挂舱贴住新主环外缘（3.44 模型单位 ≈ 573），板阵圈落进环内侧空带 */}
+      <ArkUpgrade scale={ARK_SCALE} />
+      {/* §193 对接港结构（阶段 P 移入站体组并改回飞船尺度：原 r14 / 6×5 块 / 5000 坎德拉点光
+          是按旧 GLB 尺寸拍的，套在 22 m 对接口上会像一堵墙；现在是与 105 m 飞船匹配的锁紧环，
+          套住尖塔端口的舱门盘，进入 100 m 窗口时在舷窗正中清晰可读） */}
+      <group name="dock-port-structure" position={[0, 0, DOCK_FACE_Z]}>
+        {/* 锁紧环（r1.4 ≈ 14 m 半径） */}
+        <mesh position={[0, 0, 0.16]} raycast={() => null}>
+          <torusGeometry args={[1.4, 0.075, 8, 48]} />
+          <meshStandardMaterial color="#5a6572" metalness={0.66} roughness={0.4} />
+        </mesh>
+        {/* 8 块锁紧座：沿环均布，朝船头方向微微探出 */}
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+          const a = (i / 8) * Math.PI * 2
+          return (
+            <mesh key={i} position={[Math.cos(a) * 1.46, Math.sin(a) * 1.46, 0.06]} rotation={[0, 0, a]} raycast={() => null}>
+              <boxGeometry args={[0.36, 0.3, 0.52]} />
+              <meshStandardMaterial color={i % 2 ? '#2f3944' : '#9aa5b2'} metalness={0.62} roughness={0.4} />
+            </mesh>
+          )
+        })}
+        {/* 8 根辐向联系梁：锁紧环 r1.4 → 端口法兰 r2.4 外沿 */}
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+          const a = (i / 8) * Math.PI * 2 + Math.PI / 8
+          return (
+            <mesh key={`s${i}`} position={[Math.cos(a) * 1.2, Math.sin(a) * 1.2, 0.1]} rotation={[0, 0, a]} raycast={() => null}>
+              <boxGeometry args={[0.5, 0.07, 0.1]} />
+              <meshStandardMaterial color="#39424c" metalness={0.62} roughness={0.42} />
+            </mesh>
+          )
+        })}
+        {/* 4 根液压作动筒：锁紧环背面 → 端口法兰面 */}
+        {[0, 1, 2, 3].map((i) => {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4
+          return (
+            <mesh key={i} position={[Math.cos(a) * 1.72, Math.sin(a) * 1.72, 0.08]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+              <cylinderGeometry args={[0.055, 0.055, 0.42, 8]} />
+              <meshStandardMaterial color="#6a757f" metalness={0.66} roughness={0.4} />
+            </mesh>
+          )
+        })}
+        {/* 港区补光：照亮锁紧环与逼近的船头（candela 口径，别再加到几千） */}
+        <pointLight position={[0, 0, 1.8]} intensity={14} distance={30} decay={1.8} color="#d8e6ff" />
+        {[0, 1, 2, 3].map((i) => {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 8
+          return <BlinkDot key={i} position={[Math.cos(a) * 1.46, Math.sin(a) * 1.46, 0.42]} color="#ffb066" size={0.18} speed={1.6 + i * 0.2} />
+        })}
+      </group>
       {/* §193 对接港导引灯环（双圈，位于塔顶对接面，环面朝向飞船） */}
-      <group name="dock-port-lights" position={[0, 0, DOCK_FACE_Z]}>
+      <group name="dock-port-lights" position={[0, 0, DOCK_FACE_Z + 0.06]}>
         <GlowRing radius={0.3} tube={0.02} color="#7fe9ff" tilt={0} opacity={0.5} />
         <GlowRing radius={0.42} tube={0.015} color="#7cffb2" tilt={0} opacity={0.35} />
       </group>
-      {/* §151 捕获夹爪 ×3：随 progress 收拢（useFrame 驱动位置） */}
+      {/* §151 捕获夹爪 ×3：随 progress 收拢（useFrame 驱动位置；阶段 P 放大 1.8× 以便侧机位可读） */}
       {[0, 1, 2].map((i) => (
         <group key={i} name={`dock-claw-${i}`} ref={(el) => { claws.current[i] = el }}>
           <mesh raycast={() => null}>
-            <boxGeometry args={[0.22, 0.08, 0.1]} />
+            <boxGeometry args={[0.4, 0.14, 0.18]} />
             <meshStandardMaterial color="#5a6a7c" metalness={0.8} roughness={0.35} />
           </mesh>
-          <mesh position={[0.11, 0, 0.05]} raycast={() => null}>
-            <boxGeometry args={[0.06, 0.12, 0.05]} />
-            <meshStandardMaterial color="#ffb545" metalness={0.6} roughness={0.4} emissive="#ffb545" emissiveIntensity={0.4} />
+          <mesh position={[0.2, 0, 0.09]} raycast={() => null}>
+            <boxGeometry args={[0.1, 0.2, 0.08]} />
+            <meshStandardMaterial color="#ffb545" metalness={0.6} roughness={0.4} emissive="#ffb545" emissiveIntensity={0.5} />
           </mesh>
         </group>
       ))}
@@ -324,14 +391,13 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
         <RisingSparks name="dock-contact-fx" count={40} radius={0.5} height={0.9} color="#cfeeff" speed={2.2} origin={[0, 0, DOCK_FACE_Z]} />
         <GlowRing radius={0.4} tube={0.04} color="#e8f6ff" tilt={0} opacity={0.8} />
       </group>
-      {/* §151 环缘导航信标 ×4（左红右绿，航空惯例；沿主环外缘分布——
-          §201 10.5km 站体：光球 60m / 环外缘外探 240m，巨构导航信标尺度） */}
+      {/* §151 环缘导航信标 ×4（左红右绿，航空惯例；贴新主环外缘分布——
+          §201 10.5km 站体：光球 60m / 环外缘外探 560m，巨构导航信标尺度） */}
       {[0, 1, 2, 3].map((i) => {
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4
-        const r = STATION_RING_DIAMETER / 2 - 24
         return (
           <group key={i} name={`approach-nav-${i}`}>
-            <BlinkDot position={[Math.cos(a) * r, Math.sin(a) * r, 24]} color={i % 2 === 0 ? '#ff3b30' : '#7cffb2'} size={6} speed={2.0 + i * 0.3} />
+            <BlinkDot position={[Math.cos(a) * NAV_BEACON_R, Math.sin(a) * NAV_BEACON_R, 24]} color={i % 2 === 0 ? '#ff3b30' : '#7cffb2'} size={6} speed={2.0 + i * 0.3} />
           </group>
         )
       })}

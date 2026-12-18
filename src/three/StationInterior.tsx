@@ -353,6 +353,26 @@ export default function StationInterior() {
       <RBox size={[0.16, 0.1, 4.74]} radius={0.02} position={[-14.85, 2.3, 0]}>
         <meshStandardMaterial color="#3d4b5a" metalness={0.45} roughness={0.45} />
       </RBox>
+      {/* 阶段 P：月港闸墙分格缝 + 侧区通风格栅（旧版是一整块无分缝的暖白大板，近景读作平板）。
+          缝条贴在主墙板正面 x=−14.81 前 4 mm，避开加强肋（z=±1.12）与检修盖板（z 1.44…2.0）。 */}
+      {[0.82, 1.74].map((y) => (
+        <RBox key={'lunaseam' + y} size={[0.012, 0.018, 4.5]} radius={0.004} position={[-14.804, y, 0]}>
+          <meshStandardMaterial color="#7f8a95" metalness={0.4} roughness={0.5} />
+        </RBox>
+      ))}
+      {[1, -1].map((side) => (
+        <group key={'lunaseamv' + side}>
+          <RBox size={[0.012, 1.86, 0.018]} radius={0.004} position={[-14.804, 1.24, side * 1.3]}>
+            <meshStandardMaterial color="#7f8a95" metalness={0.4} roughness={0.5} />
+          </RBox>
+          {/* 通风格栅：5 条横百叶 */}
+          {[0, 1, 2, 3, 4].map((i) => (
+            <RBox key={i} size={[0.014, 0.022, 0.3]} radius={0.005} position={[-14.8, 2.02 - i * 0.05, side * 2.12]}>
+              <meshStandardMaterial color="#5b6672" metalness={0.45} roughness={0.5} />
+            </RBox>
+          ))}
+        </group>
+      ))}
       {[1, -1].map((side) => (
         <group key={'lunachord' + side}>
           <RBox size={[0.17, 1.94, 0.1]} radius={0.02} position={[-14.84, 1.24, side * 1.12]}>

@@ -210,7 +210,10 @@ export default function PostFX() {
     // 只加在 3D 画面上（HUD 是 DOM 层）。低画质档跳过 AO/色差/颗粒，保帧率。
     return (
       <EffectComposer multisampling={4}>
-        {!lowPerfEff && <N8AO halfRes aoRadius={2.05} intensity={2.45} distanceFalloff={1} aoSamples={16} denoiseSamples={8} />}
+        {/* 阶段 P：站内 N8AO 半径 2.05 → 1.3、强度 2.45 → 1.8。旧参数下 0.26 m 高的货箱
+            正面底部被接触 AO 压出一块噪点状纯黑带（医疗舱橙箱实拍），半径降到 1.3 后仍保留
+            家具/柱脚的落地暗过渡，但不会把箱体正面吃掉。 */}
+        {!lowPerfEff && <N8AO halfRes aoRadius={1.3} intensity={1.8} distanceFalloff={1} aoSamples={16} denoiseSamples={8} />}
         {/* §270 电影化：Bloom 阈值下探到 0.78，让舱段屏/灯带/全息形成明确光晕；
             对比 0.2、暗角 0.36 把白甲压出层次；轻色差 + 细颗粒只加在 3D 画面上，
             HUD 是 DOM 层不受影响 */}

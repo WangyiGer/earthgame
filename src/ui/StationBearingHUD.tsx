@@ -11,14 +11,7 @@ import { useSyncExternalStore } from 'react'
 import { useGame } from '../store/useStore'
 import { walkPoseBus } from '../lib/walkPoseBus'
 import { STATION_NAV } from '../game/stationLayout'
-
-function sectorOf(angle: number): string {
-  const a = Math.abs(angle)
-  if (a < 0.35) return '正前方'
-  if (a < 1.2) return angle > 0 ? '右前方' : '左前方'
-  if (a < 2.2) return angle > 0 ? '右侧' : '左侧'
-  return '后方'
-}
+import { bearingSector, formatBearingDistance, stationBearing } from '../game/stationNav'
 
 function BearingRow({
   label,
@@ -35,12 +28,9 @@ function BearingRow({
   forwardZ: number
   range: number
 }) {
-  const distance = Math.hypot(dx, dz)
-  const right = -forwardZ * dx + forwardX * dz
-  const forward = forwardX * dx + forwardZ * dz
-  const angle = Math.atan2(right, forward)
+  const { distance, angle } = stationBearing(dx, dz, forwardX, forwardZ)
   const inRange = distance <= range
-  const shown = distance > 999 ? '>999' : distance.toFixed(1)
+  const shown = formatBearingDistance(distance)
 
   return (
     <div className="flex items-center gap-2.5">
@@ -64,7 +54,7 @@ function BearingRow({
           </span>
         </div>
         <div className="mt-0.5 text-xs tracking-[0.12em] text-ink-muted">
-          {sectorOf(angle)}
+          {bearingSector(angle)}
           {inRange ? ' · 已到范围' : ''}
         </div>
       </div>
