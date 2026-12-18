@@ -30,7 +30,12 @@ TEX = os.path.join(ROOT, 'public', 'textures')
 SCENES = ['docking-collar', 'engine-nozzle', 'he3-cryo-tank', 'habitat-module', 'nav-beacon']
 
 # 动效模式（--anim）：静帧时 anim=False；动画时 finish() 走 FFmpeg H.264 输出 MP4
-MOTION = {'anim': False, 'frames': 120, 'fps': 24}
+# dof=景深光圈（0 关闭）；earth_spin / cloud_drift / cloud_lat=4 秒内 UV 经/纬向漂移量（地球自转 + 云层独立流动）
+MOTION = {'anim': False, 'frames': 120, 'fps': 24,
+          'dof': 4.0, 'earth_spin': 0.07, 'cloud_drift': 0.125, 'cloud_lat': 0.010}
+
+# make_earth() 登记的 (白天贴图 Mapping, 云层 Mapping)，供 anim_earth() 打关键帧
+EARTH_ANIM = []
 
 
 def log(*a):
@@ -39,6 +44,7 @@ def log(*a):
 
 # ============================================================ generic helpers
 def reset_scene():
+    EARTH_ANIM.clear()
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -228,6 +234,7 @@ def add_camera(scene, loc, target, lens=50.0, res_aspect=None):
     scene.collection.objects.link(cam)
     cam.location = Vector(loc)
     cam.rotation_euler = look_at_rot(loc, target)
+    cam['focus_target'] = [float(target[0]), float(target[1]), float(target[2])]
     scene.camera = cam
     return cam
 
@@ -523,9 +530,43 @@ def anim_emit(mat_name, base, lo=0.75, hi=1.3, cycles=2.0, phase=0.0, frames=Non
         sock.keyframe_insert('default_value', frame=f)
 
 
+def anim_earth(spin=0.07, drift=0.125, lat=0.010, frames=None):
+    """动效模式：地球自转（白天贴图经度匀速平移）+ 云层独立漂移（更快 + 微纬向）。"""
+    frames = frames or MOTION['frames']
+    for day_map, cl_map in EARTH_ANIM:
+        for node, dx, dy in ((day_map, spin, 0.0), (cl_map, drift, lat)):
+            sock = node.inputs['Location']
+            sock.default_value = (0.0, 0.0, 0.0)
+            sock.keyframe_insert('default_value', frame=1)
+            sock.default_value = (dx, dy, 0.0)
+            sock.keyframe_insert('default_value', frame=frames + 1)
+
+
+def enable_dof(cam, fstop=4.0):
+    """动效模式：景深聚焦主体（焦点空物体放在相机注视点，随相机运动自动跟焦）。"""
+    tgt = cam.get('focus_target')
+    if not tgt:
+        return
+    emp = bpy.data.objects.new('FocusTarget', None)
+    bpy.context.scene.collection.objects.link(emp)
+    emp.location = Vector(tuple(tgt))
+    cam.data.dof.use_dof = True
+    cam.data.dof.focus_object = emp
+    cam.data.dof.aperture_fstop = float(fstop)
+    try:
+        cam.data.dof.aperture_blades = 7
+    except Exception:
+        pass
+
+
 def finish(scene, out_path):
     """静帧 → PNG；动效模式 → FFmpeg H.264 MP4（帧范围 / fps 由 MOTION 决定）。"""
     if MOTION['anim']:
+        cam = scene.camera
+        if cam is not None and MOTION.get('dof'):
+            enable_dof(cam, fstop=MOTION['dof'])
+        anim_earth(spin=MOTION.get('earth_spin', 0.07), drift=MOTION.get('cloud_drift', 0.125),
+                   lat=MOTION.get('cloud_lat', 0.010))
         scene.render.fps = MOTION['fps']
         scene.frame_start = 1
         scene.frame_end = MOTION['frames']
@@ -679,14 +720,23 @@ def make_earth(scene, loc, radius, rot_z=2.1, tilt=0.22, cloud=0.88):
     """地球：白天贴图 + 云层 alpha 混合 + 大气层边缘辉光壳。"""
     mat, nt, b = new_mat('M_Earth')
     tc = nt.nodes.new('ShaderNodeTexCoord')
-    mp = nt.nodes.new('ShaderNodeMapping')
-    mp.inputs['Rotation'].default_value = (0, 0, 0)
+    day_map = nt.nodes.new('ShaderNodeMapping')
+    day_map.name = 'EarthDayMap'
+    day_map.label = 'EarthDayMap'
+    day_map.inputs['Rotation'].default_value = (0, 0, 0)
+    cl_map = nt.nodes.new('ShaderNodeMapping')
+    cl_map.name = 'EarthCloudMap'
+    cl_map.label = 'EarthCloudMap'
+    cl_map.inputs['Rotation'].default_value = (0, 0, 0)
     day = nt.nodes.new('ShaderNodeTexImage')
     day.image = bpy.data.images.load(os.path.join(TEX, 'earth-day-4k-hi.jpg'), check_existing=True)
     cl = nt.nodes.new('ShaderNodeTexImage')
     cl.image = bpy.data.images.load(os.path.join(TEX, 'earth-clouds-alpha-2k.png'), check_existing=True)
-    nt.links.new(tc.outputs['UV'], day.inputs['Vector'])
-    nt.links.new(tc.outputs['UV'], cl.inputs['Vector'])
+    nt.links.new(tc.outputs['UV'], day_map.inputs['Vector'])
+    nt.links.new(tc.outputs['UV'], cl_map.inputs['Vector'])
+    nt.links.new(day_map.outputs['Vector'], day.inputs['Vector'])
+    nt.links.new(cl_map.outputs['Vector'], cl.inputs['Vector'])
+    EARTH_ANIM.append((day_map, cl_map))
     mix = nt.nodes.new('ShaderNodeMix')
     mix.data_type = 'RGBA'
     mix.blend_type = 'MIX'
@@ -1347,11 +1397,17 @@ def main():
     ap.add_argument('--anim', default='', help='动效模式：逗号分隔场景 id，输出 H.264 MP4 到 --out 目录')
     ap.add_argument('--frames', type=int, default=120)
     ap.add_argument('--fps', type=int, default=24)
+    ap.add_argument('--fstop', type=float, default=4.0, help='动效景深光圈；0 关闭景深')
+    ap.add_argument('--earth-spin', type=float, default=0.07, help='动效地球自转 UV 经度漂移量')
+    ap.add_argument('--cloud-drift', type=float, default=0.125, help='动效云层 UV 经度漂移量')
     args = ap.parse_args(argv)
     anim_ids = [s.strip() for s in args.anim.split(',') if s.strip()]
     MOTION['anim'] = bool(anim_ids)
     MOTION['frames'] = args.frames
     MOTION['fps'] = args.fps
+    MOTION['dof'] = args.fstop
+    MOTION['earth_spin'] = args.earth_spin
+    MOTION['cloud_drift'] = args.cloud_drift
     default_out = os.path.join(ROOT, '.tmp', 'showcase', 'motion' if anim_ids else 'scenes')
     out_dir = os.path.abspath(args.out or default_out)
     os.makedirs(out_dir, exist_ok=True)

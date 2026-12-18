@@ -114,11 +114,11 @@ anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender �
 
 | 文件 | 场景 | 镜头与动效 | 规格 |
 | --- | --- | --- | --- |
-| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮 | 1600×900 · 24 fps · 4.0 s · 1.42 MB |
-| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；湍流尾焰：内芯高频抖动 + 4D 演化、外焰 3 次脉动、点光同步 | 1600×900 · 24 fps · 4.0 s · 1.78 MB |
-| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁 | 1600×900 · 24 fps · 4.0 s · 1.34 MB |
-| `motion/habitat-module.mp4` | 04 月面常驻基地 | 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪 | 1600×900 · 24 fps · 4.0 s · 1.57 MB |
-| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动 | 1600×900 · 24 fps · 4.0 s · 1.47 MB |
+| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.59 MB |
+| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；湍流尾焰：内芯高频抖动 + 4D 演化、外焰 3 次脉动、点光同步；远景地球自转 | 1600×900 · 24 fps · 4.0 s · 1.78 MB |
+| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁；天空地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.37 MB |
+| `motion/habitat-module.mp4` | 04 月面常驻基地 | 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.59 MB |
+| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.48 MB |
 
 ```powershell
 # 动效短片（默认输出 .tmp/showcase/motion/<id>.mp4；体积场景约 6.5 s/帧、其余约 2–3 s/帧，RTX 5060 Laptop OptiX）
@@ -132,5 +132,32 @@ anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender �
   Blender 5.x 视频输出须先设 `image_settings.media_type='VIDEO'` 再设 `file_format='FFMPEG'`。
 - 湍流参数：尾焰外焰 `turb_scale 1.7 / amount 0.58 / speed 1.15`、内芯 `2.3 / 0.4 / 1.45`、
   信标光柱 `1.15 / 0.32 / 0.7`；静帧（非动效模式）W 固定为 0，只取空间湍流纹理。
+- 地球自转 / 云层漂移 / 景深跟焦（阶段 X，仅动效模式生效，静帧不变）：
+  `make_earth` 的白天贴图与云层贴图分别经 `EarthDayMap` / `EarthCloudMap` 两个 Mapping 节点；
+  `anim_earth()` 给两个 Mapping 的 Location 打关键帧 → 4 s 内白天经度 +0.07（地球自转）、
+  云层经度 +0.125 且纬向 +0.010（云层相对地表独立流动）。`finish()` 调 `enable_dof()`：
+  在相机注视点 `focus_target` 放空物体并设为 `dof.focus_object`（随相机运动自动跟焦），
+  默认 f/4.0、7 叶片，CLI `--fstop` 可调（0 关闭）、`--earth-spin` / `--cloud-drift` 可改漂移量。
 - 静帧重渲：阶段 W 贴图级 PBR 重建后，棚拍 6 张（128 SPP）、场景 5 张（160 SPP）与 5 条动效短片
-  均基于带贴图的 GLB 重新渲染并重新合成（2026-12-19）。
+  均基于带贴图的 GLB 重新渲染并重新合成；阶段 X 起 5 条短片升级为含地球自转 / 云层漂移 / 景深版（2026-12-19）。
+
+### 合辑短片 showreel.mp4（阶段 X）
+
+`scripts/blender/compose_showreel.py`（纯 Pillow + `imageio_ffmpeg` 内置 FFmpeg 9.0.2）把 5 条
+4 s 单场景短片剪成一条 23 s 的**多镜头合辑**：深空渐变星点底片头卡（3 s）→ 5 场景（各 4 s，6 处
+0.5 s `xfade` 交叉淡入淡出）→ 片尾卡（3 s，数据条 5 / 5 / 45,732 tris / 45 贴图 + 说明）。
+
+| 文件 | 内容 | 规格 |
+| --- | --- | --- |
+| `motion/showreel.mp4` | 片头卡 + 5 场景（章节字幕叠加层）+ 片尾卡，首尾 0.5 s 黑场淡入淡出 | 1600×900 · 24 fps · 23.00 s · H.264 High · 6.57 MB |
+
+- 每个场景在进入 `xfade` 前先叠一张 Pillow 生成的 RGBA 字幕层：顶部左「BLENDER ATELIER · 场景展示
+  SCENE 0N / 05」胶囊、顶部右「展品 0N · 名称 · TRIS TRIS」徽标、底部左英文场景代号（主色）/ 主色分隔线 /
+  58px 中文标题 / 说明 2 行、右下淡序号，并带与场景展示卡同款的顶部 / 底部分区渐变压暗与角落取景框。
+- FFmpeg 滤镜图：5 路 `overlay`（字幕层）+ 6 路 `xfade=transition=fade:duration=0.5`（offset 按累计输出时长递推：
+  2.5 / 6.0 / 9.5 / 13.0 / 16.5 / 20.0），编码 `libx264 -preset medium -crf 17 -pix_fmt yuv420p -movflags +faststart`。
+
+```powershell
+# 生成合辑短片（需先渲好 5 条 docs/showcase/motion/<id>.mp4；片头 / 片尾 / 字幕层中间产物在 .tmp/showcase/showreel/）
+python scripts/blender/compose_showreel.py
+```
