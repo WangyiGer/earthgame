@@ -7,11 +7,43 @@
 | 文件 | 内容 |
 | --- | --- |
 | `lineup.jpg` | 1920×1080 五件同框总览展板（01–05 金属铭牌 + 合计 45,732 tris） |
-| `docking-collar.jpg` | 01 对接环组件 · 4,912 tris · 2 材质 · 116.3 KB |
-| `engine-nozzle.jpg` | 02 主引擎喷口 · 11,348 tris · 3 材质 · 178.7 KB |
-| `he3-cryo-tank.jpg` | 03 氦-3 低温储罐 · 10,408 tris · 3 材质 · 167.0 KB |
-| `habitat-module.jpg` | 04 月面居住舱 · 12,688 tris · 4 材质 · 191.5 KB |
-| `nav-beacon.jpg` | 05 导航信标塔 · 6,376 tris · 3 材质 · 118.0 KB |
+| `docking-collar.jpg` | 01 对接环组件 · 4,912 tris · 2 材质 · 6 贴图 · 132.7 KB |
+| `engine-nozzle.jpg` | 02 主引擎喷口 · 11,348 tris · 3 材质 · 9 贴图 · 224.7 KB |
+| `he3-cryo-tank.jpg` | 03 氦-3 低温储罐 · 10,408 tris · 3 材质 · 9 贴图 · 191.9 KB |
+| `habitat-module.jpg` | 04 月面居住舱 · 12,688 tris · 4 材质 · 12 贴图 · 222.2 KB |
+| `nav-beacon.jpg` | 05 导航信标塔 · 6,376 tris · 3 材质 · 9 贴图 · 141.3 KB |
+
+## 贴图级 PBR（阶段 W）
+
+5 件展品不再只有「金属度 / 粗糙度 / 基色」常量预设，而是每材质内嵌 3 张 512² 可平铺贴图
+（BaseColor sRGB + ORM `R=1 / G=Roughness / B=Metallic` + 切线空间 Normal），以 WebP（q85）嵌进 GLB
+并保留 meshopt 压缩；UV 平铺用 `Texture Coordinate → Mapping(Scale)` 导出为 `KHR_texture_transform`，
+节点接线为 glTF 导出器规范（`SeparateColor.G→Roughness / B→Metallic`、`NormalMap→Normal`）。
+法线为 1–2° 的「微表面」量级：金属仍保持清晰镜面反射梯度，近看才有拉丝 / 锤纹 / 砂眼 / 橙皮纹。
+
+| 风格（按材质名匹配） | 用到它的材质 | 表面特征 |
+| --- | --- | --- |
+| `brushed`（Titanium / Aluminum） | 对接环主环、喷口外环与箍带、储罐箍带/阀组、居住舱肋/舱口、信标桅杆 | 细密拉丝 + 稀疏划痕 + 局部氧化暗斑 |
+| `copper`（Copper） | 各展品铜合金锁耳 / 箍带 / 耳轴 / 手轮 / 顶针 | 细锤纹 + 斑驳铜绿（低频阈值斑） |
+| `iron`（Iron） | 喷口钟形内壁 | 铸铁砂眼 + 颗粒粗糙度起伏 |
+| `paint`（Paint） | 居住舱红色清漆壳 | 清漆橙皮 + 擦拭流痕 + 细划痕/掉漆露底 |
+| `glass`（Chrome 预设） | 居住舱三扇镀膜舷窗 | 极弱微污渍 + 极低强度法线 |
+
+```powershell
+# 0) 前置：.tmp/blender-gallery/work/<id>_mat.blend（build_gallery_assets.py 产物）
+# 1) 生成贴图 + 重接节点（<id>_tex.blend）+ export_asset web 覆盖 public/models/gallery/*.glb
+python scripts/blender/texture_gallery_assets.py            # 或 --only engine-nozzle
+# 2) 复核后复渲棚拍 / 场景静帧 / 动效（见下两节命令）
+```
+
+- `scripts/blender/patch_gallery_textures.py`（Blender 内运行，numpy）：程序化 value-noise / fBM 生成
+  高度场与粗糙度场 → 梯度求切线空间法线；albedo 由 Principled 基色线性→sRGB 后乘变化量；贴图写入
+  `.tmp/blender-gallery/textures/<材质名>/`；不改几何与其余 Principled 输入（clearcoat / 自发光保留）。
+- `scripts/blender/texture_gallery_assets.py`（宿主）：先备份原 GLB 到 `.tmp/blender-gallery/backup/`，
+  逐资产跑 patch → 按 `build_gallery_assets.ASSETS` 对象清单导出（排除 `CollarBore` 切刀），
+  汇总写 `.tmp/blender-gallery/work/gallery-texture-report.json`。GLB 体积 +14%～+26%（五件合计 912.8 KB，
+  原 771.5 KB）。展示馆运行时 `ModelGallery` 对已自带 `normalMap` 的材质自动跳过共享微表面细节法线。
+- 展品元数据 `src/three/gallery-assets.ts` 新增 `maps`（内嵌贴图张数），`GalleryUI` 底部铭牌同步显示。
 
 ## 重新生成
 
@@ -82,11 +114,11 @@ anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender �
 
 | 文件 | 场景 | 镜头与动效 | 规格 |
 | --- | --- | --- | --- |
-| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮 | 1600×900 · 24 fps · 4.0 s · 1.40 MB |
+| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮 | 1600×900 · 24 fps · 4.0 s · 1.42 MB |
 | `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；湍流尾焰：内芯高频抖动 + 4D 演化、外焰 3 次脉动、点光同步 | 1600×900 · 24 fps · 4.0 s · 1.78 MB |
-| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁 | 1600×900 · 24 fps · 4.0 s · 1.32 MB |
+| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁 | 1600×900 · 24 fps · 4.0 s · 1.34 MB |
 | `motion/habitat-module.mp4` | 04 月面常驻基地 | 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪 | 1600×900 · 24 fps · 4.0 s · 1.57 MB |
-| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动 | 1600×900 · 24 fps · 4.0 s · 1.46 MB |
+| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动 | 1600×900 · 24 fps · 4.0 s · 1.47 MB |
 
 ```powershell
 # 动效短片（默认输出 .tmp/showcase/motion/<id>.mp4；体积场景约 6.5 s/帧、其余约 2–3 s/帧，RTX 5060 Laptop OptiX）
@@ -100,4 +132,5 @@ anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender �
   Blender 5.x 视频输出须先设 `image_settings.media_type='VIDEO'` 再设 `file_format='FFMPEG'`。
 - 湍流参数：尾焰外焰 `turb_scale 1.7 / amount 0.58 / speed 1.15`、内芯 `2.3 / 0.4 / 1.45`、
   信标光柱 `1.15 / 0.32 / 0.7`；静帧（非动效模式）W 固定为 0，只取空间湍流纹理。
-- 静帧重渲：尾焰 / 光柱加湍流后 02、05 两张静帧已按 160 SPP 重渲并重新合成（其余 3 张不变）。
+- 静帧重渲：阶段 W 贴图级 PBR 重建后，棚拍 6 张（128 SPP）、场景 5 张（160 SPP）与 5 条动效短片
+  均基于带贴图的 GLB 重新渲染并重新合成（2026-12-19）。

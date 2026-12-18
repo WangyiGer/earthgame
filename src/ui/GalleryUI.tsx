@@ -144,7 +144,7 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
           ))}
         </div>
         <div className="px-3 py-2 border-t border-accent/10 text-xs text-ink-faint leading-relaxed">
-          建模 gallery_model.py → 倒角/PBR build_gallery_assets.py → qa_check → GLB
+          建模 gallery_model.py → 倒角/PBR → 贴图 texture_gallery_assets.py → qa_check → GLB
         </div>
       </motion.div>
 
@@ -176,7 +176,7 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
               </div>
               <div className="text-xs text-ink-faint mt-0.5 font-mono-num tracking-wide">
                 {asset.tris.toLocaleString()} tris · {asset.verts.toLocaleString()} verts ·{' '}
-                {asset.materials} 材质 · GLB {asset.kb} KB · QA 通过
+                {asset.materials} 材质 · {asset.maps} 贴图 · GLB {asset.kb} KB · QA 通过
               </div>
             </div>
             <button onClick={() => step(1)} className="holo-btn holo-btn-gold rounded px-4 py-2 text-sm">

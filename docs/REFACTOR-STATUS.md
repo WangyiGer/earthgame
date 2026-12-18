@@ -842,3 +842,24 @@
 - **产物**：`docs/showcase/motion/{docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon}.mp4` 共 5 条（1.32–1.78 MB，均 4.00 s / 24 fps / 1600×900 / H.264 High / yuv420p，2.64–3.56 Mbps，40 SPP × 96 帧）；全量 5 条一次后台渲染约 28 分钟（引擎 6.7 s/帧、信标 3.3 s/帧、其余 2–3 s/帧，RTX 5060 Laptop OptiX）；02/05 静帧随湍流升级以 160 SPP 重渲并重新合成，`scenes-board.jpg` 同步更新；`docs/showcase/README.md` 动效小节改为 5 条清单与新命令。
 - **复核**：`imageio_ffmpeg` 内置 ffmpeg 逐条抽帧（01 首/末帧、02 首/末帧、03 首帧、04 末帧）核对镜头运动、灯光脉动与湍流尾焰形态；逐条校验 ffmpeg 输出时长 / 分辨率 / 帧率 / 码率；日志 5 条 `rendered motion` + `DONE`、无 Traceback。仍只改 Blender 渲染脚本与 docs 作品集，未改游戏运行时代码。
 - **剩余差距**：动效均为 4 s 缓动单镜头（无景深跟焦 / 多镜头剪辑 / 转场与字幕）；地球自转与云层未随时间推进；展品 GLB 仍为无贴图 PBR 预设（未烘焙法线 / 粗糙度 / 磨损贴图），也未替换进游戏内实际建筑（阶段 Q/R 遗留）。
+
+## 建模展示馆 · 阶段 W：展品贴图级 PBR 重建与展示复渲（2026-12-19）
+
+> 触发：阶段 V 交付后用户「继续」。补齐阶段 V「剩余差距」第一项：5 件展品由「2 节点裸 Principled 常量预设」升级为**贴图级 PBR**——每材质内嵌 512² BaseColor + ORM + 切线空间 Normal，并保留 clearcoat / 自发光等非贴图输入。
+
+- **贴图生成 `scripts/blender/patch_gallery_textures.py`**（Blender 内运行，numpy 无外部依赖）：可平铺 value-noise / fBM（支持各向异性 cell 数）→ 程序化高度场与粗糙度场 → 中心差分求梯度 → 切线空间法线（1–2° 微表面量级）；albedo = Principled 基色线性→sRGB × 变化量（拉丝/斑驳/磨损/掉漆）。输出 `.tmp/blender-gallery/textures/<材质名>/{albedo,orm,normal}.png`（512²；ORM `R=1 / G=Roughness / B=Metallic`）。节点重接为 glTF 导出器规范：`TexCoord(UV)→Mapping(Scale)→Image`，`albedo→Base Color`，`ORM→SeparateColor`（`Green→Roughness, Blue→Metallic`），`Normal→NormalMap→Normal`；`Mapping` 缩放被导出为 `KHR_texture_transform`。按材质名匹配 6 种风格（`titanium/aluminum` 拉丝+划痕+淡氧化斑、`copper` 细锤纹+铜绿斑、`iron` 铸铁砂眼、`paint` 清漆橙皮+擦拭流痕+细掉漆、`glass` 极弱污渍）；`BeaconLamp` 等无 Principled 材质自动跳过。另存 `<id>_tex.blend` 并打印 `OBJECTS::` / `TEXMETA::`。
+  - **调参教训**：初版法线过强（`nstr 2.2 / hamp 0.55`，铁 3.6 / 1.0）在镜面金属上把 HDRI 反射撕成「锤纹锡纸 / 石雕」；三次下调（合并高频高度项、法线 R 通道极值从 60–195 收到 ±0.02–0.06）后，镜面梯度恢复、近看仍有拉丝 / 斑驳。粗杂纹理也让 WebP 急剧膨胀（engine 568 → 224.7 KB）。
+- **重建脚本 `scripts/blender/texture_gallery_assets.py`**（宿主）：复用 `build_gallery_assets.run()`；自动备份原 GLB 到 `.tmp/blender-gallery/backup/`（只备一次）；按 `ASSETS` 清单导出对象（**排除未入清单的切刀 `CollarBore`**——曾因导出全文件 MESH 导致对接环多 188 tris，已按 spec 清单过滤修正回 4,912 tris）；汇总写 `.tmp/blender-gallery/work/gallery-texture-report.json`。
+- **GLB 结果**（`export_asset --preset web`：WEBP q85 内嵌 + meshopt；extensions 均含 `EXT_texture_webp + KHR_texture_transform + EXT_meshopt_compression`，habitat 另含 `KHR_materials_clearcoat`、beacon 另含 `KHR_materials_emissive_strength`；tris/verts/materials 与原版逐项一致）：
+  | 展品 | 原 KB | 新 KB | 幅度 | 材质 / 贴图 |
+  | --- | ---: | ---: | ---: | --- |
+  | docking-collar | 116.3 | 132.7 | +14.1% | 2 / 6 |
+  | engine-nozzle | 178.7 | 224.7 | +25.7% | 3 / 9 |
+  | he3-cryo-tank | 167.0 | 191.9 | +14.9% | 3 / 9 |
+  | habitat-module | 191.5 | 222.2 | +16.0% | 4 / 12 |
+  | nav-beacon | 118.0 | 141.3 | +19.7% | 3 / 9 |
+  | 合计 | 771.5 | 912.8 | +18.3% | 15 / 45 |
+- **元数据与 UI**：`src/three/gallery-assets.ts` 各展品 `kb` 更新为实测值，新增 `maps`（内嵌贴图张数）并更新 `craft` 描述；`GalleryUI` 底部铭牌改为「X 材质 · N 贴图 · GLB Y KB · QA 通过」、目录脚注加入 `贴图 texture_gallery_assets.py`。`ModelGallery` 既有逻辑（有 `normalMap` 即跳过共享微表面细节法线）无需改动。
+- **作品集复渲**：棚拍 6 张（`render_gallery_showcase.py` 128 SPP + `compose_showcase.py`，卡片徽标自动读到新 KB）、场景静帧 5 张（`render_gallery_scenes.py` 160 SPP 约 45 s + `compose_scenes.py`）+ `scenes-board.jpg`、5 条动效短片（`--anim ... --frames 96 --fps 24 --samples 40` 后台约 28 分钟，均 4.00 s / 24 fps / 1600×900 / H.264 High / 2.69–3.56 Mbps / 1.34–1.78 MB，见 `docs/showcase/motion/`）；逐张复核：对接环拉丝纹理、喷口铸铁斑驳、储罐铝罐体轧制纹、居住舱清漆橙皮/细掉漆、信标灯芯发光均正常；用 ffmpeg 抽帧复核 01/02/04/05 中段帧形态无穿帮。
+- **门禁与复核**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 为既有）；`npm run test` 23 文件 244 通过；无头 `node scripts/visual/capture.mjs gallery` errors=0（GLTFLoader 正常解析 WebP + meshopt + KHR_texture_transform，展示馆铭牌显示「6 贴图 · GLB 132.7 KB」），`npm run visual:baseline` 重写 16 张基线、`npm run visual:diff` 16/16 通过。清理 `scripts/blender/__pycache__` 后提交推送。
+- **剩余差距**：展品 GLB 尚未替换进游戏内实际建筑（仍在展示馆 / 棚拍 / 场景渲染中使用，阶段 Q/R 遗留）；动效仍为 4 s 单镜头缓动（无景深跟焦 / 多镜头剪辑 / 字幕）；地球自转与云层未随时间推进；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩，特写仍有提升空间。
