@@ -170,6 +170,71 @@ function makeBerthWindowTexture(): THREE.CanvasTexture {
   ctx.strokeStyle = 'rgba(120,200,255,0.7)'
   ctx.lineWidth = 5
   ctx.beginPath(); ctx.arc(140, 440, 300, 0, Math.PI * 2); ctx.stroke()
+  // 舷窗冷凝霜边：四角与上下缘结霜，中心保持通透
+  const frostSeed = (n: number) => {
+    let s = n >>> 0
+    return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 }
+  }
+  const fr = frostSeed(20261218)
+  const corners: Array<[number, number, number]> = [[0, 0, 190], [768, 0, 210], [0, 384, 175], [768, 384, 160]]
+  for (const [cx, cy, rad] of corners) {
+    const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, rad)
+    g.addColorStop(0, 'rgba(226,242,252,0.5)')
+    g.addColorStop(0.35, 'rgba(198,226,244,0.22)')
+    g.addColorStop(1, 'rgba(170,210,235,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 768, 384)
+  }
+  const topFrost = ctx.createLinearGradient(0, 0, 0, 46)
+  topFrost.addColorStop(0, 'rgba(222,240,252,0.3)')
+  topFrost.addColorStop(1, 'rgba(222,240,252,0)')
+  ctx.fillStyle = topFrost
+  ctx.fillRect(0, 0, 768, 46)
+  // 细碎霜晶：沿边缘密集、向内稀疏
+  for (let i = 0; i < 150; i++) {
+    const x = fr() * 768
+    const edgeY = fr() < 0.82 ? (fr() < 0.5 ? fr() * 30 : 384 - fr() * 26) : fr() * 384
+    const edgeX = Math.min(x, 768 - x)
+    if (edgeX > 70 && i > 24) continue
+    const r = 0.5 + fr() * 1.5
+    ctx.fillStyle = `rgba(232,246,255,${0.1 + fr() * 0.28})`
+    ctx.beginPath(); ctx.arc(x, edgeY, r, 0, Math.PI * 2); ctx.fill()
+  }
+  // 冷凝流痕：自上缘垂落的细亮水线
+  for (let i = 0; i < 8; i++) {
+    const x0 = 34 + i * 96 + (fr() - 0.5) * 44
+    const len = 38 + fr() * 92
+    const lg = ctx.createLinearGradient(0, 0, 0, len)
+    lg.addColorStop(0, 'rgba(222,240,252,0.26)')
+    lg.addColorStop(0.7, 'rgba(210,234,248,0.09)')
+    lg.addColorStop(1, 'rgba(210,234,248,0)')
+    ctx.strokeStyle = lg
+    ctx.lineWidth = 1 + fr() * 1.3
+    ctx.beginPath(); ctx.moveTo(x0, 0)
+    ctx.quadraticCurveTo(x0 + (fr() - 0.5) * 16, len * 0.5, x0 + (fr() - 0.5) * 10, len)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(228,245,255,0.22)'
+    ctx.beginPath(); ctx.ellipse(x0 + (fr() - 0.5) * 10, len, 1.6, 2.6, 0, 0, Math.PI * 2); ctx.fill()
+  }
+  // 薄膜脏迹：低对比擦痕与指纹晕，模拟长期驻留后的舷窗油膜
+  for (let i = 0; i < 4; i++) {
+    const sx = 120 + fr() * 520
+    const sy = 90 + fr() * 200
+    const sm = ctx.createRadialGradient(sx, sy, 2, sx, sy, 34 + fr() * 46)
+    sm.addColorStop(0, 'rgba(196,214,224,0.055)')
+    sm.addColorStop(1, 'rgba(196,214,224,0)')
+    ctx.fillStyle = sm
+    ctx.fillRect(sx - 90, sy - 90, 180, 180)
+  }
+  ctx.strokeStyle = 'rgba(204,224,236,0.06)'
+  ctx.lineWidth = 2
+  for (let i = 0; i < 5; i++) {
+    const sx = 90 + fr() * 560
+    const sy = 70 + fr() * 230
+    ctx.beginPath()
+    ctx.arc(sx, sy, 26 + fr() * 30, 0.2 + fr(), 0.9 + fr())
+    ctx.stroke()
+  }
   ctx.fillStyle = 'rgba(210,238,255,0.65)'
   ctx.font = '13px monospace'
   ctx.fillText('LOW ORBIT · UEG ARK', 22, 356)

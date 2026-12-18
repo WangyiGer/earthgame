@@ -254,12 +254,167 @@ const FAR_BELT: BeltBox[] = (() => {
 /** 极坐标 → 世界 XZ（a 为弧度，r 为离岛心距离） */
 const polarXZ = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r]
 
+/** 远景幕墙贴图参数（128×256 程序化立面：窗格 + 层间梁 + 冰霜流痕） */
+type FacadeKind = 'glass' | 'steel' | 'pearl' | 'block'
+
+const FACADE_PRESETS: Record<
+  FacadeKind,
+  { base: string; panes: [string, string, string]; spandrel: string; mullion: string; cols: number; rows: number; lit: number; frost: number }
+> = {
+  glass: {
+    base: '#0e2134',
+    panes: ['#18324a', '#1d3b55', '#22445f'],
+    spandrel: '#091725',
+    mullion: '#0a1724',
+    cols: 8,
+    rows: 20,
+    lit: 0.035,
+    frost: 0.35,
+  },
+  steel: {
+    base: '#12273b',
+    panes: ['#1b3850', '#21425c', '#173247'],
+    spandrel: '#0b1b2b',
+    mullion: '#0c1c2c',
+    cols: 7,
+    rows: 12,
+    lit: 0.03,
+    frost: 0.5,
+  },
+  pearl: {
+    base: '#133049',
+    panes: ['#234560', '#2b536f', '#1b3a53'],
+    spandrel: '#0c2136',
+    mullion: '#10283d',
+    cols: 10,
+    rows: 9,
+    lit: 0.05,
+    frost: 0.25,
+  },
+  block: {
+    base: '#172d41',
+    panes: ['#213d54', '#28485f', '#1c374c'],
+    spandrel: '#0d1e2e',
+    mullion: '#12263a',
+    cols: 6,
+    rows: 7,
+    lit: 0.035,
+    frost: 0.55,
+  },
+}
+
+function facadeRnd(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * 生成一张冰封摩天楼幕墙贴图：暗蓝玻璃窗格 + 层间梁 + 少量应急冷/暖灯 +
+ * 斜向冰霜流痕。贴到远景盒体/球体的标准 UV 上（每面 1 张），远看比纯色积木
+ * 多出窗格节奏与结冰方向性；配色压得很暗，逆光下仍是剪影。
+ */
+function makeFacadeMaterial(kind: FacadeKind, seed: number): THREE.MeshBasicMaterial {
+  const p = FACADE_PRESETS[kind]
+  const W = 128
+  const H = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  const rnd = facadeRnd(seed)
+  if (ctx) {
+    ctx.fillStyle = p.base
+    ctx.fillRect(0, 0, W, H)
+    const cw = W / p.cols
+    const ch = H / p.rows
+    for (let r = 0; r < p.rows; r++) {
+      for (let c = 0; c < p.cols; c++) {
+        const x = c * cw + cw * 0.13
+        const y = r * ch + ch * 0.16
+        const w = cw * 0.74
+        const h = ch * 0.52
+        const roll = rnd()
+        if (roll < p.lit) {
+          // 零星应急灯：冷青为主、暖橙为辅（模拟冰封城市里未熄灭的应急照明）
+          ctx.fillStyle = rnd() < 0.72 ? 'rgba(143,195,220,0.62)' : 'rgba(214,160,99,0.5)'
+        } else {
+          ctx.fillStyle = p.panes[Math.floor(rnd() * p.panes.length)]
+        }
+        ctx.fillRect(x, y, w, h)
+        // 窗内顶部压暗，模拟积雪/阴影
+        ctx.fillStyle = 'rgba(4,12,22,0.28)'
+        ctx.fillRect(x, y, w, h * 0.28)
+      }
+      // 层间梁（深色横带）
+      ctx.fillStyle = p.spandrel
+      ctx.fillRect(0, (r + 1) * ch - ch * 0.27, W, ch * 0.27)
+    }
+    // 竖向窗框
+    ctx.fillStyle = p.mullion
+    for (let c = 0; c <= p.cols; c++) ctx.fillRect(c * cw - 0.6, 0, 1.2, H)
+    // 斜向冰霜流痕：细长半透明白蓝条，方向统一（风从海面吹来）
+    for (let i = 0; i < 9; i++) {
+      const fx = rnd() * W
+      const fy = rnd() * H
+      const len = 26 + rnd() * 64
+      const thick = 2 + rnd() * 7
+      const grad = ctx.createLinearGradient(0, 0, 0, len)
+      grad.addColorStop(0, 'rgba(190,220,238,0)')
+      grad.addColorStop(0.45, `rgba(190,220,238,${0.1 + 0.14 * p.frost})`)
+      grad.addColorStop(1, 'rgba(190,220,238,0)')
+      ctx.save()
+      ctx.translate(fx, fy)
+      ctx.rotate(-0.32)
+      ctx.fillStyle = grad
+      ctx.fillRect(-thick * 0.5, 0, thick, len)
+      ctx.restore()
+    }
+    // 底部结霜/积雪堆积
+    const frostGrad = ctx.createLinearGradient(0, H * 0.72, 0, H)
+    frostGrad.addColorStop(0, 'rgba(200,224,240,0)')
+    frostGrad.addColorStop(1, 'rgba(200,224,240,0.26)')
+    ctx.fillStyle = frostGrad
+    ctx.fillRect(0, H * 0.72, W, H * 0.28)
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.anisotropy = 4
+  return new THREE.MeshBasicMaterial({ map: tex })
+}
+
 /**
  * 冰封上海 / 北京地标群：东方明珠（双球塔）、上海中心（扭转收分塔）、央视大楼（门形环）、
  * 若干倾斜半埋的残楼与雪丘。摆在朝向太阳的冷橙地平线方位（a≈-2.34 rad），
- * 逆光下只留暗色剪影 + 积雪帽；全部 raycast 关闭，吃场景雾自然退远。
+ * 逆光下暗色剪影 + 程序化幕墙（窗格/冰霜流痕）+ 积雪帽；全部 raycast 关闭，吃场景雾自然退远。
  */
-function FrozenCity({ mat, snowMat }: { mat: THREE.Material; snowMat: THREE.Material }) {
+function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
+  // 四套幕墙材质：玻璃塔 / 钢构塔与立柱 / 球体环带 / 低层裙楼与残楼
+  const mats = useMemo(
+    () => ({
+      glass: makeFacadeMaterial('glass', 0x51a7),
+      steel: makeFacadeMaterial('steel', 0x7c13),
+      pearl: makeFacadeMaterial('pearl', 0x2291),
+      block: makeFacadeMaterial('block', 0x9b45),
+    }),
+    [],
+  )
+  useEffect(
+    () => () => {
+      Object.values(mats).forEach((m) => {
+        m.map?.dispose()
+        m.dispose()
+      })
+    },
+    [mats],
+  )
+  const { glass, steel, pearl, block } = mats
   const spots: { a: number; r: number }[] = [
     { a: -2.58, r: 372 }, // 上海中心
     { a: -2.2, r: 386 }, // 东方明珠
@@ -272,22 +427,22 @@ function FrozenCity({ mat, snowMat }: { mat: THREE.Material; snowMat: THREE.Mate
     <group name="port-frozen-city">
       {/* 上海中心（扭转收分）：阶梯基座 + 3 段错位扭转塔身 + 塔冠 */}
       <group position={[polarXZ(spots[0].a, spots[0].r)[0], 0, polarXZ(spots[0].a, spots[0].r)[1]]} rotation={[0, -spots[0].a, 0]}>
-        <mesh position={[0, 4, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 4, 0]} material={glass} raycast={() => null}>
           <boxGeometry args={[18, 8, 15]} />
         </mesh>
         <mesh position={[0, 8.6, 0]} material={snowMat} raycast={() => null}>
           <boxGeometry args={[18.8, 1.2, 15.8]} />
         </mesh>
-        <mesh position={[0, 24, 0]} rotation={[0, 0.12, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 24, 0]} rotation={[0, 0.12, 0]} material={glass} raycast={() => null}>
           <boxGeometry args={[11, 28, 11]} />
         </mesh>
-        <mesh position={[1.4, 48, 0.6]} rotation={[0, 0.26, 0]} material={mat} raycast={() => null}>
+        <mesh position={[1.4, 48, 0.6]} rotation={[0, 0.26, 0]} material={glass} raycast={() => null}>
           <boxGeometry args={[9, 22, 9]} />
         </mesh>
-        <mesh position={[3.2, 67, 1.2]} rotation={[0, 0.4, 0]} material={mat} raycast={() => null}>
+        <mesh position={[3.2, 67, 1.2]} rotation={[0, 0.4, 0]} material={glass} raycast={() => null}>
           <boxGeometry args={[7, 18, 7]} />
         </mesh>
-        <mesh position={[4.6, 79, 1.8]} rotation={[0, 0.52, 0]} material={mat} raycast={() => null}>
+        <mesh position={[4.6, 79, 1.8]} rotation={[0, 0.52, 0]} material={glass} raycast={() => null}>
           <boxGeometry args={[4, 8, 4]} />
         </mesh>
         <mesh position={[4.9, 83.4, 1.9]} rotation={[0, 0.52, 0]} material={snowMat} raycast={() => null}>
@@ -297,53 +452,53 @@ function FrozenCity({ mat, snowMat }: { mat: THREE.Material; snowMat: THREE.Mate
 
       {/* 东方明珠：基座 + 下球 + 立柱 + 上球 + 太空舱 + 天线 */}
       <group position={[polarXZ(spots[1].a, spots[1].r)[0], 0, polarXZ(spots[1].a, spots[1].r)[1]]} rotation={[0, -spots[1].a, 0]}>
-        <mesh position={[0, 3, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 3, 0]} material={steel} raycast={() => null}>
           <boxGeometry args={[15, 6, 15]} />
         </mesh>
         <mesh position={[0, 3.7, 0]} material={snowMat} raycast={() => null}>
           <boxGeometry args={[15.8, 1.1, 15.8]} />
         </mesh>
-        <mesh position={[0, 15, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 15, 0]} material={pearl} raycast={() => null}>
           <sphereGeometry args={[7.2, 14, 10]} />
         </mesh>
-        <mesh position={[0, 26, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 26, 0]} material={steel} raycast={() => null}>
           <cylinderGeometry args={[2.4, 3.2, 18, 10]} />
         </mesh>
         <mesh position={[0, 21.4, 0]} scale={[1, 0.34, 1]} material={snowMat} raycast={() => null}>
           <sphereGeometry args={[4.6, 12, 8]} />
         </mesh>
-        <mesh position={[0, 43, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 43, 0]} material={pearl} raycast={() => null}>
           <sphereGeometry args={[4.8, 12, 10]} />
         </mesh>
         <mesh position={[0, 46.9, 0]} scale={[1, 0.32, 1]} material={snowMat} raycast={() => null}>
           <sphereGeometry args={[4.9, 12, 8]} />
         </mesh>
-        <mesh position={[0, 56, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 56, 0]} material={steel} raycast={() => null}>
           <cylinderGeometry args={[1.3, 1.9, 18, 8]} />
         </mesh>
-        <mesh position={[0, 66, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 66, 0]} material={pearl} raycast={() => null}>
           <sphereGeometry args={[2.3, 10, 8]} />
         </mesh>
-        <mesh position={[0, 76, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 76, 0]} material={steel} raycast={() => null}>
           <cylinderGeometry args={[0.45, 0.9, 18, 6]} />
         </mesh>
       </group>
 
       {/* 央视大楼：两座倾斜塔腿 + 顶部悬臂 + 底座，门形环半埋雪中 */}
       <group position={[polarXZ(spots[2].a, spots[2].r)[0], 0, polarXZ(spots[2].a, spots[2].r)[1]]} rotation={[0, -spots[2].a, 0]}>
-        <mesh position={[0, 4, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 4, 0]} material={block} raycast={() => null}>
           <boxGeometry args={[26, 8, 11]} />
         </mesh>
         <mesh position={[0, 8.6, 0]} material={snowMat} raycast={() => null}>
           <boxGeometry args={[26.8, 1.1, 11.8]} />
         </mesh>
-        <mesh position={[-8, 26, 0]} rotation={[0, 0, 0.12]} material={mat} raycast={() => null}>
+        <mesh position={[-8, 26, 0]} rotation={[0, 0, 0.12]} material={steel} raycast={() => null}>
           <boxGeometry args={[8, 40, 8.5]} />
         </mesh>
-        <mesh position={[8, 26, 0]} rotation={[0, 0, -0.12]} material={mat} raycast={() => null}>
+        <mesh position={[8, 26, 0]} rotation={[0, 0, -0.12]} material={steel} raycast={() => null}>
           <boxGeometry args={[8, 40, 8.5]} />
         </mesh>
-        <mesh position={[0, 48, 0]} material={mat} raycast={() => null}>
+        <mesh position={[0, 48, 0]} material={block} raycast={() => null}>
           <boxGeometry args={[24, 8, 9]} />
         </mesh>
         <mesh position={[0, 52.7, 0]} material={snowMat} raycast={() => null}>
@@ -360,7 +515,7 @@ function FrozenCity({ mat, snowMat }: { mat: THREE.Material; snowMat: THREE.Mate
         const [x, z] = polarXZ(b.a, b.r)
         return (
           <group key={i} position={[x, 0, z]} rotation={[0, -b.a + 0.35, 0]}>
-            <mesh position={[0, b.h * 0.42, 0]} rotation={[0, 0, b.lean]} material={mat} raycast={() => null}>
+            <mesh position={[0, b.h * 0.42, 0]} rotation={[0, 0, b.lean]} material={block} raycast={() => null}>
               <boxGeometry args={[b.w, b.h, b.w * 0.86]} />
             </mesh>
             <mesh position={[b.lean * -b.h * 0.38, b.h * 0.85, 0]} rotation={[0, 0, b.lean]} material={snowMat} raycast={() => null}>
@@ -506,7 +661,7 @@ function FarSkyline() {
   }, [mat, snowMat])
   return (
     <group name="port-far-skyline">
-      <FrozenCity mat={mat} snowMat={snowMat} />
+      <FrozenCity snowMat={snowMat} />
       {/* §304b 剪影群：在 26 个地标剪影周围各撒 4–8 个低矮厂房方块（InstancedMesh，1 draw call），
           让天际线从「孤立的几何贴片」变成一条连续有起伏的工业岸线 */}
       <instancedMesh ref={beltRef} args={[undefined, undefined, FAR_BELT.length]} material={mat} raycast={() => null} frustumCulled={false}>

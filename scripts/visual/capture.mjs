@@ -31,7 +31,7 @@ const opt = (key, fallback) => {
 const BASE = opt('base', 'http://127.0.0.1:5190').replace(/\/$/, '')
 const OUT = path.resolve(ROOT, opt('out', 'screenshots/visual'))
 const QUALITY = Number(opt('quality', '82'))
-const ALL = ['title', 'luna', 'earth', 'ignition', 'elevator', 'port', 'frozen-city', 'station', 'polar']
+const ALL = ['title', 'luna', 'earth', 'ignition', 'elevator', 'elevator-base', 'port', 'frozen-city', 'station', 'polar']
 const picked = args.filter((a) => !a.startsWith('--'))
 const PRESETS = picked.length ? picked : ALL
 const VIEWPORT = { width: 1600, height: 900 }
@@ -247,6 +247,25 @@ const PRESET_FN = {
       return !s.elevatorRide && s.view === 'station'
     }, 90_000, 1000)
     const probe = { rA, rB, arrived }
+    await page.close()
+    return { shots, probe, errors, warnings }
+  },
+
+  async 'elevator-base'(browser) {
+    // 外部低机位逆光构图：气闸基站 + 压雪檐口/冰挂 + 太阳光晕 + 天梯缆索同框
+    const { page, errors, warnings } = await openPage(browser, `${BASE}/?view=port`)
+    await waitGame(page)
+    await sleep(13_000)
+    await page.evaluate(() => {
+      window.__playerTeleport?.(14, 10)
+      window.__playerSetView?.(0.9, 0.26)
+    })
+    await sleep(4500)
+    const shots = [await shot(page, 'elevator-base')]
+    const probe = await page.evaluate(() => ({
+      player: window.__playerPosition ?? null,
+      tether: !!window.__r3scene?.getObjectByName('port-environment'),
+    }))
     await page.close()
     return { shots, probe, errors, warnings }
   },

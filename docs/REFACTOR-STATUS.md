@@ -404,3 +404,11 @@
 - 冰封城市 `src/three/PortEnvironment.tsx`：海堤顶加压雪环（torus 半径 88、y1.45、`#dbe8f2`），东方明珠上下球各加雪帽；新增 `PortFrostPatches`（`InstancedMesh` + 程序化径向灰度 `alphaMap`，6 片 8–11m 软边霜斑，opacity 0.30，y=0.152 避开 UEG 地坪 y≈0.14 的遮挡）；`capture.mjs` 的 `frozen-city` 改传送 `(-60,-56)`、`yaw=0.75`，正面越过压雪海堤看完整天际线。
 - 无头验收：`node scripts/visual/capture.mjs earth frozen-city port` 全部 `errors=0 warnings=0`；`earth-day.jpg` 黑斑变为细小冰蓝灯芯、白斜杠消失，`earth-night.jpg` 灯点与喷流层次保持；`frozen-city.jpg` 上海中心/东方明珠（雪帽）/央视大楼/残楼完整入画、前景为软边薄霜；`port.jpg` 无回退。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 4/5/6 续：幕墙贴图、基站逆光参考机位、舷窗霜边（2026-12-18）
+
+- 冰封城市立面 `src/three/PortEnvironment.tsx`：新增 `FacadeKind`（`glass/steel/pearl/block`）、`FACADE_PRESETS` 与 `facadeRnd(seed)`，`makeFacadeMaterial(kind, seed)` 用 128×256 Canvas 生成暗蓝窗格、层间梁横带、竖窗框、随机应急冷光/暖光窗、9 条斜向冰霜流痕与底部结霜渐变，返回 sRGB `MeshBasicMaterial`（anisotropy 4、ClampToEdge）；`FrozenCity` 改为接收 `snowMat`，内部 `useMemo` 创建四套材质并在卸载时 dispose，按建筑分配（上海中心 5 段=glass；东方明珠基座/立柱/天线=steel、三球=pearl；央视基座/悬臂=block、两腿=steel；三座残楼=block），雪帽仍用 `snowMat`。`frozen-city.jpg` 复核：摩天楼出现窗格/层间梁/少量亮窗/霜痕，不再像纯色积木。
+- 基站逆光参考机位 `scripts/visual/capture.mjs`：新增第 10 个预设 `elevator-base`（`/?view=port` + 传送 `(14,10)` + `yaw=0.9, pitch=0.26`），在气闸楼东南以玩家视角仰拍；`elevator-base.jpg` 复核：气闸楼雪檐/冰挂、白墙暖面、太阳光晕居中、天梯缆索从屋顶直插画面顶端，对应电影「基站+朝阳+天梯」同构图（非独立过场运镜）。
+- 泊位舱舷窗 `src/three/station/StationCabins.tsx`：`makeBerthWindowTexture` 在轨道景上叠加四角/上下缘冷凝霜渐变、150 颗边缘霜晶、8 条自上缘垂落的细水痕与 4 处低对比油膜晕/5 段擦痕弧线；中心与标签区保持通透。
+- 无头验收：`node scripts/visual/capture.mjs elevator-base` 与 `station` 均 `errors=0 warnings=0`（19.4s / 111.2s）；`frozen-city`（上轮已跑）`errors=0`。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
