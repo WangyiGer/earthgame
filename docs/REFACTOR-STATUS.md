@@ -484,3 +484,15 @@
   - 接线：`lunaBaseLod.tsx` 的 `BaseModel` `onFull / onLod` 在 `applyFilmDesaturation` 之前调用（`dustTop=clamp(targetSize*0.18, 2.5, 9)`，并补依赖 `groundY / targetSize`）；`lunaBaseProps.tsx` 的 `LunaModulesCluster` 在 `useMemo` 克隆后调用（`dustTop 2.8`）；`LunaBaseExternal.tsx` 统一再导出。
 - 无头验收：`node scripts/visual/capture.mjs luna` `errors=0 warnings=0`（77.5s），shader 编译无报错；临时探针（`.tmp/luna-dust.mjs`，已删）进入第一人称传送到 `hab-gateway` 旁复核，舱体下半部可见贴地积尘与斑驳暗化，上半部保持干净，窗带/暖光未染色。`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：UEG 墙面结构板缝与成簇掉漆（2026-12-18）
+
+- 问题：UEG 箱体建筑墙面 `makeWallWeatherTexture` 只有整面雨痕 + 稀疏散锈斑，缺结构板缝、缝边渗锈与局部掉漆。
+- 首版返工：最初做了 16 边形大块深色剥落斑 + 强对比竖缝，近看变成「巨型黑斑/粗竖条」。用临时探针（`.tmp/ueg-wall.mjs`，已删）传送到 UEG 指挥楼东墙（`__playerTeleport(-22,-40); __playerSetView(1.57,0.05)`）复核后推倒重来。
+- 最终改法（`src/three/portUegKit.tsx` `makeWallWeatherTexture`，仍 256² 单张乘色贴图）：
+  - 结构缝：3 道竖向压型缝（x=62/128/194，0.15 暗线 + 0.1 高光压条）+ 2 道腰梁（y=96/164）+ 每 14px 一颗 0.12 alpha 铆点，低对比不抢立面；
+  - 缝边渗锈：每道竖缝 4 条窄锈水（宽 0.8–2.6px、长 16–62px、上浓下淡 alpha 0.3→0）、腰梁下沿每道 6 条短锈痕（alpha 0.2）；
+  - 局部掉漆：6 簇成簇细碎漆片（每簇 5–9 片，每片 5–7 边不规则多边形 r 1.2–3.6px，浅色底漆唇边 1.22× + 深褐露底 alpha 0.24–0.40 + 淡底漆晕），簇底 1–2 条细锈水；
+  - 22 颗极淡漆皮起泡点；保留原有檐口压暗 / 34 条流痕 / 20 处锈斑 / 底部霜层与霜晶。
+- 无头验收：探针复核 UEG 指挥楼东墙——浅色墙面可见低对比板缝、细竖锈流与成簇褐斑，不再出现大块黑斑/粗暴条纹；`errors=0`。`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（15.9s / 19.5s）；`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

@@ -49,6 +49,120 @@ function makeWallWeatherTexture(): THREE.CanvasTexture {
     ctx.fillStyle = g
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
   }
+  // 结构板缝 + 缝边渗锈：三道竖向压型缝与两道腰梁（低对比，避免抢立面分格）
+  const seamXs = [62, 128, 194]
+  ctx.fillStyle = 'rgba(62,60,54,0.15)'
+  for (const sx of seamXs) ctx.fillRect(sx - 0.5, 0, 1, 256)
+  ctx.fillStyle = 'rgba(255,255,255,0.1)'
+  for (const sx of seamXs) ctx.fillRect(sx + 0.9, 0, 0.7, 256)
+  for (const sy of [96, 164]) {
+    ctx.fillStyle = 'rgba(62,60,54,0.12)'
+    ctx.fillRect(0, sy - 0.5, 256, 1)
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'
+    ctx.fillRect(0, sy + 0.7, 256, 0.7)
+  }
+  for (const sx of seamXs) {
+    for (let y = 10; y < 250; y += 14) {
+      ctx.fillStyle = 'rgba(64,60,52,0.12)'
+      ctx.beginPath(); ctx.arc(sx, y, 0.6, 0, Math.PI * 2); ctx.fill()
+    }
+    // 沿竖缝向下渗出的锈水：窄而淡，上浓下淡
+    for (let k = 0; k < 4; k++) {
+      const y0 = 20 + rnd() * 166
+      const len = 16 + rnd() * 46
+      const w = 0.8 + rnd() * 1.8
+      const ox = -0.8 + rnd() * 1.6
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + len)
+      g.addColorStop(0, 'rgba(120,72,42,0.3)')
+      g.addColorStop(0.3, 'rgba(126,80,48,0.16)')
+      g.addColorStop(1, 'rgba(126,80,48,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(sx + ox - w / 2, y0, w, len)
+      ctx.fillStyle = 'rgba(106,60,34,0.3)'
+      ctx.beginPath(); ctx.arc(sx + ox, y0 + 0.5, 0.7 + rnd() * 0.7, 0, Math.PI * 2); ctx.fill()
+    }
+  }
+  // 腰梁下沿短锈痕
+  for (const sy of [96, 164]) {
+    for (let k = 0; k < 6; k++) {
+      const x = 8 + rnd() * 240
+      const len = 8 + rnd() * 18
+      const g = ctx.createLinearGradient(0, sy, 0, sy + len)
+      g.addColorStop(0, 'rgba(114,68,40,0.2)')
+      g.addColorStop(1, 'rgba(122,76,44,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(x, sy, 0.6 + rnd() * 1.2, len)
+    }
+  }
+  // 局部掉漆：成簇的细碎漆皮剥落（浅色底漆唇边 + 露出的深色金属面 + 细锈水），不是大块黑斑
+  for (let i = 0; i < 6; i++) {
+    const cx = 18 + rnd() * 220
+    const cy = 88 + rnd() * 92
+    const chips = 5 + Math.floor(rnd() * 5)
+    const spread = 3 + rnd() * 4
+    let bottom = cy
+    // 剥落簇底部的淡色旧漆/底漆晕（把碎漆片粘连成一整块旧斑）
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, spread * 2.1)
+    halo.addColorStop(0, 'rgba(176,162,142,0.2)')
+    halo.addColorStop(0.65, 'rgba(156,140,120,0.11)')
+    halo.addColorStop(1, 'rgba(156,140,120,0)')
+    ctx.fillStyle = halo
+    ctx.fillRect(cx - spread * 2.4, cy - spread * 1.8, spread * 4.8, spread * 3.6)
+    for (let c = 0; c < chips; c++) {
+      const px = cx + (rnd() - 0.5) * spread * 1.8
+      const py = cy + (rnd() - 0.5) * spread * 1.1
+      const r = 1.2 + rnd() * 2.4
+      const n = 5 + Math.floor(rnd() * 3)
+      const pts: [number, number][] = []
+      for (let k = 0; k < n; k++) {
+        const ang = (k / n) * Math.PI * 2 + rnd() * 0.35
+        const rr = r * (0.55 + rnd() * 0.6)
+        pts.push([px + Math.cos(ang) * rr * 1.35, py + Math.sin(ang) * rr * 0.72])
+      }
+      // 浅色底漆边缘（略大于金属露底）
+      ctx.beginPath()
+      pts.forEach(([qx, qy], k) => {
+        const ex = px + (qx - px) * 1.22
+        const ey = py + (qy - py) * 1.22
+        if (k === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey)
+      })
+      ctx.closePath()
+      ctx.fillStyle = `rgba(224,216,200,${0.15 + rnd() * 0.12})`
+      ctx.fill()
+      ctx.beginPath()
+      pts.forEach(([qx, qy], k) => (k === 0 ? ctx.moveTo(qx, qy) : ctx.lineTo(qx, qy)))
+      ctx.closePath()
+      ctx.fillStyle = `rgba(${94 + Math.floor(rnd() * 20)},${72 + Math.floor(rnd() * 16)},${50 + Math.floor(rnd() * 12)},${0.24 + rnd() * 0.16})`
+      ctx.fill()
+      const rim = pts[Math.floor(rnd() * n)]
+      ctx.strokeStyle = 'rgba(72,54,38,0.16)'
+      ctx.lineWidth = 0.5
+      ctx.beginPath(); ctx.moveTo(rim[0], rim[1]); ctx.lineTo(rim[0] + 1.0, rim[1] + 0.5); ctx.stroke()
+      if (py + r > bottom) bottom = py + r
+    }
+    // 掉漆簇底部 1–2 条细锈水
+    const drips = 1 + Math.floor(rnd() * 2)
+    for (let d = 0; d < drips; d++) {
+      const dx = cx + (rnd() - 0.5) * spread * 1.4
+      const y0 = bottom - 1
+      const len = 7 + rnd() * 20
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + len)
+      g.addColorStop(0, 'rgba(120,70,38,0.28)')
+      g.addColorStop(1, 'rgba(126,78,44,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(dx, y0, 0.7 + rnd() * 1.2, len)
+    }
+  }
+  // 零散漆皮起泡点与微小掉漆（很淡）
+  for (let i = 0; i < 22; i++) {
+    const x = 12 + rnd() * 232
+    const y = 70 + rnd() * 120
+    const r = 0.6 + rnd() * 1.5
+    ctx.fillStyle = `rgba(132,112,92,${0.12 + rnd() * 0.14})`
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = 'rgba(248,244,232,0.14)'
+    ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.45, 0, Math.PI * 2); ctx.fill()
+  }
   // 近地结霜：底部冷白霜层 + 霜晶颗粒
   const frost = ctx.createLinearGradient(0, 166, 0, 256)
   frost.addColorStop(0, 'rgba(214,234,248,0)')
