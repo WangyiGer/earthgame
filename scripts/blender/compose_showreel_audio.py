@@ -87,6 +87,52 @@ def noise(seed, n):
     return np.random.default_rng(seed).standard_normal(n)
 
 
+# ---------------------------------------------------------------- shared bus tools（配乐 / 单场景短片音轨共用）
+def reverb_ir(seed, tau=0.62, length=2.6):
+    """合成指数衰减噪声脉冲响应（带限 140–6200 Hz，归一化单位能量）。"""
+    ln = int(length * SR)
+    tt = np.arange(ln) / SR
+    ir = noise(seed, ln) * np.exp(-tt / tau)
+    ir = fft_band(ir, 140, 6200)
+    ir[:int(0.012 * SR)] *= 0.0
+    ir /= np.sqrt(np.sum(ir ** 2))
+    return ir
+
+
+def fft_convolve(x, ir):
+    n = 1 << int(math.ceil(math.log2(len(x) + len(ir) - 1)))
+    return np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(ir, n), n)[:len(x)]
+
+
+def reverb(send_bus, wet_gain=0.30, seed=900):
+    """立体声 FFT 卷积混响（左右去相关 IR）。"""
+    wet = np.zeros_like(send_bus)
+    for ch in range(2):
+        wet[ch] = fft_convolve(send_bus[ch], reverb_ir(seed + ch * 13))
+    return wet * wet_gain
+
+
+def tilt_curve(f):
+    """主总线倾斜 EQ：低频搁架 -4.5 dB、~1.1 kHz 钟形 +2 dB、高频搁架 +3.5 dB。"""
+    low = 10 ** ((-4.5 * 0.5 * (1.0 - np.tanh((f - 72.0) / 26.0))) / 20.0)
+    mid = 10 ** ((2.0 * np.exp(-((np.log2(np.maximum(f, 1.0) / 1100.0)) ** 2) / 1.1)) / 20.0)
+    high = 10 ** ((3.5 * 0.5 * (1.0 + np.tanh((f - 4200.0) / 1100.0))) / 20.0)
+    return low * mid * high
+
+
+def master_eq(mix):
+    """高通 24 Hz + 倾斜 EQ（对任意长度立体声缓冲生效）。"""
+    n = mix.shape[1]
+    f = np.fft.rfftfreq(n, 1.0 / SR)
+    g = tilt_curve(f)
+    hp = f < 24.0
+    g[hp] *= 0.5 * (1.0 + np.tanh((f[hp] - 24.0) / 6.0))
+    out = np.empty_like(mix)
+    for ch in range(2):
+        out[ch] = np.fft.irfft(np.fft.rfft(mix[ch]) * g, n=n)
+    return out
+
+
 # ---------------------------------------------------------------- instruments
 def pad_chord(buf, t0, t1, notes, gain=1.0, attack=1.3, release=1.5):
     """弦垫式 Pad：每个音 2 个微失谐声部 + 少量泛音，立体声展宽。"""
@@ -324,39 +370,10 @@ def build():
     # ---------------------------------------------------------------- bus + reverb
     dry = pad * 1.0 + lead * 1.0 + sfx * 1.0
     wet_send = pad * 0.55 + lead * 1.15 + sfx * 0.75
+    mix = dry + reverb(wet_send, wet_gain=0.30, seed=900)
 
-    def reverb_ir(seed, tau=0.62, length=2.6):
-        ln = int(length * SR)
-        tt = np.arange(ln) / SR
-        ir = noise(seed, ln) * np.exp(-tt / tau)
-        ir = fft_band(ir, 140, 6200)
-        ir[:int(0.012 * SR)] *= 0.0
-        ir /= np.sqrt(np.sum(ir ** 2))
-        return ir
-
-    def fft_convolve(x, ir):
-        n = 1 << int(math.ceil(math.log2(len(x) + len(ir) - 1)))
-        return np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(ir, n), n)[:len(x)]
-
-    wet = np.zeros((2, N))
-    for ch in range(2):
-        ir = reverb_ir(900 + ch * 13)
-        wet[ch] = fft_convolve(wet_send[ch], ir)
-    mix = dry + wet * 0.30
-
-    # 高通 24 Hz 去直流 / 超低频堆积；主总线倾斜 EQ：低频搁架 -4.5 dB、高频搁架 +3.5 dB、中高频存在感 +2 dB
-    def tilt_curve(f):
-        low = 10 ** ((-4.5 * 0.5 * (1.0 - np.tanh((f - 72.0) / 26.0))) / 20.0)
-        mid = 10 ** ((2.0 * np.exp(-((np.log2(np.maximum(f, 1.0) / 1100.0)) ** 2) / 1.1)) / 20.0)
-        high = 10 ** ((3.5 * 0.5 * (1.0 + np.tanh((f - 4200.0) / 1100.0))) / 20.0)
-        return low * mid * high
-
-    for ch in range(2):
-        X = np.fft.rfft(mix[ch])
-        f = np.fft.rfftfreq(N, 1.0 / SR)
-        g = tilt_curve(f)
-        g[f < 24.0] *= 0.5 * (1.0 + np.tanh((f[f < 24.0] - 24.0) / 6.0))
-        mix[ch] = np.fft.irfft(X * g, n=N)
+    # 高通 24 Hz 去直流 / 超低频堆积；主总线倾斜 EQ
+    mix = master_eq(mix)
 
     # 柔和饱和 + 首尾淡入淡出
     mix = np.tanh(mix * 1.15) / 1.15

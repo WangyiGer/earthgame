@@ -891,3 +891,20 @@
 - **成品 `docs/showcase/motion/showreel.mp4`**：23.00 s / 1600×900 / 24 fps，Video H.264 High 2,278 kbps + Audio AAC LC 48 kHz stereo 193 kbps，总 7,125,058 B（7.13 MB）；ffmpeg 解码复核音频 23.00 s、峰值 0.894 无削波、RMS -16.9 dBFS，点火起音段 RMS -11.0 dBFS、尾段 -24.9 dBFS（淡出正常）；抽帧核对新版片头卡 4 胶囊、片尾卡署名行版式无溢出。
 - **范围**：本轮仅动 `scripts/blender/` 与展示馆文档 / `showreel.mp4`，未改 `src/` 运行时代码，前端门禁（build / lint / test / visual）不涉及。清理 `__pycache__` 后提交推送。
 - **剩余差距**：单场景短片（5 条 4 s）本身无音轨（声音只在合辑中）；每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩。
+
+## 建模展示馆 · 阶段 Z：单场景短片专属音轨（5 条 4 s 短片各自带声）（2026-12-19）
+
+> 触发：阶段 Y 交付后用户「继续」。补齐阶段 Y「剩余差距」第一项：让 5 条单场景 4 s 动效短片各自拥有独立音轨（此前只有 23 s 合辑有声音）。
+
+- **共享合成器抽离（`compose_showreel_audio.py`）**：把 `reverb_ir / fft_convolve / reverb / tilt_curve / master_eq` 从 `build()` 内部提升为模块级函数，合辑与单场景短片音轨共用同一套混响与主总线倾斜 EQ（合辑输出复验一致：仍 7,125,058 B / 23.00 s / 双流）。
+- **新增 `scripts/blender/compose_motion_audio.py`（纯 NumPy 合成 + FFmpeg `-c:v copy` 混流，Blender 自带 Python 运行）**：模块加载时把共享模块的 `SR` 对齐 48 kHz、有效长度设为 4.00 s（192,000 采样）；`finish()` 统一走「干声 + 卷积混响（湿 0.26）→ 倾斜 EQ → tanh 软饱和 → 0.28 s 升余弦淡入 / 0.75 s 淡出 → 归一化 → 统一响度 -16.0 dBFS RMS（峰值超 -1 dBFS 用 tanh 软限幅）」，并加 2.8–9.5 kHz 带限噪声空气层（左右去相关，0.014）避免弦垫 + 铃音偏闷。
+  - **01 docking-collar**：B♭maj7(add9) 弦垫（B♭2/F3/B♭3/D4/A4/C5）+ B♭1 踏板 sub；遥测提示音 0.35 / 1.35 / 1.62 / 2.25 s（988 / 1318.5 / 1174.7 Hz）+ 对接伺服气动 0.25–2.85 s（300–1400 Hz 噪声 × 4.2 Hz 颤动）+ 2.55 s A4 铃音。
+  - **02 engine-nozzle**：F(add9) 弦垫轻铺底；0.22 s 点火主轰鸣（boom 92→30 Hz，amp 0.62）+ 1.85 s 二次脉动（amp 0.28）+ 持续咆哮（55–650 Hz 噪声，11 Hz 颤动，0.12 s 起 3.6 s 窗）+ 0.9 / 1.55 / 2.4 / 3.0 s 四次稀疏爆裂（1.5–6.5 kHz）。
+  - **03 he3-cryo-tank**：C(add9) 弦垫 + C2 踏板；工业律动脉冲 0.12 s 起每 0.60 s 一拍至 3.72 s（58 / 52 Hz 交替，左右 ±0.14 交替）+ 2.0–3.3 s 鼓起式低温排放嘶声（1.8–7.2 kHz）+ 0.95 s G5 / 2.35 s D5 轻钟琴。
+  - **04 habitat-module**：Dm 弦垫 + D1 踏板；温暖钟琴 D5–A4–F5–C5–D5（0.38 / 1.05 / 1.60 / 2.25 / 2.80 s，非谐泛音、decay 1.9）+ 587.3 Hz 舷窗呼吸音（0.55 Hz 颤）。
+  - **05 nav-beacon**：Dm 弦垫 + D1 踏板；声呐 ping × 3（0.20 / 1.20 / 2.20 s，D6 1174.7 Hz + 双回波）+ 1.0–4.0 s 噪声（0.7–5.2 kHz）+ 220→440 Hz riser + 3.05 s D6 铃音。
+- **混流**：`mux()` 用 `ffmpeg -i src.mp4 -i score.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -ar 48000 -ac 2 -shortest -movflags +faststart`，先写 `.tmp/showcase/motion-audio/<id>_mux.mp4` 再 `os.replace`；由于 Blender Python 无 `imageio_ffmpeg`，`ffmpeg_exe()` 增加三级回退（import → sandbox_runtime / 常见 Python 安装路径下 glob `imageio_ffmpeg/binaries/ffmpeg*.exe` → PATH）。
+- **实测（ffmpeg 解码复核）**：5 条均 4.000 s；视频流与混流前一致（`-c:v copy`，码率 3184 / 3561 / 2733 / 3174 / 2951 kbps，1600×900 · 24 fps）；音频 AAC LC 48 kHz 立体声 190 kbps；WAV 峰值 0.665–0.734、RMS -16.0 dBFS（引擎 tanh 软限幅后 -16.6 dBFS）；频谱能量分布（20–150 / 150–1k / 1–4k / 4–16k Hz）：01 -4.1/-2.5/-13.2/-24.8、02 -1.0/-7.0/-30.2/-28.6、03 -2.7/-3.6/-16.2/-20.0、04 -6.6/-1.3/-14.5/-29.2、05 -4.7/-8.2/-2.9/-25.5 dB。混流后体积 1.69 / 1.88 / 1.47 / 1.69 / 1.58 MB（原 1.59 / 1.78 / 1.37 / 1.59 / 1.48 MB）。
+- **合辑兼容性**：`compose_showreel.py` 只用各短片 `[i:v]` 视频流并追加独立 23 s 配乐；用带音轨短片重跑 `compose_showreel.py` 验证通过（7,125,058 B、23.00 s、视频 2278 kbps + 音频 AAC 193 kbps 不变）。
+- **范围**：本轮只改 `scripts/blender/`（音频脚本）、`docs/showcase/motion/` 5 条短片与展示馆文档，未改 `src/` 运行时代码。清理 `__pycache__` 后提交推送。
+- **剩余差距**：每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；展示馆 UI 尚无内嵌视频播放器（短片目前只在 docs/ 与交付卡片中播放）。

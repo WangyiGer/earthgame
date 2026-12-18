@@ -114,11 +114,11 @@ anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender �
 
 | 文件 | 场景 | 镜头与动效 | 规格 |
 | --- | --- | --- | --- |
-| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.59 MB |
-| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；湍流尾焰：内芯高频抖动 + 4D 演化、外焰 3 次脉动、点光同步；远景地球自转 | 1600×900 · 24 fps · 4.0 s · 1.78 MB |
-| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁；天空地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.37 MB |
-| `motion/habitat-module.mp4` | 04 月面常驻基地 | 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.59 MB |
-| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · 1.48 MB |
+| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.69 MB |
+| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；湍流尾焰：内芯高频抖动 + 4D 演化、外焰 3 次脉动、点光同步；远景地球自转 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.88 MB |
+| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁；天空地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.47 MB |
+| `motion/habitat-module.mp4` | 04 月面常驻基地 | 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.69 MB |
+| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.58 MB |
 
 ```powershell
 # 动效短片（默认输出 .tmp/showcase/motion/<id>.mp4；体积场景约 6.5 s/帧、其余约 2–3 s/帧，RTX 5060 Laptop OptiX）
@@ -189,4 +189,32 @@ python scripts/blender/compose_showreel.py
 
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe" scripts/blender/compose_showreel_audio.py --out .tmp/showcase/showreel/score.wav
+```
+
+### 单场景短片专属音轨（阶段 Z · `compose_motion_audio.py`）
+
+`scripts/blender/compose_motion_audio.py` 复用 `compose_showreel_audio.py` 的合成器与母带链（Pad / 铃音 / whoosh /
+boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数），为 5 条 4.00 s 单场景短片各合成一条**独立音轨**并以
+`-c:v copy` + AAC 192 kbps 混入 `docs/showcase/motion/<id>.mp4`（视频流零重编码，画面不变）；每条音轨 48 kHz 立体声 16-bit，
+自带 0.28 s 淡入 / 0.75 s 淡出，响度统一到 -16.0 dBFS RMS（点火高峰用 tanh 软限幅收在 -1 dBFS 内）。
+
+| 短片 | 和声底 | 场景音效（与画面对应） | 混流后体积 |
+| --- | --- | --- | --- |
+| 01 docking-collar | B♭maj7(add9) 弦垫 + B♭1 踏板 sub | 遥测提示音（0.35 / 1.35 / 1.62 / 2.25 s，988 / 1318 / 1175 Hz）+ 对接伺服气动 0.25–2.85 s + 尾段 A4 铃音 | 1.69 MB |
+| 02 engine-nozzle | F(add9) 弦垫（轻铺底） | 0.22 s 点火主轰鸣（92→30 Hz）+ 1.85 s 二次脉动 + 持续低频咆哮（55–650 Hz，11 Hz 颤动）+ 4 次稀疏爆裂 | 1.88 MB |
+| 03 he3-cryo-tank | C(add9) 弦垫 + C2 sub | 58 / 52 Hz 交替的工业律动（0.12 s 起每 0.60 s 一拍，左右交替）+ 2.0–3.3 s 低温排放嘶声 + G5 / D5 轻钟琴 | 1.47 MB |
+| 04 habitat-module | Dm 弦垫 + D1 sub | 温暖钟琴旋律 D5–A4–F5–C5–D5（0.38 / 1.05 / 1.60 / 2.25 / 2.80 s）+ 微弱 D5 呼吸音 | 1.69 MB |
+| 05 nav-beacon | Dm 弦垫 + D1 sub | 声呐 ping × 3（0.20 / 1.20 / 2.20 s，各带双回波）+ 1.0–4.0 s 噪声 / 220→440 Hz riser + 尾段 D6 铃音 | 1.58 MB |
+
+- 空气感：2.8–9.5 kHz 带限噪声薄层（左右去相关），避免弦垫 + 铃音偏闷；混响湿声 0.26（较合辑 0.30 略干，适配 4 s 短时长）。
+- 实测（ffmpeg 解码 AAC 后复核）：5 条均 4.000 s，视频 1600×900 · 24 fps（码率与原片一致，`-c:v copy`），音频 AAC LC 48 kHz 立体声 190 kbps；
+  峰值 0.665–0.734 无削波，RMS -16.0 dBFS（引擎 -16.6 dBFS）；频谱能量分布（低 / 中 / 高 / 空气，20–150 / 150–1k / 1–4k / 4–16k Hz）：
+  01 -4.1 / -2.5 / -13.2 / -24.8；02 -1.0 / -7.0 / -30.2 / -28.6；03 -2.7 / -3.6 / -16.2 / -20.0；04 -6.6 / -1.3 / -14.5 / -29.2；05 -4.7 / -8.2 / -2.9 / -25.5 dB。
+- 合辑短片 `showreel.mp4` 的配乐不变（混流时只取各短片的 `[i:v]` 视频流）；用带音轨的短片重建 `showreel.mp4` 验证通过（仍 7,125,058 B / 23.00 s / 双流）。
+- 用法：
+
+```powershell
+# 合成 5 条 WAV（.tmp/showcase/motion-audio/<id>.wav）并混入 docs/showcase/motion/<id>.mp4
+& "C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe" scripts/blender/compose_motion_audio.py --mux
+# 只处理指定场景：--mux --only docking-collar,engine-nozzle
 ```
