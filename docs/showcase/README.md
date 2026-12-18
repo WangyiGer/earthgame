@@ -149,15 +149,44 @@ anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender �
 
 | 文件 | 内容 | 规格 |
 | --- | --- | --- |
-| `motion/showreel.mp4` | 片头卡 + 5 场景（章节字幕叠加层）+ 片尾卡，首尾 0.5 s 黑场淡入淡出 | 1600×900 · 24 fps · 23.00 s · H.264 High · 6.57 MB |
+| `motion/showreel.mp4` | 片头卡 + 5 场景（章节字幕叠加层）+ 片尾卡，首尾 0.5 s 黑场淡入淡出；含程序化配乐 + 音效 | 1600×900 · 24 fps · 23.00 s · H.264 High + AAC 192k 立体声 · 7.13 MB |
 
 - 每个场景在进入 `xfade` 前先叠一张 Pillow 生成的 RGBA 字幕层：顶部左「BLENDER ATELIER · 场景展示
   SCENE 0N / 05」胶囊、顶部右「展品 0N · 名称 · TRIS TRIS」徽标、底部左英文场景代号（主色）/ 主色分隔线 /
   58px 中文标题 / 说明 2 行、右下淡序号，并带与场景展示卡同款的顶部 / 底部分区渐变压暗与角落取景框。
 - FFmpeg 滤镜图：5 路 `overlay`（字幕层）+ 6 路 `xfade=transition=fade:duration=0.5`（offset 按累计输出时长递推：
   2.5 / 6.0 / 9.5 / 13.0 / 16.5 / 20.0），编码 `libx264 -preset medium -crf 17 -pix_fmt yuv420p -movflags +faststart`。
+- 配乐 + 音效（阶段 Y）：`scripts/blender/compose_showreel_audio.py` 纯 NumPy 程序化合成 48 kHz 立体声 16-bit WAV
+  （`.tmp/showcase/showreel/score.wav`，23.00 s，峰值 -1 dBFS，整体 RMS ≈ -16.9 dBFS），`compose_showreel.py` 自动
+  寻找带 NumPy 的解释器（优先 Blender 5.3 自带 Python）合成后以 AAC 192 kbps 混入。详见下方「声音设计」小节。
 
 ```powershell
-# 生成合辑短片（需先渲好 5 条 docs/showcase/motion/<id>.mp4；片头 / 片尾 / 字幕层中间产物在 .tmp/showcase/showreel/）
+# 生成合辑短片（需先渲好 5 条 docs/showcase/motion/<id>.mp4；片头 / 片尾 / 字幕层 / 配乐中间产物在 .tmp/showcase/showreel/）
 python scripts/blender/compose_showreel.py
+```
+
+### 声音设计（阶段 Y · `compose_showreel_audio.py`）
+
+纯 NumPy 加法 / 噪声 / FFT 合成，不依赖任何采样素材，时间轴与 `compose_showreel.py` 的 23.00 s 剪辑严格对齐：
+
+| 时间 | 场景 / 段落 | 音乐与音效 |
+| --- | --- | --- |
+| 0.0–3.0 s | 片头卡 | Dm(add9) 弦垫铺底 + 铃声琶音（D5→F5→A5→D6→A5）+ 反向噪声上扫 + D 踏板 sub |
+| 3.0–6.5 s | 01 轨道港对接 | 交叉淡入 B♭maj7(add9)；遥测提示音（988 / 1318 Hz 短 blip）+ 对接气动气流；2.75 s 处 whoosh |
+| 6.5–10.0 s | 02 试车台点火 | 交叉淡入 F(add9)；**6.55 s 点火轰鸣**（88→31 Hz 指数下扫 sub + 46–190 Hz 噪声轰鸣 + 爆裂声 + 混响），8.15 s 二次脉动；6.25 / 9.75 s 处 whoosh |
+| 10.0–13.5 s | 03 采掘基地 | 交叉淡入 C(add9)；58 / 52 Hz 交替的工业低频律动脉冲（0.6 s 一拍，左右轻微交替）+ 气阀噪声 |
+| 13.5–17.0 s | 04 常驻基地 | 交叉淡入 Dm；温暖钟琴旋律（D5–A4–F5–C5–D5 非谐泛音铃音）；13.25 / 16.75 s 处 whoosh |
+| 17.0–20.5 s | 05 夜航引导 | 声呐信标 ping × 3（17.15 / 18.15 / 19.15 s，D6 = 1174.7 Hz，各带 +0.30 s / +0.60 s 双回波）；噪声 + 220→440 Hz 音高上扫 riser 制造张力；20.25 s 处 whoosh |
+| 20.5–23.0 s | 片尾卡 | 解决和弦 Dsus2（D–A–D–E–A–D + 高音 D6）+ 轻量收束 boom + 铃音琶音（D5→A5→D6→A5→D5）；22.15 s 起 0.85 s 余弦淡出 |
+
+- 和弦进行：Dm(add9) → B♭maj7(add9) → F(add9) → C(add9) → Dm → Dsus2，每段窗口重叠 1.4 s，升余弦 attack / release 交叉淡化，
+  各音双声部 ±0.22% 微失谐 + 慢速颤音展宽；D 踏板 sub（36.7 / 73.4 / 110 / 146.8 Hz）慢呼吸；2.6–9.5 kHz 带限噪声薄层做空气感。
+- 总线：合成指数衰减噪声脉冲响应（2.6 s，Gaussian 噪声 × e^-t/0.62，140–6200 Hz）做 FFT 卷积混响（Pad 55% / 旋律 115% / SFX 75%），
+  湿声混入 30%；主总线倾斜 EQ（<72 Hz 搁架 -4.5 dB、~1.1 kHz 钟形 +2 dB、>4.2 kHz 搁架 +3.5 dB）+ tanh 软饱和 + 归一化到 -1 dBFS。
+- 实测（ffmpeg 解码 AAC 后复核）：23.00 s、48 kHz 立体声 193 kbps，峰值 0.894 无削波，RMS -16.9 dBFS；分段 RMS 片头 -14.8 /
+  01 -17.9 / 02 -15.7（点火峰值 0.89）/ 03 -20.1 / 04 -17.7 / 05 -17.1 / 片尾 -15.9 dBFS，响度曲线「片头—点火最高峰—中段平缓—片尾回声收束」。
+- 单独运行（需带 NumPy 的 Python，推荐 Blender 自带）：
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe" scripts/blender/compose_showreel_audio.py --out .tmp/showcase/showreel/score.wav
 ```

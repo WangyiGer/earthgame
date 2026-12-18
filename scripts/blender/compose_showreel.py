@@ -5,10 +5,12 @@
   docs/showcase/motion/<id>.mp4    5 条 4 s 单场景动效短片（render_gallery_scenes.py --anim）
   src/three/gallery-assets.ts      展品元数据（单一事实源）
 输出：
-  docs/showcase/motion/showreel.mp4  1600×900 · 24 fps · H.264 · 约 23 s（片头卡 + 5 场景 + 片尾卡，
-                                     0.5 s xfade 交叉淡入淡出，每场景叠加章节 / 标题 / 说明字幕层）
+  docs/showcase/motion/showreel.mp4  1600×900 · 24 fps · H.264 + AAC 立体声 · 约 23 s（片头卡 + 5 场景 + 片尾卡，
+                                     0.5 s xfade 交叉淡入淡出，每场景叠加章节 / 标题 / 说明字幕层；
+                                     配乐 + 音效由 compose_showreel_audio.py 纯 NumPy 程序化合成后混流）
 
 用法：python scripts/blender/compose_showreel.py
+      （配乐合成需要 numpy：脚本会自动寻找带 numpy 的解释器，优先 Blender 5.3 自带 Python）
 """
 import os
 import random
@@ -123,7 +125,7 @@ def make_title_card(total_tris):
 
     # 底部标签胶囊
     f_chip = CS.font(CS.F_REG, 19)
-    chips = ['贴图级 PBR 展品', '真体积尾焰 / 光柱 · 4D 湍流', '地球自转 · 云层漂移', '景深跟焦']
+    chips = ['贴图级 PBR 展品', '真体积尾焰 / 光柱 · 4D 湍流', '地球自转 · 云层漂移', '景深跟焦 · 配乐音效']
     widths = [d.textlength(c, font=f_chip) + 40 for c in chips]
     gap = 16
     total = sum(widths) + gap * (len(chips) - 1)
@@ -188,7 +190,7 @@ def make_outro_card(total_tris, total_maps):
         d.text((106, 600 + i * 40), ln, font=f_p, fill=(204, 216, 230, 240))
 
     f_foot = CS.font(CS.F_REG, 17)
-    d.text((106, 804), 'RENDER: Blender 5.3 无头 Cycles (OptiX GPU)  ·  COMPOSE: Pillow + FFmpeg  ·  2026.12',
+    d.text((106, 804), 'RENDER: Blender 5.3 无头 Cycles (OptiX GPU)  ·  COMPOSE: Pillow + FFmpeg  ·  SCORE: NumPy 程序化合成  ·  2026.12',
            font=f_foot, fill=(128, 148, 168, 220))
     return img.convert('RGB')
 
@@ -266,6 +268,42 @@ def ffmpeg_exe():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+def find_numpy_python():
+    """找一个能 import numpy 的解释器来跑配乐合成：环境变量 → 当前解释器 → Blender 自带 Python。"""
+    import glob
+    cands = [os.environ.get('SHOWREEL_NUMPY_PY'), sys.executable]
+    cands += sorted(glob.glob('C:/Program Files/Blender Foundation/Blender 5.*/*/python/bin/python.exe'), reverse=True)
+    for py in cands:
+        if not py or not os.path.exists(py):
+            continue
+        try:
+            r = subprocess.run([py, '-c', 'import numpy'], capture_output=True, timeout=30)
+            if r.returncode == 0:
+                return py
+        except Exception:
+            continue
+    return None
+
+
+def build_score(wav_path):
+    """调用 compose_showreel_audio.py 生成 23.00 s 立体声配乐 WAV；返回 wav 路径或 None。"""
+    py = find_numpy_python()
+    if not py:
+        print('[showreel] WARN: 未找到带 numpy 的 Python，跳过配乐（输出无声版）')
+        return None
+    script = os.path.join(HERE, 'compose_showreel_audio.py')
+    r = subprocess.run([py, script, '--out', wav_path], capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
+    if r.returncode != 0 or not os.path.exists(wav_path):
+        print(r.stdout[-600:])
+        print(r.stderr[-1200:])
+        print('[showreel] WARN: 配乐合成失败，跳过音轨')
+        return None
+    for ln in (r.stdout or '').splitlines():
+        print(ln)
+    return wav_path
+
+
 def build_showreel(overlays):
     os.makedirs(WORK, exist_ok=True)
     title_png = os.path.join(WORK, 'title.png')
@@ -318,10 +356,19 @@ def build_showreel(overlays):
         cur_label = out_lab
     total_dur = cur_dur
 
-    args += ['-filter_complex', ';'.join(fc), '-map', '[vout]', '-r', str(FPS),
+    # 配乐（输入索引 12，追加在 5 张字幕层之后）
+    score_wav = build_score(os.path.join(WORK, 'score.wav'))
+    if score_wav:
+        args += ['-i', score_wav]
+
+    args += ['-filter_complex', ';'.join(fc), '-map', '[vout]']
+    if score_wav:
+        args += ['-map', '12:a', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2']
+    args += ['-r', str(FPS),
              '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p',
              '-movflags', '+faststart', '-t', '%.2f' % total_dur, OUT]
-    print('[showreel] ffmpeg filter_complex: %d nodes, target %.2f s' % (len(fc), total_dur))
+    print('[showreel] ffmpeg filter_complex: %d nodes, target %.2f s, audio: %s'
+          % (len(fc), total_dur, 'AAC 192k stereo' if score_wav else 'none'))
     proc = subprocess.run(args, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if proc.returncode not in (0, 1) or not os.path.exists(OUT):
         print(proc.stderr[-1200:])

@@ -877,3 +877,17 @@
   - FFmpeg 滤镜图 23 个节点：`overlay`（5 路字幕，`shortest=1`）+ `xfade` 链，统一 `fps=24,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS`；编码 `libx264 -preset medium -crf 17 -pix_fmt yuv420p -movflags +faststart`。抽帧核对 1.2 s 片头卡、4.0 s SCENE 01 字幕、14.6 s SCENE 04 字幕、22.5 s 片尾卡，版式与字幕均无溢出 / 遮挡。
 - **复核**：ffmpeg 逐条校验 6 条视频的时长 / 分辨率 / 帧率 / 码率；日志 5 条 `rendered motion` + `DONE`、无 Traceback；未改游戏运行时代码（`src/` 零改动），`docs/showcase/README.md` 追加地球自转 / 云层 / 景深参数说明与「合辑短片 showreel.mp4」小节并更新动效表。清理 `__pycache__` 后提交推送。
 - **剩余差距**：合辑短片为无声（无配乐 / 音效）；每个场景仍是单一机位缓动（未做同场景多机位切换）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩。
+
+## 建模展示馆 · 阶段 Y：合辑短片声音设计——纯 NumPy 程序化配乐 + 音效（2026-12-19）
+
+> 触发：阶段 X 交付后用户「继续」。补齐阶段 X「剩余差距」第一项：为 23 s 合辑短片加入原创配乐与场景同步音效（不引入任何外部采样 / 版权素材）。
+
+- **新增 `scripts/blender/compose_showreel_audio.py`（纯 NumPy 2.3 + 标准库 wave，Blender 5.3 自带 Python 运行，约 7 s 产出 4.21 MB WAV）**：48 kHz 立体声 16-bit，23.00 s，时间轴与 `compose_showreel.py` 的 xfade 剪辑严格对齐（xfade offset 2.5 / 6.0 / 9.5 / 13.0 / 16.5 / 20.0）。
+  - **配乐**：D 小调太空感和弦进行 Dm(add9) → B♭maj7(add9) → F(add9) → C(add9) → Dm → Dsus2，每段窗口重叠 1.4 s、升余弦 attack/release 交叉淡化；每个和弦音 2 个 ±0.22% 微失谐声部 + 慢速颤音 + 8 次以内泛音（1/h^1.9）并立体声展宽；D 踏板 sub（36.7 / 73.4 / 110 / 146.8 Hz）慢呼吸；2.6–9.5 kHz 带限噪声薄层左右去相关做空气感。
+  - **场景同步音效**：片头铃声琶音（D5→F5→A5→D6→A5）+ 反向噪声上扫；6 处转场 whoosh（低 / 高频噪声段错峰 + 52–107 Hz sub 下扫，2.5 / 6.0 / 9.5 / 13.0 / 16.5 / 20.0 s 中点）；01 轨道港遥测 blip（988 / 1318 Hz）+ 对接气流；**6.55 s 点火轰鸣**（88→31 Hz 指数下扫 sub + 46–190 Hz 噪声轰鸣 + 1.4–6.5 kHz 爆裂声 + 3.1 Hz 颤动）与 8.15 s 二次脉动；03 采掘工业律动（58 / 52 Hz 交替 0.6 s 一拍 + 气阀噪声，左右交替）；04 常驻基地温暖钟琴（非谐泛音铃音 D5–A4–F5–C5–D5）；05 声呐信标 ping × 3（D6 = 1174.7 Hz，各带 +0.30 s / +0.60 s 回波）+ 噪声 / 220→440 Hz 音高 riser 张力上扫；片尾 20.28 s 收束 boom + Dsus2 解决和弦 + 铃音琶音。
+  - **空间与母带**：合成 2.6 s 指数衰减噪声脉冲响应（140–6200 Hz，左右去相关）做 FFT 卷积混响（Pad 55% / 旋律 115% / SFX 75%，湿声 30%）；高通 24 Hz + 主总线倾斜 EQ（<72 Hz 搁架 -4.5 dB、~1.1 kHz 钟形 +2 dB、>4.2 kHz 搁架 +3.5 dB，修正初版低频占比过高的问题：20–60 Hz 能量占比 -3.2 dB → -6.9 dB，3–8 kHz 占比 -29.5 → -24.4 dB）+ tanh 软饱和 + 归一化 -1 dBFS（峰值 0.891）+ 0.45 s 淡入 / 0.85 s 淡出。
+  - **分段 RMS 校验**（脚本内置输出）：片头 -14.8 / 01 -17.9 / 02 -15.7（峰值 0.89）/ 03 -20.1 / 04 -17.7 / 05 -17.1 / 片尾 -15.9 dBFS；整体 RMS -16.9 dBFS，L/R 相关 0.806。
+- **`compose_showreel.py` 接线**：新增 `find_numpy_python()`（环境变量 SHOWREEL_NUMPY_PY → 当前解释器 → Blender 自带 Python）与 `build_score()`（调音频脚本写 `.tmp/showcase/showreel/score.wav`，失败则警告并回退无声版）；ffmpeg 输入 12 为 WAV，`-map 12:a -c:a aac -b:a 192k -ar 48000 -ac 2` 混流。片头卡第 4 枚胶囊改为「景深跟焦 · 配乐音效」，片尾署名行加「SCORE: NumPy 程序化合成」。
+- **成品 `docs/showcase/motion/showreel.mp4`**：23.00 s / 1600×900 / 24 fps，Video H.264 High 2,278 kbps + Audio AAC LC 48 kHz stereo 193 kbps，总 7,125,058 B（7.13 MB）；ffmpeg 解码复核音频 23.00 s、峰值 0.894 无削波、RMS -16.9 dBFS，点火起音段 RMS -11.0 dBFS、尾段 -24.9 dBFS（淡出正常）；抽帧核对新版片头卡 4 胶囊、片尾卡署名行版式无溢出。
+- **范围**：本轮仅动 `scripts/blender/` 与展示馆文档 / `showreel.mp4`，未改 `src/` 运行时代码，前端门禁（build / lint / test / visual）不涉及。清理 `__pycache__` 后提交推送。
+- **剩余差距**：单场景短片（5 条 4 s）本身无音轨（声音只在合辑中）；每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩。
