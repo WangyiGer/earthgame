@@ -523,3 +523,13 @@
 - GLB 建筑（`src/three/PortArk.tsx`）：改用 `getGlbWeatherMaps()`，克隆 PRT 材质时同步挂 `map/bumpMap/roughnessMap`（`bumpScale 0.036`），三张图同 `repeat 0.68`、共享缓存不按建筑复制；窗带/发光/透明材质跳过规则不变。
 - 验收：`npx tsc -b` 0 错；`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（16.0s / 19.1s）；人工 Read 两张截图：UEG 浅色墙面与 GLB 机库/气闸楼在斜光下能读出原有板缝/掉漆/雨痕，无塑料高光或噪声异常，HUD 无遮挡。
 - 门禁：`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 更新 14 张、`npm run visual:diff` 14/14 通过。
+
+## 电影画面还原 · 阶段 B：冰封城市近景街区 FrozenDistrict + frozen-street 预设（2026-12-18）
+
+- 新增文件 `src/three/FrozenDistrict.tsx`：在港区东南侧翼（极角 0.78 rad、半径 66m 的切向街道，中心约 `(46.92, 46.42)`，组旋转 `-0.78`）搭出可步行冰封街区；全部在岛内半径 ~81m 内，不遮 `frozen-city` 西南机位天际线，也不改既有建筑/交互点/出生点。
+- 街道构成：两侧 8 栋 2–5 层残楼（3 套 512² 程序化冰封立面贴图：4×5 窗格、破损/结霜窗、暖/冷应急亮窗、窗台积雪、板缝、近地霜层；3D 腰线+腰线残雪、檐口/雨棚垂冰、店面卷帘门/招牌/落水管、屋顶压雪/设备箱/残破广告牌或外露钢筋）；冰封车行道贴图（车辙湿沟、结冰亮边、冰面反光斑、裂缝、掉漆中央虚线、路缘雪泥）；5 辆街边冻车（3 轿车+1 厢车+红色公交，带雪顶/车窗/轮组）+ 高架桥面 2 辆；6 盏街灯（暖光面片+2 盏点光源+1 盏街心冷色补光）、零星冷暖亮窗面片、过街线缆、防撞桩/护栏；远端正跨冰封高架（桥面板/4 桥墩/护栏/雪带/2 辆冻车）；InstancedMesh 雪堆 40+ 处。
+- 性能：静态物件按材质用 `mergedBoxes` 合并为 15 个几何（facadeA/B/C、concrete、steel、dark、snow、ice、white、red、olive、glass、glowWarm、glowCyan、glowRed），加路面与 InstancedMesh 雪堆共 17 个 mesh；楼体与 5 辆街边车注册 13 个 OBB 碰撞（`frozen-district:*`，世界坐标随 origin 平移，卸载注销）。
+- 挂载：`EarthPortIsland.tsx` 仅在 `full`（`?view=port`）时渲染 `<FrozenDistrict origin={origin} />`；地球宏观场景不挂载。`scripts/visual/capture.mjs` 新增 `frozen-street` 预设（`?view=port` → 等待 12s → 传送街口 `(61.83, 31.91)`、`__playerSetView(2.3616, 0.015)` → 5s 后截图），加入 `ALL`（11 预设）。
+- 验收：`node scripts/visual/capture.mjs port elevator-base frozen-street frozen-city` 均 `errors=0 warnings=0`（15.5s / 19.2s / 18.8s / 18.2s）；`frozen-street` probe `{district:true, meshes:17, colliders:13}`；人工 Read 预览确认街景有纵深、两侧残楼亮窗与暖光街灯、车辙/冰面纹理、雪堆、远端红色公交与高架，HUD 未遮主体；`frozen-city` 在改动前后对比旧 14 张基线 dHash 距离 0，确认未破坏原构图。
+- 试错：初版 `glowRed` 桶为空导致 `mergedBoxes([])` 在 `mergeGeometries` 读取 `index` 报错（改用非空判断守卫并补广告牌顶红色障碍灯）；初版立面反光/环境过暗（提亮墙底色、给立面加 `emissiveMap` 自发光 0.42、提高街灯点光源到 58 并加冷补光、缩小街心雪堆并新增冰封车行道贴图后层次可读）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张哈希、`npm run visual:diff` 15/15 通过；`docs/视觉还原基线.md` 已同步预设表/已知差距 5。

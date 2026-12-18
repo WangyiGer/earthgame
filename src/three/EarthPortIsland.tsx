@@ -16,6 +16,7 @@ import EarthPortStreets from './earth/EarthPortStreets'
 import type { OBB } from '../game/physics'
 import { BuildingNode } from './portIslandBuildings'
 import { PortGroundLayer } from './portIslandGround'
+import FrozenDistrict from './FrozenDistrict'
 import { PORT_FUNCTIONAL_BUILDINGS, SHOW_PORT_STATIC_BUILDINGS, getApronTex } from './portIslandKit'
 
 /**
@@ -149,6 +150,8 @@ export default function EarthPortIsland({
 
       {/* UEG 地球基地核心区：地球宏观场景不渲染（§275）；§304 起 `?view=port` 完整港区恢复 */}
       {(full || SHOW_PORT_STATIC_BUILDINGS) && <PortUegBase origin={origin} />}
+      {/* 冰封城市近景街区（东南侧翼，可步行带碰撞；`?view=port` 完整港区才挂） */}
+      {full && <FrozenDistrict origin={origin} />}
     </group>
   )
 }

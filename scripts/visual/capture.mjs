@@ -7,7 +7,7 @@
  *   node scripts/visual/capture.mjs title earth polar  # 只跑指定预设
  *   node scripts/visual/capture.mjs --out=screenshots/visual --base=http://127.0.0.1:5190
  *
- * 预设：title / luna / earth / ignition / elevator / port / frozen-city / station / polar
+ * 预设：title / luna / earth / ignition / elevator / elevator-base / port / frozen-city / frozen-street / station / polar
  *
  * 约束（与 AGENTS.md / 用户偏好一致）：
  *   · 只用 Playwright 无头系统 Edge（msedge）+ SwiftShader，不弹窗、不抢屏幕；
@@ -31,7 +31,7 @@ const opt = (key, fallback) => {
 const BASE = opt('base', 'http://127.0.0.1:5190').replace(/\/$/, '')
 const OUT = path.resolve(ROOT, opt('out', 'screenshots/visual'))
 const QUALITY = Number(opt('quality', '82'))
-const ALL = ['title', 'luna', 'earth', 'ignition', 'elevator', 'elevator-base', 'port', 'frozen-city', 'station', 'polar']
+const ALL = ['title', 'luna', 'earth', 'ignition', 'elevator', 'elevator-base', 'port', 'frozen-city', 'frozen-street', 'station', 'polar']
 const picked = args.filter((a) => !a.startsWith('--'))
 const PRESETS = picked.length ? picked : ALL
 const VIEWPORT = { width: 1600, height: 900 }
@@ -301,6 +301,36 @@ const PRESET_FN = {
     })
     await sleep(5000)
     const shots = [await shot(page, 'frozen-city')]
+    await page.close()
+    return { shots, probe, errors, warnings }
+  },
+
+  async 'frozen-street'(browser) {
+    // 冰封城市近景街区（东南侧翼）：站在街口沿街纵深看残楼/冻车/街灯/高架
+    const { page, errors, warnings } = await openPage(browser, `${BASE}/?view=port`)
+    await waitGame(page)
+    await sleep(12_000)
+    const probe = await page.evaluate(() => {
+      const g = window.__r3scene?.getObjectByName('port-frozen-district')
+      let meshes = 0
+      g?.traverse((o) => { if (o.isMesh) meshes++ })
+      const A0 = 0.78
+      const R0 = 66
+      const c = Math.cos(A0)
+      const s = Math.sin(A0)
+      const cx = c * R0
+      const cz = s * R0
+      const lx = 0.4
+      const lz = -20.6
+      const px = cx + lx * c - lz * s
+      const pz = cz + lx * s + lz * c
+      window.__playerTeleport?.(px, pz)
+      window.__playerSetView?.(Math.PI - A0, 0.015)
+      const colliders = window.__collisionRegistry?.snapshot?.().filter((it) => it.id.startsWith('frozen-district:')).length ?? -1
+      return { district: !!g, meshes, colliders }
+    })
+    await sleep(5000)
+    const shots = [await shot(page, 'frozen-street')]
     await page.close()
     return { shots, probe, errors, warnings }
   },
