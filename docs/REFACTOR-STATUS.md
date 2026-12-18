@@ -643,3 +643,18 @@
 - 可复用脚本：`scripts/sync/push-github-api.ps1`。默认基线取自 `git config earthgame.synced-local-ref`，同步“上次同步点 → HEAD”的差异，支持 `-BaseRef` / `-Message` / `-DryRun`，成功后自动回写 `earthgame.synced-local-ref` 与 `earthgame.synced-remote-ref`；删除文件以 tree entry `sha: null` 表达。
 - 日常流程：先按常规 `git push github main` 轻试一次，失败即执行
   `pwsh -File scripts/sync/push-github-api.ps1 -Message "feat: ..."`，随后用 `gh api repos/WangyiGer/earthgame/contents/<path> --jq .sha` 与 `git rev-parse HEAD:<path>` 复核。
+
+## 电影画面还原 · 阶段 L：贴地接触阴影与冰面轮胎痕（2026-12-18）
+
+- 问题：此前车辆、公交站、信号灯杆、垃圾桶等道具都是“直接立在冰面上”，缺少接触阴影与车底暗部，近景有悬浮感。
+- `src/three/FrozenDistrict.tsx`：
+  - 新增 `GROUND_BLOBS`（本地街道坐标）+ `addGroundBlob()`，随 `addBlocks()` 重置清空；共 24 片：7 辆车按车型给足迹（轿车 2.12×4.62、厢车 2.42×5.78、公交 2.95×9.3，跟随 yaw；高架 2 辆落在桥面 `DECK_TOP + 0.03`）、公交站棚、站牌、2 根信号灯杆、2 个路名牌、配电箱、消防栓、2 只垃圾桶、2 组货箱、5 盏街灯。
+  - 新增 `makeContactShadowTexture()`：128² 径向渐变（0.94 → 0）叠 64 个固定种子 `destination-out` 破边圆斑，让阴影边缘落在雪面上不规整；`makeTireTrackTexture()`：128×512，两条纵向胎痕（软边 + 每 7px 横向花纹段 + 64 条纵向拉丝），末端用 `destination-in` 上下淡出。
+  - 新增 `GroundContact`：一个 `InstancedMesh` 承载 24 片阴影（`MeshBasicMaterial`、`#0f171d`、`opacity 0.6`、`depthWrite=false`、`polygonOffset -4`、`renderOrder 1`、`raycast=null`），另加 2 条 2.4×45.6m 胎痕薄片（`x = ±1.95`、`y = 0.029`、`opacity 0.62`）；贴图与材质在卸载时 dispose。合计 +3 draw call，无新依赖。
+  - 车辆补“底盘暗箱”（轿车 1.5×0.3×3.6 @y0.33、厢车 1.8×0.34×4.6 @y0.36、公交 2.15×0.4×7.6 @y0.4），堵住车身与冰面之间的透光缝。
+- 验收：
+  - `frozen-street` 捕获 18.9s、`errors=0 warnings=0`；
+  - Pillow 对比（before → after）：diff mean RGB 0.92/0.84/0.77、>4 3.42%、>12 1.65%、>25 0.92%；整图亮度 63.96 → 63.33（−0.98%）、亮度标准差 54.33 → 54.26（−0.13%）；分带亮度 450–600 −0.48%、600–750 −1.74%、750–900 −3.54%，呈“越靠地面越暗”，符合接触阴影预期，全图未被压暗（在 ±8% / ±5% 阈值内）。
+  - 基线 v2 重写 15 张后 `npm run visual:diff` 15/15 通过（dHash 0、L/C/S 0.0%）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning（与阶段 J 一致，无新增）、`vitest` 22 文件 234 passed、`vite build` 通过。
+- 剩余差距：阴影是 AO 近似（`MeshBasicMaterial` 不受光照/街灯影响，不随时间变化）、胎痕为静态贴片（无动态车辙），仍未引入真实 SSAO / 接触阴影后处理。

@@ -82,6 +82,13 @@ const DRIFTS: Drift[] = []
 type Collider = { id: string; lx: number; lz: number; hw: number; hd: number; rot: number }
 const COLLIDERS: Collider[] = []
 
+/** 阶段 L：贴地接触阴影（本地街道坐标；渲染时合成一个 InstancedMesh，零额外 draw call） */
+type GroundBlob = { x: number; z: number; sx: number; sz: number; ry: number; y: number }
+const GROUND_BLOBS: GroundBlob[] = []
+function addGroundBlob(x: number, z: number, sx: number, sz: number, ry = 0, y = 0.045) {
+  GROUND_BLOBS.push({ x, z, sx, sz, ry, y })
+}
+
 let seed = 0x6d2b79f5
 const rnd = () => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -133,6 +140,7 @@ function addBlocks() {
   })
   DRIFTS.length = 0
   COLLIDERS.length = 0
+  GROUND_BLOBS.length = 0
   seed = 0x6d2b79f5
 
   for (const b of BLOCKS) {
@@ -363,6 +371,8 @@ function addVehicle(v: VehicleDef) {
   const paint: BucketKey = v.paint
   if (v.kind === 'sedan') {
     part(paint, 0, 0.58, 0, 1.72, 0.56, 4.15)
+    // 阶段 L：底盘暗箱（堵住车身与冰面之间的透光缝，消除“悬浮感”）
+    part('dark', 0, 0.33, 0, 1.5, 0.3, 3.6)
     part(paint, 0, 1.08, -0.15, 1.52, 0.52, 2.05)
     part('glass', 0, 1.1, -0.15, 1.545, 0.32, 1.66)
     part('glass', 0, 1.1, 0.9, 1.32, 0.3, 0.05)
@@ -399,6 +409,8 @@ function addVehicle(v: VehicleDef) {
     if (v.collide) COLLIDERS.push({ id: 'v-sedan-' + z.toFixed(0), lx: x, lz: z, hw: 0.95, hd: 2.15, rot: yaw })
   } else if (v.kind === 'van') {
     part(paint, 0, 1.05, 0, 2.0, 1.55, 5.2)
+    // 阶段 L：底盘暗箱
+    part('dark', 0, 0.36, 0, 1.8, 0.34, 4.6)
     part('glass', 0, 1.45, 0.5, 2.02, 0.5, 2.2)
     part('glass', 0, 1.45, 2.62, 1.7, 0.52, 0.05)
     part('glass', 0, 1.45, -2.62, 1.7, 0.5, 0.05)
@@ -438,6 +450,8 @@ function addVehicle(v: VehicleDef) {
     part(paint, 0, 1.55, 0, 2.35, 2.55, 8.4)
     part('red', 0, 0.92, 0, 2.38, 0.34, 8.42)
     part('glass', 0, 1.95, 0, 2.37, 0.72, 7.2)
+    // 阶段 L：底盘暗箱
+    part('dark', 0, 0.4, 0, 2.15, 0.4, 7.6)
     part('glass', 0, 1.9, 4.22, 2.15, 0.86, 0.05)
     part('glass', 0, 1.9, -4.22, 2.15, 0.8, 0.05)
     for (const dx of [-1.12, 1.12]) for (const dz of [-2.6, 2.6]) part('dark', dx, 0.38, dz, 0.28, 0.72, 0.78)
@@ -471,6 +485,10 @@ function addVehicle(v: VehicleDef) {
     part('snow', 0, 3.28, -1.2, 1.06, 0.08, 1.42)
     if (v.collide) COLLIDERS.push({ id: 'v-bus-' + z.toFixed(0), lx: x, lz: z, hw: 1.25, hd: 4.3, rot: yaw })
   }
+  // 阶段 L：车位接触阴影（高架上的车落在桥面，街面车落在冰面）
+  const footprint: [number, number] =
+    v.kind === 'sedan' ? [2.12, 4.62] : v.kind === 'van' ? [2.42, 5.78] : [2.95, 9.3]
+  addGroundBlob(x, z, footprint[0], footprint[1], yaw, baseY > 0 ? baseY + 0.03 : 0.045)
 }
 
 function addStreetFurniture() {
@@ -488,6 +506,7 @@ function addStreetFurniture() {
     put('steel', x + dir * 0.55, 5.1, z, 1.2, 0.09, 0.09)
     put('glowWarm', x + dir * 1.05, 5.0, z, 0.44, 0.1, 0.26)
     put('snow', x, 5.33, z, 0.2, 0.07, 0.2)
+    addGroundBlob(x, z, 0.95, 0.95)
   }
   // 过街线缆
   for (const [y, z] of [
@@ -627,6 +646,20 @@ function addStreetProps() {
   put('steel', 2.98, 0.035, -2.2, 0.82, 0.05, 1.16)
   put('dark', 2.98, 0.055, -2.2, 0.7, 0.03, 1.02)
   for (const gz of [-0.35, 0, 0.35]) put('steel', 2.98, 0.075, -2.2 + gz, 0.7, 0.025, 0.06)
+
+  // 阶段 L：街边道具贴地接触阴影（公交站棚 / 信号灯 / 路名牌 / 配电箱 / 消防栓 / 垃圾桶 / 货箱）
+  addGroundBlob(3.5, sz, 1.55, 3.35)
+  addGroundBlob(3.42, 16.95, 0.72, 0.72)
+  addGroundBlob(3.45, 21.4, 1.08, 1.08)
+  addGroundBlob(-3.45, 21.4, 1.08, 1.08)
+  addGroundBlob(-3.5, 4.6, 0.62, 0.62)
+  addGroundBlob(3.5, -11.2, 0.62, 0.62)
+  addGroundBlob(3.56, 3.2, 1.25, 1.62)
+  addGroundBlob(-3.52, 10.3, 0.64, 0.64)
+  addGroundBlob(3.5, -4.4, 0.74, 0.74)
+  addGroundBlob(-3.5, 6.3, 0.74, 0.74)
+  addGroundBlob(-3.5, -6.6, 1.02, 1.22, 0.14)
+  addGroundBlob(3.48, 6.6, 1.02, 1.22, -0.1)
 }
 
 function buildDistrict() {
@@ -1044,6 +1077,93 @@ function makeSurfaceDetailMaps(seed: number, kind: 'snow' | 'paint', repeat: num
 
 /* ---------------- 局地冷雾与吹雪（仅本街区，不引入全局后期 pass） ---------------- */
 
+/** 阶段 L：贴地接触阴影贴图 —— 柔边椭圆 + 噪声破边（固定种子，视觉回归可复现） */
+function makeContactShadowTexture(): THREE.CanvasTexture {
+  const size = 128
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(size / 2, size / 2, 3, size / 2, size / 2, size / 2)
+  g.addColorStop(0, 'rgba(0,0,0,0.94)')
+  g.addColorStop(0.4, 'rgba(0,0,0,0.62)')
+  g.addColorStop(0.72, 'rgba(0,0,0,0.24)')
+  g.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, size, size)
+  let s = 0x9e3779b1
+  const nr = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    return s / 4294967296
+  }
+  ctx.globalCompositeOperation = 'destination-out'
+  for (let i = 0; i < 64; i++) {
+    const a = nr() * Math.PI * 2
+    const r = Math.pow(nr(), 0.62) * size * 0.42
+    const rad = 2 + nr() * 7
+    ctx.fillStyle = `rgba(0,0,0,${(0.05 + nr() * 0.13).toFixed(3)})`
+    ctx.beginPath()
+    ctx.arc(size / 2 + Math.cos(a) * r, size / 2 + Math.sin(a) * r, rad, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalCompositeOperation = 'source-over'
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+/** 阶段 L：冰面轮胎痕贴图 —— 两条纵向胎痕（软边 + 花纹段 + 纵向拉丝 + 端部淡出） */
+function makeTireTrackTexture(): THREE.CanvasTexture {
+  const w = 128
+  const h = 512
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const ctx = c.getContext('2d')!
+  let s = 0x2545f491
+  const nr = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    return s / 4294967296
+  }
+  for (const cx of [0.26, 0.74]) {
+    const px = cx * w
+    const grad = ctx.createLinearGradient(px - 10, 0, px + 10, 0)
+    grad.addColorStop(0, 'rgba(26,34,40,0)')
+    grad.addColorStop(0.32, 'rgba(26,34,40,0.5)')
+    grad.addColorStop(0.5, 'rgba(21,29,35,0.72)')
+    grad.addColorStop(0.68, 'rgba(26,34,40,0.46)')
+    grad.addColorStop(1, 'rgba(26,34,40,0)')
+    ctx.fillStyle = grad
+    ctx.fillRect(px - 10, 0, 20, h)
+    for (let y = 0; y < h; y += 7) {
+      ctx.fillStyle = `rgba(16,23,29,${(0.1 + nr() * 0.16).toFixed(3)})`
+      ctx.fillRect(px - 7, y + nr() * 3, 14, 2 + nr() * 2)
+    }
+  }
+  for (let i = 0; i < 64; i++) {
+    const x = nr() * w
+    const y = nr() * h
+    const len = 18 + nr() * 90
+    ctx.strokeStyle = `rgba(22,30,36,${(0.04 + nr() * 0.07).toFixed(3)})`
+    ctx.lineWidth = 0.6 + nr() * 1.2
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + (nr() - 0.5) * 3, y + len)
+    ctx.stroke()
+  }
+  ctx.globalCompositeOperation = 'destination-in'
+  const fade = ctx.createLinearGradient(0, 0, 0, h)
+  fade.addColorStop(0, 'rgba(0,0,0,0)')
+  fade.addColorStop(0.09, 'rgba(0,0,0,1)')
+  fade.addColorStop(0.9, 'rgba(0,0,0,1)')
+  fade.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'source-over'
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
 /** 柔边径向渐变贴图：冷雾片 / 雪粒共用 */
 function makeSoftSpriteTexture(core: string, mid: string): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -1071,6 +1191,96 @@ const MIST_CARDS = [
 const BLOW_COUNT = 260
 const BLOW_Z = 47
 const BLOW_HALF_Z = BLOW_Z / 2
+
+/** 阶段 L：贴地接触阴影 + 冰面轮胎痕。单个 InstancedMesh 承载全部阴影，另加两条胎痕薄片，共 3 个 draw call */
+function GroundContact() {
+  const shadowTex = useMemo(() => makeContactShadowTexture(), [])
+  const trackTex = useMemo(() => makeTireTrackTexture(), [])
+  const blobMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        color: '#0f171d',
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      }),
+    [shadowTex],
+  )
+  const trackMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: trackTex,
+        color: '#1b242b',
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      }),
+    [trackTex],
+  )
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const im = ref.current
+    if (!im) return
+    const m = new THREE.Matrix4()
+    const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))
+    const yawQ = new THREE.Quaternion()
+    const q = new THREE.Quaternion()
+    const p = new THREE.Vector3()
+    const sc = new THREE.Vector3()
+    const up = new THREE.Vector3(0, 1, 0)
+    GROUND_BLOBS.forEach((b, i) => {
+      yawQ.setFromAxisAngle(up, b.ry)
+      q.multiplyQuaternions(yawQ, flat)
+      p.set(b.x, b.y, b.z)
+      sc.set(b.sx, b.sz, 1)
+      m.compose(p, q, sc)
+      im.setMatrixAt(i, m)
+    })
+    im.instanceMatrix.needsUpdate = true
+  }, [])
+  useEffect(
+    () => () => {
+      blobMat.dispose()
+      trackMat.dispose()
+      shadowTex.dispose()
+      trackTex.dispose()
+    },
+    [blobMat, trackMat, shadowTex, trackTex],
+  )
+  return (
+    <group name="frozen-district-ground-contact">
+      <instancedMesh
+        ref={ref}
+        args={[undefined, undefined, GROUND_BLOBS.length]}
+        material={blobMat}
+        raycast={() => null}
+        frustumCulled={false}
+        renderOrder={1}
+      >
+        <planeGeometry args={[1, 1]} />
+      </instancedMesh>
+      {[-1.95, 1.95].map((x) => (
+        <mesh
+          key={x}
+          position={[x, 0.029, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          material={trackMat}
+          raycast={() => null}
+          renderOrder={1}
+        >
+          <planeGeometry args={[2.4, 45.6]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
 
 function FrozenMist() {
   const mistTex = useMemo(() => makeSoftSpriteTexture('rgba(220,234,244,0.62)', 'rgba(196,216,232,0.28)'), [])
@@ -1462,6 +1672,8 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
       >
         <sphereGeometry args={[1, 10, 7]} />
       </instancedMesh>
+      {/* 阶段 L：车辆/道具贴地接触阴影 + 冰面轮胎痕 */}
+      <GroundContact />
       {/* 街灯局部暖光 + 街心冷色补光：只作用于近处（阶段 I：强度慢呼吸 + 偶发短促压暗） */}
       <StreetLights />
       {/* 局地冷雾带 + 贴地吹雪：只挂在本街区组内，等价于街道级体积雾，不动全局 PostFX */}
