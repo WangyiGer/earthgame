@@ -16,6 +16,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { mergedBoxes, type BoxSpec } from './models/Greebles'
 
 const WALL = '#8fa3b2'
 const FAR_SKYLINE_BASE = '#0f2032'
@@ -389,6 +390,112 @@ function makeFacadeMaterial(kind: FacadeKind, seed: number): THREE.MeshBasicMate
   return new THREE.MeshBasicMaterial({ map: tex })
 }
 
+const CITY_RIBS = (() => {
+  // 把局部坐标 (lx,ly,lz) 绕 Y 旋转 rot 后加到建筑局部原点 (px,py,pz)
+  const put = (out: BoxSpec[], px: number, py: number, pz: number, rot: number, lx: number, ly: number, lz: number, sx: number, sy: number, sz: number) => {
+    const c = Math.cos(rot)
+    const s = Math.sin(rot)
+    out.push({ p: [px + lx * c + lz * s, py + ly, pz - lx * s + lz * c], s: [sx, sy, sz], r: [0, rot, 0] })
+  }
+  // 上海中心四段扭转体量：竖向窗框肋 + 层间钢腰线 + 腰线下的垂冰
+  const shRibs: BoxSpec[] = []
+  const shIce: BoxSpec[] = []
+  const shSegs = [
+    { x: 0, y: 24, z: 0, w: 11, h: 28, rot: 0.12 },
+    { x: 1.4, y: 48, z: 0.6, w: 9, h: 22, rot: 0.26 },
+    { x: 3.2, y: 67, z: 1.2, w: 7, h: 18, rot: 0.4 },
+    { x: 4.6, y: 79, z: 1.8, w: 4, h: 8, rot: 0.52 },
+  ]
+  let seed = 0x2441a7c9
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+  shSegs.forEach((sg, si) => {
+    const hw = sg.w * 0.5
+    // 四角竖向钢肋
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      put(shRibs, sg.x, sg.y, sg.z, sg.rot, sx * (hw - 0.14), 0, sz * (hw - 0.14), 0.36, sg.h * 0.98, 0.36)
+    }
+    // 四面窗间竖框（每面 2 条）
+    for (const s of [-1, 1]) {
+      for (const f of [-0.24, 0.24]) {
+        put(shRibs, sg.x, sg.y, sg.z, sg.rot, f * sg.w, 0, s * (hw + 0.08), 0.28, sg.h * 0.96, 0.2)
+        put(shRibs, sg.x, sg.y, sg.z, sg.rot, s * (hw + 0.08), 0, f * sg.w, 0.2, sg.h * 0.96, 0.28)
+      }
+    }
+    // 层间腰线（约每 5.2m 一圈）
+    const bands: number[] = []
+    for (let yy = -sg.h * 0.5 + 4.6; yy < sg.h * 0.5 - 2.2; yy += 5.2) bands.push(yy)
+    bands.forEach((yy) => {
+      for (const s of [-1, 1]) {
+        put(shRibs, sg.x, sg.y, sg.z, sg.rot, 0, yy, s * (hw + 0.06), sg.w + 0.34, 0.26, 0.22)
+        put(shRibs, sg.x, sg.y, sg.z, sg.rot, s * (hw + 0.06), yy, 0, 0.22, 0.26, sg.w + 0.34)
+      }
+      // 腰线下沿垂冰：前后/左右各挂 1–2 根
+      for (let k = 0; k < 2; k++) {
+        if (rnd() < 0.3) continue
+        const len = 1.4 + rnd() * 1.6
+        const side = rnd() < 0.5 ? -1 : 1
+        const along = (rnd() - 0.5) * sg.w * 0.72
+        if (rnd() < 0.5) put(shIce, sg.x, sg.y, sg.z, sg.rot, along, yy - 0.13 - len * 0.5, side * (hw + 0.1), 0.17, len, 0.17)
+        else put(shIce, sg.x, sg.y, sg.z, sg.rot, side * (hw + 0.1), yy - 0.13 - len * 0.5, along, 0.17, len, 0.17)
+      }
+    })
+    // 段顶檐口下的短垂冰（收分处）
+    const topY = sg.h * 0.5 - 0.55
+    for (let k = 0; k < 3; k++) {
+      const len = 1.2 + rnd() * 1.4
+      const along = (rnd() - 0.5) * sg.w * 0.8
+      put(shIce, sg.x, sg.y, sg.z, sg.rot, along, topY - len * 0.5, hw + 0.12, 0.16, len, 0.16)
+      put(shIce, sg.x, sg.y, sg.z, sg.rot, hw + 0.12, topY - len * 0.5, along * 0.9, 0.16, len, 0.16)
+    }
+    void si
+  })
+  // 央视门楼：两条斜塔腿的层间腰线 + 正面竖框
+  const cctvRibs: BoxSpec[] = []
+  cctvRibs.length = 0
+  const legs = [
+    { x: -8, tilt: 0.12 },
+    { x: 8, tilt: -0.12 },
+  ]
+  for (const leg of legs) {
+    const sinT = Math.sin(leg.tilt)
+    const cosT = Math.cos(leg.tilt)
+    for (const yy of [9, 14.5, 20, 25.5, 31, 36.5, 42]) {
+      const dy = yy - 26
+      cctvRibs.push({ p: [leg.x - sinT * dy, yy, 0], s: [8.7, 0.36, 9.0], r: [0, 0, leg.tilt] })
+    }
+    for (const sx of [-2.4, 0, 2.4]) {
+      for (const sz of [-4.28, 4.28]) {
+        cctvRibs.push({ p: [leg.x + sx * cosT, 26 + sx * sinT, sz], s: [0.34, 40, 0.22], r: [0, 0, leg.tilt] })
+      }
+    }
+  }
+  // 三座残楼：四角外露钢柱 + 两道楼层钢腰线（跟随倾斜）
+  const residual = [
+    { w: 13, h: 46, lean: 0.26 },
+    { w: 10, h: 38, lean: -0.34 },
+    { w: 15, h: 52, lean: 0.18 },
+  ].map((b) => {
+    const out: BoxSpec[] = []
+    const cy = b.h * 0.42
+    const cosL = Math.cos(b.lean)
+    const sinL = Math.sin(b.lean)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const lx = sx * (b.w * 0.5 - 0.26)
+      out.push({ p: [lx * cosL, cy + lx * sinL, sz * (b.w * 0.43 - 0.26)], s: [0.55, b.h * 0.94, 0.55], r: [0, 0, b.lean] })
+    }
+    for (const dy of [-b.h * 0.18, b.h * 0.16]) {
+      out.push({ p: [-sinL * dy, cy + cosL * dy, 0], s: [b.w + 0.55, 0.46, b.w * 0.86 + 0.55], r: [0, 0, b.lean] })
+    }
+    return out
+  })
+  return {
+    shRibs: mergedBoxes(shRibs),
+    shIce: mergedBoxes(shIce),
+    cctv: mergedBoxes(cctvRibs),
+    residual: residual.map((s) => mergedBoxes(s)),
+  }
+})()
+
 /**
  * 冰封上海 / 北京地标群：东方明珠（双球塔）、上海中心（扭转收分塔）、央视大楼（门形环）、
  * 若干倾斜半埋的残楼与雪丘。摆在朝向太阳的冷橙地平线方位（a≈-2.34 rad），
@@ -402,6 +509,7 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
       steel: makeFacadeMaterial('steel', 0x7c13),
       pearl: makeFacadeMaterial('pearl', 0x2291),
       block: makeFacadeMaterial('block', 0x9b45),
+      rib: new THREE.MeshStandardMaterial({ color: '#2c4152', roughness: 0.62, metalness: 0.42 }),
     }),
     [],
   )
@@ -414,7 +522,7 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
     },
     [mats],
   )
-  const { glass, steel, pearl, block } = mats
+  const { glass, steel, pearl, block, rib } = mats
   const spots: { a: number; r: number }[] = [
     { a: -2.58, r: 372 }, // 上海中心
     { a: -2.2, r: 386 }, // 东方明珠
@@ -465,6 +573,9 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
             <boxGeometry args={[t.s, 0.7, t.s]} />
           </mesh>
         ))}
+        {/* 3D 窗框肋 / 层间腰线 + 腰线下垂冰（合并几何，2 draw call） */}
+        <mesh geometry={CITY_RIBS.shRibs} material={rib} raycast={() => null} />
+        <mesh geometry={CITY_RIBS.shIce} material={snowMat} raycast={() => null} />
       </group>
 
       {/* 东方明珠：基座 + 下球 + 立柱 + 上球 + 太空舱 + 天线 */}
@@ -498,6 +609,13 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
         </mesh>
         <mesh position={[0, 76, 0]} material={steel} raycast={() => null}>
           <cylinderGeometry args={[0.45, 0.9, 18, 6]} />
+        </mesh>
+        {/* 球体赤道加劲环：让双球有结构环带而不是贴图球 */}
+        <mesh position={[0, 15, 0]} rotation={[Math.PI / 2, 0, 0]} material={rib} raycast={() => null}>
+          <torusGeometry args={[7.36, 0.28, 6, 20]} />
+        </mesh>
+        <mesh position={[0, 43, 0]} rotation={[Math.PI / 2, 0, 0]} material={rib} raycast={() => null}>
+          <torusGeometry args={[4.96, 0.24, 6, 18]} />
         </mesh>
       </group>
 
@@ -541,6 +659,8 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
         <mesh position={[5.2, 55.2, 0]} rotation={[0, 0, -0.5]} material={steel} raycast={() => null}>
           <boxGeometry args={[0.35, 9, 0.35]} />
         </mesh>
+        {/* 塔腿层间腰线与正面窗框肋（合并几何） */}
+        <mesh geometry={CITY_RIBS.cctv} material={rib} raycast={() => null} />
       </group>
 
       {/* 三座倾斜残楼（半埋、不同倾角），顶面压雪 */}
@@ -582,6 +702,8 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
             >
               <boxGeometry args={[b.w * 0.72, 0.45, 0.45]} />
             </mesh>
+            {/* 四角外露钢柱 + 两道倾斜楼层腰线（合并几何） */}
+            <mesh geometry={CITY_RIBS.residual[i]} material={rib} raycast={() => null} />
           </group>
         )
       })}

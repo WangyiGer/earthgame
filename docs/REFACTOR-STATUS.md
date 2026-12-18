@@ -503,3 +503,15 @@
 - 改法（`src/three/portUegKit.tsx` `getGlbWeatherTexture`）：在既有平铺贴图上追加 6 簇环绕平铺（`wrapX` 左右接缝不截断）的细碎掉漆——每簇 5–9 片 5–7 边不规则漆片（浅色底漆唇边 1.24× + 深褐露底 alpha 0.26–0.44）+ 淡底漆晕 + 簇底 1–2 条细锈水；另加 14 条细长锈水流痕（宽 0.7–2.3px、长 28–108px、上浓下淡）；平铺重复率由 `0.34` 提到 `0.68`（每面墙可见更多文字级风化细节）。
 - 无头验收：`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（15.9s / 19.3s）；人工 Read 复核——气闸楼白墙下沿、穹顶基座与机库深色墙出现低对比掉漆斑簇与细锈流，不糊不脏、窗带/发光干净。`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：冰封城市 3D 窗框肋 / 腰线 / 垂冰（2026-12-18）
+
+- 问题：冰封城市地标仍像「贴了幕墙贴图的盒子」，轮廓有桅杆/钢架但立面没有真实凹凸结构层。
+- 试错（已回退，未提交）：先在 r≈168m 冰原上做了中景冰封高架桥+冻车队列，又在 r≈188m 左侧做了搁浅货轮；`frozen-city` 机位在海堤后 1.6m 视角、左侧被 HUD 面板遮住，高架变成横贯全屏的黑色横带并遮掉主天际线，货轮只露黑箱且被截断，两者均 `git checkout` 回退。
+- 最终改法（`src/three/PortEnvironment.tsx`）：新增模块级 `CITY_RIBS`（用 `models/Greebles` 的 `mergedBoxes` 合并成 5 个几何，仅 5 draw call），配合 `mats.rib`（`#2c4152` 粗糙度 0.62/金属度 0.42）与 `snowMat`：
+  - 上海中心：四段扭转体量每段加 4 角竖向钢肋（0.36×h×0.36）+ 四面各 2 条竖框（0.28 宽）+ 每 5.2m 一圈 4 面腰线（外挑 0.06–0.14），腰线/段顶檐口下挂 1–3 根垂冰（0.16–0.17 宽、长 1.2–3.0m），随扭转角旋转；
+  - 央视门楼：两条斜塔腿各 7 道层间腰线（y=9..42，随 ±0.12 倾角偏移）+ 前后各 3 条竖框肋（随倾角旋转）；
+  - 三座倾斜残楼：4 角外露钢柱（0.55×h×0.55，随 lean 倾斜）+ 2 道倾斜楼层腰线；
+  - 东方明珠：上下球各加一道赤道加劲环（`torusGeometry` 半径 7.36 / 4.96，管径 0.28 / 0.24）。
+- 无头验收：`node scripts/visual/capture.mjs frozen-city` `errors=0 warnings=0`（18.6s）；人工 Read 复核：上海中心出现成组竖向钢肋与层间横带、央视双塔腿有腰线框架、残楼四角钢柱与腰线随倾角外露、东方明珠球体有赤道环，主天际线与 HUD 无遮挡。`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
