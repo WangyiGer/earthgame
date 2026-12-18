@@ -421,3 +421,11 @@
 - 基线：`scripts/visual/baseline-hashes.json` 收录 14 张当前验收截图（title / luna / earth-day·hud·night / ignition-a·b / elevator-a·b·base / port / frozen-city / station / polar）；重拍 `port` 后复跑 `npm run visual:diff` 全部 `OK`、距离 0，14/14 通过。
 - 文档：`docs/视觉还原基线.md` 新增「感知哈希回归」章节，更新已知差距 4 与提交前流程（截图验收后需 `npm run visual:baseline` + `npm run visual:diff`）。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：UEG 基地墙面风化乘色贴图（2026-12-18）
+
+- 问题：UEG 基地箱体建筑（指挥楼/营房/医疗站/后勤/军械库等）全是纯色 `MeshStandardMaterial`，白墙与灰墙没有雨雪流痕、锈斑和近地结霜，在 −54℃ 冰原上像干净样板房。
+- 改法：`src/three/portUegKit.tsx` 新增 `makeWallWeatherTexture()`（256×256 Canvas：白底、檐口 34px 压暗渐变、34 条随机长度/粗细灰褐雨雪流痕、20 处径向锈斑/掉漆团、底部 90px 冷白结霜渐变 + 120 颗霜晶，sRGB、ClampToEdge、anisotropy 4），模块加载时懒创建一次并作为 `map` 乘色挂到 `MAT.concreteLight / white / red / steel / olive`。
+- 无头验收：`node scripts/visual/capture.mjs port frozen-city` 均 `errors=0 warnings=0`（16.0s / 18.6s）；`port.jpg` 无回退；`frozen-city.jpg` dHash 距离 1/64；另用 `.tmp/ueg-shot.mjs` 近景探针（UEG 指挥楼东墙）`errors=0`，可见檐口压暗与细流痕、底部结霜。
+- 基线：重跑 `npm run visual:baseline` 同步 14 张当前截图哈希，`npm run visual:diff` 14/14 通过。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

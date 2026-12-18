@@ -8,16 +8,80 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { BlinkDot } from './models/Greebles'
 
+/** 墙面风化乘色贴图：白底 + 灰褐雨雪流痕 + 锈斑 + 底部结霜（Each face UV 0..1，算作单面独立风化） */
+function makeWallWeatherTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, 256, 256)
+  let s = 0x9e3779b9
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+  // 屋面檐口下方压暗与积灰
+  const top = ctx.createLinearGradient(0, 0, 0, 34)
+  top.addColorStop(0, 'rgba(74,76,70,0.2)')
+  top.addColorStop(1, 'rgba(74,76,70,0)')
+  ctx.fillStyle = top
+  ctx.fillRect(0, 0, 256, 34)
+  // 纵向雨雪流痕：长短/粗细随机的灰褐色垂线
+  for (let i = 0; i < 34; i++) {
+    const x = rnd() * 256
+    const y0 = rnd() * 120
+    const len = 50 + rnd() * 150
+    const w = 1 + rnd() * 6
+    const a = 0.05 + rnd() * 0.13
+    const g = ctx.createLinearGradient(0, y0, 0, Math.min(256, y0 + len))
+    g.addColorStop(0, `rgba(86,82,72,${a})`)
+    g.addColorStop(0.7, `rgba(96,90,78,${a * 0.6})`)
+    g.addColorStop(1, 'rgba(96,90,78,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x, y0, w, len)
+  }
+  // 掉漆/锈斑团
+  for (let i = 0; i < 20; i++) {
+    const x = rnd() * 256
+    const y = rnd() * 220
+    const r = 4 + rnd() * 20
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    g.addColorStop(0, `rgba(104,86,66,${0.07 + rnd() * 0.1})`)
+    g.addColorStop(1, 'rgba(104,86,66,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  // 近地结霜：底部冷白霜层 + 霜晶颗粒
+  const frost = ctx.createLinearGradient(0, 166, 0, 256)
+  frost.addColorStop(0, 'rgba(214,234,248,0)')
+  frost.addColorStop(0.65, 'rgba(214,234,248,0.3)')
+  frost.addColorStop(1, 'rgba(226,242,252,0.62)')
+  ctx.fillStyle = frost
+  ctx.fillRect(0, 166, 256, 90)
+  for (let i = 0; i < 120; i++) {
+    const x = rnd() * 256
+    const y = 172 + rnd() * 84
+    const r = 0.6 + rnd() * 2.2
+    ctx.fillStyle = `rgba(242,252,255,${0.16 + rnd() * 0.34})`
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.anisotropy = 4
+  return tex
+}
+
+const wallWeather = typeof document !== 'undefined' ? makeWallWeatherTexture() : null
+
 export const MAT = {
   concrete: new THREE.MeshStandardMaterial({ color: '#7b837f', roughness: 0.93, metalness: 0.08 }),
-  concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.88, metalness: 0.06 }),
+  concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.88, metalness: 0.06, map: wallWeather }),
   concreteDark: new THREE.MeshStandardMaterial({ color: '#535b5a', roughness: 0.94, metalness: 0.08 }),
   asphalt: new THREE.MeshStandardMaterial({ color: '#343c42', roughness: 0.97, metalness: 0.04 }),
-  steel: new THREE.MeshStandardMaterial({ color: '#39444b', roughness: 0.62, metalness: 0.58 }),
+  steel: new THREE.MeshStandardMaterial({ color: '#39444b', roughness: 0.62, metalness: 0.58, map: wallWeather }),
   steelDark: new THREE.MeshStandardMaterial({ color: '#242d33', roughness: 0.72, metalness: 0.52 }),
-  white: new THREE.MeshStandardMaterial({ color: '#d6d9d1', roughness: 0.7, metalness: 0.16 }),
-  red: new THREE.MeshStandardMaterial({ color: '#a73a2e', roughness: 0.72, metalness: 0.18 }),
-  olive: new THREE.MeshStandardMaterial({ color: '#4b564a', roughness: 0.86, metalness: 0.1 }),
+  white: new THREE.MeshStandardMaterial({ color: '#d6d9d1', roughness: 0.7, metalness: 0.16, map: wallWeather }),
+  red: new THREE.MeshStandardMaterial({ color: '#a73a2e', roughness: 0.72, metalness: 0.18, map: wallWeather }),
+  olive: new THREE.MeshStandardMaterial({ color: '#4b564a', roughness: 0.86, metalness: 0.1, map: wallWeather }),
   glass: new THREE.MeshStandardMaterial({
     color: '#17313c',
     roughness: 0.24,
