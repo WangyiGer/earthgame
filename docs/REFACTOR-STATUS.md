@@ -454,3 +454,14 @@
 - 无头验收：`node scripts/visual/capture.mjs luna` `errors=0 warnings=0`（60.7s）；`luna.jpg` 无回退、dHash 距离 0；`RegolithDrifts` 单 draw call 接入，不改变 `BASE_MODELS` 与基地布局。
 - 基线：重跑 `npm run visual:baseline` 同步 14 张当前截图哈希，`npm run visual:diff` 14/14 通过。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 4/5 续：冰封城市天际线立体收口（2026-12-18）
+
+- 问题：`frozen-city.jpg` 里楼群虽已有幕墙贴图，但轮廓仍是「光板盒子 + 雪帽」——上海中心平顶、央视门洞是空的、残楼断顶太齐整，天际线缺少结构层次和标志性工程剪影。
+- 改法（`src/three/PortEnvironment.tsx` `FrozenCity`，全部 `raycast={() => null}` 无碰撞）：
+  - 上海中心：塔冠加 9m 收分桅杆 + 冻雪圆帽；三段扭转体量交界加 3 道钢环梁（11.6/9.6/7.4m，随扭转中心偏移）。
+  - 央视大楼：门洞内加 2 根 `±0.42 rad` 交叉钢撑（42m）+ 上下两道 15m 环梁，屋顶加 11m 天线桅杆与斜撑。
+  - 三座倾斜残楼：断顶加 3 根参差外露钢柱（5.5–11m）+ 一根本倾的横梁，形成「冰封废墟」的破碎剪影。
+  - 新增冰封塔吊（a=-2.46, r=368）：4m 基座、42m 标准节竖桅（5 道横撑）、27m 吊臂 + 8.5m 平衡臂、司机室、两根斜拉索、15m 垂吊钢索与吊钩、桅顶雪帽。
+- 无头验收：`node scripts/visual/capture.mjs frozen-city` `errors=0 warnings=0`（18.8s）；人工 Read 复核：天际线出现上海中心桅杆/环梁、门楼交叉撑、残楼断顶钢架与塔吊剪影，原幕墙/雪帽/薄霜海堤保持，无穿帮。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

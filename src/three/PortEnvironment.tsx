@@ -448,6 +448,23 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
         <mesh position={[4.9, 83.4, 1.9]} rotation={[0, 0.52, 0]} material={snowMat} raycast={() => null}>
           <boxGeometry args={[4.4, 1.1, 4.4]} />
         </mesh>
+        {/* 塔冠桅杆 + 冻在顶端的雪帽：打破平顶剪影 */}
+        <mesh position={[4.9, 92, 1.9]} material={steel} raycast={() => null}>
+          <cylinderGeometry args={[0.16, 0.5, 9, 6]} />
+        </mesh>
+        <mesh position={[4.9, 96.6, 1.9]} scale={[1, 0.7, 1]} material={snowMat} raycast={() => null}>
+          <sphereGeometry args={[0.75, 8, 6]} />
+        </mesh>
+        {/* 塔身腰线：三段扭转体量的收分处加钢环梁，远看有层级而非直筒 */}
+        {[
+          { y: 38.2, s: 11.6, r: 0.19 },
+          { y: 59.2, s: 9.6, r: 0.33 },
+          { y: 76.2, s: 7.4, r: 0.46 },
+        ].map((t, i) => (
+          <mesh key={`sh-ring-${i}`} position={[i * 1.6, t.y, i * 0.6]} rotation={[0, t.r, 0]} material={steel} raycast={() => null}>
+            <boxGeometry args={[t.s, 0.7, t.s]} />
+          </mesh>
+        ))}
       </group>
 
       {/* 东方明珠：基座 + 下球 + 立柱 + 上球 + 太空舱 + 天线 */}
@@ -504,6 +521,26 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
         <mesh position={[0, 52.7, 0]} material={snowMat} raycast={() => null}>
           <boxGeometry args={[24.6, 1.1, 9.6]} />
         </mesh>
+        {/* 门洞内交叉钢撑：把「两块斜塔腿」读成有结构的门形环 */}
+        <mesh position={[0, 28, 0]} rotation={[0, 0, 0.42]} material={steel} raycast={() => null}>
+          <boxGeometry args={[0.8, 42, 0.8]} />
+        </mesh>
+        <mesh position={[0, 28, 0]} rotation={[0, 0, -0.42]} material={steel} raycast={() => null}>
+          <boxGeometry args={[0.8, 42, 0.8]} />
+        </mesh>
+        <mesh position={[0, 17, 0]} material={block} raycast={() => null}>
+          <boxGeometry args={[15, 0.9, 7.2]} />
+        </mesh>
+        <mesh position={[0, 39, 0]} material={block} raycast={() => null}>
+          <boxGeometry args={[15, 0.9, 7.2]} />
+        </mesh>
+        {/* 屋顶天线桅杆与斜撑 */}
+        <mesh position={[7.5, 58.5, 0]} material={steel} raycast={() => null}>
+          <cylinderGeometry args={[0.15, 0.45, 11, 6]} />
+        </mesh>
+        <mesh position={[5.2, 55.2, 0]} rotation={[0, 0, -0.5]} material={steel} raycast={() => null}>
+          <boxGeometry args={[0.35, 9, 0.35]} />
+        </mesh>
       </group>
 
       {/* 三座倾斜残楼（半埋、不同倾角），顶面压雪 */}
@@ -521,9 +558,77 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
             <mesh position={[b.lean * -b.h * 0.38, b.h * 0.85, 0]} rotation={[0, 0, b.lean]} material={snowMat} raycast={() => null}>
               <boxGeometry args={[b.w * 0.9, b.snow, b.w * 0.78]} />
             </mesh>
+            {/* 断顶外露钢骨架：参差钢筋/梁柱从残楼顶伸出，强化「冰封废墟」剪影 */}
+            {[
+              { x: -0.3, z: -0.22, len: 7.5 },
+              { x: 0.12, z: 0.16, len: 11 },
+              { x: 0.34, z: -0.1, len: 5.5 },
+            ].map((s, k) => (
+              <mesh
+                key={`rebar-${k}`}
+                position={[s.x * b.w + b.lean * -b.h * 0.42, b.h * 0.9 + s.len * 0.32, s.z * b.w]}
+                rotation={[0.08 * (k - 1), 0, b.lean * 1.35]}
+                material={steel}
+                raycast={() => null}
+              >
+                <boxGeometry args={[0.5, s.len, 0.5]} />
+              </mesh>
+            ))}
+            <mesh
+              position={[b.lean * -b.h * 0.45, b.h * 0.9 + 2.6, 0]}
+              rotation={[0.15, 0.2, b.lean * 1.2 + 0.5]}
+              material={steel}
+              raycast={() => null}
+            >
+              <boxGeometry args={[b.w * 0.72, 0.45, 0.45]} />
+            </mesh>
           </group>
         )
       })}
+
+      {/* 冰封塔吊：竖桅 + 吊臂 + 平衡臂 + 拉索 + 垂吊钢索，在楼群之间补一条工程机械剪影 */}
+      <group
+        position={[polarXZ(-2.46, 368)[0], 0, polarXZ(-2.46, 368)[1]]}
+        rotation={[0, 2.34, 0]}
+      >
+        <mesh position={[0, 1, 0]} material={block} raycast={() => null}>
+          <boxGeometry args={[4, 2, 4]} />
+        </mesh>
+        <mesh position={[0, 21, 0]} material={steel} raycast={() => null}>
+          <boxGeometry args={[1.5, 42, 1.5]} />
+        </mesh>
+        {/* 标准节横撑（每 7m 一道，远看剪影呈桁架节奏） */}
+        {[8, 15, 22, 29, 36].map((y) => (
+          <mesh key={`crane-ring-${y}`} position={[0, y, 0]} material={steel} raycast={() => null}>
+            <boxGeometry args={[2.2, 0.4, 0.5]} />
+          </mesh>
+        ))}
+        <mesh position={[7.5, 41.6, 0]} rotation={[0, 0, -0.045]} material={steel} raycast={() => null}>
+          <boxGeometry args={[27, 1.0, 1.0]} />
+        </mesh>
+        <mesh position={[-4.2, 41.4, 0]} material={steel} raycast={() => null}>
+          <boxGeometry args={[8.5, 0.9, 1.1]} />
+        </mesh>
+        <mesh position={[1.4, 37.6, 0]} material={block} raycast={() => null}>
+          <boxGeometry args={[2.4, 2.2, 2.4]} />
+        </mesh>
+        {/* 斜拉索与吊钩垂索 */}
+        <mesh position={[0, 46.2, 0]} rotation={[0, 0, -0.33]} material={steel} raycast={() => null}>
+          <cylinderGeometry args={[0.09, 0.09, 26, 5]} />
+        </mesh>
+        <mesh position={[-3.4, 45.2, 0]} rotation={[0, 0, 0.52]} material={steel} raycast={() => null}>
+          <cylinderGeometry args={[0.08, 0.08, 12, 5]} />
+        </mesh>
+        <mesh position={[17, 33, 0]} material={steel} raycast={() => null}>
+          <cylinderGeometry args={[0.08, 0.08, 15, 5]} />
+        </mesh>
+        <mesh position={[17, 25.1, 0]} material={block} raycast={() => null}>
+          <boxGeometry args={[1.8, 1.4, 1.8]} />
+        </mesh>
+        <mesh position={[0, 42.6, 0]} scale={[1, 0.8, 1]} material={snowMat} raycast={() => null}>
+          <sphereGeometry args={[1.7, 8, 6]} />
+        </mesh>
+      </group>
 
       {/* 地标脚下的冰原雪丘 / 冰封裙楼（压扁半椭球 + 低矮雪檐方块） */}
       {[
