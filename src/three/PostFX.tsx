@@ -156,13 +156,16 @@ export default function PostFX() {
     const q = fxQualityRef.current
     // §223 站内基准 0.9（明亮通透，灯带只微微泛光）；其余视图沿用原档位
     const station = useGame.getState().view === 'station'
+    const portView = useGame.getState().view === 'port'
     const st = useGame.getState()
     const walkLuna = st.cameraMode === 'WALK' && st.planet === 'luna'
     const base = station
       ? q === 'low' ? 0.5 : q === 'medium' ? 0.7 : 0.8
-      : walkLuna
-        ? q === 'low' ? 0.5 : q === 'medium' ? 0.72 : 0.9
-        : q === 'low' ? 0.62 : q === 'medium' ? 1.05 : flightRef.current ? 1.65 : 1.35
+      : portView
+        ? q === 'low' ? 0.42 : q === 'medium' ? 0.55 : 0.7
+        : walkLuna
+          ? q === 'low' ? 0.5 : q === 'medium' ? 0.72 : 0.9
+          : q === 'low' ? 0.62 : q === 'medium' ? 1.05 : flightRef.current ? 1.65 : 1.35
     // 万机点火 / 启航的屏幕级闪光：快速起、快速落，叠加在常规 Bloom 上
     const flash = earthLights.flash
     const target = base + flash * 1.75
@@ -253,6 +256,33 @@ export default function PostFX() {
         <primitive object={filmGrade} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
+    )
+  }
+
+  if (view === 'port') {
+    // 阶段 N：港区（第一人称 1:1）此前 PostFX 直接 return null —— 没有任何后期。
+    // 补上与其它视图同口径的电影后期：Bloom（街灯/信标/灯带/探照灯的辉光）+ 统一调色 FilmGrade
+    // + 暗角 + 轻色差 + ACES；4× 多重采样保持建筑边缘抗锯齿。
+    return (
+      <>
+        <FpsProbe onSample={onFpsSample} />
+        <EffectComposer multisampling={4}>
+          <Bloom
+            ref={bloomRef}
+            luminanceThreshold={0.9}
+            luminanceSmoothing={0.2}
+            intensity={0.6}
+            mipmapBlur
+            radius={0.75}
+          />
+          <HueSaturation hue={0} saturation={-0.04} />
+          <BrightnessContrast contrast={0.04} brightness={0} />
+          <Vignette eskil={false} offset={0.2} darkness={0.24} />
+          {!lowPerfEff && <ChromaticAberration offset={caOffset} radialModulation modulationOffset={0.42} />}
+          <primitive object={filmGrade} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        </EffectComposer>
+      </>
     )
   }
 

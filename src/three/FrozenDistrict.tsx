@@ -17,6 +17,7 @@ import { collisionRegistry } from './collisionRegistry'
 import { MAT } from './portUegKit'
 import { grayToTexture, hash2, heightToNormalTexture, tileValueNoise } from './pbrTextures'
 import { makeSculptedSnowDriftGeo } from './snowGeometry'
+import { beamClock, createBeamMaterial } from './effects/volumetricBeam'
 
 const A0 = 0.78
 const R0 = 66
@@ -1367,9 +1368,14 @@ const MIST_CARDS = [
   { x: 0.1, y: 1.95, z: 20.5, sx: 13.5, sy: 3.8, o: 0.25, sway: 0.9, sp: 0.08, ph: 4.4 },
 ]
 
-const BLOW_COUNT = 260
+/* 阶段 N：吹雪分两层 —— 近景层 170 粒大颗粒高速（原 260 粒收编加粗）；远景层 330 粒细颗粒慢速飘浮（+1 draw call） */
+const BLOW_NEAR_COUNT = 170
+const BLOW_FAR_COUNT = 330
 const BLOW_Z = 47
 const BLOW_HALF_Z = BLOW_Z / 2
+const BLOW_FAR_Z = 62
+const BLOW_FAR_HALF_Z = BLOW_FAR_Z / 2
+const BLOW_FAR_X = 9.2
 
 /** 阶段 L：贴地接触阴影 + 冰面轮胎痕。单个 InstancedMesh 承载全部阴影，另加两条胎痕薄片，共 3 个 draw call */
 function GroundContact() {
@@ -1475,22 +1481,31 @@ function FrozenMist() {
   const baseOpacity = useRef<number[]>([])
 
   const pts = useMemo(() => {
-    const positions = new Float32Array(BLOW_COUNT * 3)
-    const seeds = new Float32Array(BLOW_COUNT)
     let s = 0x1f3d5b7
     const r = () => {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0
       return s / 4294967296
     }
-    for (let i = 0; i < BLOW_COUNT; i++) {
-      positions[i * 3] = (r() - 0.5) * 8.0
-      positions[i * 3 + 1] = 0.12 + r() * 5.2
-      positions[i * 3 + 2] = (r() - 0.5) * BLOW_Z
-      seeds[i] = 0.6 + r() * 0.9
+    const nearPos = new Float32Array(BLOW_NEAR_COUNT * 3)
+    const nearSeed = new Float32Array(BLOW_NEAR_COUNT)
+    for (let i = 0; i < BLOW_NEAR_COUNT; i++) {
+      nearPos[i * 3] = (r() - 0.5) * 8.0
+      nearPos[i * 3 + 1] = 0.12 + r() * 5.2
+      nearPos[i * 3 + 2] = (r() - 0.5) * BLOW_Z
+      nearSeed[i] = 0.6 + r() * 0.9
     }
-    return { positions, seeds }
+    const farPos = new Float32Array(BLOW_FAR_COUNT * 3)
+    const farSeed = new Float32Array(BLOW_FAR_COUNT)
+    for (let i = 0; i < BLOW_FAR_COUNT; i++) {
+      farPos[i * 3] = (r() - 0.5) * BLOW_FAR_X * 2
+      farPos[i * 3 + 1] = 0.3 + r() * 8.2
+      farPos[i * 3 + 2] = (r() - 0.5) * BLOW_FAR_Z
+      farSeed[i] = 0.5 + r() * 1.0
+    }
+    return { nearPos, nearSeed, farPos, farSeed }
   }, [])
   const ptsRef = useRef<THREE.Points>(null)
+  const farRef = useRef<THREE.Points>(null)
 
   useFrame((state, dt) => {
     const t = state.clock.elapsedTime
@@ -1505,24 +1520,44 @@ function FrozenMist() {
       mat.opacity = (baseOpacity.current[i] ?? cfg.o) * (0.86 + 0.14 * Math.sin(t * 0.23 + cfg.ph * 1.3))
       mat.rotation = Math.sin(t * 0.05 + cfg.ph) * 0.12
     }
-    // 贴地吹雪：沿街朝街口方向斜向飘落并回绕
+    // 近景吹雪：沿街朝街口方向斜向飘落并回绕
     const p = ptsRef.current
-    if (!p) return
-    const arr = (p.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
-    for (let i = 0; i < BLOW_COUNT; i++) {
-      const sd = pts.seeds[i]
-      let x = arr[i * 3] + Math.sin(t * 0.9 + i * 0.37) * 0.35 * d
-      let y = arr[i * 3 + 1] - (0.28 + sd * 0.42) * d
-      let z = arr[i * 3 + 2] - (1.1 + sd * 1.9) * d
-      if (y < 0.06) y += 5.25
-      if (z < -BLOW_HALF_Z) z += BLOW_Z
-      if (x > 4.1) x -= 8.2
-      else if (x < -4.1) x += 8.2
-      arr[i * 3] = x
-      arr[i * 3 + 1] = y
-      arr[i * 3 + 2] = z
+    if (p) {
+      const arr = (p.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+      for (let i = 0; i < BLOW_NEAR_COUNT; i++) {
+        const sd = pts.nearSeed[i]
+        let x = arr[i * 3] + Math.sin(t * 0.9 + i * 0.37) * 0.35 * d
+        let y = arr[i * 3 + 1] - (0.3 + sd * 0.45) * d
+        let z = arr[i * 3 + 2] - (1.35 + sd * 2.1) * d
+        if (y < 0.06) y += 5.25
+        if (z < -BLOW_HALF_Z) z += BLOW_Z
+        if (x > 4.1) x -= 8.2
+        else if (x < -4.1) x += 8.2
+        arr[i * 3] = x
+        arr[i * 3 + 1] = y
+        arr[i * 3 + 2] = z
+      }
+      ;(p.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
     }
-    ;(p.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+    // 远景飘雪：更宽更高的体积里慢速斜落，给街道纵深与空气厚度
+    const fp = farRef.current
+    if (fp) {
+      const arr = (fp.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+      for (let i = 0; i < BLOW_FAR_COUNT; i++) {
+        const sd = pts.farSeed[i]
+        let x = arr[i * 3] + Math.sin(t * 0.55 + i * 0.53) * 0.22 * d
+        let y = arr[i * 3 + 1] - (0.1 + sd * 0.18) * d
+        let z = arr[i * 3 + 2] - (0.32 + sd * 0.5) * d
+        if (y < 0.12) y += 8.4
+        if (z < -BLOW_FAR_HALF_Z) z += BLOW_FAR_Z
+        if (x > BLOW_FAR_X) x -= BLOW_FAR_X * 2
+        else if (x < -BLOW_FAR_X) x += BLOW_FAR_X * 2
+        arr[i * 3] = x
+        arr[i * 3 + 1] = y
+        arr[i * 3 + 2] = z
+      }
+      ;(fp.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+    }
   })
 
   return (
@@ -1542,17 +1577,33 @@ function FrozenMist() {
           <spriteMaterial map={mistTex} transparent opacity={cfg.o} depthWrite={false} color="#b6cfdf" />
         </sprite>
       ))}
+      {/* 远景层：细颗粒慢速飘雪 */}
+      <points ref={farRef} frustumCulled={false} raycast={() => null} renderOrder={2}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[pts.farPos, 3]} />
+        </bufferGeometry>
+        <pointsMaterial
+          map={snowTex}
+          color="#dbe8f4"
+          size={0.055}
+          sizeAttenuation
+          transparent
+          opacity={0.42}
+          depthWrite={false}
+        />
+      </points>
+      {/* 近景层：大颗粒高速吹雪 */}
       <points ref={ptsRef} frustumCulled={false} raycast={() => null} renderOrder={3}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[pts.positions, 3]} />
+          <bufferAttribute attach="attributes-position" args={[pts.nearPos, 3]} />
         </bufferGeometry>
         <pointsMaterial
           map={snowTex}
           color="#e6f1fa"
-          size={0.085}
+          size={0.1}
           sizeAttenuation
           transparent
-          opacity={0.68}
+          opacity={0.72}
           depthWrite={false}
         />
       </points>
@@ -1599,6 +1650,53 @@ function StreetLights() {
         />
       ))}
     </group>
+  )
+}
+
+/** 阶段 N：5 盏街灯灯头向下的 Fresnel 光锥 —— 坐标与 addStreetFurniture 的 glowWarm 灯头 (x+dir*1.05, 5.0, z) 对齐 */
+const LAMP_BEAMS = [
+  [-2.3, 5.02, -17.2],
+  [2.3, 5.02, -8.2],
+  [-2.3, 5.02, 1.2],
+  [2.3, 5.02, 10.0],
+  [-2.3, 5.02, 18.4],
+] as const
+const LAMP_BEAM_HEIGHT = 4.9
+const LAMP_BEAM_RADIUS = 2.0
+
+/** 灯头在锥体顶端（uv.y=1，uInvert=true）：顶半径 0.05 收到灯头尺寸，底半径 2.35 在地面铺开；单 InstancedMesh，+1 draw call */
+function StreetLampBeams() {
+  const mat = useMemo(() => createBeamMaterial('#ffd9a0', 0.03, true), [])
+  const geo = useMemo(() => new THREE.CylinderGeometry(0.05, LAMP_BEAM_RADIUS, LAMP_BEAM_HEIGHT, 20, 1, true), [])
+  useEffect(
+    () => () => {
+      mat.dispose()
+      geo.dispose()
+    },
+    [mat, geo],
+  )
+  const ref = useRef<THREE.InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const im = ref.current
+    if (!im) return
+    const m = new THREE.Matrix4()
+    LAMP_BEAMS.forEach(([x, y, z], i) => {
+      m.makeTranslation(x, y - LAMP_BEAM_HEIGHT / 2, z)
+      im.setMatrixAt(i, m)
+    })
+    im.instanceMatrix.needsUpdate = true
+  }, [])
+  useFrame((state) => {
+    beamClock.value = state.clock.elapsedTime
+  })
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[geo, mat, LAMP_BEAMS.length]}
+      frustumCulled={false}
+      raycast={() => null}
+      renderOrder={2}
+    />
   )
 }
 
@@ -1856,7 +1954,9 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
       <GroundContact />
       {/* 街灯局部暖光 + 街心冷色补光：只作用于近处（阶段 I：强度慢呼吸 + 偶发短促压暗） */}
       <StreetLights />
-      {/* 局地冷雾带 + 贴地吹雪：只挂在本街区组内，等价于街道级体积雾，不动全局 PostFX */}
+      {/* 阶段 N：5 盏街灯灯头向下的 Fresnel 光锥（单 InstancedMesh） */}
+      <StreetLampBeams />
+      {/* 局地冷雾带 + 近/远两层吹雪：只挂在本街区组内，等价于街道级体积雾，不动全局 PostFX */}
       <FrozenMist />
       {/* 屋顶通风管 + 街边篦子排汽白雾（24 个柔边 sprite） */}
       <FrozenSteam />

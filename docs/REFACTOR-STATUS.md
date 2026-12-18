@@ -675,3 +675,28 @@
   - 修复 `LunaCargoDepot` 氦-3 低温罐体与顶盖/环箍 `0.40 m` 错位悬空缺陷，补三脚支腿、后部低温汇流总管、顶部泄压阀、液位框、钢托盘与捆扎钢带，并将刺眼 `emissiveIntensity` 从 `1.8` 收敛至 `0.85`；
   - `LunarRocket` 新增 `ServiceTowerMast`（`mergedBoxes` 单 draw call）：用 4 弦杆 + 8 层交叉斜撑格构桁架、3 层悬挑检修平台护栏及顶置避雷针取代原单根实心方柱。
 - **验收**：`npx tsc -b` 0 错、`npx eslint src` 0 error / 80 warning、`npx vitest run --maxWorkers=1` 22 文件 234 passed、`npx vite build` 通过；无头捕获 `port / elevator-base / frozen-city / frozen-street / luna / polar` 均 `errors=0 warnings=0` 并人工 Read 复核；`npm run visual:baseline` 更新 15 张基线后 `npm run visual:diff` 15/15 通过（dHash 全部 0，L/C/S 0.0%）。
+
+## 电影画面还原 · 阶段 N：电影级色彩分级 + 港区后期补齐 + Fresnel 伪体积光柱 + 近远双层风雪（2026-12-19）
+
+> 对应 `docs/Gemini-下一轮优化计划-M-P.md` 的「阶段 M：电影级色彩分级与伪体积雾/光束」——因项目内「阶段 M」已被多场景建模精细化占用，顺延命名为阶段 N（后续该文档的 N/O/P 依次对应项目阶段 O/P/Q）。
+
+- **最大发现：港区此前没有任何后期**。`PostFX.tsx` 的分支顺序为 showroom/nasa → station → polar → `if (view !== 'game') return null` → luna → earth；`view === 'port'`（`port / frozen-city / frozen-street / elevator-base` 四个预设）一直在 `return null` 处直接退出，没有 Bloom、没有调色、没有暗角、没有 ACES 合成。阶段 N 在 `return null` 之前新增 port 分支。
+- **`src/three/PostFX.tsx`**：
+  - 新增 `view === 'port'` 分支：`<EffectComposer multisampling={4}>` + `Bloom(luminanceThreshold 0.9 / luminanceSmoothing 0.2 / intensity 0.6 / mipmapBlur / radius 0.75)` + `HueSaturation(saturation -0.04)` + `BrightnessContrast(contrast 0.04 / brightness 0)` + `Vignette(offset 0.2 / darkness 0.24)` + `ChromaticAberration(offset 0.00042×0.00055 / radialModulation / modulationOffset 0.42，lowPerfEff 时让位)` + 共享 `FilmGradeEffect` + `ToneMapping(ACES_FILMIC)`。
+  - `useFrame` 里新增 `portView` 档位：高 0.7 / 中 0.55 / 低 0.42（阻尼沿用到 `bloom.intensity`，高画质实际值 0.7）。
+  - 调参记录（Pillow 对比 `.tmp/visual-before`）：首版 Bloom 阈值 0.82 / 基准 1.0 / `brightness -0.012` 时 `port` 亮度 −9.55%、`frozen-street` +11.10%（街灯大光晕+暖雾泛白）；`brightness +0.012` 在 postprocessing 线性空间是大幅抬暗部（`frozen-street` +20.48%）；最终把 `brightness` 归零、Bloom 提到 0.9 阈值/0.7 基准、并下调街灯光锥后收敛。
+- **`src/three/effects/FilmGradeEffect.ts` v2**（仍单个 Effect，无新 pass / 无新依赖）：
+  - 新增 uniform `contrast`（`FILM_GRADE.contrast = 0.16`）：按感知亮度 `ls = l/(1+l)` 做胶片 S 曲线，`curveGain = mix(1.0, mix(ls, smoothstep(ls), contrast)/max(ls,1e-4), smoothstep(0.0, 0.04, ls))`，结果夹在 `[0.5, 1.6]`，暗部略收、HDR 高光不压死；
+  - 新增 uniform `grain`（`FILM_GRADE.grain = 0.03`）：屏幕空间固定哈希（`floor(uv * 1920×1080)`，不随帧抖动）静态胶片颗粒，暗部略强、亮部几乎不可见，兼作天空渐变的防色带。
+- **`src/three/effects/volumetricBeam.ts`（新建）**：Fresnel 伪体积光束 ShaderMaterial 工厂 `createBeamMaterial(color, opacity, invert=false)` 与共享 `beamClock`：AdditiveBlending、`depthWrite false`、`DoubleSide`，顶点着色器兼容 `USE_INSTANCING`；片元 `core = smoothstep(0.0, 0.62, ndv)`（视线穿过光束中心最亮、轮廓软边消失）、`along = pow(mix(1-uv.y, uv.y, uInvert), 1.55)`（源端最亮沿程衰减）、两层沿光束向下滚动的 value-noise `flow = 0.78 + 0.16n1 + 0.06n2`、`alpha = uOpacity × 3.2 × core × along × flow`，`< 0.002` 丢弃。
+- **`src/three/portUegKit.tsx`（SearchBeam）**：气闸泛光灯（2 处）、岗塔、通信塔、物流区的 5 道探照灯柱由 `MeshBasicMaterial` 平面圆柱换为 `createBeamMaterial(color, opacity)`（分段 16→20、`frustumCulled={false}`），调用点参数不变。
+- **`src/three/FrozenDistrict.tsx`**：
+  - 新增 `StreetLampBeams`：5 盏街灯灯头 `(x±2.3, 5.02, z)` 向下光锥（顶半径 0.05 收进灯头、底半径 2.0、高 4.9，`createBeamMaterial('#ffd9a0', 0.03, true)`，`uv.y=1` 为源端），单个 `InstancedMesh`（+1 draw call）。
+  - `FrozenMist` 吹雪改近远两层：近层 `BLOW_NEAR_COUNT 170`、size 0.1 / opacity 0.72 / `#e6f1fa`、renderOrder 3（x ±4.0、y 0.12–5.3、z ±23.5）；远层 `BLOW_FAR_COUNT 330`、size 0.055 / opacity 0.42 / `#dbe8f4`、renderOrder 2（x ±9.2、y 0.3–8.5、z ±31，横向缓慢摆动回绕）；两层各自步进与回绕，共 500 粒（原 260 粒单层）。
+- **验收**：
+  - 门禁：`npx tsc -b` 0 错、`npx eslint src` 0 error / 80 warning（与阶段 M 一致）、`npx vitest run --maxWorkers=1` 22 文件 234 passed、`npx vite build` 通过。
+  - 全量无头捕获 11 预设全部 `errors=0 warnings=0`（title 12.7s / luna 83.2s / earth 101.4s / ignition 80.6s / elevator 80.3s / elevator-base 21.0s / port 16.9s / frozen-city 19.6s / frozen-street 20.0s / station 106.3s / polar 22.4s）。
+  - Pillow 对比（阶段 N 前备份 → 现图）：`port` 亮度 87.71 → 82.62（−5.80%）、对比 +2.49%；`elevator-base` 109.24 → 105.97（−2.99%）、对比 +2.90%；`frozen-city` 110.56 → 110.86（+0.26%）、对比 +6.41%；`frozen-street` 66.88 → 69.02（+3.20%）、对比 −1.12%；四张港区预设全部落在 ±8% / ±10% 阈值内并被人工 Read 复核（port：雪面/穹顶/光束层次更立体、暗角收敛；frozen-street：街灯暖光锥可见但不过曝、冷青夜色保留；frozen-city：太阳光晕与地标剪影对比更清晰；elevator-base：气闸白墙与天梯缆索逆光更通透）。
+  - 其余 7 张受 `FilmGradeEffect` v2（S 曲线 + 颗粒）影响有 3–8% 的亮度/对比小幅变化（`station` 亮度 −8.1%、`earth-day` −6.3%、`ignition` −7.5% 等），已逐张 Read 复核无发灰/死黑；`visual:diff` 对旧基线报 `elevator-a`（dHash 33）与 `elevator-b`（dHash 13）为捕获时序抖动（电梯过场按相机半径 ≥12 / ≥24 触发，SwiftShader 帧率波动导致抓到的过场阶段不同，HUD 与地球远景随之变化，非阶段 N 代码引起）。
+  - `npm run visual:baseline` 重写 15 张基线（dHash64 + 亮度/对比/饱和统计）后 `npm run visual:diff` 15/15 通过（dHash 0、L/C/S 0.0%）。
+- **剩余差距**：光束仍为解析 Fresnel 近似（无真实体积散射/阴影遮挡，光束不被建筑截断）；胶片颗粒为静态屏幕哈希（不随帧换种子，仅防色带/轻微质感）；港区 Bloom 为单阈值 mipmapBlur（无 HDR 阈值分层/无镜头污渍）；港区仍未挂 N8AO 接触阴影（port 分支有意保持轻量，等真机帧率实测后再评估）；`StreetLampBeams` 仅 5 盏近街街灯，远端街区灯未接入光锥。

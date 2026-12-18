@@ -6,8 +6,10 @@
 
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
 import { BlinkDot } from './models/Greebles'
 import { grayToTexture, hash2, heightCanvasToNormal, heightToNormalTexture, tileValueNoise } from './pbrTextures'
+import { beamClock, createBeamMaterial } from './effects/volumetricBeam'
 
 export type WeatherMaps = {
   map: THREE.CanvasTexture
@@ -883,18 +885,16 @@ export function SearchBeam({
   color?: string
   opacity?: number
 }) {
+  /** 阶段 N：Fresnel 软边 + 纵向衰减 + 风雪滚动噪声的伪体积光束（替代原平面圆柱贴片） */
+  const mat = useMemo(() => createBeamMaterial(color, opacity), [color, opacity])
+  useEffect(() => () => mat.dispose(), [mat])
+  useFrame((state) => {
+    beamClock.value = state.clock.elapsedTime
+  })
   return (
     <group position={position} rotation={rotation}>
-      <mesh position={[0, height / 2, 0]} raycast={() => null}>
-        <cylinderGeometry args={[radius, 0.12, height, 16, 1, true]} />
-        <meshBasicMaterial
-          color={color}
-          transparent
-          opacity={opacity}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
+      <mesh position={[0, height / 2, 0]} material={mat} raycast={() => null} frustumCulled={false}>
+        <cylinderGeometry args={[radius, 0.12, height, 20, 1, true]} />
       </mesh>
     </group>
   )
