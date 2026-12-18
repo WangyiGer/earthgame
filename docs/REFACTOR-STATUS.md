@@ -446,3 +446,11 @@
 - 无头验收：`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（16.1s / 19.4s）；人工 Read 确认气闸楼白墙、穹顶、机库出现灰褐雨痕与斑驳水渍，警示橙件带轻微磨损，不盖住窗带/门缝光；`port / elevator-base / frozen-city` dHash 距离 0。
 - 基线：重跑 `npm run visual:baseline` 同步 14 张当前截图哈希，`npm run visual:diff` 14/14 通过。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：月面基地月壤堆脚 RegolithDrifts（2026-12-18）
+
+- 问题：月面 22 件外部基地模型直接落在月壤上，舱体/储罐/塔架底脚没有月尘堆积，近看像摆在地面的贴片模型。
+- 改法：`src/three/LunaBaseExternal.tsx` 新增 `RegolithDrifts`（`useMemo` 生成 + 单个 `InstancedMesh` / `sphereGeometry [1,12,8]`）：遍历 `BASE_MODELS` 的占位矩形 `rect`，跳过起降区面积 >260m² 的超大型发射件，其余按面积撒 2–4 个压扁小丘（rx 1.3–3.4、ry 0.14–0.40、rz 0.8–2.0），位置贴 `heightAt(x,z)`，颜色取 `colorAt(x,z,h)` 并乘 1.04–1.08 与地形无缝；`frustumCulled=false` + `computeBoundingSphere()`，`raycast={() => null}` 不挡点击、无碰撞。
+- 无头验收：`node scripts/visual/capture.mjs luna` `errors=0 warnings=0`（60.7s）；`luna.jpg` 无回退、dHash 距离 0；`RegolithDrifts` 单 draw call 接入，不改变 `BASE_MODELS` 与基地布局。
+- 基线：重跑 `npm run visual:baseline` 同步 14 张当前截图哈希，`npm run visual:diff` 14/14 通过。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

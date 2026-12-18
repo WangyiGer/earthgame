@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { heightAt } from './terrainMath'
+import { heightAt, colorAt } from './terrainMath'
 import { useGame } from '../store/useStore'
 import { lunaNightFactor, damp } from './luna/lunaPhaseLight'
 import { GlowRing, mergedBoxes, mergedRods, type BoxSpec } from './models/Greebles'
@@ -16,6 +16,83 @@ import { lunaFarOn, lunaStaggerOn } from './luna/lunaFlags'
 import { publishLayoutDebug, LUNA_LANDMARKS } from './lunaBaseLayout'
 import { BaseModel, LOD_TIERS, LodController, LunaLodManager } from './lunaBaseLod'
 import { ARCHIVE_FAR_HIDE, BASE_MODELS, Corridor, CrewFigures, G9G10Assets, HexapodCargoVehicle, LightPole, LunaModulesCluster, MODULES_FAR_HIDE, MyScifiAssets, SHOW_STATIC_CREW, modelKey } from './lunaBaseProps'
+
+/**
+ * 月壤堆脚（月尘沉积）：沿基地 22 件模型的占位矩形外缘，用 InstancedMesh 摆一圈压扁的月壤小丘，
+ * 颜色直接采样 `colorAt(x,z,h)` 与月面地形一致，让舱体/储罐/塔架脚下不再「干净悬浮」。
+ * 纯视觉装饰：无碰撞、不参与射线拾取，不挡行走通道。
+ */
+function RegolithDrifts() {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const items = useMemo(() => {
+    const out: { pos: [number, number, number]; scale: [number, number, number]; rot: number; col: [number, number, number] }[] = []
+    let s = 0x1f3d5b79
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+    for (const m of BASE_MODELS) {
+      const area = m.footprint[0] * m.footprint[1]
+      // 超大型发射件（土星五号/发射平台）周边留空，避免在起降轴线撒小土包
+      if (m.zone === 'launch' && area > 260) continue
+      const count = area > 180 ? 4 : area > 60 ? 3 : 2
+      const { x0, x1, z0, z1 } = m.rect
+      for (let i = 0; i < count; i++) {
+        const edge = Math.floor(rnd() * 4)
+        const along = rnd()
+        let x: number
+        let z: number
+        if (edge === 0) { x = x0 + along * (x1 - x0); z = z0 - 0.5 - rnd() * 1.2 }
+        else if (edge === 1) { x = x0 + along * (x1 - x0); z = z1 + 0.5 + rnd() * 1.2 }
+        else if (edge === 2) { x = x0 - 0.5 - rnd() * 1.2; z = z0 + along * (z1 - z0) }
+        else { x = x1 + 0.5 + rnd() * 1.2; z = z0 + along * (z1 - z0) }
+        const h = heightAt(x, z)
+        const ry = 0.14 + rnd() * 0.26
+        const rx = 1.3 + rnd() * 2.1
+        const rz = 0.8 + rnd() * 1.2
+        const [cr, cg, cb] = colorAt(x, z, h)
+        const lift = 1.04 + rnd() * 0.04
+        out.push({
+          pos: [x, h + ry * 0.36, z],
+          scale: [rx, ry, rz],
+          rot: rnd() * Math.PI,
+          col: [Math.min(1, cr * lift), Math.min(1, cg * lift), Math.min(1, cb * lift)],
+        })
+      }
+    }
+    return out
+  }, [])
+
+  useEffect(() => {
+    const mesh = ref.current
+    if (!mesh) return
+    const dummy = new THREE.Object3D()
+    const color = new THREE.Color()
+    items.forEach((it, i) => {
+      dummy.position.set(it.pos[0], it.pos[1], it.pos[2])
+      dummy.rotation.set(0, it.rot, 0)
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2])
+      dummy.updateMatrix()
+      mesh.setMatrixAt(i, dummy.matrix)
+      color.setRGB(it.col[0], it.col[1], it.col[2])
+      mesh.setColorAt(i, color)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [items])
+
+  return (
+    <instancedMesh
+      ref={ref}
+      name="luna-regolith-drifts"
+      args={[undefined, undefined, items.length]}
+      frustumCulled={false}
+      raycast={() => null}
+      receiveShadow
+    >
+      <sphereGeometry args={[1, 12, 8]} />
+      <meshStandardMaterial color="#ffffff" roughness={1} metalness={0} />
+    </instancedMesh>
+  )
+}
 
 export default function LunaBaseExternal() {
   const manager = useMemo(() => new LunaLodManager(), [])
@@ -75,6 +152,9 @@ export default function LunaBaseExternal() {
       {BASE_MODELS.map((m, i) => (
         <BaseModel key={modelKey(m, i)} spec={m} index={i} manager={manager} />
       ))}
+
+      {/* 月壤堆脚：22 件外部资产脚下的月尘沉积（InstancedMesh 单 draw call） */}
+      <RegolithDrifts />
 
       {/* ================= 连片聚落 · 合并模块群（单 Draw Call） ================= */}
       {/* 错峰：idle 窗口再挂载；远距整组剔除（阈值见上方常量） */}
