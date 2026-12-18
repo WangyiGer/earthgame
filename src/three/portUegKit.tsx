@@ -8,12 +8,73 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { BlinkDot } from './models/Greebles'
 
+export type WeatherMaps = {
+  map: THREE.CanvasTexture
+  bumpMap: THREE.CanvasTexture
+  roughnessMap: THREE.CanvasTexture
+}
+
+/** 从乘色贴图派生配对的凹凸/粗糙度灰度图：底色=高位平整漆面，锈/污/掉漆=凹陷且更光滑（湿痕感） */
+function deriveReliefCanvases(src: HTMLCanvasElement): { bump: HTMLCanvasElement; rough: HTMLCanvasElement } {
+  const w = src.width
+  const h = src.height
+  const data = src.getContext('2d')!.getImageData(0, 0, w, h).data
+  const bump = document.createElement('canvas')
+  bump.width = w
+  bump.height = h
+  const rough = document.createElement('canvas')
+  rough.width = w
+  rough.height = h
+  const bctx = bump.getContext('2d')!
+  const rctx = rough.getContext('2d')!
+  const bimg = bctx.createImageData(w, h)
+  const rimg = rctx.createImageData(w, h)
+  for (let i = 0; i < data.length; i += 4) {
+    const l = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255
+    // 高度：干净漆面 0.62，污渍/锈/掉漆按亮度差快速下沉
+    const hv = Math.min(1, Math.max(0.05, 0.62 + (l - 0.96) * 2.8))
+    const b8 = Math.round(hv * 255)
+    bimg.data[i] = b8
+    bimg.data[i + 1] = b8
+    bimg.data[i + 2] = b8
+    bimg.data[i + 3] = 255
+    // 粗糙度乘数：干净漆面 1.0，暗色湿痕/锈斑最低约 0.76，让斜光下有干湿反光差
+    const rv = Math.min(1, Math.max(0.74, 0.76 + l * 0.24))
+    const r8 = Math.round(rv * 255)
+    rimg.data[i] = r8
+    rimg.data[i + 1] = r8
+    rimg.data[i + 2] = r8
+    rimg.data[i + 3] = 255
+  }
+  bctx.putImageData(bimg, 0, 0)
+  rctx.putImageData(rimg, 0, 0)
+  return { bump, rough }
+}
+
+function makeWeatherMaps(src: HTMLCanvasElement, wrap: THREE.Wrapping, repeat: number): WeatherMaps {
+  const { bump, rough } = deriveReliefCanvases(src)
+  const map = new THREE.CanvasTexture(src)
+  map.colorSpace = THREE.SRGBColorSpace
+  const bumpMap = new THREE.CanvasTexture(bump)
+  bumpMap.colorSpace = THREE.NoColorSpace
+  const roughnessMap = new THREE.CanvasTexture(rough)
+  roughnessMap.colorSpace = THREE.NoColorSpace
+  for (const tex of [map, bumpMap, roughnessMap]) {
+    tex.wrapS = tex.wrapT = wrap
+    tex.anisotropy = 4
+    if (repeat !== 1) tex.repeat.set(repeat, repeat)
+  }
+  return { map, bumpMap, roughnessMap }
+}
+
 /** 墙面风化乘色贴图：白底 + 灰褐雨雪流痕 + 锈斑 + 底部结霜（Each face UV 0..1，算作单面独立风化） */
-function makeWallWeatherTexture(): THREE.CanvasTexture {
+function makeWallWeatherMaps(): WeatherMaps {
   const c = document.createElement('canvas')
-  c.width = 256
-  c.height = 256
+  c.width = 512
+  c.height = 512
   const ctx = c.getContext('2d')!
+  // 绘制坐标沿用 256 逻辑空间，画布放大到 512 提升近景清晰度
+  ctx.scale(2, 2)
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, 256, 256)
   let s = 0x9e3779b9
@@ -177,33 +238,36 @@ function makeWallWeatherTexture(): THREE.CanvasTexture {
     ctx.fillStyle = `rgba(242,252,255,${0.16 + rnd() * 0.34})`
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
   }
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.anisotropy = 4
-  return tex
+  return makeWeatherMaps(c, THREE.ClampToEdgeWrapping, 1)
 }
 
-const wallWeather = typeof document !== 'undefined' ? makeWallWeatherTexture() : null
+const wallWeatherMaps = typeof document !== 'undefined' ? makeWallWeatherMaps() : null
 
-/** 供 GLB 建筑（PortArk）复用的墙面风化乘色贴图（UEG 箱体用，UV 0..1 对齐檐口/地面） */
+/** 供 UEG 箱体复用的墙面风化成套贴图（map + bumpMap + roughnessMap） */
+export function getWallWeatherMaps(): WeatherMaps | null {
+  return wallWeatherMaps
+}
+
+/** 兼容旧调用：只取乘色贴图 */
 export function getWallWeatherTexture(): THREE.CanvasTexture | null {
-  return wallWeather
+  return wallWeatherMaps?.map ?? null
 }
 
-let glbWeatherTexture: THREE.CanvasTexture | null = null
+let glbWeatherMaps: WeatherMaps | null = null
 
 /**
- * GLB 建筑专用可平铺风化贴图：GLB 的 TEXCOORD_0 是米制局部投影（有负值、非 0..1），
- * 因此不复用 UEG 的檐口/地面渐变贴图，而是做一张左右无缝的「灰褐雨痕 + 锈斑 + 掉漆」平铺乘色图。
+ * GLB 建筑专用可平铺风化贴图组：GLB 的 TEXCOORD_0 是米制局部投影（有负值、非 0..1），
+ * 因此不复用 UEG 的檐口/地面渐变贴图，而是做一张左右无缝的「灰褐雨痕 + 锈斑 + 掉漆」平铺贴图，
+ * 并派生配对的凹凸/粗糙度贴图（repeat 0.68 同步）。
  */
-export function getGlbWeatherTexture(): THREE.CanvasTexture | null {
-  if (glbWeatherTexture) return glbWeatherTexture
+export function getGlbWeatherMaps(): WeatherMaps | null {
+  if (glbWeatherMaps) return glbWeatherMaps
   if (typeof document === 'undefined') return null
   const c = document.createElement('canvas')
-  c.width = 256
-  c.height = 256
+  c.width = 512
+  c.height = 512
   const ctx = c.getContext('2d')!
+  ctx.scale(2, 2)
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, 256, 256)
   let s = 0x7f4a7c15
@@ -347,25 +411,36 @@ export function getGlbWeatherTexture(): THREE.CanvasTexture | null {
       ctx.fillRect(dx, y0, w, len)
     })
   }
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(0.68, 0.68)
-  tex.anisotropy = 4
-  glbWeatherTexture = tex
-  return tex
+  glbWeatherMaps = makeWeatherMaps(c, THREE.RepeatWrapping, 0.68)
+  return glbWeatherMaps
+}
+
+/** 兼容旧调用：只取 GLB 乘色贴图 */
+export function getGlbWeatherTexture(): THREE.CanvasTexture | null {
+  return getGlbWeatherMaps()?.map ?? null
+}
+
+function wallPbr(bumpScale: number) {
+  return wallWeatherMaps
+    ? {
+        map: wallWeatherMaps.map,
+        bumpMap: wallWeatherMaps.bumpMap,
+        roughnessMap: wallWeatherMaps.roughnessMap,
+        bumpScale,
+      }
+    : {}
 }
 
 export const MAT = {
   concrete: new THREE.MeshStandardMaterial({ color: '#7b837f', roughness: 0.93, metalness: 0.08 }),
-  concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.88, metalness: 0.06, map: wallWeather }),
+  concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.9, metalness: 0.06, ...wallPbr(0.045) }),
   concreteDark: new THREE.MeshStandardMaterial({ color: '#535b5a', roughness: 0.94, metalness: 0.08 }),
   asphalt: new THREE.MeshStandardMaterial({ color: '#343c42', roughness: 0.97, metalness: 0.04 }),
-  steel: new THREE.MeshStandardMaterial({ color: '#39444b', roughness: 0.62, metalness: 0.58, map: wallWeather }),
+  steel: new THREE.MeshStandardMaterial({ color: '#39444b', roughness: 0.7, metalness: 0.58, ...wallPbr(0.032) }),
   steelDark: new THREE.MeshStandardMaterial({ color: '#242d33', roughness: 0.72, metalness: 0.52 }),
-  white: new THREE.MeshStandardMaterial({ color: '#d6d9d1', roughness: 0.7, metalness: 0.16, map: wallWeather }),
-  red: new THREE.MeshStandardMaterial({ color: '#a73a2e', roughness: 0.72, metalness: 0.18, map: wallWeather }),
-  olive: new THREE.MeshStandardMaterial({ color: '#4b564a', roughness: 0.86, metalness: 0.1, map: wallWeather }),
+  white: new THREE.MeshStandardMaterial({ color: '#d6d9d1', roughness: 0.78, metalness: 0.16, ...wallPbr(0.038) }),
+  red: new THREE.MeshStandardMaterial({ color: '#a73a2e', roughness: 0.78, metalness: 0.18, ...wallPbr(0.04) }),
+  olive: new THREE.MeshStandardMaterial({ color: '#4b564a', roughness: 0.88, metalness: 0.1, ...wallPbr(0.042) }),
   glass: new THREE.MeshStandardMaterial({
     color: '#17313c',
     roughness: 0.24,

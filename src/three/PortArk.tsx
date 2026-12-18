@@ -18,7 +18,7 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 import type { PortBuilding } from './earthPortLayout'
 import type { PortBuildingModel } from './portBuildingModels'
 import { SnowDome, SnowEave } from './portUegSnow'
-import { getGlbWeatherTexture } from './portUegKit'
+import { getGlbWeatherMaps } from './portUegKit'
 
 /** GLB 建筑里需要风化乘色的 PRT 材质（保留窗带/发光/信标/全息不脏） */
 const WEATHERED_PRT = new Set([
@@ -50,8 +50,9 @@ export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuil
         cloned.userData.__portCorrection = s
       }
     }
-    // 白墙 / 混凝土 / 深色金属 / 警示件：乘色叠雨雪流痕、锈斑与近地结霜（GLB 自带 TEXCOORD_0，无贴图）
-    const weather = getGlbWeatherTexture()
+    // 白墙 / 混凝土 / 深色金属 / 警示件：乘色叠雨雪流痕、锈斑与近地结霜（GLB 自带 TEXCOORD_0，无贴图），
+    // 同时挂配对凹凸/粗糙度贴图（共享同一组纹理，不按建筑复制）
+    const weather = getGlbWeatherMaps()
     const matCache = new Map<THREE.Material, THREE.Material>()
     if (weather) {
       cloned.traverse((child) => {
@@ -62,7 +63,10 @@ export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuil
         let next = matCache.get(src)
         if (!next) {
           const diff = src.clone()
-          diff.map = weather
+          diff.map = weather.map
+          diff.bumpMap = weather.bumpMap
+          diff.roughnessMap = weather.roughnessMap
+          diff.bumpScale = 0.036
           diff.needsUpdate = true
           next = diff
           matCache.set(src, next)

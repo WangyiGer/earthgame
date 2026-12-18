@@ -515,3 +515,11 @@
   - 东方明珠：上下球各加一道赤道加劲环（`torusGeometry` 半径 7.36 / 4.96，管径 0.28 / 0.24）。
 - 无头验收：`node scripts/visual/capture.mjs frozen-city` `errors=0 warnings=0`（18.6s）；人工 Read 复核：上海中心出现成组竖向钢肋与层间横带、央视双塔腿有腰线框架、残楼四角钢柱与腰线随倾角外露、东方明珠球体有赤道环，主天际线与 HUD 无遮挡。`npm run visual:baseline` 更新 14 张哈希，`npm run visual:diff` 14/14 通过。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 A：港区墙面升级为 512² PBR 风化贴图组（2026-12-18）
+
+- 改法（`src/three/portUegKit.tsx`）：`makeWallWeatherMaps` / `getGlbWeatherMaps` 统一生成 512² 乘色图（沿用 256 逻辑坐标 `ctx.scale(2,2)`，保留全部既有流痕/板缝/腰梁/铆点/渗锈/成簇掉漆/起泡/结霜绘制），新增 `deriveReliefCanvases` 从乘色图逐像素派生配对灰度图：`bumpMap`（干净漆面高位 0.62，污渍/锈/掉漆按亮度差下沉到最低 0.05）与 `roughnessMap`（干净面 1.0，暗色湿痕/锈斑最低约 0.76）；`makeWeatherMaps` 输出 `{map, bumpMap, roughnessMap}` 三张共享 CanvasTexture（乘色 sRGB，bump/roughness 为 NoColorSpace，同 wrap/anisotropy/repeat）。
+- UEG 材质：`MAT.concreteLight/white/red/steel/olive` 改挂 `wallWeatherMaps` 三张图，按材质设 `bumpScale` 0.045/0.038/0.04/0.032/0.042，并把基础 roughness 微调为 0.9/0.78/0.78/0.7/0.88 以保留粗糙度图变化空间；保留 `getWallWeatherTexture()` 兼容导出。
+- GLB 建筑（`src/three/PortArk.tsx`）：改用 `getGlbWeatherMaps()`，克隆 PRT 材质时同步挂 `map/bumpMap/roughnessMap`（`bumpScale 0.036`），三张图同 `repeat 0.68`、共享缓存不按建筑复制；窗带/发光/透明材质跳过规则不变。
+- 验收：`npx tsc -b` 0 错；`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（16.0s / 19.1s）；人工 Read 两张截图：UEG 浅色墙面与 GLB 机库/气闸楼在斜光下能读出原有板缝/掉漆/雨痕，无塑料高光或噪声异常，HUD 无遮挡。
+- 门禁：`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 更新 14 张、`npm run visual:diff` 14/14 通过。
