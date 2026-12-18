@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "algorithm": "dhash64",
+  "presets": {
+    "earth-day": {
+      "dhash": "d0f0707260703210",
+      "width": 1600,
+      "height": 900
+    },
+    "earth-hud": {
+      "dhash": "42e0f0f0f0303270",
+      "width": 1600,
+      "height": 900
+    },
+    "earth-night": {
+      "dhash": "4852607069683010",
+      "width": 1600,
+      "height": 900
+    },
+    "elevator-a": {
+      "dhash": "bb3a3c6ddc4ae8f1",
+      "width": 1600,
+      "height": 900
+    },
+    "elevator-b": {
+      "dhash": "e4425a4b4bcae0f1",
+      "width": 1600,
+      "height": 900
+    },
+    "elevator-base": {
+      "dhash": "387878b8cccccce8",
+      "width": 1600,
+      "height": 900
+    },
+    "frozen-city": {
+      "dhash": "70706a484870e3cd",
+      "width": 1600,
+      "height": 900
+    },
+    "ignition-a": {
+      "dhash": "7070f0f0f0f0f0f2",
+      "width": 1600,
+      "height": 900
+    },
+    "ignition-b": {
+      "dhash": "70b070f0f0f0f0f0",
+      "width": 1600,
+      "height": 900
+    },
+    "luna": {
+      "dhash": "91ba92d8e8cdccf8",
+      "width": 1600,
+      "height": 900
+    },
+    "polar": {
+      "dhash": "1b1b0b48686eac4e",
+      "width": 1600,
+      "height": 900
+    },
+    "port": {
+      "dhash": "57ce8cccc4703834",
+      "width": 1600,
+      "height": 900
+    },
+    "station": {
+      "dhash": "565e5e52c27148e0",
+      "width": 1600,
+      "height": 900
+    },
+    "title": {
+      "dhash": "b87cdc8cc9d9ffcf",
+      "width": 1600,
+      "height": 900
+    }
+  }
+}

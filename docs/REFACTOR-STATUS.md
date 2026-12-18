@@ -412,3 +412,12 @@
 - 泊位舱舷窗 `src/three/station/StationCabins.tsx`：`makeBerthWindowTexture` 在轨道景上叠加四角/上下缘冷凝霜渐变、150 颗边缘霜晶、8 条自上缘垂落的细水痕与 4 处低对比油膜晕/5 段擦痕弧线；中心与标签区保持通透。
 - 无头验收：`node scripts/visual/capture.mjs elevator-base` 与 `station` 均 `errors=0 warnings=0`（19.4s / 111.2s）；`frozen-city`（上轮已跑）`errors=0`。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 7 续：dHash64 视觉回归脚本（2026-12-18）
+
+- 问题：视觉验收只靠人工 Read 截图，改动后结构/构图跑偏无法自动报警，属于阶段 7 已知差距。
+- 新增 `scripts/visual/diff.mjs`：无头系统 Edge（`--disable-gpu`）内用 2D canvas 把 `screenshots/visual/*.jpg` 缩成 9×8 灰度并生成 64-bit dHash（9×8 相邻差分，16 位十六进制），与入库 `scripts/visual/baseline-hashes.json` 比对汉明距离；默认阈值 8/64，超阈值、基线图片缺失或退出码非 0；`--update` 重写基线，`--threshold=` 可临时放宽，`--dir=`/`--manifest=` 可换路径；不产截图、不弹窗、不占屏。
+- `package.json` 新增 `"visual:diff": "node scripts/visual/diff.mjs"`、`"visual:baseline": "node scripts/visual/diff.mjs --update"`。
+- 基线：`scripts/visual/baseline-hashes.json` 收录 14 张当前验收截图（title / luna / earth-day·hud·night / ignition-a·b / elevator-a·b·base / port / frozen-city / station / polar）；重拍 `port` 后复跑 `npm run visual:diff` 全部 `OK`、距离 0，14/14 通过。
+- 文档：`docs/视觉还原基线.md` 新增「感知哈希回归」章节，更新已知差距 4 与提交前流程（截图验收后需 `npm run visual:baseline` + `npm run visual:diff`）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

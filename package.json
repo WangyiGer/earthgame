@@ -16,6 +16,8 @@
     "ci": "tsc -b && eslint src && vitest run --coverage",
     "preview": "vite preview",
     "capture": "node scripts/visual/capture.mjs",
+    "visual:diff": "node scripts/visual/diff.mjs",
+    "visual:baseline": "node scripts/visual/diff.mjs --update",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
