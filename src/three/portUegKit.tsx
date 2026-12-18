@@ -283,27 +283,40 @@ export function getGlbWeatherMaps(): WeatherMaps | null {
     if (x < 64) fn(x + 256)
     else if (x > 192) fn(x - 256)
   }
-  // 大面积灰褐水渍云斑（左右环绕避免平铺接缝）
-  for (let i = 0; i < 18; i++) {
+  // 低对比结构板缝（水平 2 道 + 竖向 2 道，让大面机库/气闸白墙不再是一块平滑纸板）
+  ctx.fillStyle = 'rgba(78,86,92,0.12)'
+  for (const py of [84, 172]) ctx.fillRect(0, py, 256, 1.5)
+  ctx.fillStyle = 'rgba(255,255,255,0.10)'
+  for (const py of [85.5, 173.5]) ctx.fillRect(0, py, 256, 1.0)
+  ctx.fillStyle = 'rgba(78,86,92,0.10)'
+  for (const px of [64, 192]) ctx.fillRect(px, 0, 1.2, 256)
+  // 纵向拉伸灰褐水渍云斑（用扁椭圆拉伸取代正圆，消除墙面「圆斑气泡」感）
+  for (let i = 0; i < 16; i++) {
     const x = rnd() * 256
     const y = rnd() * 256
-    const r = 28 + rnd() * 58
-    const a = 0.06 + rnd() * 0.1
+    const rx = 14 + rnd() * 24
+    const ry = 34 + rnd() * 68
+    const a = 0.045 + rnd() * 0.065
     wrapX(x, (dx) => {
-      const g = ctx.createRadialGradient(dx, y, 0, dx, y, r)
+      ctx.save()
+      ctx.translate(dx, y)
+      ctx.scale(rx / ry, 1)
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry)
       g.addColorStop(0, `rgba(92,86,74,${a})`)
+      g.addColorStop(0.55, `rgba(92,86,74,${a * 0.45})`)
       g.addColorStop(1, 'rgba(92,86,74,0)')
       ctx.fillStyle = g
-      ctx.fillRect(dx - r, y - r, r * 2, r * 2)
+      ctx.fillRect(-ry, -ry, ry * 2, ry * 2)
+      ctx.restore()
     })
   }
   // 纵向雨雪流痕（上下两端渐隐、长度 70–210px、粗细 1.5–7px）
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 52; i++) {
     const x = rnd() * 256
     const y0 = rnd() * 200 - 30
     const len = 70 + rnd() * 140
-    const w = 1.5 + rnd() * 5.5
-    const a = 0.1 + rnd() * 0.16
+    const w = 1.2 + rnd() * 4.2
+    const a = 0.09 + rnd() * 0.14
     wrapX(x, (dx) => {
       const g = ctx.createLinearGradient(0, y0, 0, y0 + len)
       g.addColorStop(0, 'rgba(72,72,68,0)')
@@ -314,16 +327,17 @@ export function getGlbWeatherMaps(): WeatherMaps | null {
       ctx.fillRect(dx, y0, w, len)
     })
   }
-  // 锈蚀/掉漆麻点与细碎冰盐颗粒
-  for (let i = 0; i < 90; i++) {
+  // 细碎锈蚀麻点与风蚀冰盐粒（缩小半径为 0.6–1.6px，避免派生法线成圆坑）
+  for (let i = 0; i < 110; i++) {
     const x = rnd() * 256
     const y = rnd() * 256
-    const r = 1 + rnd() * 3.4
+    const w = 0.8 + rnd() * 1.8
+    const h = 0.6 + rnd() * 1.2
     const cool = rnd() < 0.35
-    const col = cool ? `rgba(214,236,250,${0.2 + rnd() * 0.28})` : `rgba(86,70,52,${0.14 + rnd() * 0.22})`
+    const col = cool ? `rgba(214,236,250,${0.12 + rnd() * 0.18})` : `rgba(86,70,52,${0.1 + rnd() * 0.16})`
     wrapX(x, (dx) => {
       ctx.fillStyle = col
-      ctx.beginPath(); ctx.arc(dx, y, r, 0, Math.PI * 2); ctx.fill()
+      ctx.fillRect(dx, y, w, h)
     })
   }
   // 细擦痕：短促斜线

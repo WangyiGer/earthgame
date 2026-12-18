@@ -658,3 +658,20 @@
   - 基线 v2 重写 15 张后 `npm run visual:diff` 15/15 通过（dHash 0、L/C/S 0.0%）。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning（与阶段 J 一致，无新增）、`vitest` 22 文件 234 passed、`vite build` 通过。
 - 剩余差距：阴影是 AO 近似（`MeshBasicMaterial` 不受光照/街灯影响，不随时间变化）、胎痕为静态贴片（无动态车辙），仍未引入真实 SSAO / 接触阴影后处理。
+
+## 电影画面还原 · 阶段 M：多场景 3D 建模精细化升级（2026-12-18）
+
+- **共享雕塑雪体与雪面 PBR**（新增 `src/three/snowGeometry.ts`）：
+  - `makeSculptedSnowDriftGeo`：极坐标半球网格叠加迎风不对称风脊与边缘贴地裙摆（无尖锐折痕），取代港区、街区、极地隧道与远景城市中的「光滑椭圆球枕头」；
+  - `makeSnowDomeCapGeo`：沿方位角起伏的波浪裙边雪帽，下缘收薄贴合穹顶曲率，取代 `SnowDome`（`src/three/portUegSnow.tsx`）此前水平伸出穹壁的 12 个球状「飞碟饼」；
+  - `getSnowDetailMaps`：256² 无缝风蚀雪壳（sastrugi）法线 + 粗糙度贴图，挂载至 `portUegSnow.tsx`、`PortVegetation.tsx` 与 `polarStructures.tsx` 雪体材质。
+- **港区地面、海堤与极地植被重构**（`src/three/EarthPortIsland.tsx`、`src/three/PortEnvironment.tsx`、`src/three/PortVegetation.tsx`）：
+  - `build-ground-port` 由 `176×176` 方块改为半径 `PORT_RADIUS`（88 m）圆形铺装，与软墙半径及 `PortEnvironment` 整圈 360° 海堤（顶高 `1.04 m`，低于 `1.65 m` 眼高，消除方角探海与 `frozen-city` 天际线半腰遮挡）对齐；
+  - `BERMS` 改为沿 `r = PORT_RADIUS - 1.6` 连续微叠的 36 段梯形断面雪堤（消除旧方框 1.72 m 拐角缺口）；`makeGrassGeometry` 升级为 5 叶弧形外倾耐寒枯芦簇（暗灰蓝根部渐变至霜尖）。
+- **GLB 港区墙面风化去圆斑**（`src/three/portUegKit.tsx`）：`getGlbWeatherMaps` 移除正圆径向污斑与大圆点，改为低对比水平/竖向结构板缝、纵向拉伸水渍云斑与 0.6–1.6 px 细碎风蚀粒，消除 `elevator-base` 中机库/气闸白墙的圆坑观感。
+- **冰封街区车辆与雪堆高模化**（`src/three/FrozenDistrict.tsx`）：在保持既有 15 个材质合并桶（不新增 draw call）与 16 个 OBB 碰撞的前提下，新增 `mergeBucket` 与 `makeProfileGeo`，把轿车/厢车/公交升级为楔形机盖 + 斜坡挡风玻璃与快背座舱 + 4 只真实圆柱轮胎与钢圈轮毂 + 双排气管/车顶双空调机组；`DRIFTS` 改用 `makeSculptedSnowDriftGeo` 贴地雪丘。
+- **极地隧道与月面发射场工程建模修复**（`src/three/polar/polarStructures.tsx`、`src/three/rocket/LunaCargoDepot.tsx`、`src/three/LunarRocket.tsx`）：
+  - 极地 `Tunnel` 补 3 道外拱肋与顶灯，隧道雪坡改为雕塑雪丘；
+  - 修复 `LunaCargoDepot` 氦-3 低温罐体与顶盖/环箍 `0.40 m` 错位悬空缺陷，补三脚支腿、后部低温汇流总管、顶部泄压阀、液位框、钢托盘与捆扎钢带，并将刺眼 `emissiveIntensity` 从 `1.8` 收敛至 `0.85`；
+  - `LunarRocket` 新增 `ServiceTowerMast`（`mergedBoxes` 单 draw call）：用 4 弦杆 + 8 层交叉斜撑格构桁架、3 层悬挑检修平台护栏及顶置避雷针取代原单根实心方柱。
+- **验收**：`npx tsc -b` 0 错、`npx eslint src` 0 error / 80 warning、`npx vitest run --maxWorkers=1` 22 文件 234 passed、`npx vite build` 通过；无头捕获 `port / elevator-base / frozen-city / frozen-street / luna / polar` 均 `errors=0 warnings=0` 并人工 Read 复核；`npm run visual:baseline` 更新 15 张基线后 `npm run visual:diff` 15/15 通过（dHash 全部 0，L/C/S 0.0%）。

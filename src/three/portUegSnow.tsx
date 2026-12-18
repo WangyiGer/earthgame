@@ -7,14 +7,21 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { Instance, Instances } from '@react-three/drei'
+import { getSnowDetailMaps, makeSculptedSnowDriftGeo, makeSnowDomeCapGeo } from './snowGeometry'
+import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 
+const snowMaps = getSnowDetailMaps()
 const snowMat = new THREE.MeshStandardMaterial({
-  color: '#f2f8fc',
-  roughness: 0.94,
+  color: '#eef5fa',
+  normalMap: snowMaps?.normalMap ?? null,
+  normalScale: new THREE.Vector2(0.55, 0.55),
+  roughnessMap: snowMaps?.roughnessMap ?? null,
+  roughness: snowMaps ? 1.0 : 0.94,
   metalness: 0.02,
   emissive: '#a8c8dc',
-  emissiveIntensity: 0.2,
+  emissiveIntensity: 0.16,
 })
+const eaveDriftGeo = makeSculptedSnowDriftGeo(14, 7, 9)
 const icicleMat = new THREE.MeshStandardMaterial({
   color: '#cfe8f5',
   roughness: 0.2,
@@ -30,7 +37,7 @@ function hash(seed: number, i: number): number {
   return x - Math.floor(x)
 }
 
-/** 穹顶建筑顶部积雪：贴合半球/椭球壳的白色雪帽 + 檐边雪堆，避免穹顶在冰原上显得光滑如新 */
+/** 穹顶建筑顶部积雪：贴合半球/椭球壳的波浪裙边雪帽，下缘随风起伏收薄贴壳 */
 export function SnowDome({
   rx,
   ry,
@@ -48,36 +55,16 @@ export function SnowDome({
   cap?: number
   seed?: number
 }) {
-  const capAngle = Math.PI * cap
-  const rimY = baseY + Math.cos(capAngle) * ry
-  const rimR = Math.sin(capAngle) * rx
-  const blobs = useMemo(
-    () =>
-      Array.from({ length: 12 }, (_, i) => {
-        const a = (i / 12) * Math.PI * 2 + (hash(seed, i) - 0.5) * 0.25
-        const r = rimR + (hash(seed + 11, i) - 0.55) * 0.35
-        return {
-          a,
-          r,
-          y: rimY - 0.06 + (hash(seed + 17, i) - 0.5) * 0.12,
-          s: [1.05 + hash(seed + 19, i) * 0.6, 0.26 + hash(seed + 23, i) * 0.12, 0.72 + hash(seed + 29, i) * 0.3] as [number, number, number],
-        }
-      }),
-    [rimR, rimY, seed],
+  const capGeo = useMemo(
+    () => makeSnowDomeCapGeo(rx + 0.03, ry + 0.03, cap, 44, 14, seed),
+    [rx, ry, cap, seed],
   )
+  useDisposeOnUnmount(capGeo)
   return (
     <group name="ueg-snow-dome">
-      <mesh position={[0, baseY, 0]} scale={[rx + 0.07, ry + 0.07, rx + 0.07]} raycast={() => null}>
-        <sphereGeometry args={[1, 32, 10, 0, Math.PI * 2, 0, capAngle]} />
+      <mesh position={[0, baseY, 0]} geometry={capGeo} raycast={() => null}>
         <primitive object={snowMat} attach="material" />
       </mesh>
-      <Instances limit={blobs.length} frustumCulled={false}>
-        <sphereGeometry args={[1, 10, 6]} />
-        <primitive object={snowMat} attach="material" />
-        {blobs.map((p, i) => (
-          <Instance key={i} position={[Math.cos(p.a) * p.r, p.y, Math.sin(p.a) * p.r]} rotation={[0, -p.a, 0]} scale={p.s} />
-        ))}
-      </Instances>
     </group>
   )
 }
@@ -144,12 +131,12 @@ export function SnowEave({
           <boxGeometry args={[0.4, 0.16, d - 0.18]} />
         </mesh>
       ))}
-      {/* 檐口雪堆 */}
+      {/* 檐口雪堆（雕塑风积造型，贴屋顶檐口 y） */}
       <Instances limit={drift.length} frustumCulled={false}>
-        <sphereGeometry args={[1, 10, 6]} />
+        <primitive object={eaveDriftGeo} attach="geometry" />
         <primitive object={snowMat} attach="material" />
         {drift.map((p, i) => (
-          <Instance key={i} position={[p.x, p.y, p.z]} scale={p.s} />
+          <Instance key={i} position={[p.x, y + 0.06, p.z]} scale={[p.s[0], p.s[1] * 1.35, p.s[2]]} />
         ))}
       </Instances>
       {/* 冰挂 */}

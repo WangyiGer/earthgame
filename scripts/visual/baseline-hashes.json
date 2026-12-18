@@ -53,33 +53,33 @@
       }
     },
     "elevator-base": {
-      "dhash": "387878b8cccccce8",
+      "dhash": "387878b8cccccec8",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 106.92,
-        "contrast": 65.6,
-        "saturation": 20.51
+        "luma": 108.15,
+        "contrast": 65.94,
+        "saturation": 20.54
       }
     },
     "frozen-city": {
-      "dhash": "70706a486070f2c9",
+      "dhash": "f0706a484f4041cd",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 105.23,
-        "contrast": 44.78,
-        "saturation": 18.19
+        "luma": 109.54,
+        "contrast": 47.69,
+        "saturation": 24.81
       }
     },
     "frozen-street": {
-      "dhash": "6debe8f0c4ca2371",
+      "dhash": "6de3e8f0ecce4221",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 62.46,
-        "contrast": 46.06,
-        "saturation": 30.38
+        "luma": 65.72,
+        "contrast": 48.65,
+        "saturation": 29.52
       }
     },
     "ignition-a": {
@@ -103,13 +103,13 @@
       }
     },
     "luna": {
-      "dhash": "997a9ad9e8cdccf8",
+      "dhash": "91ba92d8ebcdccf8",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 53.04,
-        "contrast": 42.64,
-        "saturation": 39.05
+        "luma": 48.38,
+        "contrast": 42.01,
+        "saturation": 40.28
       }
     },
     "polar": {
@@ -117,19 +117,19 @@
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 77.69,
-        "contrast": 65.64,
-        "saturation": 38.24
+        "luma": 77.64,
+        "contrast": 65.73,
+        "saturation": 38.1
       }
     },
     "port": {
-      "dhash": "57ce8cccc4703834",
+      "dhash": "57ce8cccc6703938",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 87.65,
-        "contrast": 60.55,
-        "saturation": 23.09
+        "luma": 86.6,
+        "contrast": 60.76,
+        "saturation": 24.11
       }
     },
     "station": {

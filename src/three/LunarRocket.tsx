@@ -22,6 +22,7 @@ import RocketCargo from './rocket/RocketCargo'
 import LunaCargoDepot from './rocket/LunaCargoDepot'
 import LunaPadDeflector from './models/LunaPadDeflector'
 import LunaPadUmbilicals from './models/LunaPadUmbilicals'
+import { mergedBoxes, type BoxSpec } from './models/Greebles'
 import { heightAt } from './terrainMath'
 import { warmPrograms } from './warmPrograms'
 import { isReturnRoute } from './rocket/plumePalette'
@@ -75,6 +76,63 @@ function AttitudeLights() {
         <meshBasicMaterial ref={beacon} color="#ffffff" transparent />
       </mesh>
     </group>
+  )
+}
+
+/** 勤务塔格构桁架主体（合并为单个几何：4 主弦杆 + 8 层横框 + 交叉斜撑 + 3 层检修平台 + 避雷针） */
+function ServiceTowerMast() {
+  const geo = useMemo(() => {
+    const specs: BoxSpec[] = []
+    const hw = 0.14
+    const h = 6.8
+    // 基础锚固台
+    specs.push({ p: [0, -3.26, 0], s: [0.64, 0.28, 0.64] })
+    // 四根立柱弦杆
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        specs.push({ p: [sx * hw, 0, sz * hw], s: [0.055, h, 0.055] })
+      }
+    }
+    // 8 层水平横框 + 交叉斜撑
+    const bays = 8
+    const bayH = h / bays
+    for (let i = 0; i <= bays; i++) {
+      const y = -h / 2 + i * bayH
+      for (const sz of [-hw, hw]) specs.push({ p: [0, y, sz], s: [hw * 2 + 0.04, 0.04, 0.04] })
+      for (const sx of [-hw, hw]) specs.push({ p: [sx, y, 0], s: [0.04, 0.04, hw * 2 + 0.04] })
+      if (i < bays) {
+        const ym = y + bayH / 2
+        const diagLen = Math.hypot(hw * 2, bayH)
+        const ang = Math.atan2(hw * 2, bayH) * (i % 2 === 0 ? 1 : -1)
+        for (const sz of [-hw, hw]) specs.push({ p: [0, ym, sz], s: [0.028, diagLen, 0.028], r: [0, 0, ang] })
+        for (const sx of [-hw, hw]) specs.push({ p: [sx, ym, 0], s: [0.028, diagLen, 0.028], r: [-ang, 0, 0] })
+      }
+    }
+    // 3 层悬挑检修平台 + 护栏（放在 +X 侧，避开 -X 摆臂扫掠层）
+    for (const py of [1.1, 3.9, 6.4]) {
+      const ly = py - 3.4
+      specs.push({ p: [0.34, ly - 0.06, 0], s: [0.46, 0.05, 0.56] })
+      specs.push({ p: [0.55, ly + 0.14, 0], s: [0.03, 0.36, 0.54] })
+      for (const sz of [-0.26, 0.26]) {
+        specs.push({ p: [0.34, ly + 0.3, sz], s: [0.46, 0.03, 0.03] })
+      }
+    }
+    // 塔顶避雷针与横担
+    specs.push({ p: [0, 3.85, 0], s: [0.03, 0.9, 0.03] })
+    specs.push({ p: [0, 3.5, 0], s: [0.48, 0.035, 0.04] })
+    return mergedBoxes(specs)
+  }, [])
+  useEffect(() => () => geo.dispose(), [geo])
+  return (
+    <>
+      <mesh geometry={geo} castShadow raycast={() => null}>
+        <meshStandardMaterial {...surface('steelMid')} />
+      </mesh>
+      <mesh position={[0, 4.32, 0]} raycast={() => null}>
+        <sphereGeometry args={[0.045, 8, 8]} />
+        <meshBasicMaterial color="#ff4a2c" toneMapped={false} />
+      </mesh>
+    </>
   )
 }
 
@@ -379,10 +437,7 @@ export default function LunarRocket() {
         <LunaPadDeflector />
         {/* 勤务塔与摆臂 */}
         <group position={[2.35, 3.4, -0.25]}>
-          <mesh raycast={() => null}>
-            <boxGeometry args={[0.22, 6.8, 0.22]} />
-            <meshStandardMaterial {...surface('steelMid')} />
-          </mesh>
+          <ServiceTowerMast />
           {[1.1, 2.5, 3.9, 5.2, 6.4].map((y, i) => (
             <group
               key={y}

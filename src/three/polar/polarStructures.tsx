@@ -14,6 +14,8 @@ import { isSceneClickAllowed } from '../sceneGesture'
 import { polarCounts, usePolar } from './polarState'
 import type { PrototypeLayout } from './polarKit'
 import { ARRAY_CENTER, ARRAY_DECK_RADIUS, CYAN, HighUnit, METAL, METAL_DARK, ORANGE, PROTOTYPE_LAYOUT, SNOW_WHITE, TUNNEL_Z, highAsset, lowAsset } from './polarKit'
+import { getSnowDetailMaps, makeSculptedSnowDriftGeo } from '../snowGeometry'
+import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 
 export /** 三条平行轨道 + 枕木 + 蓝色引导灯，从镜头脚下延伸到隧道口。 */
 function RailCorridor() {
@@ -100,6 +102,20 @@ function Tunnel() {
   const rightDoor = useRef<THREE.Group>(null)
   const light = useRef<THREE.PointLight>(null)
   const glow = useRef<THREE.MeshBasicMaterial>(null)
+  const snowMaps = useMemo(() => getSnowDetailMaps(), [])
+  const driftGeo = useMemo(() => makeSculptedSnowDriftGeo(22, 10, 41), [])
+  const snowMat = useMemo(
+    () => new THREE.MeshStandardMaterial({
+      color: SNOW_WHITE,
+      normalMap: snowMaps?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: snowMaps?.roughnessMap ?? null,
+      roughness: snowMaps ? 1.0 : 0.96,
+      metalness: 0.02,
+    }),
+    [snowMaps],
+  )
+  useDisposeOnUnmount(driftGeo, snowMat)
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -158,17 +174,27 @@ function Tunnel() {
           <meshBasicMaterial color={ORANGE} transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} />
         </mesh>
       </group>
-      {/* 雪坡/雪堆：把拱圈半埋进极地雪面 */}
-      {[
-        [-12, 1.1, -1.5, 8, 2.2, 12],
-        [12, 1.1, -1.5, 8, 2.2, 12],
-        [-7.4, 1.4, 1.8, 6.5, 1.5, 9],
-        [7.4, 1.4, 1.8, 6.5, 1.5, 9],
-      ].map(([x, y, z, sx, sy, sz], i) => (
-        <mesh key={i} position={[x, y, z]} scale={[sx, sy, sz]} raycast={() => null}>
-          <sphereGeometry args={[1, 20, 12]} />
-          <meshStandardMaterial color={SNOW_WHITE} roughness={0.96} metalness={0.02} />
+      {/* 隧道拱圈加强肋 + 顶部警示信标 */}
+      {[-0.85, 0, 0.85].map((zOff, i) => (
+        <mesh key={`rib-${i}`} position={[0, 0, zOff]} castShadow={false} raycast={() => null}>
+          <torusGeometry args={[7.95, 0.24, 8, 36, Math.PI]} />
+          <meshStandardMaterial color="#27333e" metalness={0.72} roughness={0.38} />
         </mesh>
+      ))}
+      {[-3.6, 0, 3.6].map((bx, i) => (
+        <mesh key={`tlight-${i}`} position={[bx, 7.65 - Math.abs(bx) * 0.24, 0.65]} raycast={() => null}>
+          <boxGeometry args={[0.42, 0.14, 0.16]} />
+          <meshBasicMaterial color={i === 1 ? CYAN : ORANGE} toneMapped={false} />
+        </mesh>
+      ))}
+      {/* 雪坡/雪堆：雕塑风积雪坡贴合拱圈两侧，取代光滑椭圆球枕头 */}
+      {[
+        [-11.8, -0.05, -1.5, 8.6, 2.7, 12.2, 0.18],
+        [11.8, -0.05, -1.5, 8.6, 2.7, 12.2, -0.18],
+        [-7.2, -0.05, 1.8, 6.8, 1.9, 9.2, 0.35],
+        [7.2, -0.05, 1.8, 6.8, 1.9, 9.2, -0.35],
+      ].map(([x, y, z, sx, sy, sz, ry], i) => (
+        <mesh key={i} position={[x, y, z]} rotation={[0, ry, 0]} scale={[sx, sy, sz]} geometry={driftGeo} material={snowMat} raycast={() => null} />
       ))}
       <pointLight ref={light} position={[0, 3.7, -2]} color={CYAN} intensity={6} distance={34} decay={1.4} />
     </group>

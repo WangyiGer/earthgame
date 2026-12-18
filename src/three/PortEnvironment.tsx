@@ -17,6 +17,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergedBoxes, type BoxSpec } from './models/Greebles'
+import { makeSculptedSnowDriftGeo } from './snowGeometry'
+import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 
 const WALL = '#8fa3b2'
 const FAR_SKYLINE_BASE = '#0f2032'
@@ -620,6 +622,8 @@ function FrozenCityBeacons() {
 }
 
 function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
+  const driftGeo = useMemo(() => makeSculptedSnowDriftGeo(18, 8, 31), [])
+  useDisposeOnUnmount(driftGeo)
   // 四套幕墙材质：玻璃塔 / 钢构塔与立柱 / 球体环带 / 低层裙楼与残楼
   const mats = useMemo(
     () => ({
@@ -870,7 +874,7 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
         </mesh>
       </group>
 
-      {/* 地标脚下的冰原雪丘 / 冰封裙楼（压扁半椭球 + 低矮雪檐方块） */}
+      {/* 地标脚下的冰原雪丘 / 冰封裙楼（雕塑雪脊，底面贴地） */}
       {[
         { a: -2.48, r: 360, s: [30, 6, 20] },
         { a: -2.1, r: 372, s: [24, 5, 18] },
@@ -881,14 +885,13 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
         return (
           <mesh
             key={`drift-${i}`}
-            position={[x, d.s[1] * 0.22, z]}
-            scale={[d.s[0] * 0.5, d.s[1] * 0.5, d.s[2] * 0.5]}
-            rotation={[0, -d.a, 0]}
+            position={[x, 0, z]}
+            scale={[d.s[0] * 0.56, d.s[1] * 0.56, d.s[2] * 0.56]}
+            rotation={[0, -d.a + i * 0.7, 0]}
+            geometry={driftGeo}
             material={snowMat}
             raycast={() => null}
-          >
-            <sphereGeometry args={[1, 14, 8]} />
-          </mesh>
+          />
         )
       })}
       {/* 阶段 I：远景地标顶部信标光点（6 个，呼吸 + 偶发短闪，不吃场景雾，不改轮廓遮挡） */}
@@ -1145,14 +1148,13 @@ export default function PortEnvironment({ sunDir }: { sunDir: [number, number, n
         <circleGeometry args={[SEA_RADIUS, 128]} />
       </mesh>
 
-      {/* 海堤：一圈半环，只保留朝海一侧（弧段 210°）；堤顶再压一圈积雪，让冰封天际线脚下
-          有一条连续的白色雪堤，而不是一条生硬的深蓝金属带 */}
-      <mesh position={[0, 0.4, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
-        <torusGeometry args={[88, 1.4, 6, 96, Math.PI * 1.15]} />
+      {/* 海堤：整圈 360° 护岸堤 + 堤顶连续压雪环（顶高 ≈1.04m 低于 1.65m 眼高，可平视越过海堤看远景冰封城市） */}
+      <mesh position={[0, -0.15, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+        <torusGeometry args={[88, 0.95, 6, 112]} />
         <meshStandardMaterial color={WALL} roughness={0.9} metalness={0.1} />
       </mesh>
-      <mesh position={[0, 1.45, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
-        <torusGeometry args={[88, 1.02, 8, 96, Math.PI * 1.15]} />
+      <mesh position={[0, 0.62, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+        <torusGeometry args={[88, 0.42, 8, 112]} />
         <meshStandardMaterial color="#dbe8f2" roughness={0.94} metalness={0.02} emissive="#93b4c8" emissiveIntensity={0.12} />
       </mesh>
       <PortFrostPatches />

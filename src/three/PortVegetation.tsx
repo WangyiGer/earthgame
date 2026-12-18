@@ -3,6 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Instance, Instances } from '@react-three/drei'
 import { PORT_RADIUS } from './earthPortLayout'
+import { getSnowDetailMaps, makeSculptedSnowDriftGeo } from './snowGeometry'
+import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 
 /**
  * 港区极地地表：积雪带 / 雪堤 / 霜草 / 落雪（电影《流浪地球》冰封海岸）
@@ -35,12 +37,12 @@ const DRIFTS = (() => {
   return out
 })()
 
-/** 中央通道两侧的积雪带（原草坪位置）：压薄成贴地雪壳，避免读成「白色花坛」 */
+/** 中央通道两侧的积雪带（贴地薄雪床，被上方雕塑雪包打散边缘） */
 const LAWNS = [
-  { p: [-8.8, 0.04, -14] as [number, number, number], s: [3.2, 0.16, 13] as [number, number, number] },
-  { p: [8.8, 0.04, -14] as [number, number, number], s: [3.2, 0.16, 13] as [number, number, number] },
-  { p: [-7.6, 0.04, 8] as [number, number, number], s: [2.8, 0.16, 10] as [number, number, number] },
-  { p: [7.6, 0.04, 8] as [number, number, number], s: [2.8, 0.16, 10] as [number, number, number] },
+  { p: [-8.8, 0.02, -14] as [number, number, number], s: [3.0, 0.07, 12.6] as [number, number, number] },
+  { p: [8.8, 0.02, -14] as [number, number, number], s: [3.0, 0.07, 12.6] as [number, number, number] },
+  { p: [-7.6, 0.02, 8] as [number, number, number], s: [2.6, 0.07, 9.6] as [number, number, number] },
+  { p: [7.6, 0.02, 8] as [number, number, number], s: [2.6, 0.07, 9.6] as [number, number, number] },
 ]
 
 /** 雪床上的起伏雪包：打破矩形边界，让积雪像被风吹堆出来 */
@@ -52,14 +54,14 @@ const MOUNDS = (() => {
   }
   const out: { x: number; z: number; sx: number; sy: number; sz: number; ry: number; tone: number }[] = []
   LAWNS.forEach((lawn) => {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 11; i++) {
       out.push({
-        x: lawn.p[0] + (rnd() - 0.5) * (lawn.s[0] - 0.7),
-        z: lawn.p[2] + (rnd() - 0.5) * (lawn.s[2] - 1.0),
-        sx: 0.85 + rnd() * 0.85,
-        sy: 0.2 + rnd() * 0.2,
-        sz: 1.1 + rnd() * 1.4,
-        ry: rnd() * Math.PI,
+        x: lawn.p[0] + (rnd() - 0.5) * (lawn.s[0] - 0.4),
+        z: lawn.p[2] + (rnd() - 0.5) * (lawn.s[2] - 0.6),
+        sx: 0.9 + rnd() * 0.95,
+        sy: 0.24 + rnd() * 0.26,
+        sz: 1.15 + rnd() * 1.45,
+        ry: rnd() * Math.PI * 2,
         tone: Math.floor(rnd() * 3),
       })
     }
@@ -67,18 +69,20 @@ const MOUNDS = (() => {
   return out
 })()
 
-/** 平台四边雪堤（原绿篱位置），压低的箱体模拟被铲雪车堆起的雪墙 */
+/** 岛缘环形雪堤：沿 r=PORT_RADIUS-1.6 连续微叠围合，紧贴 r=88 海堤内缘，留出 r=84.5..86.5 霜斑带 */
 const BERMS = (() => {
-  const out: { p: [number, number, number]; s: [number, number, number] }[] = []
-  const inset = PORT_RADIUS - 5.4
-  for (let i = 0; i < 6; i++) {
-    const t = -inset + ((i + 0.5) / 6) * inset * 2
-    out.push({ p: [t, 0.34, -inset], s: [inset / 3.2, 0.68, 1.25] })
-    out.push({ p: [t, 0.34, inset], s: [inset / 3.2, 0.68, 1.25] })
-    out.push({ p: [-inset, 0.34, t], s: [1.25, 0.68, inset / 3.2] })
-    out.push({ p: [inset, 0.34, t], s: [1.25, 0.68, inset / 3.2] })
-  }
-  return out
+  const count = 36
+  const r = PORT_RADIUS - 1.6
+  const segLen = (Math.PI * 2 * r) / count + 0.9
+  return Array.from({ length: count }, (_, i) => {
+    const a = (i / count) * Math.PI * 2
+    const h = 0.36 + ((i * 17) % 5) * 0.032
+    return {
+      p: [Math.cos(a) * r, 0, Math.sin(a) * r] as [number, number, number],
+      s: [1.6, h, segLen] as [number, number, number],
+      ry: -a,
+    }
+  })
 })()
 
 /* ---------------- 确定性霜草数据 ---------------- */
@@ -228,7 +232,7 @@ function useWind(material: THREE.MeshStandardMaterial, amount: number, height: n
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb *= mix(vec3(0.72, 0.81, 0.90), vec3(1.02, 1.03, 1.04), clamp(vGrassH, 0.0, 1.0));
+        diffuseColor.rgb *= mix(vec3(0.48, 0.58, 0.68), vec3(0.96, 0.98, 1.0), clamp(vGrassH, 0.0, 1.0));
         `,
       )
       material.userData.windShader = shader
@@ -241,24 +245,31 @@ function useWind(material: THREE.MeshStandardMaterial, amount: number, height: n
   }, [material, amount, height])
 }
 
-/** 三张交叉的锥形叶片，单个实例 = 一簇霜草 */
+/** 5 根弧形外倾的耐寒枯芦簇，取代旧版僵硬垂直三角尖刺 */
 function makeGrassGeometry() {
   const positions: number[] = []
   const indices: number[] = []
-  for (let p = 0; p < 3; p++) {
-    const a = (p / 3) * Math.PI
+  const blades = 5
+  for (let p = 0; p < blades; p++) {
+    const a = (p / blades) * Math.PI * 2 + (p % 2) * 0.28
     const c = Math.cos(a)
     const s = Math.sin(a)
+    const lean = 0.14 + (p % 3) * 0.05
+    const hScale = 0.72 + (p % 3) * 0.14
+    const ox = c * 0.04
+    const oz = s * 0.04
     const base = positions.length / 3
     const pts: [number, number, number][] = [
-      [-0.085, 0, 0],
-      [0.085, 0, 0],
-      [-0.06, 0.36, 0.025],
-      [0.06, 0.36, 0.025],
-      [-0.02, 0.72, 0.07],
-      [0.02, 0.72, 0.07],
+      [-0.036, 0, 0],
+      [0.036, 0, 0],
+      [-0.024, 0.3 * hScale, lean * 0.4],
+      [0.024, 0.3 * hScale, lean * 0.4],
+      [-0.006, 0.62 * hScale, lean],
+      [0.006, 0.62 * hScale, lean],
     ]
-    for (const [x, y, z] of pts) positions.push(x * c, y, x * s + z)
+    for (const [lx, ly, lz] of pts) {
+      positions.push(ox + lx * -s + lz * c, ly, oz + lx * c + lz * s)
+    }
     indices.push(
       base, base + 1, base + 2,
       base + 1, base + 3, base + 2,
@@ -269,6 +280,25 @@ function makeGrassGeometry() {
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+
+/** 梯形断面雪堤单元几何（单位宽×高×长，底面 y=0，顶面微圆弧隆起） */
+function makeSnowBermGeo() {
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.5, 0)
+  shape.lineTo(0.5, 0)
+  shape.lineTo(0.32, 0.88)
+  shape.quadraticCurveTo(0, 1.06, -0.32, 0.88)
+  shape.closePath()
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 1,
+    bevelEnabled: false,
+    curveSegments: 4,
+    steps: 1,
+  })
+  geo.translate(0, 0, -0.5)
   geo.computeVertexNormals()
   return geo
 }
@@ -296,31 +326,57 @@ function makeSnowGeometry() {
 }
 
 export default function PortVegetation() {
+  const snowMaps = useMemo(() => getSnowDetailMaps(), [])
   const snowMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#d5e4f0', roughness: 0.94, metalness: 0.02 }),
-    [],
+    () => new THREE.MeshStandardMaterial({
+      color: '#d8e6f1',
+      normalMap: snowMaps?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.6, 0.6),
+      roughnessMap: snowMaps?.roughnessMap ?? null,
+      roughness: snowMaps ? 1.0 : 0.94,
+      metalness: 0.02,
+    }),
+    [snowMaps],
   )
   const snowBermMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#c2d5e4', roughness: 0.96, metalness: 0 }),
-    [],
+    () => new THREE.MeshStandardMaterial({
+      color: '#c9dae8',
+      normalMap: snowMaps?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: snowMaps?.roughnessMap ?? null,
+      roughness: snowMaps ? 1.0 : 0.96,
+      metalness: 0,
+    }),
+    [snowMaps],
   )
   const lawnMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#c9d9e6', roughness: 0.95, metalness: 0 }),
-    [],
+    () => new THREE.MeshStandardMaterial({
+      color: '#cddde9',
+      normalMap: snowMaps?.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: snowMaps?.roughnessMap ?? null,
+      roughness: snowMaps ? 1.0 : 0.95,
+      metalness: 0,
+    }),
+    [snowMaps],
   )
   const grassMat = useMemo(
     () => new THREE.MeshStandardMaterial({
-      color: '#eef5fb',
-      emissive: '#a9c2d6',
-      emissiveIntensity: 0.22,
+      color: '#dce8f2',
+      emissive: '#8fa9be',
+      emissiveIntensity: 0.08,
       roughness: 0.94,
       metalness: 0.01,
       side: THREE.DoubleSide,
     }),
     [],
   )
+  const driftGeo = useMemo(() => makeSculptedSnowDriftGeo(24, 12, 11), [])
+  const moundGeo = useMemo(() => makeSculptedSnowDriftGeo(18, 9, 23), [])
+  const bermGeo = useMemo(makeSnowBermGeo, [])
   const grassGeo = useMemo(makeGrassGeometry, [])
   const snowGeo = useMemo(makeSnowGeometry, [])
+  useDisposeOnUnmount(driftGeo, moundGeo, bermGeo, grassGeo, snowGeo, snowMat, snowBermMat, lawnMat, grassMat)
   const snowShaderMat = useMemo(
     () => new THREE.ShaderMaterial({
       uniforms: {
@@ -350,27 +406,27 @@ export default function PortVegetation() {
 
   return (
     <group name="port-vegetation">
-      {/* 雪丘：原树列位置 → 被风堆起的雪包（InstancedMesh） */}
+      {/* 雪丘：雕塑风积造型，贴地不显肥皂枕头（InstancedMesh） */}
       <Instances limit={DRIFTS.length} frustumCulled={false}>
-        <sphereGeometry args={[1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <primitive object={driftGeo} attach="geometry" />
         <primitive object={snowMat} attach="material" />
         {DRIFTS.map((d, i) => (
           <Instance
             key={`d${i}`}
-            position={[d.x, 0.02, d.z]}
-            scale={[2.6 * d.s, 0.8 * d.s, 2.0 * d.s]}
+            position={[d.x, 0.01, d.z]}
+            scale={[2.6 * d.s, 0.72 * d.s, 2.0 * d.s]}
             rotation={[0, d.ry, 0]}
-            color={i % 3 === 0 ? '#c0d4e4' : '#dce9f3'}
+            color={i % 3 === 0 ? '#c3d7e6' : '#dce9f3'}
           />
         ))}
       </Instances>
 
-      {/* 平台四边雪堤 */}
+      {/* 岛缘环形雪堤：梯形斜坡断面围合 r≈85.6，无缝衔接圆形海堤 */}
       <Instances limit={BERMS.length} frustumCulled={false}>
-        <boxGeometry args={[1, 1, 1]} />
+        <primitive object={bermGeo} attach="geometry" />
         <primitive object={snowBermMat} attach="material" />
         {BERMS.map((h, i) => (
-          <Instance key={`b${i}`} position={h.p} scale={h.s} />
+          <Instance key={`b${i}`} position={h.p} scale={h.s} rotation={[0, h.ry, 0]} />
         ))}
       </Instances>
 
@@ -383,22 +439,22 @@ export default function PortVegetation() {
         ))}
       </Instances>
 
-      {/* 雪床上的起伏雪包：打散矩形雪壳的硬边 */}
+      {/* 雪床上的起伏雪包：雕塑雪丘打散矩形雪壳的硬边 */}
       <Instances limit={MOUNDS.length} frustumCulled={false}>
-        <sphereGeometry args={[1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <primitive object={moundGeo} attach="geometry" />
         <primitive object={snowMat} attach="material" />
         {MOUNDS.map((m, i) => (
           <Instance
             key={`m${i}`}
-            position={[m.x, 0.06, m.z]}
+            position={[m.x, 0.02, m.z]}
             scale={[m.sx, m.sy, m.sz]}
             rotation={[0, m.ry, 0]}
-            color={['#d7e5f0', '#e6f0f8', '#c9dbe8'][m.tone]}
+            color={['#d7e5f0', '#e3edf5', '#c9dbe8'][m.tone]}
           />
         ))}
       </Instances>
 
-      {/* 风动霜草：稀疏矮草，银蓝霜白 */}
+      {/* 风动霜草：弧形外倾耐寒芦簇 */}
       <group name="port-grass">
         <Instances limit={GRASS.length} frustumCulled={false}>
           <primitive object={grassGeo} attach="geometry" />
@@ -406,8 +462,8 @@ export default function PortVegetation() {
           {GRASS.map((g, i) => (
             <Instance
               key={`g${i}`}
-              position={[g.x, 0.16, g.z]}
-              scale={[g.s, g.h, g.s]}
+              position={[g.x, 0.05, g.z]}
+              scale={[g.s * 1.15, g.h * 1.3, g.s * 1.15]}
               rotation={[0, g.rot, 0]}
               color={FROST_HUES[g.hue]}
             />

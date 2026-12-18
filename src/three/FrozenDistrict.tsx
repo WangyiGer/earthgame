@@ -11,10 +11,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { mergedBoxes, type BoxSpec } from './models/Greebles'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { BoxSpec } from './models/Greebles'
 import { collisionRegistry } from './collisionRegistry'
 import { MAT } from './portUegKit'
 import { grayToTexture, hash2, heightToNormalTexture, tileValueNoise } from './pbrTextures'
+import { makeSculptedSnowDriftGeo } from './snowGeometry'
 
 const A0 = 0.78
 const R0 = 66
@@ -69,11 +71,76 @@ const B: Buckets = {
   glowCyan: [],
   glowRed: [],
 }
+const GEO_B: Record<BucketKey, THREE.BufferGeometry[]> = {
+  facadeA: [],
+  facadeB: [],
+  facadeC: [],
+  concrete: [],
+  steel: [],
+  dark: [],
+  snow: [],
+  ice: [],
+  white: [],
+  red: [],
+  olive: [],
+  glass: [],
+  glowWarm: [],
+  glowCyan: [],
+  glowRed: [],
+}
 
 function put(k: BucketKey, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0) {
   const spec: BoxSpec = { p: [x, y, z], s: [sx, sy, sz] }
   if (rx || ry || rz) spec.r = [rx, ry, rz]
   B[k].push(spec)
+}
+
+function putGeo(k: BucketKey, geo: THREE.BufferGeometry) {
+  GEO_B[k].push(geo)
+}
+
+/** 统一把 BoxSpec 与自定义曲面/圆柱几何归一化为 non-indexed 后合批（不增加 draw call） */
+function mergeBucket(specs: BoxSpec[], extras: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  if (!specs.length && !extras.length) return new THREE.BufferGeometry()
+  const list: THREE.BufferGeometry[] = []
+  for (const { p, s, r } of specs) {
+    const bg = new THREE.BoxGeometry(s[0], s[1], s[2])
+    if (r) {
+      bg.rotateX(r[0])
+      bg.rotateY(r[1])
+      bg.rotateZ(r[2])
+    }
+    bg.translate(p[0], p[1], p[2])
+    const ni = bg.toNonIndexed()
+    bg.dispose()
+    list.push(ni)
+  }
+  for (const eg of extras) {
+    const g = eg.index ? eg.toNonIndexed() : eg.clone()
+    if (!g.getAttribute('normal')) g.computeVertexNormals()
+    if (!g.getAttribute('uv')) {
+      const cnt = g.getAttribute('position').count
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(cnt * 2), 2))
+    }
+    list.push(g)
+  }
+  const merged = mergeGeometries(list, false)
+  list.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+/** 侧面轮廓（ZY 平面）沿 X 挤出并居中，用于流线型车身、斜风挡座舱、车顶雪盖 */
+function makeProfileGeo(pts: [number, number][], widthX: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape()
+  pts.forEach(([z, y], idx) => (idx === 0 ? shape.moveTo(z, y) : shape.lineTo(z, y)))
+  shape.closePath()
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: widthX, bevelEnabled: false, steps: 1 })
+  // ExtrudeGeometry 沿 +Z 挤出：原 2D (x=Z, y=Y) → 旋转 +Y 90° 后变成 (X=extrude, Y=Y, Z=-2D_x)，
+  // 用 rotateY(-Math.PI / 2) 把 2D x 映射到 +Z，再居中 X。
+  geo.translate(0, 0, -widthX / 2)
+  geo.rotateY(-Math.PI / 2)
+  geo.computeVertexNormals()
+  return geo
 }
 
 type Drift = { x: number; z: number; sx: number; sy: number; sz: number; ry: number }
@@ -137,6 +204,8 @@ function hash01(a: number, b: number, c: number) {
 function addBlocks() {
   BUCKET_KEYS.forEach((k) => {
     B[k].length = 0
+    GEO_B[k].forEach((g) => g.dispose())
+    GEO_B[k].length = 0
   })
   DRIFTS.length = 0
   COLLIDERS.length = 0
@@ -368,121 +437,231 @@ function addVehicle(v: VehicleDef) {
     const [wx, wz] = off(dx, dz)
     put(k, wx, baseY + dy, wz, sx, sy, sz, 0, yaw, 0)
   }
+  const geoPart = (k: BucketKey, geo: THREE.BufferGeometry, dx = 0, dy = 0, dz = 0) => {
+    if (dx || dy || dz) geo.translate(dx, dy, dz)
+    if (yaw) geo.rotateY(yaw)
+    geo.translate(x, baseY, z)
+    putGeo(k, geo)
+  }
+  const addWheel = (dx: number, dy: number, dz: number, r: number, w: number) => {
+    const tire = new THREE.CylinderGeometry(r, r, w, 14)
+    tire.rotateZ(Math.PI / 2)
+    geoPart('dark', tire, dx, dy, dz)
+    const rim = new THREE.CylinderGeometry(r * 0.56, r * 0.56, w + 0.018, 10)
+    rim.rotateZ(Math.PI / 2)
+    geoPart('steel', rim, dx, dy, dz)
+  }
   const paint: BucketKey = v.paint
   if (v.kind === 'sedan') {
-    part(paint, 0, 0.58, 0, 1.72, 0.56, 4.15)
-    // 阶段 L：底盘暗箱（堵住车身与冰面之间的透光缝，消除“悬浮感”）
-    part('dark', 0, 0.33, 0, 1.5, 0.3, 3.6)
-    part(paint, 0, 1.08, -0.15, 1.52, 0.52, 2.05)
-    part('glass', 0, 1.1, -0.15, 1.545, 0.32, 1.66)
-    part('glass', 0, 1.1, 0.9, 1.32, 0.3, 0.05)
-    part('glass', 0, 1.1, -1.2, 1.32, 0.3, 0.05)
-    for (const dx of [-0.76, 0.76]) for (const dz of [-1.25, 1.25]) part('dark', dx, 0.31, dz, 0.23, 0.52, 0.58)
-    part('snow', 0, 1.4, -0.15, 1.5, 0.12, 1.9)
-    part('snow', 0, 0.9, 1.4, 1.56, 0.08, 0.95)
-    part('snow', 0, 0.9, -1.6, 1.56, 0.08, 0.7)
-    // 阶段 H：前后保险杠 + 格栅 + 车灯 + 牌照
-    part('dark', 0, 0.44, 2.12, 1.74, 0.24, 0.16)
-    part('dark', 0, 0.44, -2.12, 1.74, 0.24, 0.16)
-    part('dark', 0, 0.63, 2.09, 0.78, 0.16, 0.06)
+    // 楔形机盖 + 阶梯腰线车身（淘汰直角长方盒）
+    geoPart(
+      paint,
+      makeProfileGeo(
+        [
+          [-2.06, 0.3],
+          [2.05, 0.3],
+          [2.08, 0.62],
+          [1.82, 0.78],
+          [0.9, 0.88],
+          [-1.38, 0.9],
+          [-2.02, 0.84],
+          [-2.08, 0.56],
+        ],
+        1.72,
+      ),
+    )
+    // 斜坡前风挡 + 快背溜背座舱
+    geoPart(
+      paint,
+      makeProfileGeo(
+        [
+          [-1.44, 0.86],
+          [0.98, 0.86],
+          [0.42, 1.35],
+          [-0.78, 1.35],
+        ],
+        1.5,
+      ),
+    )
+    // 贴合斜坡的四面玻璃窗带（微突出车身包裹出前后斜挡风与侧窗）
+    geoPart(
+      'glass',
+      makeProfileGeo(
+        [
+          [-1.24, 0.93],
+          [0.84, 0.93],
+          [0.42, 1.29],
+          [-0.76, 1.29],
+        ],
+        1.535,
+      ),
+    )
+    // 底盘暗箱（堵住车底透光缝）
+    part('dark', 0, 0.3, 0, 1.48, 0.24, 3.6)
+    // 4 只真实圆柱轮胎 + 钢圈轮毂
+    for (const dx of [-0.76, 0.76]) for (const dz of [-1.25, 1.25]) addWheel(dx, 0.3, dz, 0.3, 0.24)
+    // 贴合斜顶与机盖的流线积雪
+    geoPart(
+      'snow',
+      makeProfileGeo(
+        [
+          [-0.8, 1.35],
+          [0.44, 1.35],
+          [0.36, 1.45],
+          [-0.72, 1.45],
+        ],
+        1.42,
+      ),
+    )
+    geoPart(
+      'snow',
+      makeProfileGeo(
+        [
+          [0.92, 0.88],
+          [1.82, 0.78],
+          [1.76, 0.85],
+          [0.96, 0.94],
+        ],
+        1.54,
+      ),
+    )
+    part('snow', 0, 0.9, -1.7, 1.5, 0.08, 0.56)
+    // 前后保险杠 + 格栅 + 车灯 + 牌照 + 双排气管
+    part('dark', 0, 0.41, 2.12, 1.74, 0.22, 0.16)
+    part('dark', 0, 0.41, -2.12, 1.74, 0.22, 0.16)
+    part('dark', 0, 0.62, 2.09, 0.82, 0.15, 0.06)
     for (const dx of [-0.56, 0.56]) {
-      part('glowWarm', dx, 0.68, 2.085, 0.34, 0.12, 0.05)
-      part('glowRed', dx, 0.7, -2.09, 0.32, 0.11, 0.05)
+      part('glowWarm', dx, 0.67, 2.08, 0.34, 0.11, 0.05)
+      part('glowRed', dx, 0.72, -2.09, 0.32, 0.11, 0.05)
     }
-    part('white', 0, 0.4, 2.205, 0.46, 0.13, 0.03)
+    part('white', 0, 0.39, 2.205, 0.46, 0.13, 0.03)
     part('white', 0, 0.58, -2.205, 0.46, 0.13, 0.03)
+    for (const dx of [-0.46, 0.46]) part('steel', dx, 0.27, -2.18, 0.08, 0.08, 0.14)
     // 侧后视镜（车漆壳 + 暗镜面）
     for (const dx of [-0.88, 0.88]) {
-      part(paint, dx, 1.0, 0.58, 0.16, 0.1, 0.14)
-      part('dark', dx, 1.0, 0.5, 0.12, 0.07, 0.03)
+      part(paint, dx, 0.98, 0.58, 0.16, 0.1, 0.14)
+      part('dark', dx, 0.98, 0.5, 0.12, 0.07, 0.03)
     }
-    // 轮拱（翼子板顶唇 + 两侧暗饰条）
+    // 轮拱眉饰 + B/C 柱斜压条
     for (const dz of [-1.25, 1.25]) {
-      part('dark', 0, 0.7, dz, 1.79, 0.06, 0.72)
-      for (const dx of [-0.875, 0.875]) part('dark', dx, 0.45, dz, 0.045, 0.3, 0.68)
+      for (const dx of [-0.86, 0.86]) part('dark', dx, 0.62, dz, 0.06, 0.08, 0.66)
     }
-    // 车窗立柱（B/C 柱，车漆色竖条）
-    for (const dx of [-0.782, 0.782]) {
-      part(paint, dx, 1.1, -0.15, 0.035, 0.36, 0.12)
-      part(paint, dx, 1.1, -0.92, 0.035, 0.34, 0.1)
+    for (const dx of [-0.775, 0.775]) {
+      part(paint, dx, 1.1, -0.15, 0.035, 0.38, 0.12)
+      part(paint, dx, 1.1, -0.84, 0.035, 0.36, 0.1)
     }
     if (v.collide) COLLIDERS.push({ id: 'v-sedan-' + z.toFixed(0), lx: x, lz: z, hw: 0.95, hd: 2.15, rot: yaw })
   } else if (v.kind === 'van') {
-    part(paint, 0, 1.05, 0, 2.0, 1.55, 5.2)
-    // 阶段 L：底盘暗箱
-    part('dark', 0, 0.36, 0, 1.8, 0.34, 4.6)
-    part('glass', 0, 1.45, 0.5, 2.02, 0.5, 2.2)
-    part('glass', 0, 1.45, 2.62, 1.7, 0.52, 0.05)
-    part('glass', 0, 1.45, -2.62, 1.7, 0.5, 0.05)
-    for (const dx of [-0.9, 0.9]) for (const dz of [-1.7, 1.7]) part('dark', dx, 0.32, dz, 0.26, 0.58, 0.66)
-    part('snow', 0, 1.9, 0, 1.92, 0.14, 4.8)
-    part('snow', 0, 1.42, 2.3, 1.8, 0.1, 0.7)
-    // 阶段 H：保险杠 + 格栅 + 车灯 + 牌照 + 侧后视镜
-    part('dark', 0, 0.42, 2.66, 2.02, 0.26, 0.16)
-    part('dark', 0, 0.42, -2.66, 2.02, 0.26, 0.16)
+    // 厢式货车：斜前鼻驾驶室 + 方形货厢
+    geoPart(
+      paint,
+      makeProfileGeo(
+        [
+          [-2.6, 0.32],
+          [2.6, 0.32],
+          [2.64, 0.88],
+          [2.32, 1.18],
+          [1.82, 1.82],
+          [-2.58, 1.82],
+        ],
+        2.0,
+      ),
+    )
+    part('dark', 0, 0.33, 0, 1.8, 0.28, 4.6)
+    geoPart(
+      'glass',
+      makeProfileGeo(
+        [
+          [-0.45, 1.22],
+          [2.26, 1.22],
+          [1.88, 1.68],
+          [-0.45, 1.68],
+        ],
+        2.025,
+      ),
+    )
+    part('glass', 0, 1.45, -2.6, 1.7, 0.46, 0.05)
+    for (const dx of [-0.9, 0.9]) for (const dz of [-1.7, 1.7]) addWheel(dx, 0.32, dz, 0.32, 0.26)
+    geoPart(
+      'snow',
+      makeProfileGeo(
+        [
+          [-2.52, 1.82],
+          [1.8, 1.82],
+          [1.72, 1.93],
+          [-2.46, 1.93],
+        ],
+        1.9,
+      ),
+    )
+    part('snow', 0, 1.18, 2.38, 1.78, 0.09, 0.45)
+    // 保险杠 + 格栅 + 车灯 + 牌照 + 侧后视镜
+    part('dark', 0, 0.4, 2.66, 2.02, 0.24, 0.16)
+    part('dark', 0, 0.4, -2.66, 2.02, 0.24, 0.16)
     part('dark', 0, 0.82, 2.63, 1.0, 0.2, 0.06)
     for (const dx of [-0.68, 0.68]) {
-      part('glowWarm', dx, 0.88, 2.625, 0.36, 0.14, 0.05)
-      part('glowRed', dx, 0.98, -2.635, 0.22, 0.26, 0.05)
+      part('glowWarm', dx, 0.86, 2.62, 0.36, 0.14, 0.05)
+      part('glowRed', dx, 0.98, -2.62, 0.22, 0.26, 0.05)
     }
-    part('white', 0, 0.46, 2.75, 0.48, 0.14, 0.03)
+    part('white', 0, 0.45, 2.75, 0.48, 0.14, 0.03)
     part('white', 0, 0.58, -2.75, 0.48, 0.14, 0.03)
     for (const dx of [-1.06, 1.06]) {
       part(paint, dx, 1.34, 1.9, 0.16, 0.2, 0.12)
       part('dark', dx, 1.34, 1.83, 0.12, 0.15, 0.03)
     }
-    // 轮拱 + 侧窗立柱 + 侧门缝
-    for (const dz of [-1.7, 1.7]) {
-      part('dark', 0, 0.68, dz, 2.08, 0.07, 0.86)
-      for (const dx of [-1.01, 1.01]) part('dark', dx, 0.46, dz, 0.045, 0.38, 0.8)
-    }
     for (const dx of [-1.012, 1.012]) {
-      part(paint, dx, 1.45, -0.25, 0.035, 0.5, 0.12)
-      part(paint, dx, 1.45, 1.05, 0.035, 0.5, 0.12)
-      part('dark', dx, 1.2, 1.62, 0.025, 1.5, 0.04)
+      part(paint, dx, 1.45, 0.85, 0.035, 0.48, 0.12)
+      part('dark', dx, 1.18, 1.62, 0.025, 1.46, 0.04)
+      part('dark', dx, 1.02, -0.8, 0.035, 0.04, 2.1)
     }
-    // 车顶通风箱 + 顶雪
-    part('steel', 0, 2.02, -0.9, 0.74, 0.16, 0.86)
-    part('dark', 0, 2.02, -0.46, 0.6, 0.1, 0.03)
-    part('snow', 0, 2.13, -0.9, 0.7, 0.07, 0.8)
+    part('steel', 0, 1.98, -0.9, 0.74, 0.16, 0.86)
+    part('dark', 0, 1.98, -0.46, 0.6, 0.1, 0.03)
+    part('snow', 0, 2.09, -0.9, 0.7, 0.07, 0.8)
     if (v.collide) COLLIDERS.push({ id: 'v-van-' + z.toFixed(0), lx: x, lz: z, hw: 1.05, hd: 2.65, rot: yaw })
   } else {
-    part(paint, 0, 1.55, 0, 2.35, 2.55, 8.4)
+    // 城市公交：前倾风挡额头 + 倒角底缘
+    geoPart(
+      paint,
+      makeProfileGeo(
+        [
+          [-4.2, 0.36],
+          [4.2, 0.36],
+          [4.24, 1.3],
+          [4.05, 2.82],
+          [-4.16, 2.82],
+        ],
+        2.35,
+      ),
+    )
     part('red', 0, 0.92, 0, 2.38, 0.34, 8.42)
     part('glass', 0, 1.95, 0, 2.37, 0.72, 7.2)
-    // 阶段 L：底盘暗箱
-    part('dark', 0, 0.4, 0, 2.15, 0.4, 7.6)
-    part('glass', 0, 1.9, 4.22, 2.15, 0.86, 0.05)
-    part('glass', 0, 1.9, -4.22, 2.15, 0.8, 0.05)
-    for (const dx of [-1.12, 1.12]) for (const dz of [-2.6, 2.6]) part('dark', dx, 0.38, dz, 0.28, 0.72, 0.78)
-    part('snow', 0, 2.95, 0, 2.25, 0.2, 7.9)
-    // 阶段 H：保险杠 + 车灯 + 牌照 + 线路发光条
-    part('dark', 0, 0.5, 4.28, 2.38, 0.3, 0.18)
-    part('dark', 0, 0.5, -4.28, 2.38, 0.3, 0.18)
+    part('dark', 0, 0.36, 0, 2.15, 0.34, 7.6)
+    part('glass', 0, 1.9, 4.16, 2.15, 0.86, 0.06)
+    part('glass', 0, 1.9, -4.18, 2.15, 0.8, 0.06)
+    for (const dx of [-1.1, 1.1]) for (const dz of [-2.6, 2.6]) addWheel(dx, 0.38, dz, 0.38, 0.3)
+    part('snow', 0, 2.91, -0.05, 2.25, 0.18, 7.8)
+    // 保险杠 + 车灯 + 牌照 + 线路发光条
+    part('dark', 0, 0.48, 4.28, 2.38, 0.3, 0.18)
+    part('dark', 0, 0.48, -4.28, 2.38, 0.3, 0.18)
     for (const dx of [-0.78, 0.78]) {
-      part('glowWarm', dx, 0.84, 4.225, 0.36, 0.16, 0.05)
-      part('glowRed', dx, 1.02, -4.225, 0.2, 0.34, 0.05)
+      part('glowWarm', dx, 0.84, 4.23, 0.36, 0.16, 0.05)
+      part('glowRed', dx, 1.02, -4.2, 0.2, 0.34, 0.05)
     }
-    part('white', 0, 0.52, 4.37, 0.5, 0.15, 0.03)
-    part('white', 0, 0.58, -4.37, 0.5, 0.15, 0.03)
-    // 线路牌：前额暖光窄条 + 右侧冷光侧牌
-    part('glowWarm', 0, 2.68, 4.215, 1.35, 0.15, 0.04)
-    part('glowCyan', 1.19, 2.56, 2.55, 0.04, 0.17, 0.72)
-    // 侧后视镜（暗壳）
+    part('white', 0, 0.5, 4.37, 0.5, 0.15, 0.03)
+    part('white', 0, 0.58, -4.35, 0.5, 0.15, 0.03)
+    part('glowWarm', 0, 2.64, 4.1, 1.35, 0.15, 0.05)
+    part('glowCyan', 1.19, 2.52, 2.55, 0.04, 0.17, 0.72)
     for (const dx of [-1.29, 1.29]) part('dark', dx, 1.98, 3.92, 0.2, 0.32, 0.1)
-    // 轮拱 + 侧窗立柱 + 车门缝
-    for (const dz of [-2.6, 2.6]) {
-      part('dark', 0, 0.82, dz, 2.42, 0.08, 1.0)
-      for (const dx of [-1.185, 1.185]) part('dark', dx, 0.5, dz, 0.05, 0.44, 0.95)
-    }
     for (const dx of [-1.188, 1.188]) {
       for (const dz of [-2.4, -0.8, 0.8, 2.4]) part(paint, dx, 1.95, dz, 0.035, 0.74, 0.12)
       for (const dz of [-1.8, -0.2, 1.4]) part('dark', dx, 1.25, dz, 0.025, 2.0, 0.05)
     }
-    // 车顶通风箱 + 顶雪
-    part('steel', 0, 3.14, -1.2, 1.1, 0.18, 1.5)
-    part('dark', 0, 3.14, -0.44, 0.9, 0.12, 0.03)
-    part('snow', 0, 3.28, -1.2, 1.06, 0.08, 1.42)
+    // 车顶双空调机组 + 顶雪
+    for (const dz of [-1.4, 1.4]) {
+      part('steel', 0, 3.06, dz, 1.22, 0.2, 1.56)
+      part('dark', 0, 3.06, dz + 0.79, 0.96, 0.12, 0.03)
+      part('snow', 0, 3.2, dz, 1.16, 0.08, 1.48)
+    }
     if (v.collide) COLLIDERS.push({ id: 'v-bus-' + z.toFixed(0), lx: x, lz: z, hw: 1.25, hd: 4.3, rot: yaw })
   }
   // 阶段 L：车位接触阴影（高架上的车落在桥面，街面车落在冰面）
@@ -1513,9 +1692,10 @@ function FrozenSteam() {
 export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [number, number, number] }) {
   const geos = useMemo(() => {
     const out = {} as Record<BucketKey, THREE.BufferGeometry>
-    for (const k of BUCKET_KEYS) out[k] = B[k].length ? mergedBoxes(B[k]) : new THREE.BufferGeometry()
+    for (const k of BUCKET_KEYS) out[k] = mergeBucket(B[k], GEO_B[k])
     return out
   }, [])
+  const driftGeo = useMemo(() => makeSculptedSnowDriftGeo(22, 10, 17), [])
 
   const detail = useMemo(
     () => ({
@@ -1583,6 +1763,7 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
   useEffect(
     () => () => {
       Object.values(geos).forEach((g) => g.dispose())
+      driftGeo.dispose()
       Object.values(mats).forEach((m) => {
         m.map?.dispose()
         m.normalMap?.dispose()
@@ -1595,7 +1776,7 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
         d.roughnessMap.dispose()
       })
     },
-    [geos, mats, detail],
+    [geos, driftGeo, mats, detail],
   )
 
   useLayoutEffect(() => {
@@ -1630,8 +1811,8 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
     DRIFTS.forEach((d, i) => {
       e.set(0, d.ry, 0)
       q.setFromEuler(e)
-      p.set(d.x, d.sy * 0.55, d.z)
-      sc.set(d.sx, d.sy, d.sz)
+      p.set(d.x, 0.01, d.z)
+      sc.set(d.sx * 1.15, d.sy * 1.45, d.sz * 1.15)
       m.compose(p, q, sc)
       im.setMatrixAt(i, m)
     })
@@ -1666,12 +1847,11 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
       <instancedMesh
         ref={driftRef}
         args={[undefined, undefined, DRIFTS.length]}
+        geometry={driftGeo}
         material={mats.snow}
         raycast={() => null}
         frustumCulled={false}
-      >
-        <sphereGeometry args={[1, 10, 7]} />
-      </instancedMesh>
+      />
       {/* 阶段 L：车辆/道具贴地接触阴影 + 冰面轮胎痕 */}
       <GroundContact />
       {/* 街灯局部暖光 + 街心冷色补光：只作用于近处（阶段 I：强度慢呼吸 + 偶发短促压暗） */}

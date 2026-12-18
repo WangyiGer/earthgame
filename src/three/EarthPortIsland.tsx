@@ -122,10 +122,9 @@ export default function EarthPortIsland({
       {/* 环境壳：天空穹顶 / 海面 / 海堤 / 远景剪影（M2，见 PortEnvironment.tsx） */}
       <PortEnvironment sunDir={sunDir} />
 
-      {/* 岛地面：以出生点为中心、覆盖软墙的水平铺装。
-          顶面降到 y≈0.01（原 0.08 会埋住街道层 0.02-0.05 的标线/网格贴地元素） */}
+      {/* 岛地面：以出生点为中心、半径 PORT_RADIUS 的圆形铺装（与海堤 r=88 及软墙同源，消除方角探出海面）。 */}
       <mesh name="build-ground-port" material={groundMat} position={[0, -0.09, 0]} receiveShadow>
-        <boxGeometry args={[PORT_RADIUS * 2, 0.2, PORT_RADIUS * 2]} />
+        <cylinderGeometry args={[PORT_RADIUS, PORT_RADIUS, 0.2, 96]} />
       </mesh>
 
       {/* 港区地面层：落位坪标线 / 泛光灯塔 / 灯塔 / 货箱堆 / 桥架 / 风机 / 服务车（纯视觉） */}
