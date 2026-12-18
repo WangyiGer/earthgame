@@ -422,6 +422,14 @@
 - 文档：`docs/视觉还原基线.md` 新增「感知哈希回归」章节，更新已知差距 4 与提交前流程（截图验收后需 `npm run visual:baseline` + `npm run visual:diff`）。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
 
+## 电影画面还原 · 阶段 6 续：统一电影调色 FilmGradeEffect（2026-12-18）
+
+- 问题：月面 / 港区 / 空间站 / 极地 / 地球轨道各自用零散的 `HueSaturation` + `BrightnessContrast` 数值，没有统一的色彩口径（阶段 6 已知差距）。
+- 新增 `src/three/effects/FilmGradeEffect.ts`：`postprocessing` 自定义 `Effect`，片元着色器 `mainImage` 在线性 HDR 缓冲上按 `luma/(1+luma)` 分区乘色——暗部向 `(0.93, 0.995, 1.045)` 冷青偏移，高光向 `(1.045, 1.0, 0.94)` 暖白偏移，强度 `intensity=0.55`；不夹取高光，不压 Bloom/等离子/太阳亮度；`FILM_GRADE` 常量作为全片共享调色口径。
+- `src/three/PostFX.tsx`：`useMemo` 创建单一 `FilmGradeEffect` 实例并在卸载时 dispose，以 `<primitive object={filmGrade} />` 挂进 station / polar / 月面 / 地球港区四条 `EffectComposer`（位于 `ToneMapping` 之前）；展示间与 NASA 视图不改。
+- 无头验收：`node scripts/visual/capture.mjs port` 与 `polar` 均 `errors=0 warnings=0`（16.1s / 18.9s），人工 Read 复核画面无过曝/偏色，`port.jpg` / `frozen-city.jpg` dHash 距离 0。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
 ## 电影画面还原 · 阶段 5 续：UEG 基地墙面风化乘色贴图（2026-12-18）
 
 - 问题：UEG 基地箱体建筑（指挥楼/营房/医疗站/后勤/军械库等）全是纯色 `MeshStandardMaterial`，白墙与灰墙没有雨雪流痕、锈斑和近地结霜，在 −54℃ 冰原上像干净样板房。

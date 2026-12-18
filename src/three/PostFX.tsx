@@ -9,6 +9,7 @@ import type { FxQuality } from '../game/types'
 import { useGame } from '../store/useStore'
 import { earthLights } from './earth/earthLights'
 import { SUN_POSITION } from './earth/EarthSun'
+import { FilmGradeEffect } from './effects/FilmGradeEffect'
 
 /**
  * 电影级后期特效（阶段⑩ · 用户指定「重工业氛围感」方向）
@@ -123,6 +124,9 @@ export default function PostFX() {
     })
   }, [])
   const caOffset = useMemo(() => new THREE.Vector2(0.00042, 0.00055), [])
+  /** 统一电影调色（冷青暗部 + 暖白高光）：月面/港区/空间站/极地/地球轨道共用同一 Effect 实例 */
+  const filmGrade = useMemo(() => new FilmGradeEffect(), [])
+  useEffect(() => () => filmGrade.dispose(), [filmGrade])
   /** 登舰/升空/换景：提高泛光，把视线压到火箭与尾焰上 */
   const inFlight =
     gameState === 'ROCKET_BOARDING' ||
@@ -220,6 +224,7 @@ export default function PostFX() {
         <Vignette eskil={false} offset={0.22} darkness={0.36} />
         {!lowPerfEff && <ChromaticAberration offset={caOffset} radialModulation modulationOffset={0.42} />}
         {!lowPerfEff && <Noise opacity={0.018} premultiply />}
+        <primitive object={filmGrade} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
     )
@@ -245,6 +250,7 @@ export default function PostFX() {
         <BrightnessContrast contrast={0.08} brightness={-0.012} />
         <Vignette eskil={false} offset={0.2} darkness={0.25} />
         {!lowPerfEff && <ChromaticAberration offset={caOffset} radialModulation modulationOffset={0.42} />}
+        <primitive object={filmGrade} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
     )
@@ -277,6 +283,7 @@ export default function PostFX() {
           <Vignette eskil={false} offset={0.18} darkness={0.22} />
           {!lowPerfEff && <Scanline density={1.1} opacity={0.02} />}
           {!lowPerfEff && <Noise opacity={0.016} premultiply />}
+          <primitive object={filmGrade} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
       </>
@@ -312,6 +319,7 @@ export default function PostFX() {
           <Vignette eskil={false} offset={0.18} darkness={0.22} />
           {!lowPerfEff && <Scanline density={1.1} opacity={0.04} />}
           {!lowPerfEff && <Noise opacity={0.03} premultiply />}
+          <primitive object={filmGrade} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
       )}
