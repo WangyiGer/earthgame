@@ -797,3 +797,19 @@
 - **产物 `docs/showcase/`**：`lineup.jpg`（1920×1080，418 KB）+ 5 张单件卡 `docking-collar.jpg / engine-nozzle.jpg / he3-cryo-tank.jpg / habitat-module.jpg / nav-beacon.jpg`（1600×1200，196–245 KB）+ `README.md`（清单与重生成命令）。逐张人工复核：信标塔顶四根顶针完整入画、5 张卡文字均落在暗部渐变区、五件主色（青/橙/冰蓝/珊瑚红/琥珀）与游戏内展示馆一致。
 - **复核**：Cycles 全量 6 张渲染约 25 s（RTX 5060 Laptop，OptiX）；`python scripts/blender/compose_showcase.py` 6 张合成 < 3 s；本次仅新增脚本与 `docs/showcase/` 静态作品集，不改动游戏运行时代码，无头门禁与 16/16 视觉基线不受影响。
 - **剩余差距**：作品集为静态图（未做视频转台 / 交互式离线页）；展品仍为无贴图 PBR 预设 + 共享微细节法线（阶段 Q/R 遗留）。
+
+## 建模展示馆 · 阶段 T：场景展示（5 张场景化渲染 + 总览展板）（2026-12-19）
+
+> 触发：阶段 S 交付后用户「场景展示」。把 5 件展品放回各自的规划用途场景（轨道港对接 / 月面试车台点火 / 月面采掘基地 / 月面常驻基地 / 起降场夜航引导），用 Blender 5.3 无头 Cycles（OptiX GPU，160 采样）渲染 1600×900 电影感场景图，Pillow 叠加中文版式。
+
+- **场景渲染脚本 `scripts/blender/render_gallery_scenes.py`**（约 950 行）：通用 helpers（reset/setup_render/setup_world/add_camera/view_point/add_sun/add_area/add_point/add_spot/add_box/圆柱球环锥/place_glb）+ 环境（`make_terrain` 极坐标月壤地形 + `flat` 中心压平、`add_rocks`、`make_earth` 地球 + 灰度云图 Mix + 大气壳）+ 5 个 `build_*` 场景 + `BUILDERS` + CLI（`--out / --samples / --only`）。展品经 `place_glb` 导入 `public/models/gallery/*.glb`，与游戏内展示馆同一份资产。
+  - 01 轨道港对接：空间站舱段沿 +X（5 道环箍 / 对接端口铜环 + 青色发光环 / 3 扇暖窗 / 双片电池翼 / 散热板 / 天线碟 / 航标灯），对接环展品置于端口前（`target_max 1.95`），左下地球弧线（r22）。
+  - 02 月面试车台点火：喷口展品实测高 1.33 → `stage_bottom=3.23`，支撑臂/立柱按此抬高不遮喷口；箭体高 5.4 红色腰带、桁架塔 8.2 带泛光灯；双层尾焰锥（外 r1 1.5 强度 12 / 内 r1 0.82 强度 30）+ 地面点光。
+  - 03 月面采掘基地：主罐 + 0.62 副罐 + 处理厂（PaintBase/PlantTower/PlantCap/PlantStack/PlantTank）+ 管道 + 3×3 太阳能阵 + 泛光灯 + 右侧地球。
+  - 04 月面常驻基地：红色居住舱居中，银灰穹顶舱（`mat_basic` 亮银灰 metallic 0.55 / rough 0.36）+ 环箍 + 舱口 + 5 扇暖窗，连廊斜接两舱，货箱 / 侧罐 / 通讯塔碟形天线 / 太阳能阵 / 地球 / 泛光灯移出画框。
+  - 05 起降场夜航引导：三足信标塔（`lamp_z≈3.2`）+ 琥珀灯芯发光球 + 1600W 点光 + 2200W 下照聚光 + Generated Z 渐隐光柱（r0.3→1.5，Emission 2.6）+ 起降坪 24 颗青/琥珀边灯 + 着陆器（4 腿 / 3 暖窗 / 天线 / 顶灯）+ 9 颗进近灯 + 远罐剪影 + 地球。
+  - **修复**：灰度云图 `earth-clouds-alpha-2k.png`（mode L 无 alpha）改接 Color 输出作 Mix 因子；`flat=(9,24)` 解决信标场景近山挡镜头；穹顶材质由发黑贴图改 `mat_basic` 亮银灰；`lamp_z` 由误算 5.23 修正为 3.2。全量 5 张 160 SPP 渲染约 30 s，单张 32 SPP 调试约 15–25 s。
+- **排版脚本 `scripts/blender/compose_scenes.py`**（纯 Pillow）：双层 Bloom（阈值 204/216）→ 顶部 208α / 底部 240α 渐变压暗 + 左下局部加深 → 展品主色角落取景框、顶部 `BLENDER ATELIER · 场景展示 SCENE 0N / 05`（带暗底胶囊）+ 右上展品徽标（名称 · tris）、底部英文场景代号（加字距主色）/ 主色分隔线 / 66px 中文场景标题 / 场景说明 2 行 / 管线参数行、右下巨型淡序号；总览展板 2400×1136：金色「移山计划 · 地月方舟 / EARTHGAME」+ 68px「场景展示」+ `SCENE SHOWCASE` + 副标 + 3×2 网格（5 场景缩略图带编号/标题/展品徽标 + 第 6 格「场景即用途」对照与管线说明）。元数据正则读 `src/three/gallery-assets.ts`。
+- **产物**：`docs/showcase/scenes/{docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon}.jpg`（1600×900，192–226 KB）+ `docs/showcase/scenes-board.jpg`（2400×1136，581 KB）+ `docs/showcase/README.md` 追加「场景展示」小节与重生成命令。逐张人工复核：5 张卡文字均落在暗部、展品为画面主体、地球/地形/灯光/光柱完整入画。
+- **复核**：本次为 Blender/Pillow 静态管线与 `docs/` 作品集，不改动游戏运行时代码；已清理 `scripts/blender/__pycache__` 后提交推送（本地 → 远端同步走 `scripts/sync/push-github-api.ps1`）。
+- **剩余差距**：场景图为静态图（未做镜头动画 / 转台视频）；尾焰与信标光柱仍为锥体几何 + 渐隐材质（偏插画感，未做真体积）；地球/月壤为贴图 + 程序化地形，非高模烘焙；展品 GLB 仍未进入游戏内实际建筑替换（阶段 Q/R 遗留）。

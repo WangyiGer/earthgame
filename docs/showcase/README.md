@@ -30,3 +30,42 @@ python scripts/blender/compose_showcase.py
 - `compose_showcase.py`：高光 Bloom（阈值 + 高斯模糊 + Screen）→ 顶/底渐变压暗 →
   角落取景框、序号、QA 徽标、巨型淡序号、名称 / 英文代号 / 说明 / 参数；同框展板按
   `lineup_layout.json` 中的投影 x 放置五枚铭牌。纯 Pillow，不依赖 numpy。
+
+---
+
+## 场景展示（docs/showcase/scenes）
+
+把 5 件展品放回各自的规划用途场景：`render_gallery_scenes.py` 在无头 Blender 中以 bpy 程序化
+搭建月面 / 轨道环境（极坐标月壤地形 + 远景山脊、地球 + 云层 + 大气壳、星图 World、太阳能阵、
+厂房、着陆器、试车塔架等），`place_glb` 导入同一份 GLB 展品就位，Cycles OptiX GPU 160 采样
+渲染 1600×900；`compose_scenes.py` 用纯 Pillow 叠加 Bloom 与中文版式。
+
+| 文件 | 场景 | 展品 / 用途 | 尺寸 |
+| --- | --- | --- | --- |
+| `scenes-board.jpg` | 场景展示总览展板（5 场景 + 用途对照 + 管线说明） | 合计 45,732 tris | 2400×1136 |
+| `scenes/docking-collar.jpg` | 01 轨道港对接 | 对接环组件 · 空间站舱段对接 / 太空电梯轨道港 | 1600×900 |
+| `scenes/engine-nozzle.jpg` | 02 月面试车台点火 | 主引擎喷口 · 月面重载火箭主试车台 | 1600×900 |
+| `scenes/he3-cryo-tank.jpg` | 03 月面采掘基地 | 氦-3 低温储罐 · 采掘基地低温储存与加注 | 1600×900 |
+| `scenes/habitat-module.jpg` | 04 月面常驻基地 | 月面居住舱 · 穹顶舱 + 连廊 + 通讯塔 | 1600×900 |
+| `scenes/nav-beacon.jpg` | 05 起降场夜航引导 | 导航信标塔 · 起降坪 + 着陆器 + 进近灯 | 1600×900 |
+
+```powershell
+# 1) Cycles 场景渲染（5 张 1600×900）→ .tmp/showcase/scenes/<id>.png
+& 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b `
+  --python scripts/blender/render_gallery_scenes.py -- --out .tmp/showcase/scenes --samples 160
+
+# 2) Pillow 版式合成 → docs/showcase/scenes/*.jpg + docs/showcase/scenes-board.jpg
+python scripts/blender/compose_scenes.py
+
+# 调试：只渲指定场景 + 低采样
+& '...\blender.exe' -b --python scripts/blender/render_gallery_scenes.py -- --out .tmp/showcase/scenes --samples 32 --only habitat-module,nav-beacon
+```
+
+- `render_gallery_scenes.py`：`make_terrain`（极坐标网格 + 噪声起伏，`flat` 参数压平中心区防挡镜头）、
+  `make_earth`（白天贴图 + 灰度云图作 Mix 因子 + 1.035 倍大气壳 Fresnel 辉光）、`place_glb`（按包围盒
+  归一化落在指定点位/姿态）；5 个 `build_*` 场景函数各自布光（太阳 + 面光补光 + 轮廓光 + 点/聚光）
+  与相机。夜间场景用 160 SPP + AgX Medium High Contrast 压噪。
+- `compose_scenes.py`：双层 Bloom（阈值 204 / 216）→ 顶/底渐变压暗 + 左下局部加深 → 角落取景框
+  （展品主色）、顶部 `BLENDER ATELIER · 场景展示 SCENE 0N / 05` 标签 + 展品徽标、底部英文场景代号 /
+  主色分隔线 / 66px 中文场景标题 / 场景说明 / 管线参数行、右下巨型淡序号；总览展板 3×2 网格
+  （5 缩略图 + 第 6 格用途对照信息面板）。
