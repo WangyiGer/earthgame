@@ -78,12 +78,14 @@ export const FPS_ON_ENTER_VIEWS: readonly View[] = ['game', 'station', 'polar', 
 export function canEnterWalk(s: Pick<ViewMachineState, 'cameraMode' | 'planet' | 'view'>): boolean {
   if (s.cameraMode !== 'ORBIT') return false
   if (s.planet === 'earth' && s.view !== 'port') return false
+  // 建模展示馆（gallery）是纯观察视图：环形展台上没有可行走的地面
+  if (s.view === 'gallery') return false
   return true
 }
 
 /** 规则：这些视图不做 ORBIT ↔ WALK 切换（UI 层据此隐藏切换按钮 / 屏蔽 V 键） */
 export function allowsCameraToggle(view: View): boolean {
-  return view !== 'polar' && view !== 'port'
+  return view !== 'polar' && view !== 'port' && view !== 'gallery'
 }
 
 /** 事件：切换顶层视图（App.tsx 换 SceneCanvas 树时调用） */

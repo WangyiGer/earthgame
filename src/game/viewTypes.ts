@@ -6,7 +6,7 @@
 import type { CinematicKind, PlanetId } from './types'
 
 /** 顶层视图：决定 App.tsx 渲染哪一棵 SceneCanvas */
-export type View = 'game' | 'showroom' | 'nasa' | 'station' | 'polar' | 'port'
+export type View = 'game' | 'showroom' | 'nasa' | 'gallery' | 'station' | 'polar' | 'port'
 
 export type TravelRoute =
   | 'luna-station'

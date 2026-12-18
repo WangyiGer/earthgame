@@ -31,7 +31,7 @@ const opt = (key, fallback) => {
 const BASE = opt('base', 'http://127.0.0.1:5190').replace(/\/$/, '')
 const OUT = path.resolve(ROOT, opt('out', 'screenshots/visual'))
 const QUALITY = Number(opt('quality', '82'))
-const ALL = ['title', 'luna', 'earth', 'ignition', 'elevator', 'elevator-base', 'port', 'frozen-city', 'frozen-street', 'station', 'polar']
+const ALL = ['title', 'luna', 'earth', 'ignition', 'elevator', 'elevator-base', 'port', 'frozen-city', 'frozen-street', 'station', 'polar', 'gallery']
 const picked = args.filter((a) => !a.startsWith('--'))
 const PRESETS = picked.length ? picked : ALL
 const VIEWPORT = { width: 1600, height: 900 }
@@ -360,6 +360,21 @@ const PRESET_FN = {
     const probe = await page.evaluate(() => ({
       view: window.__game.getState().view,
       canvas: !!document.querySelector('canvas'),
+    }))
+    await page.close()
+    return { shots, probe, errors, warnings }
+  },
+
+  async gallery(browser) {
+    // 建模展示馆（Blender Atelier）：默认落位 01 对接环组件（选中态 = 顶光光锥 + 自转 + 名称标签）
+    const { page, errors, warnings } = await openPage(browser, `${BASE}/?view=gallery&capture=1`)
+    await waitGame(page)
+    await sleep(24_000)
+    const shots = [await shot(page, 'gallery')]
+    const probe = await page.evaluate(() => ({
+      view: window.__game.getState().view,
+      active: document.querySelector('button.active')?.innerText.replace(/\n+/g, ' ').slice(0, 48) ?? null,
+      r3: window.__r3info?.(),
     }))
     await page.close()
     return { shots, probe, errors, warnings }

@@ -20,6 +20,7 @@ import SystemPanel from './ui/SystemPanel'
 import EndingPanel from './ui/EndingPanel'
 import ShowroomUI from './ui/ShowroomUI'
 import NasaShowroomUI from './ui/NasaShowroomUI'
+import GalleryUI from './ui/GalleryUI'
 import PolarOutpostUI from './ui/PolarOutpostUI'
 import PortViewUI from './ui/PortViewUI'
 import ElevatorRideButton from './ui/ElevatorRideButton'
@@ -59,6 +60,7 @@ const EarthScene = lazy(() => import('./three/EarthScene'))
 const ModelShowroom = lazy(() => import('./three/ModelShowroom'))
 const PortScene = lazy(() => import('./three/PortScene'))
 const NasaShowroom = lazy(() => import('./three/NasaShowroom'))
+const ModelGallery = lazy(() => import('./three/ModelGallery'))
 const StationInterior = lazy(() => import('./three/StationInterior'))
 const PolarOutpost = lazy(() => import('./three/polar/PolarOutpost'))
 
@@ -97,6 +99,7 @@ export default function App() {
     gameState === 'SCENE_TRANSITION'
   const [showDefId, setShowDefId] = useState('earth_engine')
   const [nasaAssetId, setNasaAssetId] = useState('iss-full')
+  const [galleryAssetId, setGalleryAssetId] = useState('docking-collar')
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -105,13 +108,16 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const nextView = params.get('view')
-    if (nextView === 'showroom' || nextView === 'nasa' || nextView === 'station' || nextView === 'polar' || nextView === 'port') {
+    if (nextView === 'showroom' || nextView === 'nasa' || nextView === 'gallery' || nextView === 'station' || nextView === 'polar' || nextView === 'port') {
       setView(nextView)
       // 港区是地球侧场景：planet 同步成 earth，港区方位 HUD / 侧栏才按地球口径渲染
       if (nextView === 'port') setPlanet('earth')
     }
     const nextModel = params.get('model')
     if (nextModel) setShowDefId(nextModel)
+    // 建模展示馆：?view=gallery&asset=<展品id> 直达指定展品
+    const nextAsset = params.get('asset')
+    if (nextAsset) setGalleryAssetId(nextAsset)
   }, [setView, setPlanet])
 
   // P1-12 进局空窗：标题屏空闲期预热月面/地球场景 chunk。
@@ -190,7 +196,14 @@ export default function App() {
       <CameraModeLayer />
       {/* 资源增量飘字桥：资源增加 → HUD 数字处向上飘 +N（青色） */}
       <ResourceFloaters />
-      {view === 'nasa' ? (
+      {view === 'gallery' ? (
+        <>
+          <SceneCanvas cameraPosition={[0, 4.9, 15.2]} target={[0, 2.1, 0]} minDistance={7} maxDistance={32}>
+            <Suspense fallback={<SceneFallback />}><ModelGallery assetId={galleryAssetId} /></Suspense>
+          </SceneCanvas>
+          <GalleryUI assetId={galleryAssetId} onChange={setGalleryAssetId} />
+        </>
+      ) : view === 'nasa' ? (
         <>
           <SceneCanvas cameraPosition={[0, 6.2, 16]} target={[0, 1.6, 0]} minDistance={5} maxDistance={48}>
             <Suspense fallback={<SceneFallback />}><NasaShowroom assetId={nasaAssetId} /></Suspense>

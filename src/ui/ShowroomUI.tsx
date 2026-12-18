@@ -140,6 +140,12 @@ export default function ShowroomUI({ defId, onChange, exploded, partCount, onTog
             ✦ NASA 真实资产
           </button>
           <button
+            onClick={() => setView('gallery')}
+            className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
+          >
+            ◈ 建模展示馆
+          </button>
+          <button
             onClick={() => setView('game')}
             className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.3em]"
           >

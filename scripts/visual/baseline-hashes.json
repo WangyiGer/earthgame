@@ -82,6 +82,16 @@
         "saturation": 26.27
       }
     },
+    "gallery": {
+      "dhash": "1353534bd4307070",
+      "width": 1600,
+      "height": 900,
+      "stats": {
+        "luma": 22.89,
+        "contrast": 30.27,
+        "saturation": 33.62
+      }
+    },
     "ignition-a": {
       "dhash": "7030f0f0f0f0f0f0",
       "width": 1600,

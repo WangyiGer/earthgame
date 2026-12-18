@@ -491,6 +491,20 @@ export default function StartScreen() {
                     className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
                   />
                 </button>
+                <span className="h-3 w-px bg-accent/10" />
+                <button
+                  onClick={() => setView('gallery')}
+                  disabled={!assetsReady}
+                  title={assetsReady ? '进入 Blender 手工建模展示馆（5 件硬表面展品）' : '资源装载中，完成后自动解锁'}
+                  className="group flex h-11 flex-1 items-center justify-center gap-1.5 rounded-sm border border-accent/8 bg-accent/5 text-xs tracking-[0.16em] text-ink-muted transition-colors hover:border-accent/25 hover:bg-accent/6 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-40"
+                >
+                  建模展示
+                  <span className="font-mono-num text-xs text-accent/60">5</span>
+                  <Icon
+                    name="arrow-up-right"
+                    className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
+                  />
+                </button>
               </div>
 
               {/* 固定高度状态条：LOADING ↔ READY 不引起面板跳动 */}

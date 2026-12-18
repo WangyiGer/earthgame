@@ -86,8 +86,8 @@ export default function CameraModeLayer() {
       s.exitWalk()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      // §306 极地 / 港区：不做 ORBIT↔WALK 切换（港区只保留玩家视角）
-      if (view === 'polar' || view === 'port') return
+      // §306 极地 / 港区：不做 ORBIT↔WALK 切换（港区只保留玩家视角）；建模展示馆同样是纯观察视图
+      if (view === 'polar' || view === 'port' || view === 'gallery') return
       if (e.repeat || e.code !== 'KeyV') return
       e.preventDefault()
       toggleCameraMode()
@@ -100,7 +100,7 @@ export default function CameraModeLayer() {
     }
   }, [view])
 
-  if (view === 'polar') return null
+  if (view === 'polar' || view === 'gallery') return null
   // 地球只保留轨道/行星视角：不提供 WALK 按钮，避免进入无地表空间的相机模式。
   // 例外：view='port' 是独立的 1:1 港区场景（有地面），需要准星/方位 HUD。
   if (planet === 'earth' && view !== 'port') return null

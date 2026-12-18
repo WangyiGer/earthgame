@@ -204,6 +204,21 @@ export default function PostFX() {
     )
   }
 
+  if (view === 'gallery') {
+    // 建模展示馆：环形展台 + 体积光锥 + 自发光灯芯。N8AO 压出展台落地阴影，
+    // Bloom 抓光锥/灯芯/发光环；相机比建筑展示间远（~13.5m），不挂 5.65m 的景深。
+    return (
+      <EffectComposer multisampling={4}>
+        {!lowPerfEff && <N8AO halfRes aoRadius={1.8} intensity={2.0} distanceFalloff={0.85} />}
+        <Bloom luminanceThreshold={0.86} luminanceSmoothing={0.28} intensity={1.0} mipmapBlur radius={0.76} />
+        <BrightnessContrast brightness={-0.012} contrast={0.15} />
+        {!lowPerfEff && <ChromaticAberration offset={caOffset} radialModulation modulationOffset={0.42} />}
+        <Vignette eskil={false} offset={0.22} darkness={0.34} />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      </EffectComposer>
+    )
+  }
+
   if (view === 'station') {
     // 站内（§270 电影化）：冷白结构光 + 暖色工作灯 + 深黑位。Bloom 阈值下探到 0.78
     // 让舱段屏/灯带/全息形成光晕；对比 0.2、暗角 0.36 把白甲压出层次；轻色差 + 细颗粒

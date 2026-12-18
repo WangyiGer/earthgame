@@ -64,7 +64,7 @@ describe('viewMachine · setView', () => {
     expect(p.gameState).toBe('FPS_ACTIVE')
   })
 
-  it.each<View>(['showroom', 'nasa'])('观察视图 %s：不重置 gameState，playerMode=false', (v) => {
+  it.each<View>(['showroom', 'nasa', 'gallery'])('观察视图 %s：不重置 gameState，playerMode=false', (v) => {
     const p = setViewPatch(makeState({ gameState: 'MACRO' }), v)
     expect(p.playerMode).toBe(false)
     expect('gameState' in p).toBe(false)
@@ -121,6 +121,11 @@ describe('viewMachine · enterWalk', () => {
   it('地球港区（view=port）是独立 1:1 场景，允许进入行走', () => {
     expect(enterWalkPatch(makeState({ planet: 'earth', view: 'port' }))).not.toBeNull()
     expect(canEnterWalk(makeState({ planet: 'earth', view: 'port' }))).toBe(true)
+  })
+
+  it('建模展示馆（view=gallery）是纯观察视图，拒绝进入行走（含月面 planet=luna）', () => {
+    expect(enterWalkPatch(makeState({ planet: 'luna', view: 'gallery' }))).toBeNull()
+    expect(canEnterWalk(makeState({ planet: 'luna', view: 'gallery' }))).toBe(false)
   })
 })
 
@@ -245,9 +250,10 @@ describe('viewMachine · 全流程与派发', () => {
     ).toBe('WALK')
   })
 
-  it('allowsCameraToggle：极地与港区不提供 ORBIT↔WALK 切换', () => {
+  it('allowsCameraToggle：极地、港区与建模展示馆不提供 ORBIT↔WALK 切换', () => {
     expect(allowsCameraToggle('polar')).toBe(false)
     expect(allowsCameraToggle('port')).toBe(false)
+    expect(allowsCameraToggle('gallery')).toBe(false)
     for (const v of ['game', 'station', 'showroom', 'nasa'] as const) {
       expect(allowsCameraToggle(v)).toBe(true)
     }

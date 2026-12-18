@@ -130,6 +130,16 @@ export default function TopBar() {
                   <Icon name="sparkle" className="h-3.5 w-3.5" />
                   NASA
                 </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setView('gallery')}
+                  title="进入 Blender 手工建模展示馆（5 件硬表面展品）"
+                  className="px-2.5"
+                >
+                  <Icon name="build" className="h-3.5 w-3.5" />
+                  建模
+                </Button>
               </>
             )}
             <Button
