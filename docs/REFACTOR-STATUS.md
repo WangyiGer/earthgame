@@ -633,3 +633,13 @@
 - 最终门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:diff` 15/15 通过（dHash 全部 0，亮度/对比/饱和全部 0.0%）；`git status` 干净。
 - 本轮完整优化（阶段 G–J）落地汇总：G 月面舱体 256² 可平铺微观法线/粗糙度 PBR（`a8cf7d1`）→ H 冰封街区残楼/冻车/公交站/信号灯/路侧道具细化 + 3 个新碰撞（`c1f460d`）→ I 街灯呼吸、24 个排汽 sprite、6 个远景信标（`5352c61`）→ J 视觉回归统计增强（本提交）。连同此前 C–F 本地提交（`ef55a9e`、`d5cb67c`、`35a49d0`、`902720b`），远端 `a3dbaf9` 之后共 8 个提交待推送，GitHub SSH 仍不可达（每次仅轻试 1 次并如实记录）。
 - 剩余差距（未做项）：真实扫描/高模 GLB 资产、真实体积雾、图片/3D LUT 替换解析式调色、GodRays（WebView2 黑帧风险）、真实可进入室内与动态车流、逐张人工 Read 复核（本会话图片 Read 后端异常，全部以 Pillow 像素统计 + dHash/统计回归 + capture probe 验收）。
+
+## 远端同步 · 阶段 K：GitHub API 同步通道（2026-12-18）
+
+- 问题定位：本机 git 安装缺 `git-remote-https` 助手，HTTPS 推送直接报 `git: 'remote-https' is not a git command`；SSH 22 与 `ssh.github.com:443` 均长连超时/被重置。远端 `main` 自 `a3dbaf9` 起落后本地 8 个提交（阶段 C–J）。
+- 解决路径：改用 GitHub Git Data API（`gh` CLI 已登录账号 `WangyiGer`，`https://github.com` 实测可达）按 blob → tree → commit → `PATCH /git/refs/heads/main` 推进远端；文件内容取自 `git cat-file blob HEAD:<path>` 的原始字节，逐个校验 `blob.sha === git rev-parse HEAD:<path>`，不一致直接失败。
+- 同步结果：远端 `main` `a3dbaf9` → `1d86b73`（12 个文件，+1541 / −109，内容等价于本地 HEAD `dfcf370`）→ `140570b`（把 `PortEnvironment.tsx` 从 CRLF 归一为 LF，与仓库既有行尾一致）。复核：12 个文件远端 blob 与本地 HEAD blob **全部 MATCH，0 处差异**。
+- 注意事项：API 生成的提交与本地 8 个提交**内容等价但 SHA 链不同**，因此本地 `github/main` 跟踪引用仍显示 `a3dbaf9`（本机无 remote-https，无法 fetch），属预期现象；后续以 git config `earthgame.synced-remote-ref` 为准。
+- 可复用脚本：`scripts/sync/push-github-api.ps1`。默认基线取自 `git config earthgame.synced-local-ref`，同步“上次同步点 → HEAD”的差异，支持 `-BaseRef` / `-Message` / `-DryRun`，成功后自动回写 `earthgame.synced-local-ref` 与 `earthgame.synced-remote-ref`；删除文件以 tree entry `sha: null` 表达。
+- 日常流程：先按常规 `git push github main` 轻试一次，失败即执行
+  `pwsh -File scripts/sync/push-github-api.ps1 -Message "feat: ..."`，随后用 `gh api repos/WangyiGer/earthgame/contents/<path> --jq .sha` 与 `git rev-parse HEAD:<path>` 复核。
