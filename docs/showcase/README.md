@@ -69,3 +69,27 @@ python scripts/blender/compose_scenes.py
   （展品主色）、顶部 `BLENDER ATELIER · 场景展示 SCENE 0N / 05` 标签 + 展品徽标、底部英文场景代号 /
   主色分隔线 / 66px 中文场景标题 / 场景说明 / 管线参数行、右下巨型淡序号；总览展板 3×2 网格
   （5 缩略图 + 第 6 格用途对照信息面板）。
+
+### 真体积光效与动效短片（docs/showcase/motion）
+
+02 主引擎尾焰与 05 信标光柱已从「锥体表面 + 渐隐材质」升级为 **Cycles 真体积发光**
+（`mat_volume_glow`：闭合锥体内 Volume Emission，Generated 坐标做径向离轴羽化 × 轴向渐变，
+`FlickerMul` 节点供动画相乘）；同时 `render_gallery_scenes.py` 新增 `--anim` 动效模式：
+相机关键帧推近 / 横移（`anim_camera`）+ 光效高频抖动 / 呼吸脉动（`anim_flicker_mat / anim_pulse_mat /
+anim_light`），经 Blender 内置 FFmpeg 直接输出 H.264 MP4（1600×900 · 24 fps · 96 帧 = 4.0 s · 40 SPP）。
+
+| 文件 | 场景 | 镜头与动效 | 规格 |
+| --- | --- | --- | --- |
+| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；内芯尾焰高频抖动、外焰 3 次脉动、点光同步 | 1600×900 · 24 fps · 4.0 s · 1.78 MB |
+| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动 | 1600×900 · 24 fps · 4.0 s · 1.47 MB |
+
+```powershell
+# 动效短片（默认输出 .tmp/showcase/motion/<id>.mp4；约 2.5–4.5 s/帧，RTX 5060 Laptop OptiX）
+& 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b `
+  --python scripts/blender/render_gallery_scenes.py -- --anim engine-nozzle,nav-beacon `
+  --out .tmp/showcase/motion --frames 96 --fps 24 --samples 40
+```
+
+- 体积设置：`volume_bounces 0` / `volume_step_rate 0.5` / `volume_max_steps 512`（防径向层纹）；
+  Blender 5.x 视频输出须先设 `image_settings.media_type='VIDEO'` 再设 `file_format='FFMPEG'`。
+- 静帧重渲：尾焰 / 光柱升级后 02、05 两张静帧已按 160 SPP 重渲并重新合成（其余 3 张不变）。

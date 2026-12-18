@@ -29,6 +29,9 @@ TEX = os.path.join(ROOT, 'public', 'textures')
 
 SCENES = ['docking-collar', 'engine-nozzle', 'he3-cryo-tank', 'habitat-module', 'nav-beacon']
 
+# 动效模式（--anim）：静帧时 anim=False；动画时 finish() 走 FFmpeg H.264 输出 MP4
+MOTION = {'anim': False, 'frames': 120, 'fps': 24}
+
 
 def log(*a):
     print('[scenes]', *a, flush=True)
@@ -159,6 +162,12 @@ def setup_render(res_x, res_y, samples):
     scene.cycles.transmission_bounces = 6
     scene.cycles.transparent_max_bounces = 12
     scene.cycles.sample_clamp_indirect = 10.0
+    # 体积发光（尾焰 / 光柱）：自适应步进，避免径向渐变出现层纹
+    for attr, val in (('volume_bounces', 0), ('volume_step_rate', 0.5), ('volume_max_steps', 512)):
+        try:
+            setattr(scene.cycles, attr, val)
+        except Exception:
+            pass
     scene.render.resolution_x = res_x
     scene.render.resolution_y = res_y
     scene.render.resolution_percentage = 100
@@ -347,6 +356,144 @@ def add_cone(name, r1, r2, h, loc, mat, rot=(0, 0, 0), verts=48, cap=True):
         o.data.materials.append(mat)
     smooth_obj(o)
     return o
+
+
+# ---------------------------------------------------------------- volumetric glow
+def mat_volume_glow(name, c_tip, c_base, s_tip, s_base, radial_power=2.0, z_power=1.4, edge=0.85):
+    """真体积发光材质（Cycles Volume Emission，挂在 Volume 输出）：
+
+    Generated Z=0 端为「尾端 / 灯芯端」（强度 s_tip、颜色 c_tip），Z=1 端为另一端（s_base、c_base）；
+    径向按离轴距离羽化（中心 1 → 边缘 0），网格需闭合（cap=True）。
+    FlickerMul 节点（inputs[1] 默认 1.0）供动画闪烁关键帧相乘。
+    """
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['Generated'], sep.inputs['Vector'])
+    # 径向距离（0 中心 / 1 边缘）
+    dx = nt.nodes.new('ShaderNodeMath'); dx.operation = 'SUBTRACT'; dx.inputs[1].default_value = 0.5
+    nt.links.new(sep.outputs['X'], dx.inputs[0])
+    dy = nt.nodes.new('ShaderNodeMath'); dy.operation = 'SUBTRACT'; dy.inputs[1].default_value = 0.5
+    nt.links.new(sep.outputs['Y'], dy.inputs[0])
+    comb = nt.nodes.new('ShaderNodeCombineXYZ')
+    nt.links.new(dx.outputs[0], comb.inputs['X']); nt.links.new(dy.outputs[0], comb.inputs['Y'])
+    ln = nt.nodes.new('ShaderNodeVectorMath'); ln.operation = 'LENGTH'
+    nt.links.new(comb.outputs[0], ln.inputs[0])
+    rmul = nt.nodes.new('ShaderNodeMath'); rmul.operation = 'MULTIPLY'; rmul.inputs[1].default_value = 2.0
+    nt.links.new(ln.outputs['Value'], rmul.inputs[0])
+    rr = nt.nodes.new('ShaderNodeValToRGB')
+    rr.color_ramp.elements[0].position = 0.0; rr.color_ramp.elements[0].color = (1, 1, 1, 1)
+    rr.color_ramp.elements[1].position = edge; rr.color_ramp.elements[1].color = (0, 0, 0, 1)
+    nt.links.new(rmul.outputs[0], rr.inputs['Fac'])
+    rr_p = nt.nodes.new('ShaderNodeMath'); rr_p.operation = 'POWER'; rr_p.inputs[1].default_value = radial_power
+    nt.links.new(rr.outputs['Color'], rr_p.inputs[0])
+    # 轴向：Generated Z 0→1（rz_p^1 在 tip 端为 0，base 端为 1；强度 = s_tip + (s_base-s_tip)·rz_p）
+    rz = nt.nodes.new('ShaderNodeValToRGB')
+    rz.color_ramp.elements[0].position = 0.0; rz.color_ramp.elements[0].color = (0, 0, 0, 1)
+    rz.color_ramp.elements[1].position = 1.0; rz.color_ramp.elements[1].color = (1, 1, 1, 1)
+    nt.links.new(sep.outputs['Z'], rz.inputs['Fac'])
+    rz_p = nt.nodes.new('ShaderNodeMath'); rz_p.operation = 'POWER'; rz_p.inputs[1].default_value = z_power
+    nt.links.new(rz.outputs['Color'], rz_p.inputs[0])
+    span = nt.nodes.new('ShaderNodeMath'); span.operation = 'MULTIPLY_ADD'
+    nt.links.new(rz_p.outputs[0], span.inputs[0])
+    span.inputs[1].default_value = (s_base - s_tip)
+    span.inputs[2].default_value = s_tip
+    sm = nt.nodes.new('ShaderNodeMath'); sm.operation = 'MULTIPLY'
+    nt.links.new(rr_p.outputs[0], sm.inputs[0]); nt.links.new(span.outputs[0], sm.inputs[1])
+    flick = nt.nodes.new('ShaderNodeMath'); flick.operation = 'MULTIPLY'; flick.name = 'FlickerMul'
+    nt.links.new(sm.outputs[0], flick.inputs[0]); flick.inputs[1].default_value = 1.0
+    # 颜色沿轴向渐变
+    cr = nt.nodes.new('ShaderNodeValToRGB')
+    cr.color_ramp.elements[0].position = 0.0; cr.color_ramp.elements[0].color = (c_tip[0], c_tip[1], c_tip[2], 1)
+    cr.color_ramp.elements[1].position = 1.0; cr.color_ramp.elements[1].color = (c_base[0], c_base[1], c_base[2], 1)
+    nt.links.new(sep.outputs['Z'], cr.inputs['Fac'])
+    em = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(cr.outputs['Color'], em.inputs['Color'])
+    nt.links.new(flick.outputs[0], em.inputs['Strength'])
+    nt.links.new(em.outputs[0], out.inputs['Volume'])
+    return m
+
+
+# ---------------------------------------------------------------- motion helpers
+def anim_camera(cam, keys):
+    """keys: [(frame, loc, target), ...] 逐关键帧写入相机位置与朝向。"""
+    for f, loc, tgt in keys:
+        cam.location = Vector(loc)
+        cam.rotation_euler = look_at_rot(loc, tgt)
+        cam.keyframe_insert('location', frame=f)
+        cam.keyframe_insert('rotation_euler', frame=f)
+
+
+def anim_flicker_mat(mat, base=1.0, amp=0.14, seed=0.0, frames=None, step=2, speed=1.0):
+    frames = frames or MOTION['frames']
+    node = mat.node_tree.nodes.get('FlickerMul') if mat and mat.node_tree else None
+    if not node:
+        return
+    for f in range(1, frames + 1, step):
+        t = f * 0.23 * speed + seed
+        v = base * (1.0 + amp * (0.62 * math.sin(t * 1.9) + 0.38 * math.sin(t * 3.7 + 1.3)))
+        node.inputs[1].default_value = v
+        node.inputs[1].keyframe_insert('default_value', frame=f)
+
+
+def anim_pulse_mat(mat, lo=0.72, hi=1.28, cycles=1.5, frames=None, step=3, phase=0.0):
+    frames = frames or MOTION['frames']
+    node = mat.node_tree.nodes.get('FlickerMul') if mat and mat.node_tree else None
+    if not node:
+        return
+    for f in range(1, frames + step, step):
+        t = min(1.0, (f - 1) / float(frames))
+        v = lo + (hi - lo) * (0.5 - 0.5 * math.cos(2 * math.pi * (t * cycles + phase)))
+        node.inputs[1].default_value = v
+        node.inputs[1].keyframe_insert('default_value', frame=f)
+
+
+def anim_light(obj_name, base, amp=0.1, seed=0.0, frames=None, step=2, cycles=None):
+    frames = frames or MOTION['frames']
+    obj = bpy.data.objects.get(obj_name)
+    if not obj or not obj.data:
+        return
+    for f in range(1, frames + 1, step):
+        t = (f - 1) / float(frames)
+        if cycles is None:
+            tt = f * 0.23 + seed
+            v = base * (1.0 + amp * (0.62 * math.sin(tt * 1.9) + 0.38 * math.sin(tt * 3.7 + 1.3)))
+        else:
+            v = base * (1.0 - amp + amp * (0.5 - 0.5 * math.cos(2 * math.pi * t * cycles)))
+        obj.data.energy = v
+        obj.data.keyframe_insert('energy', frame=f)
+
+
+def finish(scene, out_path):
+    """静帧 → PNG；动效模式 → FFmpeg H.264 MP4（帧范围 / fps 由 MOTION 决定）。"""
+    if MOTION['anim']:
+        scene.render.fps = MOTION['fps']
+        scene.frame_start = 1
+        scene.frame_end = MOTION['frames']
+        try:
+            # Blender 5.x：先切媒体类型为视频，FFMPEG 才会进入 file_format 枚举
+            scene.render.image_settings.media_type = 'VIDEO'
+        except Exception:
+            pass
+        scene.render.image_settings.file_format = 'FFMPEG'
+        scene.render.ffmpeg.format = 'MPEG4'
+        scene.render.ffmpeg.codec = 'H264'
+        for attr, val in (('constant_rate_factor', 'HIGH'), ('ffmpeg_preset', 'GOOD'), ('audio_codec', 'NONE')):
+            try:
+                setattr(scene.render.ffmpeg, attr, val)
+            except Exception:
+                pass
+        scene.render.filepath = out_path
+        bpy.ops.render.render(animation=True)
+        log('rendered motion', out_path)
+    else:
+        scene.render.filepath = out_path
+        bpy.ops.render.render(write_still=True)
+        log('rendered', out_path)
 
 
 def place_glb(glb_path, loc, rot=(0, 0, 0), target_max=None, scale=None):
@@ -610,9 +757,7 @@ def build_orbital_dock(out_path, samples):
     add_area(scene, 'Fill', (-4.5, -6.5, 4.8), (0, 0, 1.2), 6.0, 280, (0.45, 0.62, 1.0))
     add_area(scene, 'Rim', (3.8, 5.6, 4.6), (0.5, 0, 1.2), 3.0, 950, (0.58, 0.8, 1.0))
 
-    scene.render.filepath = out_path
-    bpy.ops.render.render(write_still=True)
-    log('rendered', out_path)
+    finish(scene, out_path)
 
 
 # ============================================================ scene 02: engine hot-fire
@@ -758,64 +903,18 @@ def build_engine_hotfire(out_path, samples):
     # 发射塔架（左后）
     add_lattice_tower(scene, -4.1, 2.0, 8.2, steel, steel_dark)
 
-    # 尾焰：内芯 + 外焰（自发光半透明渐变）
-    def plume_mat(name, c_top, c_bot, strength_top, strength_bot, alpha_top, alpha_bot):
-        m = bpy.data.materials.new(name)
-        m.use_nodes = True
-        nt = m.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new('ShaderNodeOutputMaterial')
-        tc = nt.nodes.new('ShaderNodeTexCoord')
-        sep = nt.nodes.new('ShaderNodeSeparateXYZ')
-        nt.links.new(tc.outputs['Generated'], sep.inputs['Vector'])
-        ramp_c = nt.nodes.new('ShaderNodeValToRGB')
-        ramp_c.color_ramp.elements[0].position = 0.0
-        ramp_c.color_ramp.elements[0].color = (c_bot[0], c_bot[1], c_bot[2], 1)
-        ramp_c.color_ramp.elements[1].position = 1.0
-        ramp_c.color_ramp.elements[1].color = (c_top[0], c_top[1], c_top[2], 1)
-        nt.links.new(sep.outputs['Z'], ramp_c.inputs['Fac'])
-        em = nt.nodes.new('ShaderNodeEmission')
-        nt.links.new(ramp_c.outputs['Color'], em.inputs['Color'])
-        em.inputs['Strength'].default_value = (strength_top + strength_bot) * 0.5
-        ramp_a = nt.nodes.new('ShaderNodeValToRGB')
-        ramp_a.color_ramp.elements[0].position = 0.0
-        ramp_a.color_ramp.elements[0].color = (alpha_bot,) * 3 + (1,)
-        ramp_a.color_ramp.elements[1].position = 1.0
-        ramp_a.color_ramp.elements[1].color = (alpha_top,) * 3 + (1,)
-        nt.links.new(sep.outputs['Z'], ramp_a.inputs['Fac'])
-        # 视角边缘羽化：正对镜头处保留，掠射边缘 alpha→0（避免硬边圆锥）
-        lw = nt.nodes.new('ShaderNodeLayerWeight')
-        lw.inputs['Blend'].default_value = 0.5
-        inv = nt.nodes.new('ShaderNodeMath')
-        inv.operation = 'SUBTRACT'
-        inv.inputs[0].default_value = 1.0
-        nt.links.new(lw.outputs['Facing'], inv.inputs[1])
-        pw = nt.nodes.new('ShaderNodeMath')
-        pw.operation = 'POWER'
-        pw.inputs[1].default_value = 1.6
-        nt.links.new(inv.outputs[0], pw.inputs[0])
-        fmul = nt.nodes.new('ShaderNodeMath')
-        fmul.operation = 'MULTIPLY'
-        nt.links.new(pw.outputs[0], fmul.inputs[0])
-        nt.links.new(ramp_a.outputs['Color'], fmul.inputs[1])
-        tr = nt.nodes.new('ShaderNodeBsdfTransparent')
-        mix = nt.nodes.new('ShaderNodeMixShader')
-        nt.links.new(fmul.outputs[0], mix.inputs['Fac'])
-        nt.links.new(tr.outputs[0], mix.inputs[1])
-        nt.links.new(em.outputs[0], mix.inputs[2])
-        nt.links.new(mix.outputs[0], out.inputs['Surface'])
-        return m
-
+    # 尾焰：真体积发光（Cycles Volume Emission）：外焰 + 内芯 + 喷口亮盘（无硬边）
     exit_z = 2.58
-    # 外焰：喷口处最浓，向下逐渐变淡；内芯：喷口处最亮
-    add_cone('PlumeOuter', 1.5, 0.8, 2.2, (0.0, 0.0, exit_z - 1.1),
-             plume_mat('M_PlumeOuter', (0.45, 0.72, 1.0), (0.2, 0.45, 1.0), 12, 7, 0.42, 0.05),
-             verts=48, cap=False)
-    add_cone('PlumeCore', 0.82, 0.5, 2.05, (0.0, 0.0, exit_z - 1.03),
-             plume_mat('M_PlumeCore', (0.95, 0.98, 1.0), (0.62, 0.84, 1.0), 30, 16, 0.9, 0.2),
-             verts=48, cap=False)
-    add_point(scene, 'PlumeLight', (0.0, -0.8, 1.0), 4200, (0.42, 0.68, 1.0), radius=1.0)
-    add_area(scene, 'PlumeGround', (0.0, -0.4, 0.45), (0.0, -0.4, 2.0), 3.6, 450, (0.4, 0.66, 1.0))
+    vol_outer = mat_volume_glow('M_PlumeOuterVol', (0.22, 0.5, 1.0), (0.5, 0.78, 1.0), 3.5, 9.5,
+                                radial_power=2.3, z_power=1.6, edge=0.86)
+    vol_core = mat_volume_glow('M_PlumeCoreVol', (0.62, 0.86, 1.0), (0.96, 0.99, 1.0), 9.0, 30.0,
+                               radial_power=2.1, z_power=1.35, edge=0.8)
+    add_cone('PlumeOuter', 1.22, 0.72, 2.35, (0.0, 0.0, exit_z - 1.175), vol_outer, verts=48, cap=True)
+    add_cone('PlumeCore', 0.68, 0.46, 2.05, (0.0, 0.0, exit_z - 1.025), vol_core, verts=48, cap=True)
+    add_cyl('PlumeThroat', 0.63, 0.035, (0.0, 0.0, exit_z - 0.012),
+            mat_emission('M_PlumeThroat', (0.8, 0.93, 1.0), 34.0), verts=48)
+    add_point(scene, 'PlumeLight', (0.0, -0.8, 1.0), 3400, (0.42, 0.68, 1.0), radius=1.0)
+    add_area(scene, 'PlumeGround', (0.0, -0.4, 0.45), (0.0, -0.4, 2.0), 3.6, 280, (0.4, 0.66, 1.0))
 
     # 太阳 + 补光（低角度暖色逆光）
     add_sun(scene, Vector((0.76, 0.45, 0.20)).normalized(), 3.4, (1.0, 0.8, 0.58))
@@ -827,9 +926,19 @@ def build_engine_hotfire(out_path, samples):
     ep = view_point(cam_loc, cam_target, 0.86, 0.81, 105.0, LENS)
     make_earth(scene, ep, 5.4, rot_z=1.2, tilt=0.3)
 
-    scene.render.filepath = out_path
-    bpy.ops.render.render(write_still=True)
-    log('rendered', out_path)
+    if MOTION['anim']:
+        # 缓慢推近 + 微升机位；尾焰 / 点光高频抖动
+        N = MOTION['frames']
+        anim_camera(scene.camera, [
+            (1, cam_loc, cam_target),
+            (N // 2, (-10.45, -14.95, 2.22), (-0.05, 0.35, 3.42)),
+            (N, (-9.6, -15.35, 2.45), (-0.1, 0.3, 3.18)),
+        ])
+        anim_pulse_mat(vol_outer, lo=0.92, hi=1.1, cycles=3.0, phase=0.1)
+        anim_flicker_mat(vol_core, base=1.0, amp=0.16, seed=0.7, speed=1.15)
+        anim_light('PlumeLight', 3400, amp=0.16, seed=0.7)
+
+    finish(scene, out_path)
 
 
 # ============================================================ scene 03: he3 mining base
@@ -914,9 +1023,7 @@ def build_he3_base(out_path, samples):
     ep = view_point(cam_loc, cam_target, 0.83, 0.78, 105.0, LENS)
     make_earth(scene, ep, 6.8, rot_z=2.9, tilt=0.2)
 
-    scene.render.filepath = out_path
-    bpy.ops.render.render(write_still=True)
-    log('rendered', out_path)
+    finish(scene, out_path)
 
 
 # ============================================================ scene 04: lunar habitat
@@ -1007,9 +1114,7 @@ def build_habitat_base(out_path, samples):
     ep = view_point(cam_loc, cam_target, 0.80, 0.79, 112.0, LENS)
     make_earth(scene, ep, 9.4, rot_z=4.1, tilt=0.24)
 
-    scene.render.filepath = out_path
-    bpy.ops.render.render(write_still=True)
-    log('rendered', out_path)
+    finish(scene, out_path)
 
 
 # ============================================================ scene 05: nav beacon night
@@ -1085,45 +1190,10 @@ def build_beacon_field(out_path, samples):
     add_sphere('BeaconGlow', 0.12, (BX, BY, lamp_z), amber_emit, segs=20, rings=12)
     add_point(scene, 'BeaconLight', (BX, BY, lamp_z), 1600, (1.0, 0.52, 0.16), radius=0.25)
     add_spot(scene, 'BeaconDown', (BX, BY, lamp_z), (BX, BY - 0.5, 0), 2200, (1.0, 0.55, 0.2), 115, 0.6, 0.25)
-    # 光柱：从灯芯向上展开的窄锥体，自下而上渐隐 + 视角边缘羽化
-    beam_m = bpy.data.materials.new('M_Beam')
-    beam_m.use_nodes = True
-    bt = beam_m.node_tree
-    bt.nodes.clear()
-    out = bt.nodes.new('ShaderNodeOutputMaterial')
-    tc = bt.nodes.new('ShaderNodeTexCoord')
-    sep = bt.nodes.new('ShaderNodeSeparateXYZ')
-    bt.links.new(tc.outputs['Generated'], sep.inputs['Vector'])
-    ra = bt.nodes.new('ShaderNodeValToRGB')
-    ra.color_ramp.elements[0].position = 0.0
-    ra.color_ramp.elements[0].color = (0.85, 0.85, 0.85, 1)
-    ra.color_ramp.elements[1].position = 1.0
-    ra.color_ramp.elements[1].color = (0, 0, 0, 1)
-    bt.links.new(sep.outputs['Z'], ra.inputs['Fac'])
-    blw = bt.nodes.new('ShaderNodeLayerWeight')
-    blw.inputs['Blend'].default_value = 0.5
-    binv = bt.nodes.new('ShaderNodeMath')
-    binv.operation = 'SUBTRACT'
-    binv.inputs[0].default_value = 1.0
-    bt.links.new(blw.outputs['Facing'], binv.inputs[1])
-    bpw = bt.nodes.new('ShaderNodeMath')
-    bpw.operation = 'POWER'
-    bpw.inputs[1].default_value = 1.6
-    bt.links.new(binv.outputs[0], bpw.inputs[0])
-    bmul = bt.nodes.new('ShaderNodeMath')
-    bmul.operation = 'MULTIPLY'
-    bt.links.new(bpw.outputs[0], bmul.inputs[0])
-    bt.links.new(ra.outputs['Color'], bmul.inputs[1])
-    em = bt.nodes.new('ShaderNodeEmission')
-    em.inputs['Color'].default_value = (1.0, 0.46, 0.1, 1)
-    em.inputs['Strength'].default_value = 2.6
-    tr = bt.nodes.new('ShaderNodeBsdfTransparent')
-    mx = bt.nodes.new('ShaderNodeMixShader')
-    bt.links.new(bmul.outputs[0], mx.inputs['Fac'])
-    bt.links.new(tr.outputs[0], mx.inputs[1])
-    bt.links.new(em.outputs[0], mx.inputs[2])
-    bt.links.new(mx.outputs[0], out.inputs['Surface'])
-    add_cone('BeaconBeam', 0.3, 1.5, 7.6, (BX, BY, lamp_z - 0.05 + 3.8), beam_m, verts=48, cap=False)
+    # 光柱：真体积发光（Cycles Volume Emission）——灯芯处最亮、向上渐隐、径向羽化（无硬边锥体）
+    beam_m = mat_volume_glow('M_BeamVol', (1.0, 0.72, 0.3), (1.0, 0.4, 0.08), 2.4, 0.22,
+                             radial_power=2.0, z_power=1.45, edge=0.86)
+    add_cone('BeaconBeam', 0.24, 1.18, 7.6, (BX, BY, lamp_z - 0.05 + 3.8), beam_m, verts=48, cap=True)
 
     # 进近灯（左侧向远处延伸的一排）
     for i in range(9):
@@ -1147,9 +1217,19 @@ def build_beacon_field(out_path, samples):
     ep = view_point(cam_loc, cam_target, 0.84, 0.85, 115.0, LENS)
     make_earth(scene, ep, 7.2, rot_z=0.7, tilt=0.3)
 
-    scene.render.filepath = out_path
-    bpy.ops.render.render(write_still=True)
-    log('rendered', out_path)
+    if MOTION['anim']:
+        # 镜头缓慢横移推近；光柱呼吸脉动 + 信标点光同步
+        N = MOTION['frames']
+        anim_camera(scene.camera, [
+            (1, cam_loc, cam_target),
+            (N // 2, (-5.65, -10.75, 1.98), (0.35, 0.5, 2.36)),
+            (N, (-4.95, -11.05, 2.16), (0.42, 0.5, 2.48)),
+        ])
+        anim_pulse_mat(beam_m, lo=0.62, hi=1.32, cycles=1.75, phase=0.05)
+        anim_light('BeaconLight', 1600, amp=0.34, cycles=1.75)
+        anim_pulse_mat(bpy.data.materials.get('M_Amber'), lo=0.82, hi=1.18, cycles=1.75, phase=0.05)
+
+    finish(scene, out_path)
 
 
 # ============================================================ main
@@ -1166,17 +1246,31 @@ def main():
     argv = sys.argv
     argv = argv[argv.index('--') + 1:] if '--' in argv else []
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default=os.path.join(ROOT, '.tmp', 'showcase', 'scenes'))
+    ap.add_argument('--out', default='')
     ap.add_argument('--samples', type=int, default=128)
     ap.add_argument('--only', default='')
+    ap.add_argument('--anim', default='', help='动效模式：逗号分隔场景 id，输出 H.264 MP4 到 --out 目录')
+    ap.add_argument('--frames', type=int, default=120)
+    ap.add_argument('--fps', type=int, default=24)
     args = ap.parse_args(argv)
-    out_dir = os.path.abspath(args.out)
+    anim_ids = [s.strip() for s in args.anim.split(',') if s.strip()]
+    MOTION['anim'] = bool(anim_ids)
+    MOTION['frames'] = args.frames
+    MOTION['fps'] = args.fps
+    default_out = os.path.join(ROOT, '.tmp', 'showcase', 'motion' if anim_ids else 'scenes')
+    out_dir = os.path.abspath(args.out or default_out)
     os.makedirs(out_dir, exist_ok=True)
-    only = [s.strip() for s in args.only.split(',') if s.strip()]
+    only = anim_ids if anim_ids else [s.strip() for s in args.only.split(',') if s.strip()]
+    ext = '.mp4' if anim_ids else '.png'
     for sid in SCENES:
         if only and sid not in only:
             continue
-        BUILDERS[sid](os.path.join(out_dir, sid + '.png'), args.samples)
+        if anim_ids and sid not in ('engine-nozzle', 'nav-beacon'):
+            log('skip (no motion rig):', sid)
+            continue
+        log('building', sid, 'mode=%s frames=%d fps=%d samples=%d' % (
+            'motion' if anim_ids else 'still', args.frames if anim_ids else 1, args.fps, args.samples))
+        BUILDERS[sid](os.path.join(out_dir, sid + ext), args.samples)
     log('DONE')
 
 

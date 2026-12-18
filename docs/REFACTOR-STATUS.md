@@ -813,3 +813,17 @@
 - **产物**：`docs/showcase/scenes/{docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon}.jpg`（1600×900，192–226 KB）+ `docs/showcase/scenes-board.jpg`（2400×1136，581 KB）+ `docs/showcase/README.md` 追加「场景展示」小节与重生成命令。逐张人工复核：5 张卡文字均落在暗部、展品为画面主体、地球/地形/灯光/光柱完整入画。
 - **复核**：本次为 Blender/Pillow 静态管线与 `docs/` 作品集，不改动游戏运行时代码；已清理 `scripts/blender/__pycache__` 后提交推送（本地 → 远端同步走 `scripts/sync/push-github-api.ps1`）。
 - **剩余差距**：场景图为静态图（未做镜头动画 / 转台视频）；尾焰与信标光柱仍为锥体几何 + 渐隐材质（偏插画感，未做真体积）；地球/月壤为贴图 + 程序化地形，非高模烘焙；展品 GLB 仍未进入游戏内实际建筑替换（阶段 Q/R 遗留）。
+
+## 建模展示馆 · 阶段 U：真体积尾焰/光柱 + 场景动效短片（2026-12-19）
+
+> 触发：阶段 T 交付后用户「继续」。针对阶段 T「剩余差距」前两项：① 尾焰 / 信标光柱由锥体表面 + 渐隐材质升级为 Cycles 真体积发光；② 为 02 / 05 场景增加镜头动画与光效动画，输出 4 秒 H.264 短片。
+
+- **真体积发光 `mat_volume_glow`（`scripts/blender/render_gallery_scenes.py`）**：闭合锥体（cap=True）内挂 Emission 到 Volume 输出；Generated 坐标 → X/Y 减 0.5 合成求模 ×2 得径向 0–1 → ColorRamp(1→0, edge 0.80–0.86) ^radial_power；Z 轴 ColorRamp(0→1) ^z_power 映射到 s_tip→s_base；径向 × 轴向强度乘 `FlickerMul`（inputs[1]=1.0，动画关键帧）驱动 Emission Strength；颜色沿 Z 由 c_tip → c_base。`setup_render` 增设 `volume_bounces 0 / volume_step_rate 0.5 / volume_max_steps 512`。
+  - 02 引擎尾焰：外焰（r 1.22→0.72，h 2.35，强度 3.5→9.5，蓝）+ 内芯（r 0.68→0.46，h 2.05，强度 9→30，白蓝）+ 喷口亮盘 `PlumeThroat`（emission 34）；`PlumeLight` 4200→3400、`PlumeGround` 450→280 防止发射台过曝。渲染后尾焰呈半透明软边体积光，地面光斑与台面反光自然过渡，硬边消失。
+  - 05 信标光柱：`M_BeamVol`（r 0.24→1.18，h 7.6，灯芯端 2.4 → 顶端 0.22，琥珀），灯芯亮、向上渐隐、径向羽化。
+- **动效模式 `--anim`**：`MOTION` 全局 + `finish(scene, out_path)`（静帧 PNG / 动效 MP4）；`anim_camera`（关键帧 loc + look_at_rot）、`anim_flicker_mat`（双频正弦抖动）、`anim_pulse_mat`（余弦脉动）、`anim_light`（点光能量同步）；CLI 新增 `--anim <ids> --out <dir> --frames --fps`。**Blender 5.x 坑**：直接设 `file_format='FFMPEG'` 报 enum 错，须先 `image_settings.media_type='VIDEO'`；`ffmpeg.format='MPEG4' / codec='H264' / constant_rate_factor='HIGH'`，H.264 High / yuv420p / 24 fps / 1600×900。
+  - `engine-nozzle`：相机 (−11.5,−14.5,2.0)→(−9.6,−15.35,2.45)，目标 (0,0.4,3.7)→(−0.1,0.3,3.18) 缓推近；外焰 3 次脉动、内芯高频抖动、点光同步。
+  - `nav-beacon`：相机 (−6.4,−10.4,1.8)→(−4.95,−11.05,2.16) 横移推近；光柱 / `M_Amber` 灯芯 / 信标点光 1.75 次呼吸脉动。
+- **产物**：`docs/showcase/motion/engine-nozzle.mp4`（1.78 MB）、`docs/showcase/motion/nav-beacon.mp4`（1.47 MB），均 4.0 s / 24 fps / 1600×900 / 40 SPP（96 帧，渲染约 4.5 s/帧，两条合计约 13 分钟，RTX 5060 Laptop OptiX）；`docs/showcase/scenes/engine-nozzle.jpg` 与 `nav-beacon.jpg` + `scenes-board.jpg` 已随体积升级以 160 SPP 重渲并重新合成（其余 3 张不变）；`docs/showcase/README.md` 追加「真体积光效与动效短片」小节。
+- **复核**：用 `imageio_ffmpeg` 内置 ffmpeg 抽帧核对两条短片首 / 中 / 末帧（相机推进成立、画面无穿帮、帧率时长正确）；两条 mp4 3.56 / 2.95 Mbps。本次仍为 Blender/Pillow 静态管线与作品集，不改动游戏运行时代码。
+- **剩余差距**：动效仅 02 / 05 两条 4 s 镜头（其余 3 个场景未做 motion rig）；镜头运动为线性贝塞尔缓动（无景深跟焦 / 手持抖动）；体积为均匀介质 + 渐变强度（无湍流噪声扰动，尾焰形态偏雕塑感）；展品 GLB 仍为无贴图 PBR 预设、未替换进游戏内实际建筑（阶段 Q/R 遗留）。
