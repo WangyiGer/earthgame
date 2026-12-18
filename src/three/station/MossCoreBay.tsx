@@ -119,13 +119,13 @@ function makeGrilleTexture(): THREE.CanvasTexture {
   c.width = 96
   c.height = 96
   const g = c.getContext('2d')!
-  g.fillStyle = '#0e1926'
+  g.fillStyle = '#1c2e40'
   g.fillRect(0, 0, 96, 96)
   for (let i = 0; i < 96; i += 24) {
-    g.fillStyle = '#060b12'
+    g.fillStyle = '#0b1420'
     g.fillRect(0, i + 16, 96, 8)
     g.fillRect(i + 16, 0, 8, 96)
-    g.fillStyle = '#18242f'
+    g.fillStyle = '#2e4459'
     g.fillRect(0, i + 14, 96, 2)
     g.fillRect(i + 14, 0, 2, 96)
   }
@@ -253,7 +253,7 @@ export default function MossCoreBay() {
   const dotsMat = useRef<THREE.MeshStandardMaterial>(null)
   useFrame((state) => {
     const m = dotsMat.current
-    if (m) m.emissiveIntensity = 3.0 + Math.sin(state.clock.elapsedTime * 1.3) * 0.3
+    if (m) m.emissiveIntensity = 1.8 + Math.sin(state.clock.elapsedTime * 1.3) * 0.25
   })
 
   const a = (MOSS_ANGLE * Math.PI) / 180
@@ -264,7 +264,7 @@ export default function MossCoreBay() {
     <group name="station-moss-bay" position={anchor} rotation={[0, yaw, 0]}>
       {/* ── 深海军背景墙（柱阵后方 1.6×2.2）+ 8×12 红色光点墙（呼吸） ── */}
       <RBox size={[1.6, 2.2, 0.06]} radius={0.012} position={[0, 1.18, -1.36]} name="moss-back-wall">
-        <meshStandardMaterial {...frosted(ASTRO.navy, { roughness: 0.5, metalness: 0.45 })} />
+        <meshStandardMaterial {...frosted('#16283b', { roughness: 0.48, metalness: 0.45, envMapIntensity: 0.7 })} />
       </RBox>
       <mesh position={[0, 1.18, -1.322]} name="moss-dot-wall" raycast={RAYCAST_OFF}>
         <planeGeometry args={[1.5, 2.05]} />
@@ -273,7 +273,7 @@ export default function MossCoreBay() {
           color="#04070c"
           emissive="#ffffff"
           emissiveMap={wallTex}
-          emissiveIntensity={3.3}
+          emissiveIntensity={1.9}
           toneMapped={false}
           roughness={0.6}
           metalness={0}
@@ -282,16 +282,16 @@ export default function MossCoreBay() {
 
       {/* ── 量子柱阵：4 根近黑计算柱（0.35×2.2×0.35）── */}
       <mesh geometry={pillarGeo} name="moss-pillars" raycast={RAYCAST_OFF}>
-        <meshStandardMaterial {...frosted('#1a2530', { roughness: 0.45, metalness: 0.5 })} />
+        <meshStandardMaterial {...frosted('#2b3b49', { roughness: 0.42, metalness: 0.42, envMapIntensity: 0.9 })} />
       </mesh>
       {/* 柱面竖向红光带 ×12（resin 主红，过 Bloom 辉光） */}
       <instancedMesh ref={stripRef} args={[undefined, undefined, 12]} name="moss-strips" raycast={RAYCAST_OFF}>
         <planeGeometry args={[0.03, 0.5]} />
-        <meshStandardMaterial {...resin('#ff4a3c', 3.2)} side={THREE.DoubleSide} />
+        <meshStandardMaterial {...resin('#ff4a3c', 1.7)} side={THREE.DoubleSide} />
       </instancedMesh>
       {/* 柱间横向红光连接线 ×3（resin 主红，与柱面光带同辉光档） */}
       <mesh geometry={tubeGeo} name="moss-tubes" raycast={RAYCAST_OFF}>
-        <meshStandardMaterial {...resin('#ff4a3c', 3.2)} />
+        <meshStandardMaterial {...resin('#ff4a3c', 1.7)} />
       </mesh>
 
       {/* ── teal 线缆过渡（两路落线 + 顶部导管）── */}
@@ -301,10 +301,10 @@ export default function MossCoreBay() {
 
       {/* ── 机房格栅地板 1.8×1.8（navy 深 + 边缘红色警示轨）── */}
       <RBox size={[1.8, 0.05, 1.8]} radius={0.012} position={[0, FLOOR_TOP + 0.02, -0.35]} name="moss-grille">
-        <meshStandardMaterial color="#0d1725" map={grilleTex} roughness={0.55} metalness={0.35} envMapIntensity={0.3} />
+        <meshStandardMaterial color="#24394e" map={grilleTex} roughness={0.5} metalness={0.35} envMapIntensity={0.6} />
       </RBox>
       <mesh geometry={railGeo} name="moss-rails" raycast={RAYCAST_OFF}>
-        <meshStandardMaterial color="#3a120e" emissive="#ff4a3c" emissiveIntensity={0.7} toneMapped={false} roughness={0.6} />
+        <meshStandardMaterial color="#3a120e" emissive="#ff4a3c" emissiveIntensity={0.42} toneMapped={false} roughness={0.6} />
       </mesh>
       {/* 入口门槛警示条（红黑斜纹） */}
       <mesh position={[0, 0.208, 0.63]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF} name="moss-threshold">
@@ -313,7 +313,7 @@ export default function MossCoreBay() {
           map={hazardTex}
           emissive="#ff4a3c"
           emissiveMap={hazardTex}
-          emissiveIntensity={0.45}
+          emissiveIntensity={0.3}
           toneMapped={false}
           roughness={0.55}
         />
@@ -331,6 +331,8 @@ export default function MossCoreBay() {
         <meshBasicMaterial color="#eaf4ff" toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
       <pointLight position={[0.55, 2.0, -1.12]} intensity={0.5} distance={2.6} decay={2} color="#dfeeff" />
+      {/* 低位冷蓝补光：让格栅地板与柱脚从纯黑里浮出来（旧版地面前半是死黑） */}
+      <pointLight position={[0, 1.1, -0.2]} intensity={0.36} distance={1.9} decay={2} color="#6f9ac0" />
 
       {/* ── 铭牌（MOSS CORE · 量子机房 · 315）：入口侧低柱斜面铭牌（贴格栅前缘左角，
               不悬在走廊动线/验收机位上）── */}

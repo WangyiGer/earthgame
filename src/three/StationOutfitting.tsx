@@ -182,17 +182,18 @@ const RAIL_SLOTS: { x: number; z: number; tangent: [number, number] }[] = (() =>
 // ---------------------------------------------------------------------------
 
 function makeRackFrontTexture(): THREE.CanvasTexture {
-  // §223 Astroneer：暖白抽屉阵 + 柔灰格栅 + 亮橙把手 + 蜜黄状态灯（替代暗舱 ISPR 深灰贴图）
+  // 本轮站内精修：旧的「暖白抽屉阵 + 蜜黄格栅 + 高饱和橙条」在环廊整面墙铺开读作米色积木墙，
+  // 改成冷钢灰机柜（与原片舱壁同色域）：浅钢灰面板 + 石墨格栅 + 低饱和橙标 + 琥珀状态灯。
   const c = document.createElement('canvas')
   c.width = 256
   c.height = 384
   const ctx = c.getContext('2d')!
   const g = ctx.createLinearGradient(0, 0, 0, 384)
-  g.addColorStop(0, '#efe9df')
-  g.addColorStop(1, '#dcd7cd')
+  g.addColorStop(0, '#c3cad1')
+  g.addColorStop(1, '#aab3bb')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 256, 384)
-  ctx.strokeStyle = '#b9b4aa'
+  ctx.strokeStyle = '#7f8992'
   ctx.lineWidth = 6
   ctx.strokeRect(3, 3, 250, 378)
   const rnd = mulberry32(1972)
@@ -200,56 +201,57 @@ function makeRackFrontTexture(): THREE.CanvasTexture {
     for (let col = 0; col < 4; col++) {
       const px = 10 + col * 60
       const py = 10 + row * 74
-      ctx.fillStyle = '#f6f1e8'
+      ctx.fillStyle = '#cfd5db'
       ctx.fillRect(px, py, 54, 66)
-      ctx.strokeStyle = '#cfc9bd'
+      ctx.strokeStyle = '#8e98a1'
       ctx.lineWidth = 2
       ctx.strokeRect(px + 1, py + 1, 52, 64)
       const r = rnd()
       if (r < 0.4) {
         // 拉手槽
-        ctx.fillStyle = '#aeb5bb'
+        ctx.fillStyle = '#79838c'
         ctx.fillRect(px + 14, py + 50, 26, 7)
-        ctx.strokeStyle = '#8d969e'
+        ctx.strokeStyle = '#67717a'
         ctx.lineWidth = 1
         ctx.strokeRect(px + 14, py + 50, 26, 7)
       } else if (r < 0.62) {
         // 通风格栅
-        ctx.fillStyle = '#9aa3ab'
+        ctx.fillStyle = '#6f7982'
         for (let v = 0; v < 4; v++) ctx.fillRect(px + 8, py + 44 + v * 5, 38, 2.5)
       } else if (r < 0.82) {
-        // 标签条 + 状态灯
-        ctx.fillStyle = '#e4dfd5'
+        // 标签条 + 状态灯（低饱和橙标）
+        ctx.fillStyle = '#b9c1c8'
         ctx.fillRect(px + 7, py + 8, 40, 9)
-        ctx.fillStyle = '#ff7a2f'
-        ctx.fillRect(px + 10, py + 11, 22 + rnd() * 12, 3)
-        ctx.fillStyle = '#ffc257'
+        ctx.fillStyle = '#b8632f'
+        ctx.fillRect(px + 10, py + 11, 18 + rnd() * 10, 3)
+        ctx.fillStyle = '#d9a84a'
         ctx.fillRect(px + 10, py + 52, 5, 5)
       } else {
-        // 小屏
-        ctx.fillStyle = '#132437'
+        // 小屏（暖白读数，不引入青蓝像素）
+        ctx.fillStyle = '#101c26'
         ctx.fillRect(px + 6, py + 8, 42, 30)
-        ctx.fillStyle = '#5fe0d0'
+        ctx.fillStyle = '#d8b676'
         for (let l = 0; l < 4; l++) ctx.fillRect(px + 9, py + 13 + l * 6, 12 + rnd() * 24, 2)
       }
-      ctx.fillStyle = rnd() < 0.82 ? '#ffc257' : '#c9c3b8'
+      ctx.fillStyle = rnd() < 0.7 ? '#d9a84a' : '#87919a'
       ctx.beginPath()
       ctx.arc(px + 47, py + 12, 2.4, 0, Math.PI * 2)
       ctx.fill()
     }
   }
+  // 底部警示带：灰底 + 低饱和橙斜纹（旧版亮橙大条去掉）
   ctx.save()
   ctx.beginPath()
-  ctx.rect(10, 358, 236, 18)
+  ctx.rect(10, 360, 236, 14)
   ctx.clip()
-  ctx.fillStyle = '#d2cdc3'
-  ctx.fillRect(10, 358, 236, 18)
-  ctx.fillStyle = '#ff7a2f'
+  ctx.fillStyle = '#8f989f'
+  ctx.fillRect(10, 360, 236, 14)
+  ctx.fillStyle = '#b8632f'
   for (let i = -2; i < 16; i++) {
     ctx.save()
-    ctx.translate(10 + i * 18, 358)
+    ctx.translate(10 + i * 18, 360)
     ctx.transform(1, 0, -0.5, 1, 0, 0)
-    ctx.fillRect(0, 0, 9, 18)
+    ctx.fillRect(0, 0, 7, 14)
     ctx.restore()
   }
   ctx.restore()
@@ -291,7 +293,7 @@ function RackWalls() {
   const count = RACK_SLOTS.length
   const mesh = useMemo(() => {
     const geo = new THREE.BoxGeometry(0.22, 0.34, 0.09)
-    const side = new THREE.MeshStandardMaterial({ color: '#d6d1c7', metalness: 0.3, roughness: 0.6 })
+    const side = new THREE.MeshStandardMaterial({ color: '#9aa4ad', metalness: 0.42, roughness: 0.52 })
     const front = new THREE.MeshStandardMaterial({
       map: tex,
       metalness: 0.3,
@@ -323,21 +325,23 @@ function RackWalls() {
 // ② 机柜顶软储物（ISS Velcro 文化：包/箱随手一贴）
 // ---------------------------------------------------------------------------
 
-const BAG_PALETTE = ['#e8e2d8', '#cfd4d8', '#f4efe6', '#ff7a2f', '#2fc4b2']
+// 本轮站内精修：旧版 5 色里橙/青各占 40%，46% 机柜顶上放鲜艳小方块 → 整面墙像乐高积木。
+// 现版中性灰白为主、橙只作 1/8 点缀、铺设密度 0.46→0.3、尺寸略收。
+const BAG_PALETTE = ['#c7cbd0', '#b4bbc2', '#d4d7da', '#9ca5ad', '#8e99a2', '#c7cbd0', '#b4bbc2', '#b8632f']
 
 function StowageBags() {
   const ref = useRef<THREE.InstancedMesh>(null)
   const slots = useMemo(() => {
     const rnd = mulberry32(907)
-    return RACK_SLOTS.filter(() => rnd() < 0.46)
+    return RACK_SLOTS.filter(() => rnd() < 0.3)
   }, [])
   const count = slots.length
   const build = (d: THREE.Object3D, c: THREE.Color, rnd: () => number, i: number) => {
     const s = slots[i]
-    const h = 0.05 + rnd() * 0.05
+    const h = 0.045 + rnd() * 0.04
     d.position.set(s.x + (rnd() - 0.5) * 0.05, 0.34 + h / 2, s.z + (rnd() - 0.5) * 0.05)
     d.rotation.set(0, s.rotY + (rnd() - 0.5) * 0.5, 0)
-    d.scale.set(0.55 + rnd() * 0.5, h / 0.075, 0.5 + rnd() * 0.4)
+    d.scale.set(0.5 + rnd() * 0.4, h / 0.075, 0.46 + rnd() * 0.32)
     c.set(BAG_PALETTE[Math.floor(rnd() * BAG_PALETTE.length)])
   }
   useLayout(ref, count, build, 412)

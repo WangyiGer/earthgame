@@ -16,6 +16,7 @@ import Crosshair from './Crosshair'
 import InteractPrompt from './InteractPrompt'
 import ShipBearingHUD from './ShipBearingHUD'
 import PortBearingHUD from './PortBearingHUD'
+import StationBearingHUD from './StationBearingHUD'
 import PortLaunchControl from './PortLaunchControl'
 import WalkInteractLayer from './WalkInteractLayer'
 import { lookupInteract } from './interactCatalog'
@@ -51,10 +52,13 @@ export default function WalkReticle() {
         portView={view === 'port'}
       />
       {/* S1 期 1：常驻登舰方位指引 + 按 E 查看设施档案（15 条）
-          只在月面显示：港区（planet=earth）里「登月火箭」在 4000 km 外，读数毫无意义 */}
-      {planet === 'luna' && <ShipBearingHUD />}
+          只在月面显示：港区（planet=earth）与空间站（view=station，planet 仍是 luna）里
+          「登月火箭」都不在本场景，读数毫无意义 */}
+      {planet === 'luna' && view !== 'station' && <ShipBearingHUD />}
       {/* §261 港区方位：电梯（回轨道）+ 发射场，解决「出生不知道往哪走」 */}
       <PortBearingHUD />
+      {/* 站内方位：全息台 + 月球穿梭机舱门（走道里找得到该去哪） */}
+      <StationBearingHUD />
       {/* §261 发射工位点火演练：靠近按 E，20s 全流程 */}
       <PortLaunchControl />
       <WalkInteractLayer />

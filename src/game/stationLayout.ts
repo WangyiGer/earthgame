@@ -200,6 +200,17 @@ export const STATION_CABIN_PROPS: readonly CabinProp[] = [
  */
 export const STATION_HOLO_TABLE_WORLD = cabinToWorld(CONTROL_CABIN, STATION_HOLO_TABLE_U, 0)
 
+/**
+ * 站内方位指引锚点（StationBearingHUD 与 FirstPersonController 交互点同源）。
+ * 气闸门在连廊中段 x=0.62（z=0）；月球穿梭机舱门在环廊西端 x=-14.72；
+ * 全息台用控制舱换算出的世界坐标。range 与 INTERACTIONS 一致。
+ */
+export const STATION_NAV = {
+  holotable: { x: STATION_HOLO_TABLE_WORLD.x, z: STATION_HOLO_TABLE_WORLD.z, range: 2.0, label: '轨道管理台 · 全息台' },
+  lunaDoor: { x: -14.72, z: 0, range: 1.15, label: '月球穿梭机 · 舱门' },
+  airlock: { x: STATION_AIRLOCK.x, z: 0, range: STATION_AIRLOCK.range, label: '气闸门 · 登站通道' },
+} as const
+
 /** 舱室中心（e2e 走位 / 探针取证用） */
 export function cabinCenter(def: CabinDef): { x: number; z: number } {
   return cabinToWorld(def, (def.rDoor1 + def.r1) / 2, 0)

@@ -1,7 +1,8 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { STATION_RING } from '../../game/stationLayout'
+import { collisionRegistry } from '../collisionRegistry'
 import { ASTRO, RBox, CapsulePod, frosted } from './StationAstroneerKit'
 
 /**
@@ -55,12 +56,32 @@ function makeQuartersSign(title: string, sub: string, accent: string): THREE.Can
 /* ① 餐饮休息区（75° 柱间，中带 r5.5）                                    */
 /* ------------------------------------------------------------------ */
 
+const DINING_ANGLE = 75
+/** 餐饮区落位半径：本轮由 5.5 外移到 5.92 —— 贴外壁后内侧（r 4.05–4.55）留出可通行带，
+ *  注册 OBB 碰撞后玩家可以绕行而不会被长桌堵死整条环廊 */
+const DINING_R = 5.92
+const DINING_HW = 0.92
+const DINING_HD = 0.94
+const SLEEP_ANGLE = 285
+const SLEEP_R = 6.55
+
 function DiningNook() {
-  const angle = 75
-  const r = 5.5
+  const angle = DINING_ANGLE
+  const r = DINING_R
   const pos = at(angle, r)
   const yaw = faceCenterYaw(angle)
   const sign = useMemo(() => makeQuartersSign('GALLEY', '餐饮休息区 · 75', ASTRO.orange), [])
+  useEffect(() => {
+    const [x, , z] = at(DINING_ANGLE, DINING_R)
+    collisionRegistry.register({
+      id: 'station-dining-nook',
+      x,
+      z,
+      r: 0.85,
+      obb: { cx: x, cz: z, hw: DINING_HW, hd: DINING_HD, rot: faceCenterYaw(DINING_ANGLE) },
+    })
+    return () => collisionRegistry.unregister('station-dining-nook')
+  }, [])
   return (
     <group position={pos} rotation={[0, yaw, 0]} name="station-quarters-dining">
       {/* 暖色地毯（柔边贴片，贴地防 z-fight 抬 1cm） */}
@@ -78,10 +99,13 @@ function DiningNook() {
       <RBox size={[0.08, 0.75, 0.6]} position={[0.6, 0.375, 0]}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
       </RBox>
-      {/* 条凳 ×2（桌两侧） */}
+      {/* 条凳 ×2（桌两侧）：座面冷灰（旧版整条橙红在环廊里过于抢眼），前沿一道橙饰条点色 */}
       {[-0.75, 0.75].map((z) => (
         <group key={'bench' + z}>
           <RBox size={[1.5, 0.05, 0.32]} position={[0, 0.45, z]}>
+            <meshStandardMaterial {...frosted(ASTRO.warmWhite, { roughness: 0.6 })} />
+          </RBox>
+          <RBox size={[1.5, 0.016, 0.02]} position={[0, 0.425, z + (z > 0 ? 0.155 : -0.155)]}>
             <meshStandardMaterial {...frosted(ASTRO.orange, { roughness: 0.5 })} />
           </RBox>
           <RBox size={[1.3, 0.42, 0.06]} position={[0, 0.21, z]}>
@@ -98,17 +122,20 @@ function DiningNook() {
         <cylinderGeometry args={[0.035, 0.03, 0.09, 12]} />
         <meshStandardMaterial color={ASTRO.honey} roughness={0.4} />
       </mesh>
-      {/* 头顶蜜黄吊灯（自发光，不接光源——站内照明口径不动） */}
-      <mesh position={[0, 1.55, 0]} raycast={() => null}>
-        <cylinderGeometry args={[0.012, 0.012, 0.5, 6]} />
+      {/* 头顶蜜黄吊灯：吊线接到环廊天花 y=2.29（旧版 0.5m 短线悬在半空） */}
+      <mesh position={[0, 1.81, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.012, 0.012, 0.96, 6]} />
         <meshStandardMaterial color={ASTRO.softGrey} />
       </mesh>
       <mesh position={[0, 1.28, 0]} raycast={() => null}>
         <sphereGeometry args={[0.09, 14, 10]} />
         <meshBasicMaterial color={ASTRO.honey} toneMapped={false} />
       </mesh>
-      {/* 区位铭牌（壁侧朝环心） */}
-      <mesh position={[0, 1.55, 2.3]} rotation={[0, Math.PI, 0]} raycast={() => null}>
+      {/* 区位铭牌：贴外壁（窗带之上 y 1.8），带背板、法线 +Z 朝环心 */}
+      <RBox size={[0.58, 0.32, 0.04]} radius={0.015} position={[0, 1.8, -1.11]}>
+        <meshStandardMaterial color={ASTRO.navy} roughness={0.5} metalness={0.3} />
+      </RBox>
+      <mesh position={[0, 1.8, -1.088]} raycast={() => null}>
         <planeGeometry args={[0.52, 0.26]} />
         <meshBasicMaterial map={sign} toneMapped={false} />
       </mesh>
@@ -135,11 +162,17 @@ function BreathDot({ position, phase, color = ASTRO.teal }: { position: [number,
 }
 
 function SleepBay() {
-  const angle = 285
-  const r = 6.55
+  const angle = SLEEP_ANGLE
+  const r = SLEEP_R
   const pos = at(angle, r)
   const yaw = faceCenterYaw(angle)
   const sign = useMemo(() => makeQuartersSign('SLEEP-01', '深度休眠 · 深眠位', ASTRO.teal), [])
+  // 碰撞：胶囊舱贴壁（圆形 r0.42，加身体余量后仍留出 r 4.05–5.68 的通行带）
+  useEffect(() => {
+    const [x, , z] = at(SLEEP_ANGLE, SLEEP_R)
+    collisionRegistry.register({ id: 'station-sleep-bay', x, z, r: 0.42 })
+    return () => collisionRegistry.unregister('station-sleep-bay')
+  }, [])
   return (
     <group position={pos} rotation={[0, yaw, 0]} name="station-quarters-sleep">
       {/* 引导光带：径向条（本地 -Z 指向环壁，从中带引到舱位） */}
@@ -147,8 +180,11 @@ function SleepBay() {
         <planeGeometry args={[0.14, 1.5]} />
         <meshBasicMaterial color={ASTRO.teal} transparent opacity={0.5} toneMapped={false} />
       </mesh>
-      {/* 舱位铭牌（贴壁） */}
-      <mesh position={[0, 1.62, 0.62]} rotation={[0, Math.PI, 0]} raycast={() => null}>
+      {/* 舱位铭牌：贴外壁（窗带之上 y 1.72，带背板、法线 +Z 朝环心；旧版悬在舱前 0.62 且背朝观众） */}
+      <RBox size={[0.58, 0.32, 0.04]} radius={0.015} position={[0, 1.72, -0.46]}>
+        <meshStandardMaterial color={ASTRO.navy} roughness={0.5} metalness={0.3} />
+      </RBox>
+      <mesh position={[0, 1.72, -0.438]} raycast={() => null}>
         <planeGeometry args={[0.52, 0.26]} />
         <meshBasicMaterial map={sign} toneMapped={false} />
       </mesh>

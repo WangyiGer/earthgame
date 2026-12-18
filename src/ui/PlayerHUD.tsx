@@ -13,6 +13,7 @@ import { BUILDINGS, BUILDING_MAP } from '../game/constants'
 export default function PlayerHUD() {
   const started = useGame((s) => s.started)
   const view = useGame((s) => s.view)
+  const cameraMode = useGame((s) => s.cameraMode)
   const playerMode = useGame((s) => s.playerMode)
   const gameState = useGame((s) => s.gameState)
   const planet = useGame((s) => s.planet)
@@ -38,6 +39,10 @@ export default function PlayerHUD() {
   // 地球只保留轨道/行星视角（view='game'）：不渲染第一人称准星与 WASD 操作提示，
   // 避免在万机喷流地球全貌上出现"FPS_ACTIVE · FIRST PERSON"这种误导性 HUD。
   if (view === 'game' && planet === 'earth') return null
+
+  // 空间站到站镜头（ORBIT，还没按 V 进入第一人称）：不渲染「FPS_ACTIVE · FIRST PERSON」面板 ——
+  // 站内没有建造/挖掘，且此刻镜头是到站机位不是玩家视角；入口由右下角「进入行走 · V」承担。
+  if (view === 'station' && cameraMode !== 'WALK') return null
 
   if (gameState === 'MACRO') {
     return (
@@ -95,7 +100,9 @@ export default function PlayerHUD() {
         <div className="text-xs text-ink-dim mt-1 tracking-[0.08em]">
           {build
             ? '1-9 选蓝图 · 左键/F 建造 · B 退出建造 · M 宏观 · ESC 暂停'
-            : 'WASD 移动 · 鼠标观察 · B 建造 · F 挖掘（按住连续） · Tab 地图 · ESC 暂停'}
+            : view === 'station'
+              ? 'WASD 移动 · 鼠标观察 · E 交互 · V / ESC 返回俯瞰'
+              : 'WASD 移动 · 鼠标观察 · B 建造 · F 挖掘（按住连续） · Tab 地图 · ESC 暂停'}
         </div>
         {build && def && (
           <div className="text-xs text-gold mt-1">

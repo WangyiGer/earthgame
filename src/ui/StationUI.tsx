@@ -12,6 +12,7 @@ export default function StationUI() {
   const startRocket = useGame((s) => s.startRocket)
   const setSystemOpen = useGame((s) => s.setSystemOpen)
   const day = useGame((s) => s.day)
+  const cameraMode = useGame((s) => s.cameraMode)
 
   const openTechTree = () => {
     setSystemOpen(true)
@@ -21,12 +22,13 @@ export default function StationUI() {
 
   return (
     <>
-      {/* 到站横幅（顶部居中，入场动画） */}
+      {/* 到站横幅（顶部居中，入场动画）：下移到 top-[52px] 让开顶部的「行走 WALK」徽标，
+          7 秒后淡出 —— 墙面大屏本身已经写着站名，常驻横幅只会和它叠字。 */}
       <motion.div
         initial={{ y: -30, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.6 }}
-        className="absolute top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none"
+        animate={{ y: 0, opacity: [0, 1, 1, 0] }}
+        transition={{ duration: 7, times: [0, 0.08, 0.82, 1] }}
+        className="absolute top-[52px] left-1/2 -translate-x-1/2 z-20 pointer-events-none"
       >
         <div className={`rounded border border-accent-3/40 bg-surface/80 backdrop-blur px-6 py-2.5 text-center ${HOLO_GLOW}`}>
           <div className="text-xs tracking-[0.45em] text-accent-2">NAVIGATOR ARK · DOCKING BAY</div>
@@ -73,15 +75,17 @@ export default function StationUI() {
 
       {/* 地球地表空间已删除：不再提供「返回地球指挥部」入口 */}
 
-      {/* 操作提示（底部居中，几秒后淡出） */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: [0, 1, 1, 0] }}
-        transition={{ duration: 7, times: [0, 0.15, 0.8, 1] }}
-        className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
-      >
-        <div className="text-xs tracking-[0.35em] text-ink-dim/80">DRAG TO LOOK · SCROLL TO ZOOM</div>
-      </motion.div>
+      {/* 操作提示（底部居中，几秒后淡出）：只在俯瞰态提示拖拽；进入 WALK 后交给 WalkTutorial，避免两套提示叠着 */}
+      {cameraMode !== 'WALK' && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, 1, 1, 0] }}
+          transition={{ duration: 7, times: [0, 0.15, 0.8, 1] }}
+          className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
+        >
+          <div className="text-xs tracking-[0.35em] text-ink-dim/80">DRAG TO LOOK · SCROLL TO ZOOM · 按 V 进入行走</div>
+        </motion.div>
+      )}
 
       <TechTreePanel />
     </>

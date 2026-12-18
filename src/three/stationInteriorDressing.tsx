@@ -179,20 +179,23 @@ export /**
  */
 function StationWindowISS() {
   const { scene } = useGLTF('/models/SM_NavigatorStation.glb')
+  // §本轮站内精修：scale 0.11→0.072、轨道 110→150、y 9→10.5 —— 之前姊妹站在 45° 舷窗里
+  // 张角约 8.6°、叠加 ArkUpgrade 的橙红件，整体读作“窗外一颗红色熔岩星球”。现在显示半径
+  // ≈10.9 单位、轨道 150 单位，张角约 4°，读作远处一艘有航行灯的姊妹站轮廓。
   const model = useMemo(() => {
     const wrap = new THREE.Group()
-    wrap.scale.setScalar(0.11)
+    wrap.scale.setScalar(0.072)
     wrap.add(skeletonClone(scene))
     return wrap
   }, [scene])
   const ref = useRef<THREE.Group>(null)
   useFrame((state) => {
     if (!ref.current) return
-    const a = state.clock.elapsedTime * 0.008
+    const a = state.clock.elapsedTime * 0.006
     ref.current.position.set(
-      STATION_RING.cx + Math.cos(a) * 110,
-      9,
-      STATION_RING.cz + Math.sin(a) * 110,
+      STATION_RING.cx + Math.cos(a) * 150,
+      10.5,
+      STATION_RING.cz + Math.sin(a) * 150,
     )
     ref.current.rotation.y = -a + Math.PI / 2
     // §198 DEV 探针：舷窗取证脚本按此方位对机位
@@ -210,7 +213,7 @@ function StationWindowISS() {
       {/* §200 方舟化加装（与交会站体同款）：模型空间（主环 XZ、塔 +Y）→ rotation.x=-90° 对齐轴向 */}
       {/* §245 scale 5 → 1.1：基准半径 15.08×1.1=16.6 = 站体显示半径（150.8×0.11） */}
       <group rotation={[-Math.PI / 2, 0, 0]}>
-        <ArkUpgrade scale={1.1} />
+        <ArkUpgrade scale={0.72} />
       </group>
     </group>
   )
@@ -260,11 +263,12 @@ function HallDressing() {
       <RBox size={[width - 0.04, SEAT_Y - FLOOR - 0.02, 0.13]} radius={0.012} position={[0, FLOOR + (SEAT_Y - FLOOR - 0.02) / 2, 0.01]}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.35, roughness: 0.55 })} />
       </RBox>
+      {/* 座面冷灰、靠背深一档软灰（旧版蜜黄座 + 青绿靠背是「游乐场长椅」观感） */}
       <RBox size={[width, 0.04, 0.17]} radius={0.014} position={[0, SEAT_Y, 0]}>
-        <meshStandardMaterial {...frosted(ASTRO.honey, { roughness: 0.55 })} />
+        <meshStandardMaterial {...frosted(ASTRO.warmWhite, { roughness: 0.62 })} />
       </RBox>
       <RBox size={[width, 0.22, 0.03]} radius={0.012} position={[0, SEAT_Y + 0.12, dir * 0.085]}>
-        <meshStandardMaterial {...frosted(ASTRO.teal)} />
+        <meshStandardMaterial {...frosted('#6f7a84', { roughness: 0.6 })} />
       </RBox>
     </group>
   )
@@ -280,7 +284,7 @@ function HallDressing() {
         {/* 两片柜门（比柜体略浅）+ 中缝 + 门把手：否则整块白板读成「冰箱」 */}
         {[-0.148, 0.148].map((dx) => (
           <RBox key={dx} size={[0.27, 0.54, 0.012]} radius={0.008} position={[dx, 0.31, 0.058]}>
-            <meshStandardMaterial {...frosted('#fbf7ef', { roughness: 0.5 })} />
+            <meshStandardMaterial {...frosted('#d3d8dd', { roughness: 0.5 })} />
           </RBox>
         ))}
         {[-0.03, 0.03].map((dx) => (
@@ -303,7 +307,7 @@ function HallDressing() {
       {/* 地面导视：电梯 → 气闸的青色引导线（偏 -Z 走，不压在出生轴线上）；贴在 y=0.152 地板面上 */}
       <mesh name="station-hall-guide" position={[2.05, FLOOR + 0.002, -0.62]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
         <planeGeometry args={[2.5, 0.035]} />
-        <meshBasicMaterial color={ASTRO.teal} transparent opacity={0.5} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial color={ASTRO.teal} transparent opacity={0.32} depthWrite={false} toneMapped={false} />
       </mesh>
       {/* 灭火器：连廊侧壁（亮橙瓶+柔灰管） */}
       <group name="station-link-extinguisher" position={[0.3, 0, -0.85]}>

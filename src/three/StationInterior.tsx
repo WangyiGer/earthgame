@@ -149,6 +149,11 @@ function StationModel() {
       const coreA = ((11.25 * Math.PI) / 180).toFixed(4)
       const col0 = STATION_COLUMNS[STATION_COLUMN_SKIP]
       const bandCut = mat.name === 'STA_WhiteArmor'
+      // §本轮站内精修：STA_WarningHazard 网格里除了站内警示条，还带着一圈半径 ~40 的
+      // **外筒外包皮**（几何包围球半径 40.9）。它没参与舷窗裁切，从 45° 舷窗望出去就是
+      // 一大片带黑点的橙红曲面 —— 之前被误认成「窗外红色熔岩星球 / 姊妹站」的元凶。
+      // 这里把 r > 7.16（外筒内壁之外）的片元全部裁掉：站内警示条（r<7.1）保留，外包皮消失。
+      const hazardCut = mat.name === 'STA_WarningHazard'
       const panelDecl = panel
         ? `  vec3 pnlP = vWinWPos / ${panel.cell.toFixed(3)};
   vec3 pnlF = abs(fract(pnlP) - 0.5);
@@ -209,7 +214,8 @@ function StationModel() {
                     abs(atan(sin(winA - ${coreA}), cos(winA - ${coreA}))) < 0.115;
 ${panelDecl}
   ${cut ? 'if (doorway || hallDoor || doorColumn || elevatorDoor) discard;' : ''}
-  ${cut && bandCut ? 'if (inBand && !linkGap) discard;\n  if (innerOpen || coreWindow) discard;' : ''}`,
+  ${cut && bandCut ? 'if (inBand && !linkGap) discard;\n  if (innerOpen || coreWindow) discard;' : ''}
+  ${cut && hazardCut ? 'if (winR > 7.16) discard;' : ''}`,
           )
         if (panel) {
           shader.fragmentShader = shader.fragmentShader
@@ -317,7 +323,7 @@ export default function StationInterior() {
       {/* §245 地球电梯：门叶朝厅内（原来 +π/2 是朝墙里，玩家只看到一块黑板），
           尺寸从 0.5×0.43（1.4 m 高的小舱门）放大到 1.1×0.9（≈3 m 客梯门），
           门洞由 StationModel 着色器在 x≈3.50 切开，门后是电梯井。 */}
-      <InteractionDoor id="station-earth" position={[3.44, 0, 0]} rotation={[0, -Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.teal} leafColor={ASTRO.warmWhite} />
+      <InteractionDoor id="station-earth" position={[3.44, 0, 0]} rotation={[0, -Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.teal} leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
       {[1, -1].map((side) => (
         <RBox key={'liftjamb' + side} size={[0.12, 1.02, 0.1]} radius={0.03} position={[3.46, 0.51, side * 0.66]}>
           <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
@@ -326,9 +332,56 @@ export default function StationInterior() {
       <RBox size={[0.12, 0.1, 1.42]} radius={0.03} position={[3.46, 1.02, 0]}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
       </RBox>
+      {/* 本轮站内精修：电梯门两侧青色呼梯灯条 + 门前短距暖白灯 —— 旧版门叶是一整块深蓝黑板 */}
+      {[1, -1].map((side) => (
+        <RBox key={'liftlight' + side} size={[0.022, 0.46, 0.03]} radius={0.006} position={[3.49, 0.55, side * 0.74]}>
+          <meshStandardMaterial {...resin(ASTRO.teal, 1.15)} />
+        </RBox>
+      ))}
+      <pointLight position={[3.0, 1.05, 0]} intensity={0.5} distance={2.4} decay={2} color="#fff1dc" />
       <RouteDoorSign name="station-door-sign-earth" position={STATION_EARTH_DOOR} rotation={[0, -Math.PI / 2, 0]} texture={signEarth} size={[0.5, 0.34]} y={1.32} />
-      <InteractionDoor id="station-luna" position={STATION_LUNA_DOOR} rotation={[0, Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.orange} leafColor={ASTRO.warmWhite} />
-      <RouteDoorSign name="station-door-sign-luna" position={STATION_LUNA_DOOR} texture={signLuna} />
+      {/* 本轮站内精修：月球穿梭机舱门（环廊西端 180°）。GLB 在 180° 本身是一个大敞开窗洞
+          （隔离 WhiteArmor 实拍：|z|<~1.8、全高都无壁），旧门只是悬在星空前的灰板。
+          这里补一面「月港闸墙」bulkhead 把门嵌进去：暖白主墙板 + 灰钢踢脚 + 顶部收边 +
+          两侧加强肋 + 青色状态灯条，门套/门楣/暖灯/门牌沿用。 */}
+      <RBox size={[0.12, 2.26, 4.7]} radius={0.03} position={[-14.87, 1.23, 0]} name="luna-bulkhead">
+        <meshStandardMaterial color={ASTRO.warmWhite} metalness={0.12} roughness={0.52} envMapIntensity={0.75} />
+      </RBox>
+      <RBox size={[0.16, 0.24, 4.7]} radius={0.02} position={[-14.85, 0.27, 0]}>
+        <meshStandardMaterial {...frosted(ASTRO.softGrey, { roughness: 0.55 })} />
+      </RBox>
+      <RBox size={[0.16, 0.1, 4.74]} radius={0.02} position={[-14.85, 2.3, 0]}>
+        <meshStandardMaterial color="#3d4b5a" metalness={0.45} roughness={0.45} />
+      </RBox>
+      {[1, -1].map((side) => (
+        <group key={'lunachord' + side}>
+          <RBox size={[0.17, 1.94, 0.1]} radius={0.02} position={[-14.84, 1.24, side * 1.12]}>
+            <meshStandardMaterial color="#aeb7bf" metalness={0.35} roughness={0.48} envMapIntensity={0.8} />
+          </RBox>
+          {/* 竖向青色状态灯条（嵌在加强肋正面：x 比肋面 -14.755 再凸出 1.5cm，避免共面 z-fighting） */}
+          <RBox size={[0.02, 0.9, 0.09]} radius={0.008} position={[-14.75, 1.2, side * 1.12]}>
+            <meshStandardMaterial {...resin(ASTRO.teal, 1.15)} />
+          </RBox>
+          {/* 检修口盖板 */}
+          <RBox size={[0.035, 0.34, 0.56]} radius={0.012} position={[-14.8, 1.62, side * 1.72]}>
+            <meshStandardMaterial color="#9aa4ad" metalness={0.3} roughness={0.5} envMapIntensity={0.7} />
+          </RBox>
+        </group>
+      ))}
+      <InteractionDoor id="station-luna" position={STATION_LUNA_DOOR} rotation={[0, Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.orange} lightColor="#ffe7c4" leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
+      {/* 本轮站内精修：月球穿梭机舱门（环廊西端 180°）原先无门套、无灯 —— 在眼高看过去
+          是一块黑大板 + 两条红边。补门框（灰钢）与一盏短距暖白灯，让门叶/门牌可读；
+          门洞由 StationModel 着色器 lunaDoor 裁切（x<-14.55，|z|<0.66，y 0.06…1.06）。 */}
+      {[1, -1].map((side) => (
+        <RBox key={'lunajamb' + side} size={[0.1, 1.04, 0.12]} radius={0.03} position={[-14.69, 0.52, side * 0.66]}>
+          <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
+        </RBox>
+      ))}
+      <RBox size={[0.1, 0.12, 1.44]} radius={0.03} position={[-14.69, 1.0, 0]}>
+        <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
+      </RBox>
+      <pointLight position={[-13.85, 1.12, 0]} intensity={0.75} distance={2.8} decay={2} color="#ffe7c4" />
+      <RouteDoorSign name="station-door-sign-luna" position={STATION_LUNA_DOOR} rotation={[0, Math.PI / 2, 0]} texture={signLuna} size={[0.5, 0.34]} y={1.32} />
       {/* UEG 工作人员（T7-05）：气闸引导 + 登月舱门旁 */}
       <StationCrew />
       {/* 电影化道具层：EMU 宇航服陈列 + 工业道具（自动碰撞） */}

@@ -13,6 +13,9 @@ export default function InteractionDoor({
   color = '#7fe9ff',
   pad = false,
   leafColor = '#526879',
+  leafMetalness = 0.78,
+  leafRoughness = 0.32,
+  lightColor,
 }: {
   id: string
   position: [number, number, number]
@@ -23,6 +26,11 @@ export default function InteractionDoor({
   pad?: boolean
   /** 门叶固有色（§223 站内传暖白，Astroneer 口径；默认沿用港区蓝灰） */
   leafColor?: string
+  /** 门叶金属度/粗糙度（默认沿用港区高金属；站内暗角里 0.78 会把暖白门叶压成黑板，可调低） */
+  leafMetalness?: number
+  leafRoughness?: number
+  /** 门灯/点光颜色（默认跟随 color；站内橙色门只想让灯条是橙的、光仍是暖白时单独传） */
+  lightColor?: string
 }) {
   const open = useGame((s) => !!s.doors[id])
   const left = useRef<THREE.Mesh>(null)
@@ -55,11 +63,11 @@ export default function InteractionDoor({
       {/* 左右滑动门叶 */}
       <mesh ref={left} position={[-width * 0.245, height / 2, 0]} raycast={() => null}>
         <boxGeometry args={[width * 0.47, height * 0.91, width * 0.065]} />
-        <meshStandardMaterial color={leafColor} metalness={0.78} roughness={0.32} />
+        <meshStandardMaterial color={leafColor} metalness={leafMetalness} roughness={leafRoughness} envMapIntensity={0.9} />
       </mesh>
       <mesh ref={right} position={[width * 0.245, height / 2, 0]} raycast={() => null}>
         <boxGeometry args={[width * 0.47, height * 0.91, width * 0.065]} />
-        <meshStandardMaterial color={leafColor} metalness={0.78} roughness={0.32} />
+        <meshStandardMaterial color={leafColor} metalness={leafMetalness} roughness={leafRoughness} envMapIntensity={0.9} />
       </mesh>
       {/* 门框 */}
       {[-1, 1].map((side) => (
@@ -81,7 +89,7 @@ export default function InteractionDoor({
         <boxGeometry args={[width * 0.07, height * 0.18, width * 0.025]} />
         <meshStandardMaterial ref={lamp} color={color} emissive={color} emissiveIntensity={2.2} toneMapped={false} />
       </mesh>
-      <pointLight position={[0, height * 0.65, width * 0.65]} color={open ? '#7cffb2' : color} intensity={open ? 0.7 : 0.3} distance={width * 4} />
+      <pointLight position={[0, height * 0.65, width * 0.65]} color={open ? '#7cffb2' : (lightColor ?? color)} intensity={open ? 0.7 : 0.3} distance={width * 4} />
     </group>
   )
 }

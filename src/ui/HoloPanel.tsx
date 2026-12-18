@@ -36,17 +36,20 @@ export default function HoloPanel() {
 
   if (!isOpen) return null
 
+  // 资源是浮点累加（0.05 步进），直接模板串会打出 11.154999999999998 —— 统一取 1 位小数
+  const fmt = (n: number) => String(Math.round(n * 10) / 10)
   const resRows: [string, string, string][] = [
-    ['氦-3', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.he3}`, 'var(--color-accent-2)'],
-    ['合金', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.alloy}`, 'var(--color-ink-2)'],
-    ['组件', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.components}`, 'var(--color-gold)'],
-    ['电力', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.power}`, 'var(--color-ok)'],
-    ['水', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.water}`, 'var(--color-ink-dim)'],
-    ['拨款', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.credits}`, 'var(--color-gold)'],
-    ['人员', INFINITE_RESOURCES_ENABLED ? '∞' : `${resources.crew}`, 'var(--color-violet)'],
+    ['氦-3', INFINITE_RESOURCES_ENABLED ? '∞' : fmt(resources.he3), 'var(--color-accent-2)'],
+    ['合金', INFINITE_RESOURCES_ENABLED ? '∞' : fmt(resources.alloy), 'var(--color-ink-2)'],
+    ['组件', INFINITE_RESOURCES_ENABLED ? '∞' : fmt(resources.components), 'var(--color-gold)'],
+    ['电力', INFINITE_RESOURCES_ENABLED ? '∞' : fmt(resources.power), 'var(--color-ok)'],
+    ['水', INFINITE_RESOURCES_ENABLED ? '∞' : fmt(resources.water), 'var(--color-ink-dim)'],
+    ['拨款', INFINITE_RESOURCES_ENABLED ? '∞' : fmt(resources.credits), 'var(--color-gold)'],
+    ['人员', INFINITE_RESOURCES_ENABLED ? '∞' : fmt(resources.crew), 'var(--color-violet)'],
   ]
 
-  const stationFacilities = facilities.filter((f) => f.planet === 'earth')
+  const earthFacilities = facilities.filter((f) => f.planet === 'earth')
+  const lunaFacilities = facilities.filter((f) => f.planet === 'luna')
 
   return (
     <div
@@ -110,8 +113,9 @@ export default function HoloPanel() {
         {/* 设施概览 */}
         <div className="mb-3">
           <div className="text-xs tracking-[0.25em] text-accent-2/70 mb-2">设施概览</div>
-          <div className="text-xs text-ink-muted">
-            地球基地设施：{stationFacilities.length} 座
+          <div className="flex items-center gap-4 text-xs text-ink-muted">
+            <span>地球基地设施：{earthFacilities.length} 座</span>
+            <span>月球基地设施：{lunaFacilities.length} 座</span>
           </div>
         </div>
 

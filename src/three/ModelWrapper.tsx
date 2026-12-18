@@ -22,6 +22,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
+import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { collisionRegistry } from './collisionRegistry'
 import { heightAt } from './terrainMath'
 
@@ -73,7 +74,11 @@ export default function ModelWrapper({
 
   /** 克隆 + 归一化：最长边缩到 targetSize，XZ 居中，Y 按 anchor 落地 */
   const prepared = useMemo(() => {
-    const root = gltf.scene.clone(true)
+    // §本轮站内精修：带 SkinnedMesh 的模型（worker.glb 等）不能用 Object3D.clone —
+    // 克隆体会继续引用原 gltf.scene 的骨架，蒙皮网格按原始世界坐标/原始比例渲染
+    // （表现为气闸走廊里站着一个 6 倍大的低模人）。SkeletonUtils.clone 会重建骨架
+    // 并重新绑定，之后 root.scale / position 才真正生效。
+    const root = skeletonClone(gltf.scene)
     root.updateMatrixWorld(true)
     const box = new THREE.Box3().setFromObject(root)
     const size = new THREE.Vector3()
