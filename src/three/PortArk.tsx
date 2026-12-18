@@ -18,6 +18,15 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 import type { PortBuilding } from './earthPortLayout'
 import type { PortBuildingModel } from './portBuildingModels'
 import { SnowDome, SnowEave } from './portUegSnow'
+import { getGlbWeatherTexture } from './portUegKit'
+
+/** GLB 建筑里需要风化乘色的 PRT 材质（保留窗带/发光/信标/全息不脏） */
+const WEATHERED_PRT = new Set([
+  'PRT_WhiteArmor',
+  'PRT_ConcreteArmor',
+  'PRT_DarkMetal',
+  'PRT_WarningHazard',
+])
 
 export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuildingModel }) {
   const { scene } = useGLTF(model.glb)
@@ -40,6 +49,26 @@ export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuil
         cloned.position.y -= box2.min.y
         cloned.userData.__portCorrection = s
       }
+    }
+    // 白墙 / 混凝土 / 深色金属 / 警示件：乘色叠雨雪流痕、锈斑与近地结霜（GLB 自带 TEXCOORD_0，无贴图）
+    const weather = getGlbWeatherTexture()
+    const matCache = new Map<THREE.Material, THREE.Material>()
+    if (weather) {
+      cloned.traverse((child) => {
+        const mesh = child as THREE.Mesh
+        if (!mesh.isMesh || !mesh.material) return
+        const src = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial
+        if (!src || !WEATHERED_PRT.has(src.name) || src.map) return
+        let next = matCache.get(src)
+        if (!next) {
+          const diff = src.clone()
+          diff.map = weather
+          diff.needsUpdate = true
+          next = diff
+          matCache.set(src, next)
+        }
+        mesh.material = next
+      })
     }
     return cloned
   }, [scene, model])

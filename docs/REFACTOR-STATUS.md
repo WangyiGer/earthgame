@@ -437,3 +437,12 @@
 - 无头验收：`node scripts/visual/capture.mjs port frozen-city` 均 `errors=0 warnings=0`（16.0s / 18.6s）；`port.jpg` 无回退；`frozen-city.jpg` dHash 距离 1/64；另用 `.tmp/ueg-shot.mjs` 近景探针（UEG 指挥楼东墙）`errors=0`，可见檐口压暗与细流痕、底部结霜。
 - 基线：重跑 `npm run visual:baseline` 同步 14 张当前截图哈希，`npm run visual:diff` 14/14 通过。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+
+## 电影画面还原 · 阶段 5 续：GLB 港区建筑墙面风化（气闸楼/机库/棚屋/穹顶）（2026-12-18）
+
+- 问题：气闸楼、机库、棚屋、穹顶等 1:1 GLB 建筑用纯色 PRT 材质（`PRT_WhiteArmor / PRT_ConcreteArmor / PRT_DarkMetal / PRT_WarningHazard`，无贴图），与已风化的 UEG 箱体建筑并排时仍像新刷的白模；`port` / `elevator-base` 前景白墙完全干净。
+- 改法：`src/three/portUegKit.tsx` 新增 `getGlbWeatherTexture()`（256² 可平铺 Canvas 乘色图：18 处灰褐水渍云斑、46 条上下渐隐纵向雨痕、90 颗锈点/冷白冰盐粒、16 条细擦痕，左右环绕消除接缝，`RepeatWrapping`、`repeat 0.34`、anisotropy 4）；`src/three/PortArk.tsx` 在克隆 GLB 后按材质名（`WEATHERED_PRT` 四类）克隆材质并挂 `map`，同一 GLB 内共享克隆结果，窗带/信标/全息/发光保持干净。
+- 调试要点：GLB 的 `TEXCOORD_0` 是米制局部投影（如白墙 U -0.46..0.46、V 0.33..1.42），不能直接复用 UEG 的 0..1 檐口/地面渐变贴图，因此单独做可平铺版本。
+- 无头验收：`node scripts/visual/capture.mjs port elevator-base` 均 `errors=0 warnings=0`（16.1s / 19.4s）；人工 Read 确认气闸楼白墙、穹顶、机库出现灰褐雨痕与斑驳水渍，警示橙件带轻微磨损，不盖住窗带/门缝光；`port / elevator-base / frozen-city` dHash 距离 0。
+- 基线：重跑 `npm run visual:baseline` 同步 14 张当前截图哈希，`npm run visual:diff` 14/14 通过。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。

@@ -72,6 +72,98 @@ function makeWallWeatherTexture(): THREE.CanvasTexture {
 
 const wallWeather = typeof document !== 'undefined' ? makeWallWeatherTexture() : null
 
+/** 供 GLB 建筑（PortArk）复用的墙面风化乘色贴图（UEG 箱体用，UV 0..1 对齐檐口/地面） */
+export function getWallWeatherTexture(): THREE.CanvasTexture | null {
+  return wallWeather
+}
+
+let glbWeatherTexture: THREE.CanvasTexture | null = null
+
+/**
+ * GLB 建筑专用可平铺风化贴图：GLB 的 TEXCOORD_0 是米制局部投影（有负值、非 0..1），
+ * 因此不复用 UEG 的檐口/地面渐变贴图，而是做一张左右无缝的「灰褐雨痕 + 锈斑 + 掉漆」平铺乘色图。
+ */
+export function getGlbWeatherTexture(): THREE.CanvasTexture | null {
+  if (glbWeatherTexture) return glbWeatherTexture
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, 256, 256)
+  let s = 0x7f4a7c15
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+  const wrapX = (x: number, fn: (dx: number) => void) => {
+    fn(x)
+    if (x < 64) fn(x + 256)
+    else if (x > 192) fn(x - 256)
+  }
+  // 大面积灰褐水渍云斑（左右环绕避免平铺接缝）
+  for (let i = 0; i < 18; i++) {
+    const x = rnd() * 256
+    const y = rnd() * 256
+    const r = 28 + rnd() * 58
+    const a = 0.06 + rnd() * 0.1
+    wrapX(x, (dx) => {
+      const g = ctx.createRadialGradient(dx, y, 0, dx, y, r)
+      g.addColorStop(0, `rgba(92,86,74,${a})`)
+      g.addColorStop(1, 'rgba(92,86,74,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(dx - r, y - r, r * 2, r * 2)
+    })
+  }
+  // 纵向雨雪流痕（上下两端渐隐、长度 70–210px、粗细 1.5–7px）
+  for (let i = 0; i < 46; i++) {
+    const x = rnd() * 256
+    const y0 = rnd() * 200 - 30
+    const len = 70 + rnd() * 140
+    const w = 1.5 + rnd() * 5.5
+    const a = 0.1 + rnd() * 0.16
+    wrapX(x, (dx) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + len)
+      g.addColorStop(0, 'rgba(72,72,68,0)')
+      g.addColorStop(0.22, `rgba(72,72,68,${a})`)
+      g.addColorStop(0.72, `rgba(92,88,78,${a * 0.7})`)
+      g.addColorStop(1, 'rgba(92,88,78,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(dx, y0, w, len)
+    })
+  }
+  // 锈蚀/掉漆麻点与细碎冰盐颗粒
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 256
+    const y = rnd() * 256
+    const r = 1 + rnd() * 3.4
+    const cool = rnd() < 0.35
+    const col = cool ? `rgba(214,236,250,${0.2 + rnd() * 0.28})` : `rgba(86,70,52,${0.14 + rnd() * 0.22})`
+    wrapX(x, (dx) => {
+      ctx.fillStyle = col
+      ctx.beginPath(); ctx.arc(dx, y, r, 0, Math.PI * 2); ctx.fill()
+    })
+  }
+  // 细擦痕：短促斜线
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 16; i++) {
+    const x = rnd() * 256
+    const y = rnd() * 256
+    const l = 14 + rnd() * 34
+    const ang = -0.5 + rnd() * 1.0
+    ctx.strokeStyle = `rgba(82,82,76,${0.08 + rnd() * 0.12})`
+    ctx.lineWidth = 0.8 + rnd() * 1.4
+    wrapX(x, (dx) => {
+      ctx.beginPath(); ctx.moveTo(dx, y); ctx.lineTo(dx + Math.cos(ang) * l, y + Math.sin(ang) * l); ctx.stroke()
+    })
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(0.34, 0.34)
+  tex.anisotropy = 4
+  glbWeatherTexture = tex
+  return tex
+}
+
 export const MAT = {
   concrete: new THREE.MeshStandardMaterial({ color: '#7b837f', roughness: 0.93, metalness: 0.08 }),
   concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.88, metalness: 0.06, map: wallWeather }),
