@@ -533,3 +533,103 @@
 - 验收：`node scripts/visual/capture.mjs port elevator-base frozen-street frozen-city` 均 `errors=0 warnings=0`（15.5s / 19.2s / 18.8s / 18.2s）；`frozen-street` probe `{district:true, meshes:17, colliders:13}`；人工 Read 预览确认街景有纵深、两侧残楼亮窗与暖光街灯、车辙/冰面纹理、雪堆、远端红色公交与高架，HUD 未遮主体；`frozen-city` 在改动前后对比旧 14 张基线 dHash 距离 0，确认未破坏原构图。
 - 试错：初版 `glowRed` 桶为空导致 `mergedBoxes([])` 在 `mergeGeometries` 读取 `index` 报错（改用非空判断守卫并补广告牌顶红色障碍灯）；初版立面反光/环境过暗（提亮墙底色、给立面加 `emissiveMap` 自发光 0.42、提高街灯点光源到 58 并加冷补光、缩小街心雪堆并新增冰封车行道贴图后层次可读）。
 - 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张哈希、`npm run visual:diff` 15/15 通过；`docs/视觉还原基线.md` 已同步预设表/已知差距 5。
+
+## 电影画面还原 · 阶段 C：街区局地冷雾与吹雪（2026-12-18）
+
+- 评估结论：不修改全局 `PostFX.tsx` / `FilmGradeEffect.ts`，不启用 GodRays（WebView2 黑帧），也不换全屏调色/高光滚降——四条 EffectComposer 已含 ACES + FilmGrade + Noise/Vignette/CA，全局改色需重拍 15 张基线且容易整体发灰，收益/风险比不足；改为在 `FrozenDistrict.tsx` 内加街道级局地大气层（零新增 pass、只影响挂载该组件的 `?view=port` 街区）。
+- 实现：`FrozenMist` 子组件——4 片柔边径向雾片（`#b6cfdf`，随微风横向摆动/缓慢旋转/呼吸透明度，`opacity 0.12→0.25` 由近及远递增，远端最浓形成纵深冷雾带）+ 260 粒贴地吹雪（`Points` + 柔边雪粒贴图，`size 0.085`、`opacity 0.68`，沿街朝街口方向斜向飘落并回绕，`useFrame` 更新 position buffer）；两张柔边渐变 Canvas 贴图随机组卸载释放；只在街区组内，不影响其他场景与 14 张既有基线。
+- 验收：`node scripts/visual/capture.mjs frozen-street`：18.8s、`errors=0 warnings=0`、probe `{district:true, meshes:17, colliders:13}`；Pillow 量化对比加雾前后：全图平均亮度 63.6→64.1（+0.5）、中段亮度 58.1→59.5（+1.4）、平均饱和 85.2→83.3（-1.9）、RGB 标准差 54.0→53.8（对比保持），确认是轻薄冷雾而非整屏发灰；`npm run visual:baseline` 写入 15 张，`npm run visual:diff` 15/15 通过（其余 14 张距离 0，`frozen-street` 重拍后 0）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过。
+- 剩余差距保留：港区/街区仍无真实体积雾（Three 无体积散射 pass）、无 LUT 文件、GodRays 仍禁用、远景立面/冻车仍是程序化几何，缺少高模扫描资产。
+
+## 电影画面还原 · 阶段 D：月面基地舱体结构缝 / 渗锈 / 掉漆着色器（2026-12-18）
+
+- 实现：`src/three/lunaBaseMaterials.tsx` 的 `applyLunarRegolithDust` 在原月尘层之后追加世界空间风化层（不新增几何/draw call，保持按模型 clone 材质、uniform 传落点与尘高，窗带/暖光/信标/透明材质跳过）：
+  - 结构板缝：2.4m 横缝（`fract(lh/2.4 + 0.5)`）+ 3.1m 竖缝（沿 `ls = x*0.82 + z*0.57`），低频噪声 `smoothstep(0.26,0.62)` 局部打断，缝线压暗 34%；
+  - 沿缝渗锈流痕：每条横缝下方按 0.69m 宽列随机（`step(0.58, hash)` 约 42% 列）生成 0.2–1.1m 竖向流痕，高频率 cross 噪声塑形 + `exp(-lb*1.15)` 指数衰减，暖褐乘色 `vec3(0.5,0.36,0.27)` × 0.62（之后仍经 C5 去饱和 0.72，呈电影灰褐污渍）；
+  - 成簇掉漆：两级 value-noise（1.9 / 7.5 频率，权重 0.68/0.32）组合成团块，核心 `smoothstep(0.665,0.705)` 露深色底漆 `vec3(0.26,0.23,0.20)`，边缘 `smoothstep(0.635,0.665)` 保留浅色旧漆唇边；
+  - 粗糙度调制：`roughnessmap_fragment` 后 `roughnessFactor + 缝×0.12 - 锈×0.16 + 掉漆×0.10`（clamp 0.06–1.0）；`customProgramCacheKey` 追加 `:luna-dust-weather-v2`，保留原 C5 去饱和 cache key 前缀。
+- 验证（用 HEAD 控制组排除旧基线截图陈旧干扰）：先把改动暂存回退 HEAD 捕获 luna 作 control（62.1s），再恢复新着色器捕获（57.4s），均 `errors=0 warnings=0`、probe `{view:'game', planet:'luna', objective:true}`；control vs new 全图平均差 RGB 2.87/2.13/2.21、>4 亮度像素 10.08%、>25 仅 0.93%；分区平均亮度 顶 25.8→25.5、中 67.5→66.5、底 70.8→70.2，RGB 标准差 51.7→51.6（中段）/ 36.7→36.3（底段），对比度保持、无发灰或过曝。期间发现旧基线 `luna.jpg` 本身比 HEAD 旧（仅重拍 HEAD 后底段标准差 28.6→36.7、diff mean 5.19），已一并刷新。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张、`npm run visual:diff` 15/15 通过；`docs/视觉还原基线.md` 月面base 判读要点与已知差距 2 已同步。
+- 剩余差距：月面舱体仍非真实贴图/法线贴图级做旧，缺按真实结构位置定制的掉漆与宏观污渍分区。
+
+## 电影画面还原 · 阶段 E：贴图级 PBR 资产细节（独立法线 + 粗糙度 + 雪/车漆细节）（2026-12-18）
+
+- 新增 `src/three/pbrTextures.ts`：`hash2` / `tileValueNoise`（无缝可平铺 value-noise）、`heightCanvasToNormal`（灰度高度画布 → 3×3 Sobel 切线空间法线贴图，OpenGL +Y、自动回绕取样、高度边缘平铺连续）、`heightToNormalTexture`、`grayToTexture`（统一 NoColorSpace/wrap/anisotropy）。不新增 npm 依赖、不新增 draw call。
+- 港区（`portUegKit.tsx` / `PortArk.tsx`）：`WeatherMaps` 增加 `normalMap`，`deriveReliefCanvases` 在派生 bump/rough 之后用 `heightCanvasToNormal(bump, 1.25)` 生成 512² 独立法线贴图；UEG 墙面共享材质 `concreteLight / white / steel / red / olive` 从 `bumpMap + bumpScale` 改为 `normalMap + normalScale`（0.9 / 0.8 / 0.7 / 0.85 / 0.9）；GLB 港区建筑克隆材质（`PRT_WhiteArmor / PRT_ConcreteArmor / PRT_DarkMetal / PRT_WarningHazard`）改挂共享 `normalMap`（`normalScale 0.75`）与 `roughnessMap`，保持 `repeat 0.68`。
+- 冰封街区（`FrozenDistrict.tsx`）：
+  - 3 套残楼立面升级为 512² PBR 贴图组 `makeRuinFacadePbr`：保留原乘色绘制，逐像素派生高度（雪台/亮窗台高、暗玻璃下陷、墙面中位 + 细颗粒）→ 独立法线 `normalScale 0.9`，粗糙度图（积雪 0.9 / 暗玻璃 0.32 / 墙面 0.74±0.07），材质 `roughness 1.0` 由贴图驱动、保留 `emissiveMap` 自发光 0.42；
+  - 冰封车行道升级为 256×1024 PBR 贴图组 `makeStreetIcePbr`：法线 0.85（路缘雪/雪泥凸起、湿黑车辙与裂缝下陷）+ 粗糙度（路缘积雪 0.88 / 冰面与车辙亮边 0.3 / 湿沟 0.46 / 沥青 0.64±0.08）；
+  - 新增 `makeSurfaceDetailMaps` 可平铺细节贴图：雪堆/檐口雪/腰线雪共用 256² 压雪霜壳法线（repeat 3，`normalScale 0.65`，多频团块 + 20 周期风向压棱）+ 粗糙度（0.72–0.99）；冻车白/红/橄榄车漆共用 256² 霜污法线（repeat 2，`normalScale 0.5`，低频斑 + 纵向流痕 + 高频颗粒）+ 粗糙度（0.5–0.94）；
+  - 清理逻辑同步释放 `normalMap / roughnessMap / bumpMap` 与细节贴图。
+- 验收：`node scripts/visual/capture.mjs port elevator-base frozen-city frozen-street` 全部 `errors=0 warnings=0`（15.5s / 19.4s / 18.4s / 18.7s），`frozen-street` probe `{district:true, meshes:17, colliders:13}`；加贴图前后像素对比（Pillow）：port diff mean RGB 0.67/0.62/0.60、>4 亮度像素 3.08%、亮度 88.85→88.75、R 标准差 68.1→67.9；elevator-base diff 0.87/0.83/0.86、>4 3.88%、亮度 107.65→107.62；frozen-city diff 0.05、>4 0.02%（远景未受影响）；frozen-street diff 6.03/5.32/4.62、>4 30.77%、>12 10.99%、亮度 64.12→64.50、R 标准差 53.8→55.6（局部对比提升、无发灰过曝）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张、`npm run visual:diff` 15/15 通过（port/elevator-base/frozen-street 重拍后均 0）；`docs/视觉还原基线.md` 港区/港区取景/已知差距 2、5 已同步。
+- 剩余差距：法线贴图由程序化高度场派生而非实测/烘焙，缺高模扫描 GLB、基于真实 UV 结构位置的大面积掉漆与宏观污渍分区。
+
+## 电影画面还原 · 阶段 F：港区地坪与通用混凝土 / 深钢材质平铺 PBR 细节（2026-12-18）
+
+- 港区地坪（`portIslandKit.tsx` 新增 `getApronPbrMaps()` + `EarthPortIsland.tsx` 的 `groundMat`）：复用 `getApronTex()` 512² 铺装画布逐像素派生高度/粗糙度——板缝与暗污渍下沉（`l < 0.18` 额外 −0.12）、锚栓/浅擦痕略抬、48 周期高频浆面起伏；独立法线 `normalScale 0.9`；粗糙度常态混凝土 0.86±0.06，低频 4×4 value-noise 薄霜/结冰斑块（`smoothstep(0.56,0.76)`）降到 0.46，暗油渍/水渍压到 0.50；`normalMap / roughnessMap` 的 `repeat` 与 `map` 同步为 176/24≈7.33（24m 板块口径），材质 `roughness 1.0` 由贴图驱动。
+- 通用共享材质（`portUegKit.tsx` 新增 `makeTiledDetailMaps`）：256² 可平铺 PBR 细节贴图（`repeat 2`），不新增 draw call：
+  - 混凝土（`MAT.concrete` / `MAT.concreteDark` 共用）：多频浆面起伏（5/14/40 周期）+ 稀疏气孔（hash>0.94 凹陷）/ 骨料凸点（hash<0.05 抬高），法线强度 1.1（`normalScale 0.75 / 0.8`），粗糙度 0.74–0.98；
+  - 深钢（`MAT.steelDark`）：横向拉丝纹（u 低频 3 / v 高频 36）+ 细颗粒，法线强度 0.8（`normalScale 0.55`），粗糙度 0.5–0.9；
+  - 材质 `roughness` 统一改为 1.0 交由粗糙度图驱动；模块级缓存以 `typeof document !== 'undefined'` 守卫，测试环境不触碰 canvas。
+- 验收：`node scripts/visual/capture.mjs port elevator-base frozen-city frozen-street` 全部 `errors=0 warnings=0`（15.7s / 19.2s / 18.4s / 19.0s）；前后像素对比（Pillow）：port diff mean RGB 0.65/0.57/0.55、>4 2.59%、亮度 88.75→88.68、R 标准差 67.9→67.9；elevator-base diff 1.24/1.14/1.11、>4 4.78%、亮度 107.62→107.97、std 72.1→72.8；frozen-city diff 3.60/3.00/2.60、>4 22.11%（地面薄霜块反光变化）、亮度 104.12→106.35、std 56.1→56.2；frozen-street diff 0.72/0.66/0.63、>4 3.69%、亮度 64.50→64.63、std 55.6→55.6；均无发灰/过曝。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张、`npm run visual:diff` 15/15 通过（全部距离 0）；`docs/视觉还原基线.md` 港区材质说明与已知差距 2 已同步。
+- 剩余差距：法线贴图仍由程序化高度场派生而非实测/烘焙，月面舱体仍是世界空间着色器做旧，缺高模扫描 GLB 与真实 UV 结构位置的掉漆/污渍分区。
+
+## 电影画面还原 · 阶段 G：月面基地舱体贴图级 PBR 细节（2026-12-18）
+
+- 月面舱体（`lunaBaseMaterials.tsx` 新增 `makeLunarDetailMaps()` + 模块级缓存 `lunarDetailMaps`，`typeof document !== 'undefined'` 守卫）：在阶段 D 世界空间风化 shader 之外补 256² 可平铺**微观 PBR 贴图组**（复用 `pbrTextures.ts` 的 `tileValueNoise / hash2 / heightToNormalTexture / grayToTexture`）：
+  - 高度：多频月尘壳起伏（5 / 14 / 42 周期）+ 稀疏微陨尘坑（`hash>0.93` 凹陷 −0.16）/ 亮斑凸粒（`hash<0.06` 抬高 +0.07）；
+  - 独立切线空间法线 `normalMap`（Sobel，强度 0.95、`repeat 2`），克隆材质 `normalScale 0.5`；
+  - 粗糙度 `roughnessMap`（均值约 0.94、范围 0.84–1.0，尘膜略低、坑点 +0.06 更糙、`repeat 2`）；`roughness / 0.94` 做均值补偿以保持原反光基调（上限 1.0）。
+- 接入策略：在 `applyLunarRegolithDust` 克隆材质时**只补空位**（`!c.normalMap` / `!c.roughnessMap`，不覆盖 GLB 自带贴图），共享同一组纹理不新增 draw call，随后 `c.needsUpdate = true`；`customProgramCacheKey` 追加 `:luna-dust-weather-v3`。窗带/暖光/信标/全息/透明材质跳过规则不变，22 件 `BaseModel`（full/lod）与 `LunaModulesCluster` 全部覆盖。
+- 验收：`node scripts/visual/capture.mjs luna` 59.4s、`errors=0 warnings=0`；前后像素对比（Pillow）：全图 diff mean RGB 0.89/0.75/0.80、>4 亮度像素 3.43%、>12 1.11%；平均亮度 53.88→54.08、R 标准差 48.8→48.7；分区亮度 顶 25.55→25.75 / 中 66.53→66.86 / 底 70.19→70.19，R 标准差 顶 42.4→42.5 / 中 51.6→51.3 / 底 36.3→36.3——微观颗粒与反光差可见、无发灰或过曝。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张、`npm run visual:diff` 15/15 通过（全部距离 0）；`docs/视觉还原基线.md` 月面base 段与已知差距 2 已同步。
+- 剩余差距：程序化贴图仍非高模烘焙/实拍扫描；未改月壤地形材质（保持既有地形着色器不变），舱体掉漆/污渍仍按世界空间噪声分布而非真实结构 UV 位置。
+
+## 电影画面还原 · 阶段 H：冰封街区建模细化（残楼/冻车/公交站/信号灯/路侧道具）（2026-12-18）
+
+- `src/three/FrozenDistrict.tsx`：全部新增细节并入既有 15 个合并桶（无新材质、无新 draw call、无新 `useFrame`），新增 `hash01(a,b,c)` 确定性哈希生成新增细节，不消耗既有 `rnd()` 序列，保持原楼体/亮窗/雪堆布局不变。
+- 残楼立面与屋顶（`addBlockDetails`，8 栋）：
+  - 阳台（L2/R2/R4/L3 共 5 个楼层段 × 2 开间）：混凝土楼板（挑出 0.62m）+ 楼板积雪 + 钢栏杆上下横杆/3 根立柱/两侧侧栏 + 扶手雪，全部在 y≥3.7 高空，不侵占街心净宽；
+  - 空调外机 2–3 台/栋：白箱 + 朝街暗色出风面板 + 两根暗支架 + 顶雪，放在立面 z 两侧边缘（0.335–0.405d），避开阳台 ±0.235d 区间；
+  - 落水管加 3 道钢卡箍；店面橱窗下沿加混凝土窗台板 + 积雪；
+  - 门洞（L3 / R1）：深色门框（上梁+两竖框）+ 略内凹暗色门扇 + 两级混凝土台阶（0.28/0.14m 高）+ 台阶积雪；台阶最大挑出 0.6m（在 ±3.3 以外人行道，不挡主通道）；
+  - 屋顶：4 栋偶数栋（L1/L3/R1/R3，避开带广告牌的 L2/R2）置钢水箱（4 暗支腿+钢箱+暗腰箍+顶雪，y≈roof+0.76）；每栋 2 根钢通风管 + 暗帽 + 雪帽；L1/L4/R3 加班天线（暗底座 + 2.4m 钢杆 + 2 道横担 + 顶部 `glowRed` 障碍灯）；
+  - 残破女儿墙：街面两侧各一段略倾斜混凝土墙帽 + 积雪，中央缺口塌落碎块（带 rx/ry/rz 倾斜）+ 碎块雪 + 2 根外露钢钢筋。
+- 车辆细化（`addVehicle`，5 辆街边车 + 2 辆高架车，原碰撞不变）：三类车均加前后暗色保险杠、格栅、`glowWarm` 前灯、`glowRed` 尾灯、`white` 前后牌照、车漆壳+暗镜面后视镜、轮拱顶唇与两侧暗饰条、车漆色车窗立柱；厢车加侧门缝与车顶钢通风箱+顶雪；公交另加前额 `glowWarm` 线路发光条 + 右侧 `glowCyan` 侧牌、4 组侧窗立柱、3 组侧门缝、车顶通风箱+顶雪。
+- 街道道具（`addStreetProps`，全部落在 |x|≥3.0 人行道，不占主通道）：
+  - 公交站（+x 侧 z≈18.8）：4 根钢立柱 + 玻璃背板 + 上下钢横档 + 破冰片 + 钢框雪顶棚（略斜）+ 檐下 `glowCyan` 细灯条 + 钢长凳（暗支腿+座面积雪）+ 站牌（钢杆+白牌+红条+雪帽）；
+  - 2 根交通信号灯杆（±3.45, z=21.4）：混凝土基座 + 钢杆 + 悬臂 + 三色灯箱（`glowRed`/`glowWarm`/`glowCyan` 灯面朝 -z）+ 灯箱顶雪 + 低位行人灯；
+  - 路名牌 2 根（白牌红条+雪帽）、配电箱（混凝土基座+钢箱+暗门缝+顶雪）、消防栓（红栓体+侧口+雪帽）、垃圾桶 2 只、雪压货箱 2 组（橄榄色叠箱+雪）；
+  - 新增 3 个 OBB 碰撞：`bus-stop`（`lx 3.48, lz 18.8, hw 0.4, hd 1.8`）、`signal-a` / `signal-b`（`±3.45, 21.4, hw 0.22, hd 0.22`），均在 |x|≥3.08，主通道 |x|<3.0 无新增阻挡；总碰撞 13→16。
+- 验收：`node scripts/visual/capture.mjs frozen-street` 18.9s、`errors=0 warnings=0`、probe `{district:true, meshes:17, colliders:16}`（mesh 数保持 17，未增 draw call）；前后像素对比（Pillow）：diff mean RGB 3.72/3.59/3.67、>4 6.33%、>12 4.68%、>25 4.00%；平均亮度 64.63→64.15（-0.74%）、R 标准差 55.6→56.1；分区亮度 顶 66.7→66.31 / 中 59.66→59.54 / 底 69.11→68.02，R 标准差 顶 56.2→55.2 / 中 52.1→53.9 / 底 58.7→59.3——局部对比略升、无发灰/过曝（阈值内）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张、`npm run visual:diff` 15/15 通过（全部距离 0）；`docs/视觉还原基线.md` frozen-street 行与已知差距 5 已同步。
+- 剩余差距：仍为程序化方块叠盒造型（无高模扫描 GLB、无真实曲面车身与曲面残破墙面）；新增细节未逐项人工看图复核（本会话图片 Read 后端异常，以 Pillow 像素统计 + probe 为准）。
+
+## 电影画面还原 · 阶段 I：动态氛围（街灯呼吸、屋顶/街边排汽、远景城市信标）（2026-12-18）
+
+- 街区灯光（`FrozenDistrict.tsx` 新增 `StreetLights`）：3 盏局地补光（两盏 `#ffd9a0` 58/18m、一盏 `#9cc0dd` 34/26m）改为 `useFrame` 确定性驱动——`sin(t*sp+ph)*0.05 + sin(t*sp*2.3+ph*1.7)*0.014` 慢呼吸（约 ±6%）+ `pow(max(0,sin(t*0.21+ph*0.7)), 28)*0.09` 偶发短促压暗；不累积随机、不改变位置/距离/颜色。
+- 排汽白雾（`FrozenSteam`，3 处 × 8 = 24 个柔边 sprite，单粒子 `SpriteMaterial` 独立 opacity/rotation）：R3 屋顶通风管 `(6.6,10.56,8.38)` 升 3.4m、L2 屋顶通风管 `(-8.55,14.86,-6.13)` 升 4.0m、街边排水篦子 `(2.98,0.16,-2.2)` 升 2.3m（Phase H 已在篦子位置补钢框+暗格栅贴地薄片，无碰撞）；生命周期 8.7–5.1s 循环，上升同时被风吹斜（-z 0.25–0.5m）、摆动、尺寸 0.5→1.5 渐大，前 16% 淡入 / 42% 后淡出；全部预计算 24 粒子参数，`useFrame` 内不分配新对象；`depthWrite=false`、`raycast={() => null}`、`renderOrder 2`，卸载时 dispose 材质/贴图。
+- 远景城市信标（`PortEnvironment.tsx` 新增 `FrozenCityBeacons` + `makeBeaconTexture`）：6 个 sprite 挂在 `port-frozen-city` 组内，坐标按地标组 `polarXZ(a,r)+rotation[0,-a,0]` 对齐——上海中心桅杆顶 `(4.9,98.8,1.9)`、东方明珠天线顶 `(0,86.4,0)`、央视桅杆顶 `(7.5,65.4,0)`（暖红 `#ff4a2c/#ff5a34`），三座倾斜残楼放在**倾斜盒体最高角**（暖红 / 冷白 `#cfe4f4` / 暖红；此前误放在 `0.85h` 雪帽位置被斜角楼体遮挡，已修正）；光晕 6.4 / 6.0 / 5.6 / 5.6 / 5.4 / 5.6m（360m 外约 18–22px），64² 径向柔边贴图、`fog:false`、`depthWrite:false`、`renderOrder 1`；`useFrame` 做慢呼吸（0.42–0.6 rad/s）+ `pow(max(0,sin(...)),14)` 偶发短闪，同步微调 scale，无新对象分配；卸载 dispose。
+- 验收：`node scripts/visual/capture.mjs frozen-street frozen-city port`：19.3s / 18.4s / 15.6s，全部 `errors=0 warnings=0`；探针无新增 mesh（`frozen-street` 仍 17 mesh/16 collider）。前后像素对比（Pillow）：
+  - `frozen-street`：diff mean RGB 0.70/0.65/0.74、>4 1.21%、>12 0.19%、>25 0.06%；亮度 64.15→64.26、R 标准差 56.1→56.1；分区亮度 顶 66.31→66.39 / 中 59.54→59.64 / 底 68.02→68.18（轻微提亮、无发灰/过曝）；
+  - `frozen-city`：diff mean RGB 0.08/0.05/0.07、>4 0.108%、>12 0.044%、>25 0.014%；亮度 106.35→106.35、R 标准差 56.2→56.2；差分峰值在 6 个信标屏幕位置 `(494,96)/(968,158)/(1212,202)/(270,298)/(808,288)/(1482,238)` 均检出 >25 局部差（峰 26–49），全图亮度/对比零漂移；
+  - `port`：diff mean RGB 0.24/0.23/0.24、>4 0.67%、>12 0.32%、>25 0.21%；亮度 88.68→88.69、R 标准差 67.9→67.9（含阶段 H 街区入镜差异）。
+- 门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:baseline` 写入 15 张、`npm run visual:diff` 15/15 通过（全部距离 0）；`docs/视觉还原基线.md` frozen-city / frozen-street 行与已知差距 5 已同步。
+- 剩余差距：排汽/信标为 sprite 粒子（非体积雾/体积光），街灯呼吸只作用于 3 盏局地点光，未接全屏体积雾、GodRays 仍禁用；本会话图片 Read 后端异常，动态效果以像素统计与 probe 验收，未逐帧人工看画面。
+
+## 电影画面还原 · 阶段 J：回归指标增强与完整优化收尾（2026-12-18）
+
+- `scripts/visual/diff.mjs` 增强（保持既有 CLI 参数 `--threshold` / `--update` / `--dir` / `--manifest` 与 15/15 通过语义兼容）：
+  - 每张截图在原有 9×8 dHash 之外，用同一无头 Edge 页面的第二个 160×90 canvas 采样计算轻量辅助统计：平均亮度（Rec.709 加权 0–255）、对比度（亮度标准差）、平均饱和度（HSV S × 100）；
+  - 基线升级为 `version: 2, algorithm: 'dhash64+lumaStats'`，每项保留 `dhash / width / height` 并追加 `stats: {luma, contrast, saturation}`；
+  - 比对新增阈值 `--luma-tol=8` / `--contrast-tol=10` / `--sat-tol=10`（百分比）：dHash 距离超限或任一统计变化超限即记 `CHANGED` 并以退出码 1 失败；输出每张 `L±% C±% S±%` 与统计已检数量；旧版仅 dHash 基线无 stats 时自动跳过统计并提示可重跑 `npm run visual:baseline`。
+- 验收：
+  - v1 旧基线兼容：`npm run visual:diff` 15/15 通过、统计已检 0 张并打印升级提示；
+  - `npm run visual:baseline` 写入 15 张 v2 基线后 `npm run visual:diff` 15/15 通过，全部 `L+0.0% C+0.0% S+0.0%`、统计已检 15 张；
+  - 负向验证：临时把 `port` 基线亮度 ×1.2 → 输出 `port CHANGED 0 L-16.7% C+0.0% S+0.0%`、14/15、退出码 1（阈值生效），临时文件已删除。
+- 最终门禁：`tsc -b` 0 错、`eslint src` 0 error / 80 warning、`vitest` 22 文件 234 passed、`vite build` 通过、`npm run visual:diff` 15/15 通过（dHash 全部 0，亮度/对比/饱和全部 0.0%）；`git status` 干净。
+- 本轮完整优化（阶段 G–J）落地汇总：G 月面舱体 256² 可平铺微观法线/粗糙度 PBR（`a8cf7d1`）→ H 冰封街区残楼/冻车/公交站/信号灯/路侧道具细化 + 3 个新碰撞（`c1f460d`）→ I 街灯呼吸、24 个排汽 sprite、6 个远景信标（`5352c61`）→ J 视觉回归统计增强（本提交）。连同此前 C–F 本地提交（`ef55a9e`、`d5cb67c`、`35a49d0`、`902720b`），远端 `a3dbaf9` 之后共 8 个提交待推送，GitHub SSH 仍不可达（每次仅轻试 1 次并如实记录）。
+- 剩余差距（未做项）：真实扫描/高模 GLB 资产、真实体积雾、图片/3D LUT 替换解析式调色、GodRays（WebView2 黑帧风险）、真实可进入室内与动态车流、逐张人工 Read 复核（本会话图片 Read 后端异常，全部以 Pillow 像素统计 + dHash/统计回归 + capture probe 验收）。

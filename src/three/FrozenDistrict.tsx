@@ -10,9 +10,11 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
 import { mergedBoxes, type BoxSpec } from './models/Greebles'
 import { collisionRegistry } from './collisionRegistry'
 import { MAT } from './portUegKit'
+import { grayToTexture, hash2, heightToNormalTexture, tileValueNoise } from './pbrTextures'
 
 const A0 = 0.78
 const R0 = 66
@@ -119,6 +121,12 @@ function addDrift(x: number, z: number, sx: number, sy: number, sz: number, ry =
   DRIFTS.push({ x, z, sx, sy, sz, ry })
 }
 
+/** 确定性 0..1 哈希：阶段 H 新增细节不消耗 rnd() 序列，保持既有楼体/雪堆/亮窗布局不变 */
+function hash01(a: number, b: number, c: number) {
+  const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453
+  return v - Math.floor(v)
+}
+
 function addBlocks() {
   BUCKET_KEYS.forEach((k) => {
     B[k].length = 0
@@ -220,6 +228,109 @@ function addBlocks() {
       addDrift(front(0.45 + rnd() * 0.35), b.z + dz, 0.55 + rnd() * 0.5, 0.3 + rnd() * 0.28, 0.9 + rnd() * 0.9, rnd() * 3.14)
     }
   }
+  BLOCKS.forEach((b, idx) => addBlockDetails(b, idx))
+}
+
+/** 阶段 H：残楼立面 / 屋顶近景细化（阳台、空调外机、管卡、窗台板、门洞台阶、屋顶水箱/通风管/天线、残破女儿墙），全部并入现有合并桶 */
+function addBlockDetails(b: BlockDef, idx: number) {
+  const lx = b.side * (STREET_HALF + b.w / 2)
+  const faceX = lx - b.side * (b.w / 2)
+  const front = (dx: number) => faceX - b.side * dx
+  const upperH = (b.h - 3.6) / Math.max(1, b.floors - 1)
+
+  // 1) 阳台：混凝土楼板 + 楼板雪 + 钢栏杆（上下横杆/立柱/侧栏）+ 扶手雪；避开街心净宽（高空 y≥3.7）
+  const balconyFloors: Record<string, number[]> = { L2: [1, 2], R2: [1, 2], R4: [1, 2], L3: [0, 1] }
+  const floors = balconyFloors[b.id]
+  if (floors) {
+    for (const k of floors) {
+      const by = 3.6 + k * upperH + 0.12
+      for (const sgn of [-1, 1]) {
+        const bz = b.z + sgn * b.d * 0.235
+        put('concrete', front(0.31), by, bz, 0.62, 0.14, 2.1)
+        put('snow', front(0.4), by + 0.105, bz, 0.42, 0.07, 1.9)
+        put('steel', front(0.6), by + 0.58, bz, 0.07, 0.07, 2.1)
+        put('steel', front(0.6), by + 0.3, bz, 0.045, 0.045, 2.1)
+        for (const dz of [-1.0, 0, 1.0]) put('steel', front(0.6), by + 0.33, bz + dz, 0.05, 0.55, 0.05)
+        for (const dz of [-1.03, 1.03]) put('steel', front(0.36), by + 0.58, bz + dz, 0.5, 0.06, 0.05)
+        put('snow', front(0.6), by + 0.64, bz, 0.09, 0.05, 2.0)
+      }
+    }
+  }
+
+  // 2) 空调外机：白箱 + 朝街暗色出风面板 + 两根支架 + 顶雪（放 z 两侧边缘 0.34–0.4d，避开阳台 ±0.235d 区间）
+  const acCount = 2 + (idx % 2)
+  for (let k = 0; k < acCount; k++) {
+    const af = Math.floor(hash01(b.z, k + 1, 3) * Math.max(1, b.floors - 1))
+    const ay = 3.6 + Math.min(af, Math.max(0, b.floors - 2)) * upperH + upperH * 0.34
+    const az = b.z + (k % 2 === 0 ? -1 : 1) * b.d * (0.335 + 0.035 * Math.floor(k / 2))
+    put('white', front(0.26), ay, az, 0.46, 0.56, 0.76)
+    put('dark', front(0.5), ay, az, 0.035, 0.42, 0.6)
+    put('dark', front(0.24), ay - 0.31, az - 0.24, 0.42, 0.05, 0.06)
+    put('dark', front(0.24), ay - 0.31, az + 0.24, 0.42, 0.05, 0.06)
+    put('snow', front(0.27), ay + 0.31, az, 0.44, 0.07, 0.72)
+  }
+
+  // 3) 落水管管卡（保留既有落水管，沿高度加 3 道钢卡箍）
+  for (const cy of [1.8, 3.5, 5.2]) {
+    if (cy < b.h - 0.6) put('steel', front(0.085), cy, b.z - b.d * 0.42, 0.17, 0.09, 0.17)
+  }
+
+  // 4) 店面橱窗下沿窗台板 + 积雪
+  put('concrete', front(0.16), 0.52, b.z, 0.34, 0.12, b.d * 0.56)
+  put('snow', front(0.17), 0.61, b.z, 0.3, 0.06, b.d * 0.52)
+
+  // 5) 门洞（仅 L3 / R1）：深色门框 + 内凹门扇 + 两级混凝土台阶 + 台阶雪
+  if (b.id === 'L3' || b.id === 'R1') {
+    const doorSign = b.id === 'L3' ? 1 : -1
+    const dz = b.z + doorSign * b.d * 0.365
+    put('dark', front(0.15), 2.4, dz, 0.32, 0.16, 1.32)
+    put('dark', front(0.15), 1.15, dz - 0.58, 0.32, 2.34, 0.14)
+    put('dark', front(0.15), 1.15, dz + 0.58, 0.32, 2.34, 0.14)
+    put('dark', front(0.05), 1.12, dz, 0.1, 2.14, 0.98)
+    put('concrete', front(0.2), 0.14, dz, 0.34, 0.28, 1.3)
+    put('concrete', front(0.45), 0.07, dz, 0.3, 0.14, 1.46)
+    put('snow', front(0.56), 0.12, dz, 0.16, 0.05, 1.2)
+    put('snow', front(0.22), 0.31, dz, 0.26, 0.05, 1.18)
+  }
+
+  // 6) 屋顶：钢水箱（偶数栋，避开带广告牌的 L2/R2）、两根通风管、天线（含顶部红色障碍灯）
+  const roofY = b.h + 0.31
+  if (idx % 2 === 0) {
+    const tx = lx + b.side * b.w * 0.2
+    const tz = b.z - b.d * 0.27
+    for (const dx of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) put('dark', tx + dx, roofY + 0.13, tz + dz, 0.09, 0.26, 0.09)
+    put('steel', tx, roofY + 0.76, tz, 1.25, 1.0, 1.25)
+    put('dark', tx, roofY + 0.76, tz, 1.29, 0.1, 1.29)
+    put('snow', tx, roofY + 1.31, tz, 1.32, 0.1, 1.32)
+  }
+  for (const k of [0, 1]) {
+    const vx = lx + b.side * (k === 0 ? 0.4 : -1.3)
+    const vz = b.z + (k === 0 ? -b.d * 0.06 : b.d * 0.08)
+    put('steel', vx, roofY + 0.42, vz, 0.16, 0.84, 0.16)
+    put('dark', vx, roofY + 0.88, vz, 0.26, 0.1, 0.26)
+    put('snow', vx, roofY + 0.97, vz, 0.28, 0.07, 0.28)
+  }
+  if (idx % 3 === 0) {
+    const ax = lx - b.side * 0.6
+    const az = b.z - b.d * 0.33
+    put('dark', ax, roofY + 0.1, az, 0.34, 0.2, 0.34)
+    put('steel', ax, roofY + 1.32, az, 0.07, 2.4, 0.07)
+    put('steel', ax, roofY + 1.75, az, 0.92, 0.045, 0.045)
+    put('steel', ax, roofY + 2.08, az, 0.6, 0.045, 0.045)
+    put('glowRed', ax, roofY + 2.56, az, 0.1, 0.1, 0.1)
+  }
+
+  // 7) 残破女儿墙：街面一侧两段略倾斜的混凝土墙帽 + 积雪，中央缺口处塌落碎块 + 外露钢筋
+  for (const sgn of [-1, 1]) {
+    const pz = b.z + sgn * b.d * 0.31
+    put('concrete', front(0.1), b.h + 0.33, pz, 0.24, 0.5, 1.45, 0, 0, sgn * 0.03)
+    put('snow', front(0.1), b.h + 0.61, pz, 0.28, 0.08, 1.28)
+  }
+  const gz = b.z + b.d * 0.02
+  put('concrete', front(0.36), b.h + 0.35, gz, 0.46, 0.3, 0.72, 0.22, 0.3, 0.14)
+  put('snow', front(0.36), b.h + 0.53, gz, 0.4, 0.07, 0.56, 0.22, 0.3, 0.14)
+  put('steel', front(0.14), b.h + 0.58, gz - 0.32, 0.05, 0.05, 0.86, 0, 0.28, 0.22)
+  put('steel', front(0.14), b.h + 0.5, gz + 0.28, 0.05, 0.05, 0.74, 0, -0.34, 0.12)
 }
 
 /* ---------------- 车辆 ---------------- */
@@ -260,6 +371,31 @@ function addVehicle(v: VehicleDef) {
     part('snow', 0, 1.4, -0.15, 1.5, 0.12, 1.9)
     part('snow', 0, 0.9, 1.4, 1.56, 0.08, 0.95)
     part('snow', 0, 0.9, -1.6, 1.56, 0.08, 0.7)
+    // 阶段 H：前后保险杠 + 格栅 + 车灯 + 牌照
+    part('dark', 0, 0.44, 2.12, 1.74, 0.24, 0.16)
+    part('dark', 0, 0.44, -2.12, 1.74, 0.24, 0.16)
+    part('dark', 0, 0.63, 2.09, 0.78, 0.16, 0.06)
+    for (const dx of [-0.56, 0.56]) {
+      part('glowWarm', dx, 0.68, 2.085, 0.34, 0.12, 0.05)
+      part('glowRed', dx, 0.7, -2.09, 0.32, 0.11, 0.05)
+    }
+    part('white', 0, 0.4, 2.205, 0.46, 0.13, 0.03)
+    part('white', 0, 0.58, -2.205, 0.46, 0.13, 0.03)
+    // 侧后视镜（车漆壳 + 暗镜面）
+    for (const dx of [-0.88, 0.88]) {
+      part(paint, dx, 1.0, 0.58, 0.16, 0.1, 0.14)
+      part('dark', dx, 1.0, 0.5, 0.12, 0.07, 0.03)
+    }
+    // 轮拱（翼子板顶唇 + 两侧暗饰条）
+    for (const dz of [-1.25, 1.25]) {
+      part('dark', 0, 0.7, dz, 1.79, 0.06, 0.72)
+      for (const dx of [-0.875, 0.875]) part('dark', dx, 0.45, dz, 0.045, 0.3, 0.68)
+    }
+    // 车窗立柱（B/C 柱，车漆色竖条）
+    for (const dx of [-0.782, 0.782]) {
+      part(paint, dx, 1.1, -0.15, 0.035, 0.36, 0.12)
+      part(paint, dx, 1.1, -0.92, 0.035, 0.34, 0.1)
+    }
     if (v.collide) COLLIDERS.push({ id: 'v-sedan-' + z.toFixed(0), lx: x, lz: z, hw: 0.95, hd: 2.15, rot: yaw })
   } else if (v.kind === 'van') {
     part(paint, 0, 1.05, 0, 2.0, 1.55, 5.2)
@@ -269,6 +405,34 @@ function addVehicle(v: VehicleDef) {
     for (const dx of [-0.9, 0.9]) for (const dz of [-1.7, 1.7]) part('dark', dx, 0.32, dz, 0.26, 0.58, 0.66)
     part('snow', 0, 1.9, 0, 1.92, 0.14, 4.8)
     part('snow', 0, 1.42, 2.3, 1.8, 0.1, 0.7)
+    // 阶段 H：保险杠 + 格栅 + 车灯 + 牌照 + 侧后视镜
+    part('dark', 0, 0.42, 2.66, 2.02, 0.26, 0.16)
+    part('dark', 0, 0.42, -2.66, 2.02, 0.26, 0.16)
+    part('dark', 0, 0.82, 2.63, 1.0, 0.2, 0.06)
+    for (const dx of [-0.68, 0.68]) {
+      part('glowWarm', dx, 0.88, 2.625, 0.36, 0.14, 0.05)
+      part('glowRed', dx, 0.98, -2.635, 0.22, 0.26, 0.05)
+    }
+    part('white', 0, 0.46, 2.75, 0.48, 0.14, 0.03)
+    part('white', 0, 0.58, -2.75, 0.48, 0.14, 0.03)
+    for (const dx of [-1.06, 1.06]) {
+      part(paint, dx, 1.34, 1.9, 0.16, 0.2, 0.12)
+      part('dark', dx, 1.34, 1.83, 0.12, 0.15, 0.03)
+    }
+    // 轮拱 + 侧窗立柱 + 侧门缝
+    for (const dz of [-1.7, 1.7]) {
+      part('dark', 0, 0.68, dz, 2.08, 0.07, 0.86)
+      for (const dx of [-1.01, 1.01]) part('dark', dx, 0.46, dz, 0.045, 0.38, 0.8)
+    }
+    for (const dx of [-1.012, 1.012]) {
+      part(paint, dx, 1.45, -0.25, 0.035, 0.5, 0.12)
+      part(paint, dx, 1.45, 1.05, 0.035, 0.5, 0.12)
+      part('dark', dx, 1.2, 1.62, 0.025, 1.5, 0.04)
+    }
+    // 车顶通风箱 + 顶雪
+    part('steel', 0, 2.02, -0.9, 0.74, 0.16, 0.86)
+    part('dark', 0, 2.02, -0.46, 0.6, 0.1, 0.03)
+    part('snow', 0, 2.13, -0.9, 0.7, 0.07, 0.8)
     if (v.collide) COLLIDERS.push({ id: 'v-van-' + z.toFixed(0), lx: x, lz: z, hw: 1.05, hd: 2.65, rot: yaw })
   } else {
     part(paint, 0, 1.55, 0, 2.35, 2.55, 8.4)
@@ -278,6 +442,33 @@ function addVehicle(v: VehicleDef) {
     part('glass', 0, 1.9, -4.22, 2.15, 0.8, 0.05)
     for (const dx of [-1.12, 1.12]) for (const dz of [-2.6, 2.6]) part('dark', dx, 0.38, dz, 0.28, 0.72, 0.78)
     part('snow', 0, 2.95, 0, 2.25, 0.2, 7.9)
+    // 阶段 H：保险杠 + 车灯 + 牌照 + 线路发光条
+    part('dark', 0, 0.5, 4.28, 2.38, 0.3, 0.18)
+    part('dark', 0, 0.5, -4.28, 2.38, 0.3, 0.18)
+    for (const dx of [-0.78, 0.78]) {
+      part('glowWarm', dx, 0.84, 4.225, 0.36, 0.16, 0.05)
+      part('glowRed', dx, 1.02, -4.225, 0.2, 0.34, 0.05)
+    }
+    part('white', 0, 0.52, 4.37, 0.5, 0.15, 0.03)
+    part('white', 0, 0.58, -4.37, 0.5, 0.15, 0.03)
+    // 线路牌：前额暖光窄条 + 右侧冷光侧牌
+    part('glowWarm', 0, 2.68, 4.215, 1.35, 0.15, 0.04)
+    part('glowCyan', 1.19, 2.56, 2.55, 0.04, 0.17, 0.72)
+    // 侧后视镜（暗壳）
+    for (const dx of [-1.29, 1.29]) part('dark', dx, 1.98, 3.92, 0.2, 0.32, 0.1)
+    // 轮拱 + 侧窗立柱 + 车门缝
+    for (const dz of [-2.6, 2.6]) {
+      part('dark', 0, 0.82, dz, 2.42, 0.08, 1.0)
+      for (const dx of [-1.185, 1.185]) part('dark', dx, 0.5, dz, 0.05, 0.44, 0.95)
+    }
+    for (const dx of [-1.188, 1.188]) {
+      for (const dz of [-2.4, -0.8, 0.8, 2.4]) part(paint, dx, 1.95, dz, 0.035, 0.74, 0.12)
+      for (const dz of [-1.8, -0.2, 1.4]) part('dark', dx, 1.25, dz, 0.025, 2.0, 0.05)
+    }
+    // 车顶通风箱 + 顶雪
+    part('steel', 0, 3.14, -1.2, 1.1, 0.18, 1.5)
+    part('dark', 0, 3.14, -0.44, 0.9, 0.12, 0.03)
+    part('snow', 0, 3.28, -1.2, 1.06, 0.08, 1.42)
     if (v.collide) COLLIDERS.push({ id: 'v-bus-' + z.toFixed(0), lx: x, lz: z, hw: 1.25, hd: 4.3, rot: yaw })
   }
 }
@@ -358,10 +549,91 @@ function addViaduct() {
   }
 }
 
+/** 阶段 H：公交站 / 交通信号灯杆 / 路名牌 / 配电箱 / 消防栓 / 垃圾桶 / 雪压货箱（全部在 ±3.0 以外人行道，不挡主通道） */
+function addStreetProps() {
+  // 公交站（+x 侧人行道，中心 z=18.8，正对街边公交）
+  const sz = 18.8
+  put('glass', 3.82, 1.5, sz, 0.05, 1.85, 2.75)
+  put('steel', 3.82, 2.46, sz, 0.08, 0.08, 2.85)
+  put('steel', 3.82, 0.55, sz, 0.08, 0.08, 2.85)
+  put('ice', 3.8, 0.8, sz - 0.92, 0.06, 0.46, 0.78, 0, 0, 0.06)
+  for (const px of [3.18, 3.8]) for (const dz of [-1.55, 1.55]) put('steel', px, 1.32, sz + dz, 0.08, 2.58, 0.08)
+  put('steel', 3.42, 2.63, sz, 1.06, 0.07, 3.36)
+  put('snow', 3.38, 2.72, sz, 1.12, 0.16, 3.32, 0, 0, -0.06)
+  put('glowCyan', 3.04, 2.55, sz, 0.05, 0.07, 1.5)
+  for (const dz of [-0.55, 0.55]) put('dark', 3.72, 0.28, sz + 0.1 + dz, 0.3, 0.5, 0.08)
+  put('steel', 3.56, 0.55, sz + 0.1, 0.42, 0.07, 1.55)
+  put('snow', 3.55, 0.62, sz + 0.1, 0.36, 0.06, 1.4)
+  // 站牌（白底 + 红条 + 雪帽）
+  put('steel', 3.42, 1.55, 16.95, 0.09, 3.1, 0.09)
+  put('white', 3.42, 2.82, 16.95, 0.07, 0.56, 0.82)
+  put('red', 3.425, 3.02, 16.95, 0.075, 0.12, 0.7)
+  put('snow', 3.42, 3.13, 16.95, 0.12, 0.05, 0.88)
+  COLLIDERS.push({ id: 'bus-stop', lx: 3.48, lz: sz, hw: 0.4, hd: 1.8, rot: 0 })
+
+  // 两根交通信号灯杆（街尾路口两侧，灯臂朝街心，灯头朝 -z 来车方向）
+  const addSignal = (x: number, z: number, id: string) => {
+    const dir = -Math.sign(x)
+    put('concrete', x, 0.14, z, 0.36, 0.28, 0.36)
+    put('steel', x, 2.5, z, 0.13, 4.7, 0.13)
+    put('snow', x, 4.88, z, 0.2, 0.06, 0.2)
+    put('steel', x + dir * 1.05, 4.72, z, 2.1, 0.09, 0.09)
+    put('steel', x + dir * 2.08, 4.4, z, 0.07, 0.62, 0.07)
+    const hx = x + dir * 1.85
+    put('dark', hx, 4.26, z, 0.3, 0.82, 0.3)
+    put('glowRed', hx, 4.5, z - 0.17, 0.17, 0.15, 0.05)
+    put('glowWarm', hx, 4.26, z - 0.17, 0.17, 0.13, 0.05)
+    put('glowCyan', hx, 4.03, z - 0.17, 0.17, 0.13, 0.05)
+    put('snow', hx, 4.7, z, 0.34, 0.08, 0.34)
+    put('dark', x + dir * 0.26, 2.72, z, 0.2, 0.36, 0.26)
+    put('glowRed', x + dir * 0.26, 2.8, z - 0.14, 0.12, 0.1, 0.04)
+    put('snow', x + dir * 0.26, 2.94, z, 0.24, 0.05, 0.3)
+    COLLIDERS.push({ id, lx: x, lz: z, hw: 0.22, hd: 0.22, rot: 0 })
+  }
+  addSignal(3.45, 21.4, 'signal-a')
+  addSignal(-3.45, 21.4, 'signal-b')
+
+  // 路名牌（两根）
+  for (const [x, z] of [[-3.5, 4.6], [3.5, -11.2]] as const) {
+    put('steel', x, 1.42, z, 0.07, 2.84, 0.07)
+    put('white', x, 2.62, z, 0.06, 0.34, 1.3)
+    put('red', x - Math.sign(x) * 0.005, 2.62, z, 0.07, 0.1, 1.0)
+    put('snow', x, 2.83, z, 0.12, 0.05, 1.34)
+  }
+  // 配电箱（混凝土基座 + 钢箱 + 暗门缝 + 顶雪）
+  put('concrete', 3.56, 0.07, 3.2, 0.66, 0.14, 0.92)
+  put('steel', 3.56, 0.7, 3.2, 0.55, 1.12, 0.8)
+  put('dark', 3.27, 0.74, 3.2, 0.04, 0.76, 0.56)
+  put('snow', 3.56, 1.3, 3.2, 0.6, 0.08, 0.85)
+  // 消防栓
+  put('dark', -3.52, 0.05, 10.3, 0.32, 0.1, 0.32)
+  put('red', -3.52, 0.38, 10.3, 0.22, 0.56, 0.22)
+  put('red', -3.52, 0.44, 10.3, 0.5, 0.12, 0.12)
+  put('red', -3.52, 0.69, 10.3, 0.28, 0.12, 0.28)
+  put('snow', -3.52, 0.78, 10.3, 0.3, 0.06, 0.3)
+  // 垃圾桶（两只）
+  for (const [x, z] of [[3.5, -4.4], [-3.5, 6.3]] as const) {
+    put('dark', x, 0.42, z, 0.36, 0.72, 0.36)
+    put('steel', x, 0.8, z, 0.42, 0.06, 0.42)
+    put('snow', x, 0.87, z, 0.38, 0.08, 0.38)
+  }
+  // 雪压货箱（两只，叠放）
+  for (const [x, z, ry] of [[-3.5, -6.6, 0.14], [3.48, 6.6, -0.1]] as const) {
+    put('olive', x, 0.28, z, 0.62, 0.52, 0.74, 0, ry, 0)
+    put('olive', x, 0.77, z + 0.06, 0.52, 0.42, 0.6, 0, ry + 0.3, 0)
+    put('snow', x, 1.0, z + 0.06, 0.54, 0.1, 0.62, 0, ry + 0.3, 0)
+  }
+  // 街边排水篦子（阶段 I：格栅排汽源；贴地薄片，无碰撞）
+  put('steel', 2.98, 0.035, -2.2, 0.82, 0.05, 1.16)
+  put('dark', 2.98, 0.055, -2.2, 0.7, 0.03, 1.02)
+  for (const gz of [-0.35, 0, 0.35]) put('steel', 2.98, 0.075, -2.2 + gz, 0.7, 0.025, 0.06)
+}
+
 function buildDistrict() {
   addBlocks()
   for (const v of STREET_VEHICLES) addVehicle(v)
   addStreetFurniture()
+  addStreetProps()
   addViaduct()
   // 角落雪堆补充
   addDrift(-2.6, 21.2, 0.9, 0.25, 1.4, 0.3)
@@ -370,9 +642,15 @@ function buildDistrict() {
 
 buildDistrict()
 
-/* ---------------- 冰封街面立面贴图（3 套变体） ---------------- */
+/* ---------------- 冰封街面立面贴图（3 套变体 · 乘色 + 独立法线 + 粗糙度） ---------------- */
 
-function makeRuinFacadeTexture(seedIn: number, tone: number): THREE.CanvasTexture {
+type PbrTextureSet = {
+  map: THREE.CanvasTexture
+  normalMap: THREE.CanvasTexture
+  roughnessMap: THREE.CanvasTexture
+}
+
+function makeRuinFacadePbr(seedIn: number, tone: number): PbrTextureSet {
   const c = document.createElement('canvas')
   c.width = 512
   c.height = 512
@@ -493,16 +771,55 @@ function makeRuinFacadeTexture(seedIn: number, tone: number): THREE.CanvasTextur
     ctx.fill()
   }
 
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.anisotropy = 4
-  return tex
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping
+  map.anisotropy = 4
+
+  // 贴图级 PBR：从乘色画布派生高度场（雪台/亮窗台高、暗玻璃下陷、墙面中位 + 细颗粒）与粗糙度
+  const W = 512
+  const H = 512
+  const src = ctx.getImageData(0, 0, W, H).data
+  const hc = document.createElement('canvas')
+  hc.width = W
+  hc.height = H
+  const rc = document.createElement('canvas')
+  rc.width = W
+  rc.height = H
+  const hctx = hc.getContext('2d')!
+  const rctx = rc.getContext('2d')!
+  const himg = hctx.createImageData(W, H)
+  const rimg = rctx.createImageData(W, H)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4
+      const l = (0.2126 * src[i] + 0.7152 * src[i + 1] + 0.0722 * src[i + 2]) / 255
+      const micro = hash2(x >> 1, y >> 1, seedIn)
+      let hv = 0.4 + (l - 0.22) * 0.95 + (micro - 0.5) * 0.06
+      if (l < 0.17) hv = 0.24 + l * 0.6 + (micro - 0.5) * 0.04
+      hv = Math.min(0.95, Math.max(0.05, hv))
+      let rv: number
+      if (l > 0.6) rv = 0.9
+      else if (l < 0.17) rv = 0.32 + micro * 0.06
+      else rv = 0.74 + (micro - 0.5) * 0.14
+      const h8 = Math.round(hv * 255)
+      const r8 = Math.round(Math.min(1, Math.max(0.05, rv)) * 255)
+      himg.data[i] = himg.data[i + 1] = himg.data[i + 2] = h8
+      himg.data[i + 3] = 255
+      rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = r8
+      rimg.data[i + 3] = 255
+    }
+  }
+  hctx.putImageData(himg, 0, 0)
+  rctx.putImageData(rimg, 0, 0)
+  const normalMap = heightToNormalTexture(hc, 1.35, THREE.ClampToEdgeWrapping, 4)
+  const roughnessMap = grayToTexture(rc, THREE.ClampToEdgeWrapping, 4)
+  return { map, normalMap, roughnessMap }
 }
 
-/* ---------------- 冰封街面贴图（车辙 + 结冰反光 + 残存标线） ---------------- */
+/* ---------------- 冰封街面贴图（车辙 + 结冰反光 + 残存标线 · 乘色 + 独立法线 + 粗糙度） ---------------- */
 
-function makeStreetIceTexture(): THREE.CanvasTexture {
+function makeStreetIcePbr(): PbrTextureSet {
   const c = document.createElement('canvas')
   c.width = 256
   c.height = 1024
@@ -613,11 +930,372 @@ function makeStreetIceTexture(): THREE.CanvasTexture {
     ctx.fillRect(26 + r() * 204, r() * 1024, 0.8 + r() * 2.4, 0.8 + r() * 2.4)
   }
 
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.anisotropy = 4
-  return tex
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping
+  map.anisotropy = 4
+
+  // 贴图级 PBR：由路面乘色派生高度/粗糙度——路缘雪与雪泥高且粗糙、冰面与车辙亮边低粗糙、湿黑车辙/裂缝下陷
+  const W = 256
+  const H = 1024
+  const src = ctx.getImageData(0, 0, W, H).data
+  const hc = document.createElement('canvas')
+  hc.width = W
+  hc.height = H
+  const rc = document.createElement('canvas')
+  rc.width = W
+  rc.height = H
+  const hctx = hc.getContext('2d')!
+  const rctx = rc.getContext('2d')!
+  const himg = hctx.createImageData(W, H)
+  const rimg = rctx.createImageData(W, H)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4
+      const r0 = src[i] / 255
+      const g0 = src[i + 1] / 255
+      const b0 = src[i + 2] / 255
+      const l = 0.2126 * r0 + 0.7152 * g0 + 0.0722 * b0
+      const blue = b0 - r0
+      const micro = hash2(x, y, 0x51a3)
+      let hv = 0.44 + (l - 0.24) * 0.85 + (blue > 0.06 ? 0.05 : 0) + (micro - 0.5) * 0.05
+      if (l < 0.16) hv -= 0.08
+      hv = Math.min(0.95, Math.max(0.05, hv))
+      const edge = x < 40 || x > 216
+      let rv: number
+      if (blue > 0.05 && l > 0.22) rv = edge ? 0.88 : 0.3
+      else if (l < 0.22) rv = 0.46
+      else rv = 0.64 + (micro - 0.5) * 0.16
+      const h8 = Math.round(hv * 255)
+      const r8 = Math.round(Math.min(1, Math.max(0.05, rv)) * 255)
+      himg.data[i] = himg.data[i + 1] = himg.data[i + 2] = h8
+      himg.data[i + 3] = 255
+      rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = r8
+      rimg.data[i + 3] = 255
+    }
+  }
+  hctx.putImageData(himg, 0, 0)
+  rctx.putImageData(rimg, 0, 0)
+  const normalMap = heightToNormalTexture(hc, 1.15, THREE.ClampToEdgeWrapping, 4)
+  const roughnessMap = grayToTexture(rc, THREE.ClampToEdgeWrapping, 4)
+  return { map, normalMap, roughnessMap }
+}
+
+/* ---------------- 雪面霜壳 / 车漆霜污细节法线与粗糙度（可平铺，供雪堆与冻车共用） ---------------- */
+
+type DetailMaps = { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }
+
+function makeSurfaceDetailMaps(seed: number, kind: 'snow' | 'paint', repeat: number): DetailMaps {
+  const size = 256
+  const hc = document.createElement('canvas')
+  hc.width = size
+  hc.height = size
+  const rc = document.createElement('canvas')
+  rc.width = size
+  rc.height = size
+  const hctx = hc.getContext('2d')!
+  const rctx = rc.getContext('2d')!
+  const himg = hctx.createImageData(size, size)
+  const rimg = rctx.createImageData(size, size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size
+      const v = y / size
+      const i = (y * size + x) * 4
+      let hv: number
+      let rv: number
+      if (kind === 'snow') {
+        // 压雪霜壳：多频团块 + 沿风向压出的细棱（20 周期，首尾无缝）
+        const n =
+          tileValueNoise(u, v, 6, 6, seed) * 0.55 +
+          tileValueNoise(u, v, 16, 16, seed + 1) * 0.3 +
+          tileValueNoise(u, v, 44, 44, seed + 2) * 0.15
+        const ripple = 0.5 + 0.5 * Math.sin((v * 20 + n * 3.5) * Math.PI * 2)
+        hv = 0.42 + (n - 0.5) * 0.62 + (ripple - 0.5) * 0.16
+        rv = 0.85 + (n - 0.5) * 0.2 + (hash2(x, y, seed + 9) - 0.5) * 0.05
+        rv = Math.min(0.99, Math.max(0.72, rv))
+      } else {
+        // 车漆霜污：低频斑 + 纵向流痕 + 高频颗粒；高度起伏小、粗糙度在 0.5–0.94 间变化
+        const n =
+          tileValueNoise(u, v, 5, 5, seed) * 0.5 +
+          tileValueNoise(u, v, 13, 13, seed + 3) * 0.3 +
+          tileValueNoise(u, v, 36, 36, seed + 5) * 0.2
+        const grime = tileValueNoise(u, v, 9, 3, seed + 11)
+        hv = 0.52 + (n - 0.5) * 0.34 + (grime - 0.5) * 0.12
+        rv = Math.min(0.94, Math.max(0.5, 0.64 + (n - 0.5) * 0.34 + (grime - 0.5) * 0.16))
+      }
+      hv = Math.min(0.95, Math.max(0.05, hv))
+      const h8 = Math.round(hv * 255)
+      const r8 = Math.round(rv * 255)
+      himg.data[i] = himg.data[i + 1] = himg.data[i + 2] = h8
+      himg.data[i + 3] = 255
+      rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = r8
+      rimg.data[i + 3] = 255
+    }
+  }
+  hctx.putImageData(himg, 0, 0)
+  rctx.putImageData(rimg, 0, 0)
+  const normalMap = heightToNormalTexture(hc, kind === 'snow' ? 1.35 : 0.75, THREE.RepeatWrapping, 4)
+  normalMap.repeat.set(repeat, repeat)
+  const roughnessMap = grayToTexture(rc, THREE.RepeatWrapping, 4)
+  roughnessMap.repeat.set(repeat, repeat)
+  return { normalMap, roughnessMap }
+}
+
+/* ---------------- 局地冷雾与吹雪（仅本街区，不引入全局后期 pass） ---------------- */
+
+/** 柔边径向渐变贴图：冷雾片 / 雪粒共用 */
+function makeSoftSpriteTexture(core: string, mid: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64)
+  g.addColorStop(0, core)
+  g.addColorStop(0.45, mid)
+  g.addColorStop(1, 'rgba(210,228,240,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 128, 128)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+/** 沿街冷雾带：4 片大型柔边雾片随微风缓慢横移，远端更浓，给街道纵深与冷空气感 */
+const MIST_CARDS = [
+  { x: 0.2, y: 1.45, z: -12.5, sx: 10.5, sy: 3.0, o: 0.12, sway: 1.0, sp: 0.11, ph: 0.0 },
+  { x: -1.0, y: 1.35, z: 0.5, sx: 9.5, sy: 2.6, o: 0.14, sway: 0.8, sp: 0.09, ph: 1.7 },
+  { x: 0.8, y: 1.65, z: 10.5, sx: 11.5, sy: 3.2, o: 0.18, sway: 1.2, sp: 0.13, ph: 3.1 },
+  { x: 0.1, y: 1.95, z: 20.5, sx: 13.5, sy: 3.8, o: 0.25, sway: 0.9, sp: 0.08, ph: 4.4 },
+]
+
+const BLOW_COUNT = 260
+const BLOW_Z = 47
+const BLOW_HALF_Z = BLOW_Z / 2
+
+function FrozenMist() {
+  const mistTex = useMemo(() => makeSoftSpriteTexture('rgba(220,234,244,0.62)', 'rgba(196,216,232,0.28)'), [])
+  const snowTex = useMemo(() => makeSoftSpriteTexture('rgba(255,255,255,0.95)', 'rgba(228,242,252,0.5)'), [])
+  useEffect(
+    () => () => {
+      mistTex.dispose()
+      snowTex.dispose()
+    },
+    [mistTex, snowTex],
+  )
+  const spritesRef = useRef<(THREE.Sprite | null)[]>([])
+  const baseOpacity = useRef<number[]>([])
+
+  const pts = useMemo(() => {
+    const positions = new Float32Array(BLOW_COUNT * 3)
+    const seeds = new Float32Array(BLOW_COUNT)
+    let s = 0x1f3d5b7
+    const r = () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      return s / 4294967296
+    }
+    for (let i = 0; i < BLOW_COUNT; i++) {
+      positions[i * 3] = (r() - 0.5) * 8.0
+      positions[i * 3 + 1] = 0.12 + r() * 5.2
+      positions[i * 3 + 2] = (r() - 0.5) * BLOW_Z
+      seeds[i] = 0.6 + r() * 0.9
+    }
+    return { positions, seeds }
+  }, [])
+  const ptsRef = useRef<THREE.Points>(null)
+
+  useFrame((state, dt) => {
+    const t = state.clock.elapsedTime
+    const d = Math.min(dt, 0.05)
+    // 雾片缓慢漂移 + 呼吸式透明度
+    for (let i = 0; i < MIST_CARDS.length; i++) {
+      const sp = spritesRef.current[i]
+      if (!sp) continue
+      const cfg = MIST_CARDS[i]
+      sp.position.x = cfg.x + Math.sin(t * cfg.sp + cfg.ph) * cfg.sway
+      const mat = sp.material as THREE.SpriteMaterial
+      mat.opacity = (baseOpacity.current[i] ?? cfg.o) * (0.86 + 0.14 * Math.sin(t * 0.23 + cfg.ph * 1.3))
+      mat.rotation = Math.sin(t * 0.05 + cfg.ph) * 0.12
+    }
+    // 贴地吹雪：沿街朝街口方向斜向飘落并回绕
+    const p = ptsRef.current
+    if (!p) return
+    const arr = (p.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array
+    for (let i = 0; i < BLOW_COUNT; i++) {
+      const sd = pts.seeds[i]
+      let x = arr[i * 3] + Math.sin(t * 0.9 + i * 0.37) * 0.35 * d
+      let y = arr[i * 3 + 1] - (0.28 + sd * 0.42) * d
+      let z = arr[i * 3 + 2] - (1.1 + sd * 1.9) * d
+      if (y < 0.06) y += 5.25
+      if (z < -BLOW_HALF_Z) z += BLOW_Z
+      if (x > 4.1) x -= 8.2
+      else if (x < -4.1) x += 8.2
+      arr[i * 3] = x
+      arr[i * 3 + 1] = y
+      arr[i * 3 + 2] = z
+    }
+    ;(p.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+  })
+
+  return (
+    <group name="frozen-street-mist">
+      {MIST_CARDS.map((cfg, i) => (
+        <sprite
+          key={i}
+          ref={(el) => {
+            spritesRef.current[i] = el
+            if (el) baseOpacity.current[i] = cfg.o
+          }}
+          position={[cfg.x, cfg.y, cfg.z]}
+          scale={[cfg.sx, cfg.sy, 1]}
+          renderOrder={2}
+          raycast={() => null}
+        >
+          <spriteMaterial map={mistTex} transparent opacity={cfg.o} depthWrite={false} color="#b6cfdf" />
+        </sprite>
+      ))}
+      <points ref={ptsRef} frustumCulled={false} raycast={() => null} renderOrder={3}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[pts.positions, 3]} />
+        </bufferGeometry>
+        <pointsMaterial
+          map={snowTex}
+          color="#e6f1fa"
+          size={0.085}
+          sizeAttenuation
+          transparent
+          opacity={0.68}
+          depthWrite={false}
+        />
+      </points>
+    </group>
+  )
+}
+
+/* ---------------- 阶段 I：街灯呼吸 + 屋顶通风管/街边篦子排汽（仅本街区，不引入全局 post pass） ---------------- */
+
+type StreetLightCfg = { pos: [number, number, number]; intensity: number; distance: number; color: string; ph: number; sp: number }
+const STREET_LIGHTS: StreetLightCfg[] = [
+  { pos: [-3.0, 4.7, 1.2], intensity: 58, distance: 18, color: '#ffd9a0', ph: 0.0, sp: 0.72 },
+  { pos: [3.0, 4.7, -8.2], intensity: 58, distance: 18, color: '#ffd9a0', ph: 2.1, sp: 0.64 },
+  { pos: [0, 6.5, -14.5], intensity: 34, distance: 26, color: '#9cc0dd', ph: 4.3, sp: 0.5 },
+]
+
+/** 3 盏局地补光：≈±6% 慢呼吸 + 偶发短促压暗（确定性 sin 函数，不累积随机、不造成明暗跳变） */
+function StreetLights() {
+  const refs = useRef<(THREE.PointLight | null)[]>([])
+  useFrame((state) => {
+    const t = state.clock.elapsedTime
+    for (let i = 0; i < STREET_LIGHTS.length; i++) {
+      const l = refs.current[i]
+      if (!l) continue
+      const c = STREET_LIGHTS[i]
+      const breathe = Math.sin(t * c.sp + c.ph) * 0.05 + Math.sin(t * c.sp * 2.3 + c.ph * 1.7) * 0.014
+      const dip = Math.pow(Math.max(0, Math.sin(t * 0.21 + c.ph * 0.7)), 28) * 0.09
+      l.intensity = c.intensity * (1 + breathe - dip)
+    }
+  })
+  return (
+    <group name="frozen-street-lights">
+      {STREET_LIGHTS.map((c, i) => (
+        <pointLight
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+          position={c.pos}
+          intensity={c.intensity}
+          distance={c.distance}
+          decay={2}
+          color={c.color}
+        />
+      ))}
+    </group>
+  )
+}
+
+type SteamSource = { x: number; y: number; z: number; n: number; rise: number; spread: number; color: string; baseOpacity: number }
+/** 3 处排汽源：R3 屋顶通风管、L2 屋顶通风管、街边排水篦子（坐标与阶段 H 的通风管/篦子几何对齐） */
+const STEAM_SOURCES: SteamSource[] = [
+  { x: 6.6, y: 10.56, z: 8.38, n: 8, rise: 3.4, spread: 0.95, color: '#dfe9f2', baseOpacity: 0.3 },
+  { x: -8.55, y: 14.86, z: -6.13, n: 8, rise: 4.0, spread: 1.15, color: '#dfe9f2', baseOpacity: 0.3 },
+  { x: 2.98, y: 0.16, z: -2.2, n: 8, rise: 2.3, spread: 0.55, color: '#e6eef5', baseOpacity: 0.24 },
+]
+
+type SteamParticle = { src: SteamSource; phase: number; rate: number; sway: number; lean: number; size: number }
+/** 24 个粒子（3×8）固定配置：全部预计算，useFrame 内不分配新对象 */
+const STEAM_PARTICLES: SteamParticle[] = STEAM_SOURCES.flatMap((src, si) =>
+  Array.from({ length: src.n }, (_, i) => ({
+    src,
+    phase: (i / src.n + hash01(si + 1, i + 3, 7) * 0.1) % 1,
+    rate: 0.115 + hash01(si + 5, i + 1, 2) * 0.045,
+    sway: 0.1 + hash01(i + 2, si + 2, 9) * 0.2,
+    lean: 0.25 + hash01(si + 3, i + 4, 11) * 0.3,
+    size: 0.5 + hash01(i + 7, si + 1, 4) * 0.25,
+  })),
+)
+
+/** 排汽白雾：24 个柔边 sprite 沿 +Y 上升 2.3–4m、略被风吹斜（-z 方向）、渐大渐隐后回绕 */
+function FrozenSteam() {
+  const steamTex = useMemo(() => makeSoftSpriteTexture('rgba(242,247,252,0.82)', 'rgba(216,229,240,0.36)'), [])
+  const mats = useMemo(
+    () =>
+      STEAM_PARTICLES.map(
+        (p) =>
+          new THREE.SpriteMaterial({
+            map: steamTex,
+            color: p.src.color,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+          }),
+      ),
+    [steamTex],
+  )
+  useEffect(
+    () => () => {
+      mats.forEach((m) => m.dispose())
+      steamTex.dispose()
+    },
+    [mats, steamTex],
+  )
+  const refs = useRef<(THREE.Sprite | null)[]>([])
+  useFrame((state) => {
+    const t = state.clock.elapsedTime
+    for (let i = 0; i < STEAM_PARTICLES.length; i++) {
+      const sp = refs.current[i]
+      if (!sp) continue
+      const p = STEAM_PARTICLES[i]
+      const life = (t * p.rate + p.phase) % 1
+      const y = p.src.y + life * p.src.rise
+      const x = p.src.x + Math.sin(t * 0.7 + i * 1.7) * p.sway * life * 0.6 + life * p.lean * 0.35
+      const z = p.src.z - life * p.lean * 0.5
+      sp.position.set(x, y, z)
+      const sc = p.size * (0.55 + life * 1.9)
+      sp.scale.set(sc, sc * 1.12, 1)
+      const mat = sp.material as THREE.SpriteMaterial
+      const fadeIn = Math.min(1, life / 0.16)
+      const fadeOut = 1 - Math.max(0, (life - 0.42) / 0.58)
+      mat.opacity = p.src.baseOpacity * fadeIn * Math.max(0, fadeOut) * (1 - 0.25 * life)
+      mat.rotation = Math.sin(t * 0.35 + i) * 0.35
+    }
+  })
+  return (
+    <group name="frozen-street-steam">
+      {STEAM_PARTICLES.map((p, i) => (
+        <sprite
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+          position={[p.src.x, p.src.y, p.src.z]}
+          scale={[p.size, p.size * 1.12, 1]}
+          material={mats[i]}
+          renderOrder={2}
+          raycast={() => null}
+        />
+      ))}
+    </group>
+  )
 }
 
 /* ---------------- 组件 ---------------- */
@@ -629,46 +1307,85 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
     return out
   }, [])
 
-  const mats = useMemo(
+  const detail = useMemo(
     () => ({
-      facadeA: (() => {
-        const tex = makeRuinFacadeTexture(0x41a7, 0)
-        return new THREE.MeshStandardMaterial({ map: tex, emissive: '#6e8492', emissiveMap: tex, emissiveIntensity: 0.42, roughness: 0.78, metalness: 0.18 })
-      })(),
-      facadeB: (() => {
-        const tex = makeRuinFacadeTexture(0x87c3, 1)
-        return new THREE.MeshStandardMaterial({ map: tex, emissive: '#6e8492', emissiveMap: tex, emissiveIntensity: 0.42, roughness: 0.7, metalness: 0.26 })
-      })(),
-      facadeC: (() => {
-        const tex = makeRuinFacadeTexture(0xc35f, 2)
-        return new THREE.MeshStandardMaterial({ map: tex, emissive: '#6e8492', emissiveMap: tex, emissiveIntensity: 0.42, roughness: 0.84, metalness: 0.12 })
-      })(),
-      snow: new THREE.MeshStandardMaterial({ color: '#cfdde9', roughness: 0.94, metalness: 0.02 }),
+      snow: makeSurfaceDetailMaps(0x2f6a1, 'snow', 3),
+      paint: makeSurfaceDetailMaps(0x71c93, 'paint', 2),
+    }),
+    [],
+  )
+
+  const mats = useMemo(() => {
+    const facadeMat = (seed: number, tone: number, metalness: number) => {
+      const set = makeRuinFacadePbr(seed, tone)
+      return new THREE.MeshStandardMaterial({
+        map: set.map,
+        emissive: '#6e8492',
+        emissiveMap: set.map,
+        emissiveIntensity: 0.42,
+        normalMap: set.normalMap,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughnessMap: set.roughnessMap,
+        roughness: 1.0,
+        metalness,
+      })
+    }
+    const streetSet = makeStreetIcePbr()
+    const paintDetail = (color: string, metalness: number) =>
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: 1.0,
+        metalness,
+        normalMap: detail.paint.normalMap,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughnessMap: detail.paint.roughnessMap,
+      })
+    return {
+      facadeA: facadeMat(0x41a7, 0, 0.18),
+      facadeB: facadeMat(0x87c3, 1, 0.26),
+      facadeC: facadeMat(0xc35f, 2, 0.12),
+      snow: new THREE.MeshStandardMaterial({
+        color: '#cfdde9',
+        roughness: 1.0,
+        metalness: 0.02,
+        normalMap: detail.snow.normalMap,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        roughnessMap: detail.snow.roughnessMap,
+      }),
       ice: new THREE.MeshStandardMaterial({ color: '#bfe4f6', roughness: 0.22, metalness: 0.06, transparent: true, opacity: 0.82 }),
-      white: new THREE.MeshStandardMaterial({ color: '#b9c4c8', roughness: 0.66, metalness: 0.24 }),
-      red: new THREE.MeshStandardMaterial({ color: '#8c3a30', roughness: 0.68, metalness: 0.22 }),
-      olive: new THREE.MeshStandardMaterial({ color: '#4d584a', roughness: 0.74, metalness: 0.18 }),
+      white: paintDetail('#b9c4c8', 0.24),
+      red: paintDetail('#8c3a30', 0.22),
+      olive: paintDetail('#4d584a', 0.18),
       street: new THREE.MeshStandardMaterial({
-        map: makeStreetIceTexture(),
-        roughness: 0.6,
+        map: streetSet.map,
+        normalMap: streetSet.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: streetSet.roughnessMap,
+        roughness: 1.0,
         metalness: 0.08,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
       }),
-    }),
-    [],
-  )
+    }
+  }, [detail])
 
   useEffect(
     () => () => {
       Object.values(geos).forEach((g) => g.dispose())
       Object.values(mats).forEach((m) => {
         m.map?.dispose()
+        m.normalMap?.dispose()
+        m.roughnessMap?.dispose()
+        m.bumpMap?.dispose()
         m.dispose()
       })
+      Object.values(detail).forEach((d) => {
+        d.normalMap.dispose()
+        d.roughnessMap.dispose()
+      })
     },
-    [geos, mats],
+    [geos, mats, detail],
   )
 
   useLayoutEffect(() => {
@@ -745,10 +1462,12 @@ export default function FrozenDistrict({ origin = [0, 0, 0] }: { origin?: [numbe
       >
         <sphereGeometry args={[1, 10, 7]} />
       </instancedMesh>
-      {/* 街灯局部暖光 + 街心冷色补光：只作用于近处 */}
-      <pointLight position={[-3.0, 4.7, 1.2]} intensity={58} distance={18} decay={2} color="#ffd9a0" />
-      <pointLight position={[3.0, 4.7, -8.2]} intensity={58} distance={18} decay={2} color="#ffd9a0" />
-      <pointLight position={[0, 6.5, -14.5]} intensity={34} distance={26} decay={2} color="#9cc0dd" />
+      {/* 街灯局部暖光 + 街心冷色补光：只作用于近处（阶段 I：强度慢呼吸 + 偶发短促压暗） */}
+      <StreetLights />
+      {/* 局地冷雾带 + 贴地吹雪：只挂在本街区组内，等价于街道级体积雾，不动全局 PostFX */}
+      <FrozenMist />
+      {/* 屋顶通风管 + 街边篦子排汽白雾（24 个柔边 sprite） */}
+      <FrozenSteam />
     </group>
   )
 }

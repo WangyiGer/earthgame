@@ -6,6 +6,7 @@
 
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { grayToTexture, heightToNormalTexture, tileValueNoise } from './pbrTextures'
 
 export const ALLOY = '#3a4550'
 
@@ -129,6 +130,64 @@ function getApronTex(): THREE.CanvasTexture {
   apronTex.wrapS = apronTex.wrapT = THREE.RepeatWrapping
   apronTex.colorSpace = THREE.SRGBColorSpace
   return apronTex
+}
+
+let apronPbr: { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } | null = null
+
+export /**
+ * 港区混凝土铺装 PBR 贴图组（512² 独立法线 + 粗糙度，复用 getApronTex 画布派生）：
+ *   · 高度：板缝/暗污渍下沉、锚栓与浅擦痕略抬、混凝土表面高频浆面起伏；
+ *   · 粗糙度：常态混凝土 0.86±0.06，低频 value-noise 生成的薄霜/结冰斑块降到 0.46，
+ *     暗油渍/水渍压到 0.50，让大片地坪在斜光与太阳高光下出现干湿/霜冻反光差。
+ * 贴图随地面 mesh 平铺，repeat 由调用方按 24m 板块口径同步为 map.repeat。
+ */
+function getApronPbrMaps(): { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+  if (apronPbr) return apronPbr
+  const src = getApronTex().image as HTMLCanvasElement
+  const W = 512
+  const H = 512
+  const data = src.getContext('2d')!.getImageData(0, 0, W, H).data
+  const hc = document.createElement('canvas')
+  hc.width = W
+  hc.height = H
+  const rc = document.createElement('canvas')
+  rc.width = W
+  rc.height = H
+  const hctx = hc.getContext('2d')!
+  const rctx = rc.getContext('2d')!
+  const himg = hctx.createImageData(W, H)
+  const rimg = rctx.createImageData(W, H)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const u = x / W
+      const v = y / H
+      const i = (y * W + x) * 4
+      const l = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255
+      const micro = tileValueNoise(u, v, 48, 48, 0x2a71)
+      const macro = tileValueNoise(u, v, 4, 4, 0x9f13)
+      let hv = 0.48 + (l - 0.245) * 1.1 + (micro - 0.5) * 0.08
+      if (l < 0.18) hv -= 0.12
+      hv = Math.min(0.95, Math.max(0.05, hv))
+      const ft = Math.min(1, Math.max(0, (macro - 0.56) / 0.2))
+      const frost = ft * ft * (3 - 2 * ft)
+      let rv = (0.86 + (micro - 0.5) * 0.12) * (1 - frost) + 0.46 * frost
+      if (l < 0.17) rv = Math.min(rv, 0.5)
+      rv = Math.min(0.98, Math.max(0.32, rv))
+      const h8 = Math.round(hv * 255)
+      const r8 = Math.round(rv * 255)
+      himg.data[i] = himg.data[i + 1] = himg.data[i + 2] = h8
+      himg.data[i + 3] = 255
+      rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = r8
+      rimg.data[i + 3] = 255
+    }
+  }
+  hctx.putImageData(himg, 0, 0)
+  rctx.putImageData(rimg, 0, 0)
+  apronPbr = {
+    normalMap: heightToNormalTexture(hc, 1.2, THREE.RepeatWrapping, 4),
+    roughnessMap: grayToTexture(rc, THREE.RepeatWrapping, 4),
+  }
+  return apronPbr
 }
 
 let hazardTex: THREE.CanvasTexture | null = null

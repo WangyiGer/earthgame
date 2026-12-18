@@ -6,6 +6,7 @@
 
 import * as THREE from 'three'
 import { walkGroundLuna } from './terrainMath'
+import { grayToTexture, hash2, heightToNormalTexture, tileValueNoise } from './pbrTextures'
 
 export /**
  * C5 电影灰调（参考图 08/09 是近乎黑白灰的月面）。
@@ -240,6 +241,60 @@ export const applyIndustrialSmelterDetail = (root: THREE.Object3D): void => {
  * 通过 uniform 传入 groundY / dustTop（不写死 shader 常量），同 program 可被不同落点复用；
  * 材质先按模型 clone 再改，避免共享 GLB 材质的多个实例互相覆盖落点。窗带/信标/全息/透明不碰。
  */
+type LunarDetailMaps = { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }
+
+/**
+ * 月面舱体微观 PBR 贴图组（256² 可平铺，repeat 2）
+ * --------------------------------------------------
+ * 阶段 D 的世界空间 shader 负责板缝/渗锈/掉漆/月尘等宏观做旧；这里补“贴图级”微表面：
+ *   · 高度：多频月尘壳起伏 + 稀疏微陨尘坑（hash>0.93 凹陷）/ 亮斑凸粒（hash<0.06）；
+ *   · 法线：heightToNormalTexture 生成独立切线空间法线（Sobel）；
+ *   · 粗糙度：均值约 0.94、范围 0.84–1.0，压光尘膜处略低、坑点更糙。
+ * 只给克隆材质补空位（不覆盖 GLB 自带 normalMap / roughnessMap），共享同一组纹理不复制。
+ */
+function makeLunarDetailMaps(): LunarDetailMaps {
+  const size = 256
+  const hc = document.createElement('canvas')
+  hc.width = hc.height = size
+  const rc = document.createElement('canvas')
+  rc.width = rc.height = size
+  const hctx = hc.getContext('2d')!
+  const rctx = rc.getContext('2d')!
+  const himg = hctx.createImageData(size, size)
+  const rimg = rctx.createImageData(size, size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size
+      const v = y / size
+      const i = (y * size + x) * 4
+      const n =
+        tileValueNoise(u, v, 5, 5, 0x3a17) * 0.45 +
+        tileValueNoise(u, v, 14, 14, 0x3a18) * 0.33 +
+        tileValueNoise(u, v, 42, 42, 0x3a19) * 0.22
+      const pit = hash2(x, y, 0x5c2b)
+      let hv = 0.52 + (n - 0.5) * 0.4 - (pit > 0.93 ? 0.16 : 0) + (pit < 0.06 ? 0.07 : 0)
+      hv = Math.min(0.95, Math.max(0.05, hv))
+      let rv = 0.94 + (n - 0.5) * 0.12 + (pit > 0.93 ? 0.06 : 0)
+      rv = Math.min(1, Math.max(0.84, rv))
+      const h8 = Math.round(hv * 255)
+      const r8 = Math.round(rv * 255)
+      himg.data[i] = himg.data[i + 1] = himg.data[i + 2] = h8
+      himg.data[i + 3] = 255
+      rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = r8
+      rimg.data[i + 3] = 255
+    }
+  }
+  hctx.putImageData(himg, 0, 0)
+  rctx.putImageData(rimg, 0, 0)
+  const normalMap = heightToNormalTexture(hc, 0.95, THREE.RepeatWrapping, 4)
+  normalMap.repeat.set(2, 2)
+  const roughnessMap = grayToTexture(rc, THREE.RepeatWrapping, 4)
+  roughnessMap.repeat.set(2, 2)
+  return { normalMap, roughnessMap }
+}
+
+const lunarDetailMaps = typeof document !== 'undefined' ? makeLunarDetailMaps() : null
+
 export const applyLunarRegolithDust = (root: THREE.Object3D, groundY: number, dustTop: number): void => {
   const cloned = new Map<THREE.Material, THREE.Material>()
   const skip = /WindowBands|WarmGlow|Beacon|Holo|Glow|Light|Lamp|Glass|Window/i
@@ -259,8 +314,21 @@ export const applyLunarRegolithDust = (root: THREE.Object3D, groundY: number, du
         c = sm.clone()
         c.userData = { ...c.userData, __lunaDust: true }
         cloned.set(mat, c)
+        // 微观贴图层：只补空位，不覆盖 GLB 自带法线/粗糙度贴图；roughness 先除以均值 0.94 保持原反光基调
+        if (lunarDetailMaps) {
+          if (!c.normalMap) {
+            c.normalMap = lunarDetailMaps.normalMap
+            c.normalScale = new THREE.Vector2(0.5, 0.5)
+          }
+          if (!c.roughnessMap) {
+            c.roughnessMap = lunarDetailMaps.roughnessMap
+            c.roughness = Math.min(1, c.roughness / 0.94)
+          }
+          c.needsUpdate = true
+        }
         const prevCompile = c.onBeforeCompile
-        c.onBeforeCompile = (shader, renderer) => {
+          const prevCacheKey = c.customProgramCacheKey?.bind(c)
+          c.onBeforeCompile = (shader, renderer) => {
           prevCompile(shader, renderer)
           shader.uniforms.uLunaGround = { value: groundY }
           shader.uniforms.uLunaDustTop = { value: dustTop }
@@ -286,6 +354,9 @@ float lunaNoise(vec2 p) {
             .replace(
               '#include <color_fragment>',
               `#include <color_fragment>
+float lunaSeam = 0.0;
+float lunaStreak = 0.0;
+float lunaChip = 0.0;
 {
   vec3 lw = vLunaDustWorld;
   float lh = max(lw.y - uLunaGround, 0.0);
@@ -300,9 +371,42 @@ float lunaNoise(vec2 p) {
   dust = clamp(dust, 0.0, 0.92);
   vec3 dustCol = mix(vec3(0.27, 0.26, 0.24), vec3(0.44, 0.42, 0.385), clamp(lw1 * 0.65 + lband * 0.35, 0.0, 1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, dustCol, dust * 0.8);
+
+  // 世界空间结构板缝：2.4m 横缝 + 3.1m 竖缝，局部被噪声打断，避免整舱均匀网格感
+  float ls = lw.x * 0.82 + lw.z * 0.57;
+  float lseamMask = smoothstep(0.26, 0.62, lunaNoise(vec2(ls * 0.55, lh * 0.42 + 3.7)));
+  float lseamY = smoothstep(0.458, 0.5, abs(fract(lh / 2.4 + 0.5) - 0.5));
+  float lseamV = smoothstep(0.464, 0.5, abs(fract(ls / 3.1) - 0.5));
+  lunaSeam = max(lseamY, lseamV) * (0.5 + 0.5 * lseamMask);
+  diffuseColor.rgb *= 1.0 - lunaSeam * 0.34;
+
+  // 沿缝渗锈流痕：每条横缝下方随机列向下流 0.2–1.1m
+  float lcellY = floor(lh / 2.4);
+  float lb = max(fract(lh / 2.4) - 0.5, 0.0) * 2.4;
+  float lcell = floor(ls * 1.45);
+  float lrnd = lunaHash(vec2(lcell, lcellY));
+  float lstripe = lunaNoise(vec2(ls * 10.5, lb * 0.85 + lrnd * 6.0));
+  lunaStreak = clamp(step(0.58, lrnd) * smoothstep(0.52, 0.8, lstripe) * exp(-lb * 1.15) * (1.0 - smoothstep(0.9, 1.2, lb)), 0.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.36, 0.27), lunaStreak * 0.62);
+
+  // 成簇掉漆：噪声团块露出深色底漆，边缘留一圈浅色旧漆唇边
+  float lchipA = lunaNoise(vec2(ls * 1.9 + 11.0, lh * 1.7));
+  float lchipB = lunaNoise(vec2(ls * 7.5, lh * 6.8 + 2.4));
+  float lchipF = lchipA * 0.68 + lchipB * 0.32;
+  float lchipCore = smoothstep(0.665, 0.705, lchipF);
+  float lchipRim = smoothstep(0.635, 0.665, lchipF) - lchipCore;
+  lunaChip = lchipCore;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.23, 0.20), lchipCore * 0.72);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.7, 0.66), lchipRim * 0.22);
 }`,
             )
+            .replace(
+              '#include <roughnessmap_fragment>',
+              `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor + lunaSeam * 0.12 - lunaStreak * 0.16 + lunaChip * 0.1, 0.06, 1.0);`,
+            )
         }
+        c.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() : ''}:luna-dust-weather-v3`
       }
       return c
     })

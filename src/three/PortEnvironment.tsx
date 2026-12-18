@@ -501,6 +501,124 @@ const CITY_RIBS = (() => {
  * 若干倾斜半埋的残楼与雪丘。摆在朝向太阳的冷橙地平线方位（a≈-2.34 rad），
  * 逆光下暗色剪影 + 程序化幕墙（窗格/冰霜流痕）+ 积雪帽；全部 raycast 关闭，吃场景雾自然退远。
  */
+/* ---------------- 阶段 I：冰封城市远景信标（6 处地标顶部，缓慢呼吸 + 偶发短闪） ---------------- */
+
+function makeBeaconTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  g.addColorStop(0, 'rgba(255,255,255,1)')
+  g.addColorStop(0.22, 'rgba(255,255,255,0.96)')
+  g.addColorStop(0.5, 'rgba(255,255,255,0.42)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 64, 64)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.generateMipmaps = false
+  return t
+}
+
+type BeaconItem = { p: [number, number, number]; color: string; size: number; opacity: number; speed: number; phase: number }
+
+// 残楼为带倾角的盒体，信标放在倾斜后最高角（不为 0.85h 的雪帽位置，那会被楼体斜角遮挡）
+const RESIDUAL_BEACON = [
+  { a: -2.34, r: 384, x: -12.2, y: 44.6 },
+  { a: -2.72, r: 360, x: 11.05, y: 36.8 },
+  { a: -1.86, r: 378, x: -12.0, y: 50.1 },
+]
+
+/** 远景城市信标：上海中心桅杆顶 / 东方明珠天线顶 / 央视桅杆顶 / 三座残楼断顶（其中残楼 2 为冷白，其余暖红） */
+function FrozenCityBeacons() {
+  const tex = useMemo(() => makeBeaconTexture(), [])
+  const items = useMemo(() => {
+    const out: BeaconItem[] = []
+    const add = (
+      a: number,
+      r: number,
+      lx: number,
+      ly: number,
+      lz: number,
+      yaw: number,
+      color: string,
+      size: number,
+      opacity: number,
+      speed: number,
+      phase: number,
+    ) => {
+      const c = Math.cos(yaw)
+      const s = Math.sin(yaw)
+      out.push({ p: [Math.cos(a) * r + lx * c + lz * s, ly, Math.sin(a) * r - lx * s + lz * c], color, size, opacity, speed, phase })
+    }
+    // 与 FrozenCity 内地标组（position polarXZ(a,r) + rotation [0,-a,0]）的局部坐标对齐；360m 外 5–6.5m 光晕≈18–22px
+    add(-2.58, 372, 4.9, 98.8, 1.9, 2.58, '#ff4a2c', 6.4, 0.9, 0.55, 0.0) // 上海中心桅杆
+    add(-2.2, 386, 0, 86.4, 0, 2.2, '#ff4a2c', 6.0, 0.86, 0.48, 1.9) // 东方明珠天线
+    add(-2.02, 362, 7.5, 65.4, 0, 2.02, '#ff5a34', 5.6, 0.84, 0.6, 3.4) // 央视桅杆
+    RESIDUAL_BEACON.forEach((b, i) => {
+      const cool = i === 1
+      add(b.a, b.r, b.x, b.y, 0, 0.35 - b.a, cool ? '#cfe4f4' : '#ff4a2c', cool ? 5.4 : 5.6, cool ? 0.82 : 0.84, 0.42 + i * 0.09, 0.7 + i * 1.3)
+    })
+    return out
+  }, [])
+  const mats = useMemo(
+    () =>
+      items.map(
+        (it) =>
+          new THREE.SpriteMaterial({
+            map: tex ?? undefined,
+            color: it.color,
+            transparent: true,
+            opacity: it.opacity,
+            depthWrite: false,
+            fog: false,
+          }),
+      ),
+    [items, tex],
+  )
+  useEffect(
+    () => () => {
+      mats.forEach((m) => m.dispose())
+      tex?.dispose()
+    },
+    [mats, tex],
+  )
+  const refs = useRef<(THREE.Sprite | null)[]>([])
+  useFrame((state) => {
+    const t = state.clock.elapsedTime
+    for (let i = 0; i < items.length; i++) {
+      const sp = refs.current[i]
+      if (!sp) continue
+      const it = items[i]
+      const mat = sp.material as THREE.SpriteMaterial
+      const slow = 0.5 + 0.5 * Math.sin(t * it.speed + it.phase)
+      const flash = Math.pow(Math.max(0, Math.sin(t * it.speed * 0.65 + it.phase * 2.3)), 14)
+      mat.opacity = Math.min(1, it.opacity * (0.45 + 0.4 * slow + 0.35 * flash))
+      const sc = it.size * (0.9 + 0.12 * flash + 0.05 * slow)
+      sp.scale.set(sc, sc, 1)
+    }
+  })
+  return (
+    <group name="frozen-city-beacons">
+      {items.map((it, i) => (
+        <sprite
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+          position={it.p}
+          scale={[it.size, it.size, 1]}
+          material={mats[i]}
+          renderOrder={1}
+          raycast={() => null}
+        />
+      ))}
+    </group>
+  )
+}
+
 function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
   // 四套幕墙材质：玻璃塔 / 钢构塔与立柱 / 球体环带 / 低层裙楼与残楼
   const mats = useMemo(
@@ -773,6 +891,8 @@ function FrozenCity({ snowMat }: { snowMat: THREE.Material }) {
           </mesh>
         )
       })}
+      {/* 阶段 I：远景地标顶部信标光点（6 个，呼吸 + 偶发短闪，不吃场景雾，不改轮廓遮挡） */}
+      <FrozenCityBeacons />
     </group>
   )
 }

@@ -1,81 +1,156 @@
 {
-  "version": 1,
-  "algorithm": "dhash64",
+  "version": 2,
+  "algorithm": "dhash64+lumaStats",
   "presets": {
     "earth-day": {
       "dhash": "d0f0707260703210",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 20.66,
+        "contrast": 32.72,
+        "saturation": 89.94
+      }
     },
     "earth-hud": {
       "dhash": "42e0f0f0f0303270",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 24.32,
+        "contrast": 35.35,
+        "saturation": 83.24
+      }
     },
     "earth-night": {
       "dhash": "4852607069683010",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 12.68,
+        "contrast": 12.96,
+        "saturation": 90.45
+      }
     },
     "elevator-a": {
       "dhash": "bb3a3c6ddc4ae8f1",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 27.41,
+        "contrast": 32.4,
+        "saturation": 75.28
+      }
     },
     "elevator-b": {
       "dhash": "e4425a4b4bcae0f1",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 44.68,
+        "contrast": 45.19,
+        "saturation": 60.79
+      }
     },
     "elevator-base": {
       "dhash": "387878b8cccccce8",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 106.92,
+        "contrast": 65.6,
+        "saturation": 20.51
+      }
     },
     "frozen-city": {
-      "dhash": "70706a484870e3cd",
+      "dhash": "70706a486070f2c9",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 105.23,
+        "contrast": 44.78,
+        "saturation": 18.19
+      }
     },
     "frozen-street": {
-      "dhash": "6debe8f0c4ca0331",
+      "dhash": "6debe8f0e0ca2331",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 63.09,
+        "contrast": 46.12,
+        "saturation": 30.28
+      }
     },
     "ignition-a": {
       "dhash": "7070f0f0f0f0f0f2",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 33.39,
+        "contrast": 38.51,
+        "saturation": 57.27
+      }
     },
     "ignition-b": {
       "dhash": "70b070f0f0f0f0f0",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 29.08,
+        "contrast": 34.56,
+        "saturation": 58.17
+      }
     },
     "luna": {
-      "dhash": "917a9ad9e8cdccf8",
+      "dhash": "997a9ad9e8cdccf8",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 53.04,
+        "contrast": 42.64,
+        "saturation": 39.05
+      }
     },
     "polar": {
       "dhash": "1b1b0b48686eec4e",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 77.69,
+        "contrast": 65.64,
+        "saturation": 38.24
+      }
     },
     "port": {
       "dhash": "57ce8cccc4703834",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 87.65,
+        "contrast": 60.55,
+        "saturation": 23.09
+      }
     },
     "station": {
       "dhash": "565e5e52c27148e0",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 65.59,
+        "contrast": 43.56,
+        "saturation": 33.73
+      }
     },
     "title": {
       "dhash": "b87cdc8cc9d9ffcf",
       "width": 1600,
-      "height": 900
+      "height": 900,
+      "stats": {
+        "luma": 39.12,
+        "contrast": 50.34,
+        "saturation": 57.51
+      }
     }
   }
 }

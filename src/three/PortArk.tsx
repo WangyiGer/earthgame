@@ -51,7 +51,7 @@ export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuil
       }
     }
     // 白墙 / 混凝土 / 深色金属 / 警示件：乘色叠雨雪流痕、锈斑与近地结霜（GLB 自带 TEXCOORD_0，无贴图），
-    // 同时挂配对凹凸/粗糙度贴图（共享同一组纹理，不按建筑复制）
+    // 同时挂配对独立法线 / 粗糙度贴图（共享同一组纹理，不按建筑复制）
     const weather = getGlbWeatherMaps()
     const matCache = new Map<THREE.Material, THREE.Material>()
     if (weather) {
@@ -64,9 +64,9 @@ export default function PortArk({ b, model }: { b: PortBuilding; model: PortBuil
         if (!next) {
           const diff = src.clone()
           diff.map = weather.map
-          diff.bumpMap = weather.bumpMap
+          diff.normalMap = weather.normalMap
+          diff.normalScale = new THREE.Vector2(0.75, 0.75)
           diff.roughnessMap = weather.roughnessMap
-          diff.bumpScale = 0.036
           diff.needsUpdate = true
           next = diff
           matCache.set(src, next)

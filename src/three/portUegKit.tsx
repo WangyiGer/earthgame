@@ -7,15 +7,17 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { BlinkDot } from './models/Greebles'
+import { grayToTexture, hash2, heightCanvasToNormal, heightToNormalTexture, tileValueNoise } from './pbrTextures'
 
 export type WeatherMaps = {
   map: THREE.CanvasTexture
   bumpMap: THREE.CanvasTexture
   roughnessMap: THREE.CanvasTexture
+  normalMap: THREE.CanvasTexture
 }
 
-/** 从乘色贴图派生配对的凹凸/粗糙度灰度图：底色=高位平整漆面，锈/污/掉漆=凹陷且更光滑（湿痕感） */
-function deriveReliefCanvases(src: HTMLCanvasElement): { bump: HTMLCanvasElement; rough: HTMLCanvasElement } {
+/** 从乘色贴图派生配对的凹凸/法线/粗糙度贴图：底色=高位平整漆面，锈/污/掉漆=凹陷且更光滑（湿痕感） */
+function deriveReliefCanvases(src: HTMLCanvasElement): { bump: HTMLCanvasElement; rough: HTMLCanvasElement; normal: HTMLCanvasElement } {
   const w = src.width
   const h = src.height
   const data = src.getContext('2d')!.getImageData(0, 0, w, h).data
@@ -48,23 +50,27 @@ function deriveReliefCanvases(src: HTMLCanvasElement): { bump: HTMLCanvasElement
   }
   bctx.putImageData(bimg, 0, 0)
   rctx.putImageData(rimg, 0, 0)
-  return { bump, rough }
+  // 独立切线空间法线贴图：由高度场 Sobel 求梯度，替代屏幕空间导数 bump，斜光下缝/掉漆/起泡更锐利
+  const normal = heightCanvasToNormal(bump, 1.25)
+  return { bump, rough, normal }
 }
 
 function makeWeatherMaps(src: HTMLCanvasElement, wrap: THREE.Wrapping, repeat: number): WeatherMaps {
-  const { bump, rough } = deriveReliefCanvases(src)
+  const { bump, rough, normal } = deriveReliefCanvases(src)
   const map = new THREE.CanvasTexture(src)
   map.colorSpace = THREE.SRGBColorSpace
   const bumpMap = new THREE.CanvasTexture(bump)
   bumpMap.colorSpace = THREE.NoColorSpace
   const roughnessMap = new THREE.CanvasTexture(rough)
   roughnessMap.colorSpace = THREE.NoColorSpace
-  for (const tex of [map, bumpMap, roughnessMap]) {
+  const normalMap = new THREE.CanvasTexture(normal)
+  normalMap.colorSpace = THREE.NoColorSpace
+  for (const tex of [map, bumpMap, roughnessMap, normalMap]) {
     tex.wrapS = tex.wrapT = wrap
     tex.anisotropy = 4
     if (repeat !== 1) tex.repeat.set(repeat, repeat)
   }
-  return { map, bumpMap, roughnessMap }
+  return { map, bumpMap, roughnessMap, normalMap }
 }
 
 /** 墙面风化乘色贴图：白底 + 灰褐雨雪流痕 + 锈斑 + 底部结霜（Each face UV 0..1，算作单面独立风化） */
@@ -420,27 +426,95 @@ export function getGlbWeatherTexture(): THREE.CanvasTexture | null {
   return getGlbWeatherMaps()?.map ?? null
 }
 
-function wallPbr(bumpScale: number) {
+function wallPbr(normalScale: number) {
   return wallWeatherMaps
     ? {
         map: wallWeatherMaps.map,
-        bumpMap: wallWeatherMaps.bumpMap,
+        normalMap: wallWeatherMaps.normalMap,
+        normalScale: new THREE.Vector2(normalScale, normalScale),
         roughnessMap: wallWeatherMaps.roughnessMap,
-        bumpScale,
+      }
+    : {}
+}
+
+/* ---------------- 通用平铺细节 PBR：混凝土 / 深色钢（给无贴图纯色共享材质补微表面法线与粗糙度） ---------------- */
+
+type TiledDetailMaps = { normalMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }
+
+function makeTiledDetailMaps(seed: number, kind: 'concrete' | 'steel'): TiledDetailMaps {
+  const size = 256
+  const hc = document.createElement('canvas')
+  hc.width = hc.height = size
+  const rc = document.createElement('canvas')
+  rc.width = rc.height = size
+  const hctx = hc.getContext('2d')!
+  const rctx = rc.getContext('2d')!
+  const himg = hctx.createImageData(size, size)
+  const rimg = rctx.createImageData(size, size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size
+      const v = y / size
+      const i = (y * size + x) * 4
+      let hv: number
+      let rv: number
+      if (kind === 'concrete') {
+        // 混凝土：多频浆面起伏 + 稀疏气孔（凹）/ 骨料凸点（亮）
+        const n =
+          tileValueNoise(u, v, 5, 5, seed) * 0.45 +
+          tileValueNoise(u, v, 14, 14, seed + 1) * 0.33 +
+          tileValueNoise(u, v, 40, 40, seed + 2) * 0.22
+        const pore = hash2(x, y, seed + 7)
+        hv = 0.5 + (n - 0.5) * 0.42 + (pore > 0.94 ? -0.12 : 0) + (pore < 0.05 ? 0.08 : 0)
+        rv = Math.min(0.98, Math.max(0.74, 0.88 + (n - 0.5) * 0.16 - (pore > 0.94 ? 0.06 : 0)))
+      } else {
+        // 深色钢：横向拉丝纹（u 方向低频、v 方向高频）+ 细颗粒
+        const streak = tileValueNoise(u, v, 3, 36, seed)
+        const n = tileValueNoise(u, v, 8, 8, seed + 1) * 0.5 + streak * 0.5
+        hv = 0.5 + (streak - 0.5) * 0.22 + (n - 0.5) * 0.2
+        rv = Math.min(0.9, Math.max(0.5, 0.66 + (streak - 0.5) * 0.24 + (n - 0.5) * 0.12))
+      }
+      hv = Math.min(0.95, Math.max(0.05, hv))
+      const h8 = Math.round(hv * 255)
+      const r8 = Math.round(rv * 255)
+      himg.data[i] = himg.data[i + 1] = himg.data[i + 2] = h8
+      himg.data[i + 3] = 255
+      rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = r8
+      rimg.data[i + 3] = 255
+    }
+  }
+  hctx.putImageData(himg, 0, 0)
+  rctx.putImageData(rimg, 0, 0)
+  const normalMap = heightToNormalTexture(hc, kind === 'concrete' ? 1.1 : 0.8, THREE.RepeatWrapping, 4)
+  normalMap.repeat.set(2, 2)
+  const roughnessMap = grayToTexture(rc, THREE.RepeatWrapping, 4)
+  roughnessMap.repeat.set(2, 2)
+  return { normalMap, roughnessMap }
+}
+
+const concreteDetailMaps = typeof document !== 'undefined' ? makeTiledDetailMaps(0x4b2d, 'concrete') : null
+const steelDarkDetailMaps = typeof document !== 'undefined' ? makeTiledDetailMaps(0x8e71, 'steel') : null
+
+function tilePbr(maps: TiledDetailMaps | null, normalScale: number) {
+  return maps
+    ? {
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(normalScale, normalScale),
+        roughnessMap: maps.roughnessMap,
       }
     : {}
 }
 
 export const MAT = {
-  concrete: new THREE.MeshStandardMaterial({ color: '#7b837f', roughness: 0.93, metalness: 0.08 }),
-  concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.9, metalness: 0.06, ...wallPbr(0.045) }),
-  concreteDark: new THREE.MeshStandardMaterial({ color: '#535b5a', roughness: 0.94, metalness: 0.08 }),
+  concrete: new THREE.MeshStandardMaterial({ color: '#7b837f', roughness: 1.0, metalness: 0.08, ...tilePbr(concreteDetailMaps, 0.75) }),
+  concreteLight: new THREE.MeshStandardMaterial({ color: '#b1b4aa', roughness: 0.9, metalness: 0.06, ...wallPbr(0.9) }),
+  concreteDark: new THREE.MeshStandardMaterial({ color: '#535b5a', roughness: 1.0, metalness: 0.08, ...tilePbr(concreteDetailMaps, 0.8) }),
   asphalt: new THREE.MeshStandardMaterial({ color: '#343c42', roughness: 0.97, metalness: 0.04 }),
-  steel: new THREE.MeshStandardMaterial({ color: '#39444b', roughness: 0.7, metalness: 0.58, ...wallPbr(0.032) }),
-  steelDark: new THREE.MeshStandardMaterial({ color: '#242d33', roughness: 0.72, metalness: 0.52 }),
-  white: new THREE.MeshStandardMaterial({ color: '#d6d9d1', roughness: 0.78, metalness: 0.16, ...wallPbr(0.038) }),
-  red: new THREE.MeshStandardMaterial({ color: '#a73a2e', roughness: 0.78, metalness: 0.18, ...wallPbr(0.04) }),
-  olive: new THREE.MeshStandardMaterial({ color: '#4b564a', roughness: 0.88, metalness: 0.1, ...wallPbr(0.042) }),
+  steel: new THREE.MeshStandardMaterial({ color: '#39444b', roughness: 0.7, metalness: 0.58, ...wallPbr(0.7) }),
+  steelDark: new THREE.MeshStandardMaterial({ color: '#242d33', roughness: 1.0, metalness: 0.52, ...tilePbr(steelDarkDetailMaps, 0.55) }),
+  white: new THREE.MeshStandardMaterial({ color: '#d6d9d1', roughness: 0.78, metalness: 0.16, ...wallPbr(0.8) }),
+  red: new THREE.MeshStandardMaterial({ color: '#a73a2e', roughness: 0.78, metalness: 0.18, ...wallPbr(0.85) }),
+  olive: new THREE.MeshStandardMaterial({ color: '#4b564a', roughness: 0.88, metalness: 0.1, ...wallPbr(0.9) }),
   glass: new THREE.MeshStandardMaterial({
     color: '#17313c',
     roughness: 0.24,

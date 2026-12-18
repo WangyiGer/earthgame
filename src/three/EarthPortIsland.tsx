@@ -17,7 +17,7 @@ import type { OBB } from '../game/physics'
 import { BuildingNode } from './portIslandBuildings'
 import { PortGroundLayer } from './portIslandGround'
 import FrozenDistrict from './FrozenDistrict'
-import { PORT_FUNCTIONAL_BUILDINGS, SHOW_PORT_STATIC_BUILDINGS, getApronTex } from './portIslandKit'
+import { PORT_FUNCTIONAL_BUILDINGS, SHOW_PORT_STATIC_BUILDINGS, getApronPbrMaps, getApronTex } from './portIslandKit'
 
 /**
  * 碰撞足迹必须注册在「世界坐标」：collisionRegistry.blockedAt(x, z) 收到的是
@@ -99,7 +99,17 @@ export default function EarthPortIsland({
     const tex = getApronTex()
     const tile = 24
     tex.repeat.set((PORT_RADIUS * 2) / tile, (PORT_RADIUS * 2) / tile)
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.1 })
+    const pbr = getApronPbrMaps()
+    pbr.normalMap.repeat.copy(tex.repeat)
+    pbr.roughnessMap.repeat.copy(tex.repeat)
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      normalMap: pbr.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: pbr.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.1,
+    })
   }, [])
   const sunDir = useMemo<[number, number, number]>(() => {
     const v = new THREE.Vector3(...SUN_POSITION).sub(new THREE.Vector3(...origin)).normalize()
