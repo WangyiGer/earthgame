@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
+import { GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, type GalleryLightId } from './gallery-lights'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
 import { getDetailNormalTexture } from './studio/studioTextures'
@@ -445,12 +446,23 @@ const INSPECT_ENTER_S = 1.05
 const INSPECT_EXIT_S = 0.9
 /** 特写中切换展品：重新飞入稍快一些 */
 const INSPECT_SWITCH_S = 0.8
+/** 阶段 AH：特写「自动环绕」镜头角速度（rad/s，绕展品中心） */
+const AUTO_ORBIT_SPEED = 0.34
 
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
 type GalleryCamPhase = 'wide' | 'enter' | 'inspect' | 'exit'
 
-function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string }) {
+function GalleryFocusRig({
+  active,
+  assetId,
+  autoOrbit = false,
+}: {
+  active: boolean
+  assetId: string
+  /** 阶段 AH：特写巡检中相机绕展品自动缓慢环绕（拖拽 / 滚轮仍可随时接管） */
+  autoOrbit?: boolean
+}) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const scene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
@@ -473,7 +485,8 @@ function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string
     tEl: INSPECT_EL,
     tDist: 4.2,
   })
-  const drag = useRef<{ x: number; y: number } | null>(null)
+  /** 双击复位用的默认取景距离（由 resetOrbit 在每次飞入时写入） */
+  const baseDist = useRef(0)
   /** 待执行的飞入（延迟到下一帧量取：首次挂载时子组件 GalleryModel 的归一化 layout effect 尚未运行） */
   const pending = useRef<{ id: string; dur: number } | null>(null)
 
@@ -508,6 +521,7 @@ function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string
 
   const resetOrbit = (h: number, w: number) => {
     const dist = fitDistance(h, w)
+    baseDist.current = dist
     orbit.current = {
       az: INSPECT_AZ,
       el: INSPECT_EL,
@@ -551,16 +565,32 @@ function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string
       fromLook.current.copy(curLook.current)
       phase.current = 'exit'
       phaseAt.current = performance.now()
-      drag.current = null
       gl.domElement.style.cursor = ''
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, assetId, controls])
 
-  // 巡检中的拖拽旋转 + 滚轮缩放（OrbitControls 此时已停手，canvas 的指针事件归本 rig）
+  // 巡检中的拖拽旋转 + 滚轮缩放 + 触屏双指（捏合缩放 / 双指扭动旋转）+ 双击复位
+  // （OrbitControls 此时已停手，canvas 的指针事件归本 rig）
   useEffect(() => {
     if (!active) return
     const dom = gl.domElement
+    const prevTouchAction = dom.style.touchAction
+    dom.style.touchAction = 'none' // 触屏双指手势期间禁止浏览器滚动 / 缩放页面
+    const pointers = new Map<number, { x: number; y: number }>()
+    let pinch: { dist: number; angle: number } | null = null
+
+    /** 双指距离与连线夹角（以第一根手指为原点） */
+    const pairMetrics = () => {
+      const pts = [...pointers.values()]
+      if (pts.length < 2) return null
+      const a = pts[0]
+      const b = pts[1]
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      return { dist: Math.hypot(dx, dy) || 1, angle: Math.atan2(dy, dx) }
+    }
+
     const onWheel = (e: WheelEvent) => {
       if (phase.current !== 'inspect') return
       e.preventDefault()
@@ -570,39 +600,83 @@ function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string
       o.tDist = THREE.MathUtils.clamp(o.tDist * Math.exp(dy * 0.0016), INSPECT_MIN_DIST, INSPECT_MAX_DIST)
     }
     const onDown = (e: PointerEvent) => {
-      if (phase.current !== 'inspect' || e.button !== 0) return
-      drag.current = { x: e.clientX, y: e.clientY }
-      dom.style.cursor = 'grabbing'
+      if (phase.current !== 'inspect') return
+      // 鼠标仅左键参与；触屏 / 触控笔任意指针都计入
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pointers.size === 1) {
+        dom.style.cursor = 'grabbing'
+        pinch = null
+      } else if (pointers.size === 2) {
+        // 第二根手指落下：进入双指模式（暂停单指旋转）
+        pinch = pairMetrics()
+      }
     }
     const onMove = (e: PointerEvent) => {
-      const d = drag.current
-      if (!d || phase.current !== 'inspect') return
-      const dx = e.clientX - d.x
-      const dy = e.clientY - d.y
-      d.x = e.clientX
-      d.y = e.clientY
+      if (phase.current !== 'inspect') return
+      const p = pointers.get(e.pointerId)
+      if (!p) return
+      // 双指：捏合缩放（两指距离比反比于取景距离）+ 双指连线转角 → 绕展品旋转
+      if (pointers.size >= 2 && pinch) {
+        p.x = e.clientX
+        p.y = e.clientY
+        const cur = pairMetrics()
+        if (cur) {
+          const o = orbit.current
+          if (cur.dist > 0 && pinch.dist > 0) {
+            o.tDist = THREE.MathUtils.clamp(
+              o.tDist * (pinch.dist / cur.dist),
+              INSPECT_MIN_DIST,
+              INSPECT_MAX_DIST,
+            )
+          }
+          let dAng = cur.angle - pinch.angle
+          if (dAng > Math.PI) dAng -= Math.PI * 2
+          else if (dAng < -Math.PI) dAng += Math.PI * 2
+          o.tAz -= dAng
+          pinch = cur
+        }
+        return
+      }
+      // 单指 / 鼠标拖拽旋转
+      const dx = e.clientX - p.x
+      const dy = e.clientY - p.y
+      p.x = e.clientX
+      p.y = e.clientY
       const o = orbit.current
       o.tAz -= dx * 0.0055
       // 向下拖 = 抬高机位俯视展品顶面，向上拖 = 压低机位平视 / 略仰视
       o.tEl = THREE.MathUtils.clamp(o.tEl + dy * 0.0042, -0.08, 1.12)
     }
-    const onUp = () => {
-      if (!drag.current) return
-      drag.current = null
-      if (phase.current === 'inspect') dom.style.cursor = 'grab'
+    const onUp = (e: PointerEvent) => {
+      if (!pointers.delete(e.pointerId)) return
+      if (pointers.size < 2) pinch = null
+      if (pointers.size === 0 && phase.current === 'inspect') dom.style.cursor = 'grab'
+    }
+    /** 双击复位：平滑回到当前展品的默认 3/4 机位与默认取景距离 */
+    const onDblClick = () => {
+      if (phase.current !== 'inspect') return
+      const o = orbit.current
+      o.tAz = INSPECT_AZ
+      o.tEl = INSPECT_EL
+      o.tDist = baseDist.current > 0 ? baseDist.current : o.tDist
     }
     dom.addEventListener('wheel', onWheel, { passive: false })
     dom.addEventListener('pointerdown', onDown)
+    dom.addEventListener('dblclick', onDblClick)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
       dom.removeEventListener('wheel', onWheel)
       dom.removeEventListener('pointerdown', onDown)
+      dom.removeEventListener('dblclick', onDblClick)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
-      drag.current = null
+      pointers.clear()
+      pinch = null
+      dom.style.touchAction = prevTouchAction
       dom.style.cursor = ''
     }
   }, [active, gl])
@@ -645,7 +719,6 @@ function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string
       pending.current = null
       beginFlyIn(id, dur)
     }
-    const dt = Math.min(delta, 0.05)
     const ph = phase.current
     if (ph === 'wide') {
       curLook.current.copy(homeLook)
@@ -667,9 +740,12 @@ function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string
     }
     if (ph === 'inspect') {
       const o = orbit.current
-      o.az = THREE.MathUtils.damp(o.az, o.tAz, 10, dt)
-      o.el = THREE.MathUtils.damp(o.el, o.tEl, 10, dt)
-      o.dist = THREE.MathUtils.damp(o.dist, o.tDist, 8, dt)
+      // 阻尼用放宽到 0.25 s 的真实帧间隔：低帧率（无头 SwiftShader）下也能紧跟目标角 / 距离
+      const dtCam = Math.min(delta, 0.25)
+      if (autoOrbit) o.tAz += dtCam * AUTO_ORBIT_SPEED
+      o.az = THREE.MathUtils.damp(o.az, o.tAz, 10, dtCam)
+      o.el = THREE.MathUtils.damp(o.el, o.tEl, 10, dtCam)
+      o.dist = THREE.MathUtils.damp(o.dist, o.tDist, 8, dtCam)
       const c = liveCenter()
       orbitPos(c, o, camera.position)
       curLook.current.copy(c)
@@ -704,15 +780,139 @@ function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string
   return null
 }
 
+/**
+ * 阶段 AH：灯光预设平滑切换 rig
+ * 6 盏灯的强度 / 颜色 + scene.environmentIntensity 在 useFrame 里阻尼到目标预设。
+ * 阻尼按真实帧间隔（上限 0.6 s）：60 fps 下约 0.5 s 平滑过渡，低帧率下也能在 1–2 帧内落位；
+ * 首次帧直接取预设精确值，避免进馆时从默认值渐变 / ?light= 深链闪一下。
+ * 灯位（position / shadow 参数）保持固定，只有强度与颜色随预设变化。
+ */
+function GalleryLightRig({ preset }: { preset: GalleryLightId }) {
+  const scene = useThree((s) => s.scene)
+  const ambient = useRef<THREE.AmbientLight>(null)
+  const key = useRef<THREE.DirectionalLight>(null)
+  const rim = useRef<THREE.DirectionalLight>(null)
+  const top = useRef<THREE.PointLight>(null)
+  const warm = useRef<THREE.PointLight>(null)
+  const back = useRef<THREE.PointLight>(null)
+  const first = useRef(true)
+
+  // 目标颜色（THREE.Color）随预设变化重算，避免每帧解析 hex 字符串
+  const target = useMemo(() => {
+    const p = GALLERY_LIGHTS[preset]
+    return {
+      ambient: new THREE.Color(p.ambient.color),
+      key: new THREE.Color(p.key.color),
+      rim: new THREE.Color(p.rim.color),
+      top: new THREE.Color(p.top.color),
+      warm: new THREE.Color(p.warm.color),
+      back: new THREE.Color(p.back.color),
+    }
+  }, [preset])
+
+  useFrame((_, delta) => {
+    const p = GALLERY_LIGHTS[preset]
+    const snap = first.current
+    const k = snap ? 1 : 1 - Math.exp(-6 * Math.min(delta, 0.6))
+    const apply = (light: THREE.Light | null, intensity: number, color: THREE.Color) => {
+      if (!light) return
+      light.intensity = snap ? intensity : THREE.MathUtils.lerp(light.intensity, intensity, k)
+      light.color.lerp(color, k)
+    }
+    apply(ambient.current, p.ambient.intensity, target.ambient)
+    apply(key.current, p.key.intensity, target.key)
+    apply(rim.current, p.rim.intensity, target.rim)
+    apply(top.current, p.top.intensity, target.top)
+    apply(warm.current, p.warm.intensity, target.warm)
+    apply(back.current, p.back.intensity, target.back)
+    scene.environmentIntensity = snap
+      ? p.env
+      : THREE.MathUtils.lerp(scene.environmentIntensity ?? 1, p.env, k)
+    first.current = false
+  })
+
+  // 初始 JSX 属性取默认预设；首帧 useFrame 会直接对齐到当前 preset（含 ?light= 深链）
+  const p0 = GALLERY_LIGHTS[GALLERY_LIGHT_DEFAULT]
+  return (
+    <>
+      {/* 影棚 IBL：RoomEnvironment 让金属 PBR 有环境反射（强度交由上面的 useFrame 按预设调节） */}
+      <StudioEnvironment intensity={p0.env} />
+
+      <ambientLight ref={ambient} name="gal-ambient" intensity={p0.ambient.intensity} color={p0.ambient.color} />
+      {/* 主光：右上前方暖白，带阴影把展台/展品压在地面上 */}
+      <directionalLight
+        ref={key}
+        name="gal-key"
+        castShadow
+        position={[7.5, 13, 9]}
+        intensity={p0.key.intensity}
+        color={p0.key.color}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-near={1}
+        shadow-camera-far={40}
+        shadow-camera-left={-9}
+        shadow-camera-right={9}
+        shadow-camera-top={9}
+        shadow-camera-bottom={-9}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.03}
+      />
+      {/* 冷青轮廓光：左后，勾金属边缘 */}
+      <directionalLight
+        ref={rim}
+        name="gal-rim"
+        position={[-8, 4.5, -6]}
+        intensity={p0.rim.intensity}
+        color={p0.rim.color}
+      />
+      {/* 顶部青蓝环境点光 + 正面暖色补光 + 右后深蓝轮廓 */}
+      <pointLight
+        ref={top}
+        name="gal-top"
+        position={[0, 8.5, 0]}
+        intensity={p0.top.intensity}
+        distance={22}
+        decay={2}
+        color={p0.top.color}
+      />
+      <pointLight
+        ref={warm}
+        name="gal-warm"
+        position={[-6, 3.2, 7]}
+        intensity={p0.warm.intensity}
+        distance={16}
+        decay={2}
+        color={p0.warm.color}
+      />
+      <pointLight
+        ref={back}
+        name="gal-back"
+        position={[7, 3, -6]}
+        intensity={p0.back.intensity}
+        distance={16}
+        decay={2}
+        color={p0.back.color}
+      />
+    </>
+  )
+}
+
 export default function ModelGallery({
   assetId,
   onChange,
   closeup = false,
+  lightPreset = GALLERY_LIGHT_DEFAULT,
+  autoOrbit = false,
 }: {
   assetId: string
   onChange?: (id: string) => void
   /** 阶段 AG：特写巡检模式（相机飞入选中展品，拖拽绕展品旋转 / 滚轮缩放） */
   closeup?: boolean
+  /** 阶段 AH：灯光预设（4 套布光方案平滑过渡） */
+  lightPreset?: GalleryLightId
+  /** 阶段 AH：特写巡检中相机绕展品自动缓慢环绕 */
+  autoOrbit?: boolean
 }) {
   const idx = Math.max(
     0,
@@ -749,38 +949,13 @@ export default function ModelGallery({
 
   return (
     <>
-      {/* 影棚 IBL：RoomEnvironment 让金属 PBR 有环境反射（保留各材质自身金属度） */}
-      <StudioEnvironment intensity={0.62} />
-
-      <ambientLight intensity={0.28} color="#9fc6e8" />
-      {/* 主光：右上前方暖白，带阴影把展台/展品压在地面上 */}
-      <directionalLight
-        castShadow
-        position={[7.5, 13, 9]}
-        intensity={2.3}
-        color="#fff2dd"
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={1}
-        shadow-camera-far={40}
-        shadow-camera-left={-9}
-        shadow-camera-right={9}
-        shadow-camera-top={9}
-        shadow-camera-bottom={-9}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.03}
-      />
-      {/* 冷青轮廓光：左后，勾金属边缘 */}
-      <directionalLight position={[-8, 4.5, -6]} intensity={1.15} color="#35e0ff" />
-      {/* 顶部青蓝环境点光 + 正面暖色补光 + 右后深蓝轮廓 */}
-      <pointLight position={[0, 8.5, 0]} intensity={30} distance={22} decay={2} color="#35e0ff" />
-      <pointLight position={[-6, 3.2, 7]} intensity={8} distance={16} decay={2} color="#ffd9a0" />
-      <pointLight position={[7, 3, -6]} intensity={9} distance={16} decay={2} color="#2f8fff" />
+      {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡） */}
+      <GalleryLightRig preset={lightPreset} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 
       {/* 阶段 AG：特写巡检相机 rig（closeup=false 时不接管相机，由 OrbitControls 负责全景） */}
-      <GalleryFocusRig active={closeup} assetId={assetId} />
+      <GalleryFocusRig active={closeup} assetId={assetId} autoOrbit={autoOrbit} />
 
       <GalleryHall />
 

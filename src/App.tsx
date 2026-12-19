@@ -22,6 +22,7 @@ import ShowroomUI from './ui/ShowroomUI'
 import NasaShowroomUI from './ui/NasaShowroomUI'
 import GalleryUI from './ui/GalleryUI'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
+import { GALLERY_LIGHT_DEFAULT, isGalleryLightId, type GalleryLightId } from './three/gallery-lights'
 import PolarOutpostUI from './ui/PolarOutpostUI'
 import PortViewUI from './ui/PortViewUI'
 import ElevatorRideButton from './ui/ElevatorRideButton'
@@ -103,6 +104,10 @@ export default function App() {
   const [galleryAssetId, setGalleryAssetId] = useState('docking-collar')
   /** 阶段 AG：展示馆「特写巡检」模式（相机飞入选中展品，拖拽旋转 / 滚轮缩放；F / ESC 切换） */
   const [galleryCloseup, setGalleryCloseup] = useState(false)
+  /** 阶段 AH：展示馆灯光预设（影棚 / 暖金 / 冷峻 / 月面；?light=golden 深链直达） */
+  const [galleryLight, setGalleryLight] = useState<GalleryLightId>(GALLERY_LIGHT_DEFAULT)
+  /** 阶段 AH：特写巡检中相机绕展品自动环绕 */
+  const [galleryAutoOrbit, setGalleryAutoOrbit] = useState(false)
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -122,15 +127,26 @@ export default function App() {
     const nextAsset = params.get('asset')
     if (nextAsset) setGalleryAssetId(nextAsset)
     if (params.get('closeup') === '1') setGalleryCloseup(true)
+    // 阶段 AH：&light=golden 直接切到对应灯光预设（未知值忽略，回退默认影棚）
+    const nextLight = params.get('light')
+    if (isGalleryLightId(nextLight)) setGalleryLight(nextLight)
   }, [setView, setPlanet])
 
   // 离开展示馆视图时复位特写巡检（下次进馆回到全景机位）。
   // 用「上一次 view」守卫：首帧 view 可能仍是默认值，不能把 ?closeup=1 深链刚置上的状态冲掉。
   const prevViewRef = useRef(view)
   useEffect(() => {
-    if (prevViewRef.current === 'gallery' && view !== 'gallery') setGalleryCloseup(false)
+    if (prevViewRef.current === 'gallery' && view !== 'gallery') {
+      setGalleryCloseup(false)
+      setGalleryAutoOrbit(false)
+    }
     prevViewRef.current = view
   }, [view])
+
+  // 退出特写巡检时同时停掉自动环绕（下次进入特写默认静止，避免「一进去就自己转」）
+  useEffect(() => {
+    if (!galleryCloseup) setGalleryAutoOrbit(false)
+  }, [galleryCloseup])
 
   // P1-12 进局空窗：标题屏空闲期预热月面/地球场景 chunk。
   // 用 idle 回调（降级 setTimeout）异步 import，模块顶层的 useGLTF.preload() 随之提前开火；
@@ -219,7 +235,13 @@ export default function App() {
             orbitDefault
           >
             <Suspense fallback={<SceneFallback />}>
-              <ModelGallery assetId={galleryAssetId} onChange={setGalleryAssetId} closeup={galleryCloseup} />
+              <ModelGallery
+                assetId={galleryAssetId}
+                onChange={setGalleryAssetId}
+                closeup={galleryCloseup}
+                lightPreset={galleryLight}
+                autoOrbit={galleryAutoOrbit}
+              />
             </Suspense>
           </SceneCanvas>
           <GalleryUI
@@ -227,6 +249,10 @@ export default function App() {
             onChange={setGalleryAssetId}
             closeup={galleryCloseup}
             onCloseup={setGalleryCloseup}
+            lightPreset={galleryLight}
+            onLightPreset={setGalleryLight}
+            autoOrbit={galleryAutoOrbit}
+            onAutoOrbit={setGalleryAutoOrbit}
           />
         </>
       ) : view === 'nasa' ? (

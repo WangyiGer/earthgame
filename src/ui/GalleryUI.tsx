@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
+import {
+  GALLERY_LIGHTS,
+  GALLERY_LIGHT_ORDER,
+  nextGalleryLight,
+  type GalleryLightId,
+} from '../three/gallery-lights'
 import GalleryFilmPlayer from './GalleryFilmPlayer'
 import { GALLERY_SHOWREEL_ID, isGalleryFilmId } from './galleryFilms'
 
@@ -17,6 +23,12 @@ interface GalleryUIProps {
   /** 阶段 AG：特写巡检模式（隐藏目录 / 大信息卡，只留顶部状态条与底部窄铭牌） */
   closeup: boolean
   onCloseup: (v: boolean) => void
+  /** 阶段 AH：灯光预设（4 套布光方案） */
+  lightPreset: GalleryLightId
+  onLightPreset: (id: GalleryLightId) => void
+  /** 阶段 AH：特写巡检相机自动环绕 */
+  autoOrbit: boolean
+  onAutoOrbit: (v: boolean) => void
 }
 
 /**
@@ -25,7 +37,16 @@ interface GalleryUIProps {
  * 阶段 AG：新增「◎ 特写巡检」（F 键 / ESC 退出）—— 相机飞近当前展品，
  * 拖拽绕展品旋转 / 滚轮缩放；特写态收起遮挡画面的面板，改用底部一条窄铭牌。
  */
-export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: GalleryUIProps) {
+export default function GalleryUI({
+  assetId,
+  onChange,
+  closeup,
+  onCloseup,
+  lightPreset,
+  onLightPreset,
+  autoOrbit,
+  onAutoOrbit,
+}: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
   const n = GALLERY_ASSETS.length
@@ -58,13 +79,22 @@ export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: Gal
     onCloseup(v)
   }
 
-  // 调试 / 无头验收探针：只读标记当前是否处于特写巡检
+  // 调试 / 无头验收探针：只读标记当前是否处于特写巡检、当前灯光预设与自动环绕状态
   useEffect(() => {
-    ;(window as unknown as { __galleryCloseup?: boolean }).__galleryCloseup = closeup
-    return () => {
-      delete (window as unknown as { __galleryCloseup?: boolean }).__galleryCloseup
+    const w = window as unknown as {
+      __galleryCloseup?: boolean
+      __galleryLight?: GalleryLightId
+      __galleryAutoOrbit?: boolean
     }
-  }, [closeup])
+    w.__galleryCloseup = closeup
+    w.__galleryLight = lightPreset
+    w.__galleryAutoOrbit = autoOrbit
+    return () => {
+      delete w.__galleryCloseup
+      delete w.__galleryLight
+      delete w.__galleryAutoOrbit
+    }
+  }, [closeup, lightPreset, autoOrbit])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -88,6 +118,11 @@ export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: Gal
         }
         return
       }
+      if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault()
+        onLightPreset(nextGalleryLight(lightPreset))
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -104,7 +139,7 @@ export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: Gal
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, closeup, onCloseup])
+  }, [idx, n, onChange, playerOpen, closeup, onCloseup, lightPreset, onLightPreset])
 
   return (
     <>
@@ -123,7 +158,7 @@ export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: Gal
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG TO ORBIT · SCROLL TO ZOOM · KEYS 1–5 SWITCH · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · L LIGHT · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -133,7 +168,7 @@ export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: Gal
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP
+                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP · L LIGHT
               </div>
             </>
           )}
@@ -198,6 +233,34 @@ export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: Gal
           )}
         </div>
       </motion.div>
+
+      {/* 灯光预设（阶段 AH）：4 组布光方案芯片，宽景与特写都可用（L 键循环）。
+          注意选中态用 holo-btn-gold 而不是 active class —— 目录项 / 放映厅检查脚本靠 .holo-btn.active 识别当前展品 */}
+      <div
+        data-testid="gallery-light-panel"
+        className={`absolute left-5 z-20 holo-panel holo-corner scanlines flex items-center gap-1.5 px-2.5 py-1.5 ${
+          closeup ? 'top-[148px]' : 'top-[104px]'
+        }`}
+      >
+        <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">灯光 · LIGHT</span>
+        {GALLERY_LIGHT_ORDER.map((id) => {
+          const p = GALLERY_LIGHTS[id]
+          const on = lightPreset === id
+          return (
+            <button
+              key={id}
+              onClick={() => onLightPreset(id)}
+              title={`${p.name} ${p.enName} — ${p.hint}（快捷键 L 循环）`}
+              data-testid={`gallery-light-${id}`}
+              data-active={on ? 'true' : 'false'}
+              aria-pressed={on}
+              className={`holo-btn rounded px-2 py-1 text-xs tracking-[0.18em] ${on ? 'holo-btn-gold text-gold-2' : ''}`}
+            >
+              {p.name}
+            </button>
+          )
+        })}
+      </div>
 
       {/* 特写巡检取景框（阶段 AG）：四角括号 + 顶部模式徽标，只做视觉框定，不吃指针事件 */}
       {closeup && (
@@ -292,10 +355,20 @@ export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: Gal
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮缩放 · ← → / 1–5 切换展品 · F / ESC 退出特写
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
-            <button onClick={() => step(1)} className="holo-btn holo-btn-gold rounded px-3 py-1.5 text-xs">
+            <button
+              onClick={() => onAutoOrbit(!autoOrbit)}
+              title="镜头绕展品自动缓慢环绕（再点停止；拖拽 / 滚轮 / 双指仍可随时接管）"
+              data-testid="gallery-auto-orbit"
+              data-active={autoOrbit ? 'true' : 'false'}
+              aria-pressed={autoOrbit}
+              className={`holo-btn rounded px-3 py-1.5 text-xs whitespace-nowrap ${autoOrbit ? 'holo-btn-gold text-gold-2' : ''}`}
+            >
+              {autoOrbit ? '⏸ 停止环绕' : '⟳ 自动环绕'}
+            </button>
+            <button onClick={() => step(1)} className="holo-btn holo-btn-gold rounded px-3 py-1.5 text-xs whitespace-nowrap">
               下一个 ›
             </button>
           </div>

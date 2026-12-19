@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AG）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆已有「特写巡检」3/4 近景相机（阶段 AG，2026-12-19），但仅支持桌面鼠标拖拽 / 滚轮（无触屏双指手势、无灯光 / 反光板切换）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AH）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆「特写巡检」已支持触屏双指（捏合缩放 / 双指扭转旋转）、双击复位、自动环绕与 4 套灯光预设（阶段 AH，2026-12-19），但灯光预设只改亮度 / 颜色 / IBL，无反光板 / 聚光位置移动，无展品级独立布光；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -422,6 +422,39 @@ node scripts/visual/capture.mjs luna gallery; npm run visual:baseline; npm run v
 
 ```powershell
 node .tmp/gallery-closeup-ag.mjs                                   # 12 项特写巡检无头验收 + 9 张截图（约 4–5 分钟：SwiftShader 慢帧）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 展示馆「灯光预设 + 特写巡检增强」（阶段 AH · 2026-12-19）
+
+> 触发：阶段 AG 交付后用户「继续」。补齐 AG「剩余差距」里展示馆交互两项（无触屏双指手势、无灯光切换），并让 1024² PBR / 顶点烘焙 AO 能在不同色温下对比：新增 **4 套灯光预设**（影棚 / 暖金 / 冷峻 / 月面），特写巡检支持 **触屏双指捏合缩放 + 双指扭转旋转**、**双击复位** 与 **「⟳ 自动环绕」** 镜头。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 预设 | 主光 intensity / color | 轮廓光 | 环境底光 | IBL | 观感 |
+| --- | --- | --- | --- | --- | --- |
+| 影棚 studio（默认） | 2.30 / #fff2dd | 1.15 #35e0ff | 0.28 #9fc6e8 | 0.62 | 阶段 AG 之前的原三点布光（数值为回归锚点） |
+| 暖金 golden | 3.20 / #ffcf8a | 1.90 #ff8a3c | 0.20 #d9a066 | 0.46 | 落日工业摄影，地面 / 展台泛琥珀，钛铜高光更立体 |
+| 冷峻 noir | 1.60 / #cfe8ff | 2.60 #35e0ff | 0.12 #6d8fb5 | 0.30 | 压暗环境与暖补光，青蓝轮廓与高反差（质检暗房） |
+| 月面 lunar | 3.80 / #fffdf5 | 0.40 #88a6cc | 0.20 #c3ccd6 | 0.22 | 硬顶白日光 + 冷灰月壤反光，接近 LunaGalleryExhibits 实景 |
+
+灯位（主光 `[7.5,13,9]` 右上前带阴影、轮廓 `[-8,4.5,-6]` 左后、顶光 `[0,8.5,0]`、暖补光 `[-6,3.2,7]`、右后 `[7,3,-6]`）固定不变，只改强度 / 颜色 / `scene.environmentIntensity`；`GalleryLightRig` 在 `useFrame` 里按真实帧间隔 `k = 1 − exp(−6·min(delta, 0.6))` 阻尼，60 fps 约 0.5 s 平滑过渡、低帧率 1–2 帧落位，首帧直接取精确值（`?light=` 深链不闪）。
+
+- **`src/three/gallery-lights.ts`（新增）**：`GalleryLightId = 'studio' | 'golden' | 'noir' | 'lunar'`、`GALLERY_LIGHTS` 预设字典、`GALLERY_LIGHT_ORDER`、`GALLERY_LIGHT_DEFAULT = 'studio'`、`isGalleryLightId()`、`nextGalleryLight()`；纯数据 + 纯函数（不 import three / React）。
+- **`src/three/ModelGallery.tsx`**：
+  - 新增 `GalleryLightRig({ preset })`：6 盏灯加 `name="gal-ambient / gal-key / gal-rim / gal-top / gal-warm / gal-back"` 与 ref，`StudioEnvironment` 移入 rig 内；旧硬编码灯位 / 阴影参数原样保留。
+  - `ModelGallery` 新增 `lightPreset?: GalleryLightId`、`autoOrbit?: boolean` props；`<GalleryFocusRig active={closeup} assetId={assetId} autoOrbit={autoOrbit} />`。
+  - `GalleryFocusRig` 指针处理改为多指针 `Map`：单指 / 鼠标左键拖拽旋转（原逻辑）；双指 → `pairMetrics()` 取双指间距与连线夹角，`tDist *= prevDist / curDist` 捏合缩放、`tAz −= dAng` 双指扭转旋转；`dom.style.touchAction = 'none'` 防页面手势；`dblclick` 复位到 `INSPECT_AZ / EL` + `baseDist`（`resetOrbit` 记录默认取景距离）；`autoOrbit` 时 `inspect` 阶段 `tAz += dtCam · 0.34 rad/s`；`inspect` 阻尼帧间隔由 `min(delta, 0.05)` 放宽到 `dtCam = min(delta, 0.25)`，低帧率下紧跟目标角 / 距离。
+- **`src/App.tsx`**：新增 `galleryLight`（`?light=golden` 深链，未知值忽略回退 studio）与 `galleryAutoOrbit` 状态；离开 gallery 视图与退出特写（`closeup=false`）时复位 `galleryAutoOrbit`；传入 `ModelGallery` / `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：左侧新增「灯光 · LIGHT」面板 `data-testid="gallery-light-panel"`，4 枚芯片 `gallery-light-<id>`（`data-active` / `aria-pressed`；**选中态用 `holo-btn-gold` 而非 `active` class**，不干扰放映厅脚本的 `.holo-btn.active` 目录识别）；宽景 `top-[104px]`、特写 `top-[148px]`（避开四角取景框角标）；`L` 键循环预设；特写底部铭牌新增「⟳ 自动环绕」按钮 `data-testid="gallery-auto-orbit"`（开启后变「⏸ 停止环绕」）；提示文案更新为「拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 …」；探针 `window.__galleryLight` / `window.__galleryAutoOrbit`（连同 `__galleryCloseup`）。
+- **单测**：新增 `src/ui/__tests__/galleryLights.test.ts`（6 条）—— 默认 studio / 顺序与字典一致、强度为正且颜色为 6 位 hex、studio 数值与阶段 AG 硬编码一致（回归锚点）、四套互不相同、`isGalleryLightId`、`nextGalleryLight` 循环。
+- **无头验收（`.tmp/gallery-light-ah.mjs`，16/16 PASS，0 error；`screenshots/ah-lights/report.json`）**：全景灯光面板 4 芯片 + 默认 studio + 6 灯数值精确匹配 → 点击「暖金」主光 3.199 #ffcf8a / 轮廓 1.899 / IBL 0.460 → `L` 依次 noir（1.601 #cfe8ff）→ lunar（3.8 #fffdf5）→ studio（2.301 #fff2dd）→ 特写 docking-collar（2.36 m / 投影 800,450，面板 top = 148）→ 自动环绕 2.6 s 方位角 0.480 → 0.727 rad（+0.247）、距离 2.36 不变、仍居中 → 关闭后 1.5 s 方位角变化 0 → 合成触屏双指 PointerEvent：捏合外扩 240 → 320 px 使距离 2.36 → 1.859 m、双指扭转方位角 −0.202 rad、仍居中 → 双击复位 dist 2.361 → 2.351 / az 0.480 → 0.485 / el 0.24 → 0.24 → ESC 退出回 `[0,4.9,15.2]`、面板回 top = 104、`.holo-btn.active` 唯一且为目录项 → 4 个 `?asset=habitat-module&closeup=1&light=<id>` 深链逐一到位（3.546 m / 投影 800,450；主光 / 轮廓 / IBL 与预设一致）。注：首轮 15/16，唯一 FAIL 是灯光面板 `transition-[top] duration-300` 在无头低帧率下测到过渡起始值 148（布局首次强制回流才启动过渡）——去掉该过渡类后复跑 16/16。
+- **截图（`screenshots/ah-lights/`，1600×900 JPEG q86，`report.json` 同目录）**：`00-wide-light-panel.jpg`、`10-auto-orbit-golden.jpg`（对接环暖金自动环绕中，铭牌「⏸ 停止环绕」）、`11-touch-pinch-twist.jpg`（双指拉近 + 扭转后）、`20-light-studio.jpg`、`21-light-golden.jpg`、`22-light-noir.jpg`、`23-light-lunar.jpg`（月面居住舱 4 预设对比）。
+- **回归 / 门禁**：`npm run check:gallery-player` **12/12 PASS**；`node scripts/visual/check-luna-exhibits.mjs` **5/5 PASS**；`node scripts/visual/capture.mjs gallery` ok / errors=0 / warnings=0（26.8 s）→ `npm run visual:baseline` 重写 16 张 → `npm run visual:diff` **16/16 通过**；`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` **26 文件 260 通过**。
+- **范围**：新增 `src/three/gallery-lights.ts`、`src/ui/__tests__/galleryLights.test.ts`；改动 `src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-light-ah.mjs                                     # 16 项无头验收 + 7 张截图（约 3–4 分钟：SwiftShader 慢帧）
 node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
 npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 ```
