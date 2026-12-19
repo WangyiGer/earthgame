@@ -28,8 +28,10 @@ import {
 } from './ui/galleryPhoto'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import {
+  GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHT_DEFAULT,
   isGalleryLightId,
+  normalizeKeyElev,
   normalizeLightAz,
   type GalleryLightId,
 } from './three/gallery-lights'
@@ -125,6 +127,8 @@ export default function App() {
   const [galleryPhoto, setGalleryPhoto] = useState(false)
   /** 阶段 AK：拍照画幅（2.35:1 / 16:9 / 1:1；?photoAspect=square 深链） */
   const [galleryPhotoAspect, setGalleryPhotoAspect] = useState<GalleryPhotoAspect>(GALLERY_PHOTO_ASPECT_DEFAULT)
+  /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位；?keyElev=70 深链） */
+  const [galleryKeyElev, setGalleryKeyElev] = useState(GALLERY_KEY_ELEV_DEFAULT)
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -158,6 +162,12 @@ export default function App() {
     // 阶段 AK：&photoAspect=wide|square 指定拍照画幅（未知值忽略，回退 2.35:1）
     const nextPhotoAspect = params.get('photoAspect')
     if (isGalleryPhotoAspect(nextPhotoAspect)) setGalleryPhotoAspect(nextPhotoAspect)
+    // 阶段 AL：&keyElev=70 设定主光仰角（度，钳制到 15–80；非有限数忽略）
+    const nextKeyElev = params.get('keyElev')
+    if (nextKeyElev !== null && nextKeyElev.trim() !== '') {
+      const elevNum = Number(nextKeyElev)
+      if (Number.isFinite(elevNum)) setGalleryKeyElev(normalizeKeyElev(elevNum))
+    }
   }, [setView, setPlanet])
 
   // 离开展示馆视图时复位特写巡检（下次进馆回到全景机位）。
@@ -274,6 +284,7 @@ export default function App() {
                 autoOrbit={galleryAutoOrbit}
                 lightAz={galleryLightAz}
                 lightSweep={galleryLightSweep}
+                keyElev={galleryKeyElev}
                 photo={galleryPhoto}
               />
             </Suspense>
@@ -295,6 +306,8 @@ export default function App() {
             onPhoto={setGalleryPhoto}
             photoAspect={galleryPhotoAspect}
             onPhotoAspect={setGalleryPhotoAspect}
+            keyElev={galleryKeyElev}
+            onKeyElev={setGalleryKeyElev}
           />
         </>
       ) : view === 'nasa' ? (

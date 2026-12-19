@@ -3,10 +3,13 @@ import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
 import {
+  GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHTS,
   GALLERY_LIGHT_ORDER,
+  formatKeyElev,
   formatLightAz,
   nextGalleryLight,
+  stepKeyElev,
   stepLightAz,
   type GalleryLightId,
 } from '../three/gallery-lights'
@@ -52,6 +55,9 @@ interface GalleryUIProps {
   /** 阶段 AK：拍照画幅（2.35:1 / 16:9 / 1:1） */
   photoAspect: GalleryPhotoAspect
   onPhotoAspect: (a: GalleryPhotoAspect) => void
+  /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位） */
+  keyElev: number
+  onKeyElev: (v: number) => void
 }
 
 /**
@@ -77,6 +83,8 @@ export default function GalleryUI({
   onPhoto,
   photoAspect,
   onPhotoAspect,
+  keyElev,
+  onKeyElev,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -163,7 +171,7 @@ export default function GalleryUI({
       ctx.fillStyle = 'rgba(255,255,255,0.6)'
       ctx.font = `600 ${lay.line2Size}px Arial, 'Microsoft YaHei', sans-serif`
       ctx.fillText(
-        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)}`,
+        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)}`,
         rect.w - lay.padX,
         lay.line2Y,
       )
@@ -214,6 +222,7 @@ export default function GalleryUI({
       __galleryPhotoGrid?: boolean
       __galleryPhotoWatermark?: boolean
       __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number; aspect: GalleryPhotoAspect; watermark: boolean }
+      __galleryKeyElev?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -224,6 +233,7 @@ export default function GalleryUI({
     w.__galleryPhotoAspect = photoAspect
     w.__galleryPhotoGrid = photoGrid
     w.__galleryPhotoWatermark = photoWatermark
+    w.__galleryKeyElev = keyElev
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -235,8 +245,9 @@ export default function GalleryUI({
       delete w.__galleryPhotoGrid
       delete w.__galleryPhotoWatermark
       delete w.__galleryPhotoLast
+      delete w.__galleryKeyElev
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -304,6 +315,12 @@ export default function GalleryUI({
         onLightAz(stepLightAz(lightAz, e.key === ']' ? 1 : -1))
         return
       }
+      if (e.key === ',' || e.key === '.') {
+        // 阶段 AL：主光仰角 −/＋ 5°（15°–80° 钳制）
+        e.preventDefault()
+        onKeyElev(stepKeyElev(keyElev, e.key === '.' ? 1 : -1))
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -320,7 +337,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev])
 
   return (
     <>
@@ -390,7 +407,7 @@ export default function GalleryUI({
                   MOVE MOUNTAIN · BLENDER ATELIER
                 </div>
                 <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
-                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)}
+                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)} · ELEV {formatKeyElev(keyElev)}
                 </div>
               </div>
             )}
@@ -473,7 +490,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · [ ] LIGHT DIR · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · [ ] DIR · , . ELEV · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -483,7 +500,7 @@ export default function GalleryUI({
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · P PHOTO
+                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · P PHOTO
               </div>
             </>
           )}
@@ -633,6 +650,35 @@ export default function GalleryUI({
             {lightSweep ? '⏸ 停止旋光' : '↻ 自动旋光'}
           </button>
         </div>
+        {/* 阶段 AL：主光仰角 —— 单灯独立高度控制（只移动 gal-key，沿 17.5 m 半径球面抬升 / 压低） */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">☀ 主光仰角</span>
+          <button
+            onClick={() => onKeyElev(stepKeyElev(keyElev, -1))}
+            title="主光压低 5°：更侧更低、掠射长影（快捷键 ,）"
+            data-testid="gallery-key-elev-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onKeyElev(GALLERY_KEY_ELEV_DEFAULT)}
+            title="点击复位主光到默认仰角 48°（阶段 AH / AI 原灯位 [7.5, 13, 9]）"
+            data-testid="gallery-key-elev-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatKeyElev(keyElev)}
+          </button>
+          <button
+            onClick={() => onKeyElev(stepKeyElev(keyElev, 1))}
+            title="主光抬高 5°：更接近顶光、阴影更短更俯（快捷键 .）"
+            data-testid="gallery-key-elev-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span className="text-xs text-ink-faint tracking-wider ml-1">15°–80° · 单灯</span>
+        </div>
       </div>
 
       {/* 特写巡检取景框（阶段 AG）：四角括号 + 顶部模式徽标，只做视觉框定，不吃指针事件 */}
@@ -728,7 +774,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

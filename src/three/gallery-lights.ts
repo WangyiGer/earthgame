@@ -137,3 +137,45 @@ export function formatLightAz(deg: number): string {
   const body = Number.isInteger(n) ? String(n) : n.toFixed(1)
   return `${n > 0 ? '+' : ''}${body}°`
 }
+
+/**
+ * 阶段 AL：主光仰角（第一项「单灯独立位置 / 高度」控制，单位：度）
+ * 只移动主光 gal-key：沿基准水平方向 (7.5, 9) 在半径 17.5 m 的球面上抬升 / 压低：
+ *   · 48° ≈ 阶段 AH/AI 原灯位 [7.5, 13, 9]（原半径 √(7.5²+13²+9²) = 17.5，仰角 atan2(13, √137.25) ≈ 48°）
+ *   · 仰角越小 → 灯越低越侧（掠射长影）；越大 → 越接近顶光（俯视硬阴影）
+ * 与阶段 AI 方位环正交叠加：世界坐标 = R_y(azimuth) · keyLightLocalPosition(elev)。
+ */
+export const GALLERY_KEY_ELEV_DEFAULT = 48
+export const GALLERY_KEY_ELEV_MIN = 15
+export const GALLERY_KEY_ELEV_MAX = 80
+export const GALLERY_KEY_ELEV_STEP = 5
+export const KEY_LIGHT_RADIUS = 17.5
+
+const KEY_DIR_X = 7.5 / Math.hypot(7.5, 9)
+const KEY_DIR_Z = 9 / Math.hypot(7.5, 9)
+
+/** 主光仰角钳制到 [15, 80]，非有限数回退默认 48°（保留 1 位小数） */
+export function normalizeKeyElev(deg: number): number {
+  if (!Number.isFinite(deg)) return GALLERY_KEY_ELEV_DEFAULT
+  const c = Math.min(GALLERY_KEY_ELEV_MAX, Math.max(GALLERY_KEY_ELEV_MIN, deg))
+  return Math.round(c * 10) / 10
+}
+
+/** 单步抬升 / 压低（dir = ±1，步长 5°，在 15°–80° 处钳制） */
+export function stepKeyElev(cur: number, dir: number): number {
+  return normalizeKeyElev(normalizeKeyElev(cur) + dir * GALLERY_KEY_ELEV_STEP)
+}
+
+/** UI 显示：48° / 72.5° */
+export function formatKeyElev(deg: number): string {
+  const n = normalizeKeyElev(deg)
+  const body = Number.isInteger(n) ? String(n) : n.toFixed(1)
+  return `${body}°`
+}
+
+/** 主光在方位环 group 内的本地坐标（48° → ≈ [7.496, 13.005, 8.996]，与原 [7.5,13,9] 误差 < 0.01 m） */
+export function keyLightLocalPosition(elevDeg: number): [number, number, number] {
+  const th = (normalizeKeyElev(elevDeg) * Math.PI) / 180
+  const hr = KEY_LIGHT_RADIUS * Math.cos(th)
+  return [hr * KEY_DIR_X, KEY_LIGHT_RADIUS * Math.sin(th), hr * KEY_DIR_Z]
+}

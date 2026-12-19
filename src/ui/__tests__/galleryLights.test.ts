@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
+  GALLERY_KEY_ELEV_DEFAULT,
+  GALLERY_KEY_ELEV_MAX,
+  GALLERY_KEY_ELEV_MIN,
+  GALLERY_KEY_ELEV_STEP,
   GALLERY_LIGHTS,
   GALLERY_LIGHT_AZ_STEP,
   GALLERY_LIGHT_DEFAULT,
   GALLERY_LIGHT_ORDER,
+  KEY_LIGHT_RADIUS,
+  formatKeyElev,
   formatLightAz,
   isGalleryLightId,
+  keyLightLocalPosition,
   nextGalleryLight,
+  normalizeKeyElev,
   normalizeLightAz,
+  stepKeyElev,
   stepLightAz,
 } from '../../three/gallery-lights'
 
@@ -99,5 +108,93 @@ describe('galleryLights 布光方位环工具（阶段 AI）', () => {
     expect(formatLightAz(-30)).toBe('-30°')
     expect(formatLightAz(180)).toBe('+180°')
     expect(formatLightAz(195)).toBe('-165°')
+  })
+})
+
+describe('galleryLights 主光仰角（阶段 AL）', () => {
+  it('常量：默认 48°、范围 15°–80°、步长 5°、半径 17.5 m', () => {
+    expect(GALLERY_KEY_ELEV_DEFAULT).toBe(48)
+    expect(GALLERY_KEY_ELEV_MIN).toBe(15)
+    expect(GALLERY_KEY_ELEV_MAX).toBe(80)
+    expect(GALLERY_KEY_ELEV_STEP).toBe(5)
+    expect(KEY_LIGHT_RADIUS).toBe(17.5)
+  })
+
+  it('normalizeKeyElev 钳制到 [15, 80]、保留 1 位小数、非有限数回退 48°', () => {
+    expect(normalizeKeyElev(48)).toBe(48)
+    expect(normalizeKeyElev(15)).toBe(15)
+    expect(normalizeKeyElev(80)).toBe(80)
+    expect(normalizeKeyElev(5)).toBe(15)
+    expect(normalizeKeyElev(-90)).toBe(15)
+    expect(normalizeKeyElev(999)).toBe(80)
+    expect(normalizeKeyElev(52.64)).toBe(52.6)
+    expect(normalizeKeyElev(20.06)).toBe(20.1)
+    expect(normalizeKeyElev(Number.NaN)).toBe(48)
+    expect(normalizeKeyElev(Number.POSITIVE_INFINITY)).toBe(48)
+    expect(normalizeKeyElev(Number.NEGATIVE_INFINITY)).toBe(48)
+  })
+
+  it('stepKeyElev 按 ±5° 步进并在 15° / 80° 处钳制', () => {
+    expect(stepKeyElev(48, 1)).toBe(53)
+    expect(stepKeyElev(48, -1)).toBe(43)
+    expect(stepKeyElev(75, 1)).toBe(80)
+    expect(stepKeyElev(78, 1)).toBe(80)
+    expect(stepKeyElev(18, -1)).toBe(15)
+    expect(stepKeyElev(17, -1)).toBe(15)
+    expect(stepKeyElev(15, -1)).toBe(15)
+    expect(stepKeyElev(80, 1)).toBe(80)
+    // 两次反向步进回到原值
+    expect(stepKeyElev(stepKeyElev(65, 1), -1)).toBe(65)
+  })
+
+  it('formatKeyElev：整数不带小数，1 位小数保留，越界钳制后显示', () => {
+    expect(formatKeyElev(48)).toBe('48°')
+    expect(formatKeyElev(20)).toBe('20°')
+    expect(formatKeyElev(52.64)).toBe('52.6°')
+    expect(formatKeyElev(999)).toBe('80°')
+    expect(formatKeyElev(5)).toBe('15°')
+    expect(formatKeyElev(Number.NaN)).toBe('48°')
+  })
+
+  it('keyLightLocalPosition 解析灯位：48° ≈ 原 [7.5, 13, 9]，15° / 80° 精确落点', () => {
+    const d48 = keyLightLocalPosition(48)
+    expect(d48[0]).toBeCloseTo(7.496, 2)
+    expect(d48[1]).toBeCloseTo(13.005, 2)
+    expect(d48[2]).toBeCloseTo(8.996, 2)
+    // 与原灯位误差 < 0.01 m（阶段 AH / AI 回归锚点）
+    expect(Math.abs(d48[0] - 7.5)).toBeLessThan(0.01)
+    expect(Math.abs(d48[1] - 13)).toBeLessThan(0.01)
+    expect(Math.abs(d48[2] - 9)).toBeLessThan(0.01)
+
+    const d15 = keyLightLocalPosition(15)
+    expect(d15[0]).toBeCloseTo(10.821, 2)
+    expect(d15[1]).toBeCloseTo(4.529, 2)
+    expect(d15[2]).toBeCloseTo(12.986, 2)
+
+    const d80 = keyLightLocalPosition(80)
+    expect(d80[0]).toBeCloseTo(1.945, 2)
+    expect(d80[1]).toBeCloseTo(17.234, 2)
+    expect(d80[2]).toBeCloseTo(2.335, 2)
+
+    // 越界输入先钳制：5° 与 15° 落点相同，999° 与 80° 落点相同
+    expect(keyLightLocalPosition(5)).toEqual(keyLightLocalPosition(15))
+    expect(keyLightLocalPosition(999)).toEqual(keyLightLocalPosition(80))
+  })
+
+  it('keyLightLocalPosition 保持 17.5 m 球面半径且水平方向固定在 (7.5, 9)，仰角单调抬升', () => {
+    for (const deg of [15, 30, 48, 60, 70, 80]) {
+      const [x, y, z] = keyLightLocalPosition(deg)
+      expect(Math.hypot(x, y, z)).toBeCloseTo(17.5, 4)
+      // 水平投影方向与基准方向 (7.5, 9) 共线（x / z = 7.5 / 9）
+      expect(x / z).toBeCloseTo(7.5 / 9, 4)
+    }
+    const ys = [15, 30, 48, 60, 70, 80].map((d) => keyLightLocalPosition(d)[1])
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThan(ys[i - 1])
+    // 仰角越低越远离灯下点（水平半径越大）
+    const h15 = Math.hypot(keyLightLocalPosition(15)[0], keyLightLocalPosition(15)[2])
+    const h80 = Math.hypot(keyLightLocalPosition(80)[0], keyLightLocalPosition(80)[2])
+    expect(h15).toBeGreaterThan(h80)
+    expect(h15).toBeCloseTo(17.5 * Math.cos((15 * Math.PI) / 180), 4)
+    expect(h80).toBeCloseTo(17.5 * Math.cos((80 * Math.PI) / 180), 4)
   })
 })

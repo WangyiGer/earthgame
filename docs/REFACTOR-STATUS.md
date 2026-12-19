@@ -1139,3 +1139,26 @@
 - **范围**：改动 `src/ui/galleryPhoto.ts`、`src/ui/__tests__/galleryPhoto.test.ts`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
 - **复现**：`node .tmp/gallery-photo-ak.mjs`（11 项 + 4 张截图 + 2 份导出 PNG）→ `node .tmp/gallery-photo-aj.mjs`（AJ 回归 11 项）→ `node .tmp/gallery-light-ai.mjs`（AI 回归 13 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
 - **剩余差距**（截至阶段 AK，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；布光方位环仍是整组转动（无单灯独立位置 / 高度 / 反光板俯仰、无展品级独立布光）；拍照导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无焦距 / 景深 / 曝光等相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
+
+## 建模展示馆 · 阶段 AL：主光仰角（单灯独立高度控制 15°–80°）（2026-12-19）
+
+> 触发：阶段 AK 交付后用户「继续」。开始补齐「布光只能整组转动」的差距——第一项单灯独立控制：**主光仰角**。只移动主光 `gal-key`：沿基准水平方向 (7.5, 9)、以 17.5 m 半径的球面抬升 / 压低（15°–80°，步长 5°，默认 48° ≈ 阶段 AH / AI 原灯位 [7.5, 13, 9]，误差 0.0075 m），与方位环正交叠加（世界坐标 = R_y(azimuth) · `keyLightLocalPosition(elev)`）；灯光面板第三行「☀ 主光仰角 −/值/＋」（点数值复位 48°），键盘 `,` / `.`，深链 `?keyElev=70`；拍照水印第二行追加 `ELEV xx°`（预览与烧录同源）。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 仰角 | gal-key 本地坐标（方位 0°） | 光照效果 | 备注 |
+| --- | --- | --- | --- |
+| 15°（下限） | [10.821, 4.529, 12.986] | 低侧掠射、长影 | 钳制下限 |
+| 48°（默认） | [7.496, 13.005, 8.996] | 阶段 AH / AI 原灯位 | 与原 [7.5, 13, 9] 误差 0.0075 m |
+| 68° | [4.197, 16.226, 5.036] | 抬高、阴影变短 | 示例 |
+| 80°（上限） | [1.945, 17.234, 2.335] | 近顶光、俯视硬阴影 | 钳制上限 |
+
+- **`src/three/gallery-lights.ts`**：新增 `GALLERY_KEY_ELEV_DEFAULT / MIN / MAX / STEP`、`KEY_LIGHT_RADIUS = 17.5`、`normalizeKeyElev()`（钳制 + 1 位小数，非有限数回退 48）、`stepKeyElev()`、`formatKeyElev()`、`keyLightLocalPosition(elev)`（球面解析灯位）。
+- **`src/three/ModelGallery.tsx`**：`GalleryLightRig` 新增 `keyElev` prop；`keyElevCur` 用 `THREE.MathUtils.damp(…, 8, min(delta, 0.6))` 阻尼并写 `key.current.position`，首帧 snap 直接落位（含 `?keyElev=` 深链），与 `rigRef.rotation.y` 方位环正交。`ModelGallery` props 新增 `keyElev`。
+- **`src/App.tsx`**：新增 `galleryKeyElev` 状态（`?keyElev=` 深链，`Number.isFinite` 校验 + `normalizeKeyElev` 钳制）；透传 `ModelGallery` / `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：灯光面板第三行 `gallery-key-elev-dec / value / inc` + 「15°–80° · 单灯」；键盘 `,` / `.`（拍照态停用）；探针 `__galleryKeyElev`；水印预览与导出烧录追加 `· ELEV xx°`；顶栏 / 铭牌 / 宽景提示补 `, . ELEV`（宽景英文提示精简保持单行）。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 6 条（共 15 条）——常量；`normalizeKeyElev`；`stepKeyElev`；`formatKeyElev`；48 / 15 / 80 解析灯位；17.5 m 半径不变量 + 方向共线 + 仰角单调。全套 `npm run test` **27 文件 285 通过**。
+- **无头验收（`.tmp/gallery-key-elev-al.mjs`，10/10 PASS，0 error；`screenshots/al-key-elev/report.json`）**：默认 48° / 第三行控件齐全 / 世界 [7.496, 13.005, 8.996]（距原灯位 0.0075 m）→ ＋×4 → 68° / [4.197, 16.226, 5.036]（解析误差 0.0004）→ `.` → 73°、`,` ×6 → 43° / [8.194, 11.935, 9.832]（误差 0.0005）→ 复位 48° → 钳制 80° / [1.945, 17.234, 2.335]、15° / [10.821, 4.529, 12.986] → 深链 `engine-nozzle / closeup / golden / lightAz=90 / keyElev=70`：`gal-key` = R_y(90°)·keyPos(70) = [4.598, 16.445, -3.832]（误差 0.0005）、特写 2.25 m / 投影 800,450，拍照水印含 `AZ +90° · ELEV 70°`，`ESC` 只退拍照且仰角保持 → `?keyElev=5` 钳 15°、`?keyElev=abc` 回退 48°。
+- **截图（`screenshots/al-key-elev/`）**：`00-wide-elev48.jpg`、`01-wide-elev68.jpg`、`02-wide-elev80.jpg`、`03-wide-elev15.jpg`、`04-closeup-golden-az90-elev70.jpg`、`05-photo-watermark-elev70.jpg`。
+- **回归 / 门禁**：`build` 0 错；`lint` 0 error（80 warning 既有）；`test` 27 文件 285 通过；`check:gallery-player` 12/12；`check-luna-exhibits.mjs` 5/5；`capture.mjs gallery` ok / errors=0 / warnings=0（28.2 s）→ `visual:baseline` 重写 16 张 → `visual:diff` 16/16；阶段 AH 16/16 PASS、AI 13/13 PASS、AJ 11/11 PASS、AK 11/11 PASS。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现**：`node .tmp/gallery-key-elev-al.mjs`（10 项 + 6 张截图）→ `node .tmp/gallery-light-ah.mjs`（AH 16 项）→ `node .tmp/gallery-light-ai.mjs`（AI 13 项）→ `node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs`（AJ / AK 各 11 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
+- **剩余差距**（截至阶段 AL，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；展示馆灯光已支持 4 套预设 + 方位环 + 主光仰角（单灯独立高度，阶段 AL），但其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）仍随方位环整组固定（无单灯独立方位 / 反光板俯仰、无展品级独立布光）；拍照导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无焦距 / 景深 / 曝光等相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。

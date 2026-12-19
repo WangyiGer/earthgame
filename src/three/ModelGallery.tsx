@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, type GalleryLightId } from './gallery-lights'
+import { GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, keyLightLocalPosition, type GalleryLightId } from './gallery-lights'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
 import { getDetailNormalTexture } from './studio/studioTextures'
@@ -793,12 +793,15 @@ function GalleryLightRig({
   preset,
   azimuth = 0,
   sweep = false,
+  keyElev = GALLERY_KEY_ELEV_DEFAULT,
 }: {
   preset: GalleryLightId
   /** 阶段 AI：灯组绕 Y 轴旋转角度（度，0 = 阶段 AH 的原灯位） */
   azimuth?: number
   /** 阶段 AI：自动旋光（灯组持续缓慢旋转，关掉后平滑回到 azimuth） */
   sweep?: boolean
+  /** 阶段 AL：主光仰角（度，15–80；48 = 阶段 AH/AI 原灯位） */
+  keyElev?: number
 }) {
   const scene = useThree((s) => s.scene)
   const rigRef = useRef<THREE.Group>(null)
@@ -813,6 +816,8 @@ function GalleryLightRig({
   const azCur = useRef(THREE.MathUtils.degToRad(azimuth))
   const azTarget = useRef(THREE.MathUtils.degToRad(azimuth))
   const prevSweep = useRef(sweep)
+  /** 阶段 AL：主光当前仰角（度），逐帧阻尼到 keyElev */
+  const keyElevCur = useRef(keyElev)
 
   // 目标颜色（THREE.Color）随预设变化重算，避免每帧解析 hex 字符串
   const target = useMemo(() => {
@@ -860,6 +865,14 @@ function GalleryLightRig({
     }
     azCur.current = THREE.MathUtils.damp(azCur.current, azTarget.current, 8, dtAz)
     if (rigRef.current) rigRef.current.rotation.y = azCur.current
+
+    // 阶段 AL：主光仰角 —— 沿 17.5 m 半径球面调整 gal-key 在方位环 group 内的本地位置；
+    // 与方位环正交（group 的 rotation.y 管方位，本地坐标管高度）；首帧 snap 直接落位（含 ?keyElev= 深链）
+    keyElevCur.current = snap ? keyElev : THREE.MathUtils.damp(keyElevCur.current, keyElev, 8, dtAz)
+    if (key.current) {
+      const [kx, ky, kz] = keyLightLocalPosition(keyElevCur.current)
+      key.current.position.set(kx, ky, kz)
+    }
   })
 
   // 初始 JSX 属性取默认预设；首帧 useFrame 会直接对齐到当前 preset（含 ?light= 深链）
@@ -941,6 +954,7 @@ export default function ModelGallery({
   autoOrbit = false,
   lightAz = 0,
   lightSweep = false,
+  keyElev = GALLERY_KEY_ELEV_DEFAULT,
   photo = false,
 }: {
   assetId: string
@@ -955,6 +969,8 @@ export default function ModelGallery({
   lightAz?: number
   /** 阶段 AI：自动旋光（灯组持续绕 Y 轴旋转） */
   lightSweep?: boolean
+  /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位） */
+  keyElev?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
   photo?: boolean
 }) {
@@ -994,7 +1010,7 @@ export default function ModelGallery({
   return (
     <>
       {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光 */}
-      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} />
+      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 
