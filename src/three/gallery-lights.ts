@@ -680,3 +680,104 @@ export function formatShaperSummary(preset: GalleryLightId, shaper: GalleryShape
   const distTag = dist === GALLERY_SHAPER_DIST_DEFAULT ? '' : ` D${formatShaperDist(dist)}`
   return `${GALLERY_SHAPER_META[shaper].en} ${formatLightAz(tweak.az)} ${normalizeShaperPower(tweak.power)}% ${colorTag}${elevTag}${distTag}`
 }
+
+/* ==================================================================
+ * 阶段 AT：全局白平衡（灯组整体色温偏移）
+ * ------------------------------------------------------------------
+ * 等效相机的「白平衡」推拉：6500K = 中性（不改色，与阶段 AS 及之前逐位一致）；
+ * 往低 K 拉（更暖）：红 ↑ 蓝 ↓，像钨丝灯 / 日落；往高 K 推（更冷）：蓝 ↑ 红 ↓，像阴天 / 冷调夜景。
+ * 与单灯「造型色温」（阶段 AQ，只覆盖选中的那 1 盏造型灯）不同，白平衡作用于全部 6 盏灯
+ * （ambient / key / rim / top / warm / back），是整幅画面的统一色偏。
+ * 色偏模型：Tanner Helland 色温 RGB（未取整浮点）→ 与 6500K 参考白逐通道相除 → 按 Rec.709 亮度归一
+ * （0.2126 R + 0.7152 G + 0.0722 B = 1），只改冷暖、不总体提亮 / 压暗；与 three 无关的纯函数。
+ * ================================================================== */
+export const GALLERY_WB_DEFAULT = 6500
+export const GALLERY_WB_MIN = 2500
+export const GALLERY_WB_MAX = 10000
+export const GALLERY_WB_STEP = 500
+
+/** 白平衡归一：非有限数 → 6500；钳制 [2500, 10000] 后按 500K 取整（再钳一次保证边界） */
+export function normalizeGalleryWb(kelvin: number): number {
+  if (!Number.isFinite(kelvin)) return GALLERY_WB_DEFAULT
+  const c = Math.min(GALLERY_WB_MAX, Math.max(GALLERY_WB_MIN, kelvin))
+  return Math.min(GALLERY_WB_MAX, Math.max(GALLERY_WB_MIN, Math.round(c / GALLERY_WB_STEP) * GALLERY_WB_STEP))
+}
+
+/** 步进（dir > 0 更冷 +500K / dir < 0 更暖 −500K / dir = 0 仅归一），在 2500 / 10000 处钳制 */
+export function stepGalleryWb(cur: number, dir: number): number {
+  const base = normalizeGalleryWb(cur)
+  const d = dir > 0 ? 1 : dir < 0 ? -1 : 0
+  return normalizeGalleryWb(base + d * GALLERY_WB_STEP)
+}
+
+/** 显示格式：`6500K` / `4500K`（越界 / 非法先归一） */
+export function formatGalleryWb(kelvin: number): string {
+  return `${normalizeGalleryWb(kelvin)}K`
+}
+
+/** 冷暖档位标签：6500K 中性 / 低于 6500K 偏暖 / 高于 6500K 偏冷 */
+export function wbToneLabel(kelvin: number): string {
+  const n = normalizeGalleryWb(kelvin)
+  return n === GALLERY_WB_DEFAULT ? '中性' : n < GALLERY_WB_DEFAULT ? '偏暖' : '偏冷'
+}
+
+/**
+ * 色温 K → 未取整浮点 sRGB [r, g, b]（0–255；Tanner Helland 近似，与 kelvinToRgb 同式但不取整、不钳 255）
+ * 白平衡色偏需要浮点比值，避免整数取整 / 0 钳制把低色温的蓝通道压成 0。
+ */
+export function kelvinToRgbFloat(kelvin: number): [number, number, number] {
+  const t = Math.min(40000, Math.max(1000, Number.isFinite(kelvin) ? kelvin : GALLERY_WB_DEFAULT)) / 100
+  let r: number
+  let g: number
+  let b: number
+  if (t <= 66) r = 255
+  else r = 329.698727446 * Math.pow(t - 60, -0.1332047592)
+  if (t <= 66) g = 99.4708025861 * Math.log(t) - 161.1195681661
+  else g = 288.1221695283 * Math.pow(t - 60, -0.0755148492)
+  if (t >= 66) b = 255
+  else if (t <= 19) b = 0
+  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307
+  return [Math.max(0, r), Math.max(0, g), Math.max(0, b)]
+}
+
+/**
+ * 白平衡色偏增益 [R, G, B]（亮度归一：0.2126 R + 0.7152 G + 0.0722 B = 1）：
+ *   · 6500K → [1, 1, 1]（恒等，中性）
+ *   · 2500K → [1.4695, 0.9198, 0.4118]（红 +47% / 蓝 −59%，强暖）
+ *   · 4500K → [1.1377, 0.9739, 0.8528]（轻暖）
+ *   · 8000K → [0.9588, 0.9994, 1.1271]（轻冷）
+ *   · 10000K → [0.9245, 1.0031, 1.192]（冷蓝）
+ * 保留 4 位小数。
+ */
+export function whiteBalanceTint(kelvin: number): [number, number, number] {
+  const n = normalizeGalleryWb(kelvin)
+  if (n === GALLERY_WB_DEFAULT) return [1, 1, 1]
+  const cur = kelvinToRgbFloat(n)
+  const ref = kelvinToRgbFloat(GALLERY_WB_DEFAULT)
+  const raw: [number, number, number] = [cur[0] / ref[0], cur[1] / ref[1], cur[2] / ref[2]]
+  const lum = 0.2126 * raw[0] + 0.7152 * raw[1] + 0.0722 * raw[2]
+  const r4 = (v: number) => Math.round(v * 10000) / 10000
+  return [r4(raw[0] / lum), r4(raw[1] / lum), r4(raw[2] / lum)]
+}
+
+/**
+ * 把灯色 hex 按白平衡色偏染色：6500K / 非法 hex 原样返回（恒等），其余逐通道 × tint 后四舍五入并钳制到 0–255。
+ * 例：'#35e0ff' → 4500K '#3cdad9' / 3000K '#47d297' / 10000K '#31e1ff'
+ */
+export function applyWhiteBalance(hex: string, kelvin: number): string {
+  const n = normalizeGalleryWb(kelvin)
+  if (n === GALLERY_WB_DEFAULT) return hex
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex.trim())
+  if (!m) return hex
+  const v = parseInt(m[1], 16)
+  const rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+  const tint = whiteBalanceTint(n)
+  const toHex = (c: number) => Math.min(255, Math.max(0, Math.round(c))).toString(16).padStart(2, '0')
+  return `#${toHex(rgb[0] * tint[0])}${toHex(rgb[1] * tint[1])}${toHex(rgb[2] * tint[2])}`
+}
+
+/** 拍照水印后缀：白平衡非 6500K 时追加 ` · WB 4500K`，6500K 返回空串（保持阶段 AS 及之前的水印原样） */
+export function formatWbTag(kelvin: number): string {
+  const n = normalizeGalleryWb(kelvin)
+  return n === GALLERY_WB_DEFAULT ? '' : ` · WB ${n}K`
+}

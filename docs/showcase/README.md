@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AS）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19）+ 主光仰角（单灯独立高度 15°–80°，只移动主光 gal-key，阶段 AL，2026-12-19）+ 主光独立方位（主光在整组方位环之上再叠 ±180° 独立偏移，其余 3 盏造型灯不动，阶段 AN，2026-12-19）+ 其余 3 盏造型灯（轮廓 rim / 暖补 warm / 后轮廓 back）单灯独立控制（各自独立方位 ±180° 步长 15°、强度倍率 0–200% 步长 10%、色温 预设原色或 2500–10000K 步长 500K，阶段 AQ，2026-12-19）+ 单灯仰角偏移（相对原灯位仰角 −15°…+50° 步长 5°、等半径球面、实际仰角钳 5°–80°，阶段 AR，2026-12-19）+ 单灯灯位距离倍率（50%–150% 步长 10%，100% = 原灯位半径，沿当前方向收近 / 推远，与仰角 / 方位正交合成，阶段 AS，2026-12-20），但仍无展品级独立布光、无阴影软硬度控制；展示馆拍照模式 2.0 已支持 2.35:1 / 16:9 / 1:1 多画幅 + 三分构图线 + 水印开关与烧录（阶段 AJ/AK，2026-12-19）+ 曝光补偿（EV −2…+2 实时调渲染器 toneMappingExposure，预览与导出同源，阶段 AM，2026-12-19）+ 镜头视场角（FOV 24°–72° 实时调透视相机垂直视场并显示全画幅等效焦距，特写取景距离按目标 FOV 反推，阶段 AO，2026-12-19）+ 景深虚化 DoF（0–1 强度实时调 PostFX DepthOfFieldEffect 的 bokehScale / focusRange，焦平面自动对焦当前选中展品中心，阶段 AP，2026-12-19），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 白平衡等其余相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AT）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19）+ 主光仰角（单灯独立高度 15°–80°，只移动主光 gal-key，阶段 AL，2026-12-19）+ 主光独立方位（主光在整组方位环之上再叠 ±180° 独立偏移，其余 3 盏造型灯不动，阶段 AN，2026-12-19）+ 其余 3 盏造型灯（轮廓 rim / 暖补 warm / 后轮廓 back）单灯独立控制（各自独立方位 ±180° 步长 15°、强度倍率 0–200% 步长 10%、色温 预设原色或 2500–10000K 步长 500K，阶段 AQ，2026-12-19）+ 单灯仰角偏移（相对原灯位仰角 −15°…+50° 步长 5°、等半径球面、实际仰角钳 5°–80°，阶段 AR，2026-12-19）+ 单灯灯位距离倍率（50%–150% 步长 10%，100% = 原灯位半径，沿当前方向收近 / 推远，与仰角 / 方位正交合成，阶段 AS，2026-12-20）+ 全局白平衡（6 盏灯整体色温偏移 2500–10000K 步长 500K，6500K 中性不改色，作用 ambient / key / rim / top / warm / back 全部 6 盏，深链 `?wb=`，阶段 AT，2026-12-20），但仍无展品级独立布光、无阴影软硬度控制；展示馆拍照模式 2.0 已支持 2.35:1 / 16:9 / 1:1 多画幅 + 三分构图线 + 水印开关与烧录（阶段 AJ/AK，2026-12-19）+ 曝光补偿（EV −2…+2 实时调渲染器 toneMappingExposure，预览与导出同源，阶段 AM，2026-12-19）+ 镜头视场角（FOV 24°–72° 实时调透视相机垂直视场并显示全画幅等效焦距，特写取景距离按目标 FOV 反推，阶段 AO，2026-12-19）+ 景深虚化 DoF（0–1 强度实时调 PostFX DepthOfFieldEffect 的 bokehScale / focusRange，焦平面自动对焦当前选中展品中心，阶段 AP，2026-12-19），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 其余相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -861,6 +861,60 @@ node .tmp/gallery-fov-ao.mjs; node .tmp/gallery-key-az-an.mjs    # 阶段 AO / A
 node .tmp/gallery-exposure-am.mjs; node .tmp/gallery-key-elev-al.mjs  # 阶段 AM / AL 回归（11 / 10 项）
 node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs   # 阶段 AH / AI 回归（16 / 13 项）
 node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs   # 阶段 AJ / AK 回归（各 11 项）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 展示馆「全局白平衡 · 6 盏灯整体色温偏移」（阶段 AT · 2026-12-20）
+
+> 触发：阶段 AS 交付后用户「继续」。补齐阶段 AS「剩余差距」里的相机参数项（「白平衡等其余相机参数控制」）：新增**全局白平衡**——等效相机的白平衡推拉，对**全部 6 盏灯**（`ambient` / `key` / `rim` / `top` / `warm` / `back`）施加同一色温偏移：`6500K` = 中性（不改色，与阶段 AS 及之前逐位一致）；往低 K 拉（更暖，红 ↑ 蓝 ↓，像钨丝灯 / 日落），往高 K 推（更冷，蓝 ↑ 红 ↓，像阴天 / 冷调夜景）。范围 **2500K–10000K**、步长 **500K**。与单灯「造型色温」（阶段 AQ，只覆盖选中的那 1 盏造型灯）不同：白平衡是整幅画面的统一色偏，乘在**最终灯色**上（`rim` / `warm` / `back` 先经 `shaperEffectiveColor` 取造型色温或预设色，再经 `applyWhiteBalance` 染色）。色偏模型：Tanner Helland 色温 RGB（未取整浮点）→ 与 6500K 参考白逐通道相除 → 按 Rec.709 亮度归一（`0.2126 R + 0.7152 G + 0.0722 B = 1`），**只改冷暖、不总体提亮 / 压暗**（全景截图平均亮度 2500K 25.63 / 6500K 25.63，R/B 通道比 0.750 / 0.674）。面板新增「◑ 白平衡」行（`−` / 值 / `＋`，点数值复位 6500K，右侧档位标签 中性 / 偏暖 / 偏冷），键盘 `R` 更暖 −500K / `B` 更冷 +500K（宽景 / 特写 / 拍照态均生效），深链 `?wb=4500`；拍照水印第二行末尾仅当白平衡 ≠ 6500K 时追加 ` · WB 4500K`（6500K 不追加，阶段 AS 及之前水印与全部历史回归子串不变）。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 白平衡 | 色偏增益 tint（R, G, B） | 档位 | studio 预设 6 灯染色（ambient / key / rim / top / warm / back） |
+| --- | --- | --- | --- |
+| 2500K（下限） | `[1.4695, 0.9198, 0.4118]` | 偏暖 | `#eab660` / `#ffdf5b` / `#4ece69` / `#4ece69` / `#ffc842` / `#458469` |
+| 3000K | `[1.3458, 0.9384, 0.5916]` | 偏暖 | rim `#35e0ff` → `#47d297`；warm `#ffd9a0` → `#ffcc5f` |
+| 4500K | `[1.1377, 0.9739, 0.8528]` | 偏暖 | rim `#35e0ff` → `#3cdad9`；warm `#ffd9a0` → `#ffd388`；warm 6500K 色温 `#fffefa` → `#fff7d5` |
+| 5000K | `[1.0943, 0.9819, 0.9013]` | 偏暖 | `#aec2d1` / `#ffeec7` / `#3adce6` / `#3adce6` / `#ffd590` / `#338ce6` |
+| 6500K（默认） | `[1, 1, 1]` | 中性 | `#9fc6e8` / `#fff2dd` / `#35e0ff` / `#35e0ff` / `#ffd9a0` / `#2f8fff`（= 预设原色） |
+| 7500K | `[0.9732, 0.9978, 1.1011]` | 偏冷 | `#9bc6ff` / `#f8f1f3` / `#34e0ff` / `#34e0ff` / `#f8d9b0` / `#2e8fff` |
+| 8000K | `[0.9588, 0.9994, 1.1271]` | 偏冷 | `#98c6ff` / `#f4f2f9` / `#33e0ff` / `#33e0ff` / `#f4d9b4` / `#2d8fff` |
+| 10000K（上限） | `[0.9245, 1.0031, 1.192]` | 偏冷 | `#93c7ff` / `#ecf3ff` / `#31e1ff` / `#31e1ff` / `#ecdabf` / `#2b8fff` |
+
+| 深链 / 组合 | 解析值 |
+| --- | --- |
+| noir 预设 + 4500K（无造型覆盖） | ambient `#7c8b9a` / key `#ece2d9` / rim `#3cdad9` / top `#358bd9` / warm `#90b1d9` / back `#1e5ad9` |
+| noir 4500K + `shaper=warm&shaperTemp=6500&shaperPower=120` | warm 先被造型色温覆盖为 `#fffefa`，再白平衡 → `#fff7d5`（强度倍率 120% → 4.2） |
+| noir 4000K（拍照态 `R`） | warm `#fff5c6` / rim `#3fd8ca` |
+| 6500K 色温 `#fffefa` 染色 | 4000K → `#fff5c6`；4500K → `#fff7d5` |
+
+| 键位 / 入口 | 语义 | 说明 |
+| --- | --- | --- |
+| 面板「◑ 白平衡」 | `gallery-wb-dec`（−500K 更暖）/ `gallery-wb-value`（显示 `6500K` / `4500K`，点数值复位 6500K）/ `gallery-wb-inc`（＋500K 更冷）+ `gallery-wb-label`（`中性` / `偏暖` / `偏冷`） | 位于「◎ 曝光补偿」之后、「◎ 镜头视场」之前；面板 1600×900 `{top 104, h 360, w 329}`（AS 时 336 高，+24） |
+| 键盘 `R` / `B` | `R` 更暖 −500K / `B` 更冷 +500K（钳 [2500, 10000]） | 经 `handleWbKey`：宽景 / 特写 / 拍照态均生效（拍照态在 `handleShaperKey` 之后处理） |
+| 深链 `?wb=` | 有限数 → `normalizeGalleryWb`；空串 / 非数忽略；99999 → 10000K、100 → 2500K、abc → 6500K | 与 `?light=` / `?exposure=` 等同块解析 |
+| 水印 / 探针 | 仅 `wb ≠ 6500` 时水印第二行末尾追加 ` · WB ${formatGalleryWb(wb)}`（`… · WARM 0° 120% 6500K · WB 4500K`）；`window.__galleryWb` | 6500K 时水印与 AS 完全一致 |
+
+- **`src/three/gallery-lights.ts`**：末尾追加「阶段 AT」段——常量 `GALLERY_WB_DEFAULT = 6500`、`GALLERY_WB_MIN = 2500`、`GALLERY_WB_MAX = 10000`、`GALLERY_WB_STEP = 500`。函数：`normalizeGalleryWb(kelvin)`（非有限 → 6500，钳 [2500, 10000] 后按 500 取整再钳）、`stepGalleryWb(cur, dir)`（±500 钳制）、`formatGalleryWb(kelvin)`（`6500K`）、`wbToneLabel(kelvin)`（中性 / 偏暖 / 偏冷）、`kelvinToRgbFloat(kelvin)`（Tanner Helland 浮点、不取整不钳 255）、`whiteBalanceTint(kelvin)`（`kelvinToRgbFloat(k) / kelvinToRgbFloat(6500)` 逐通道比 → Rec.709 亮度归一，4 位小数；6500K → `[1, 1, 1]`）、`applyWhiteBalance(hex, kelvin)`（6500K / 非法 hex 原样返回；逐通道 × tint 四舍五入 + 钳 0–255 → 小写 hex）、`formatWbTag(kelvin)`（6500K → `''`，否则 ` · WB 4500K`）。
+- **`src/three/ModelGallery.tsx`**：`GalleryLightRig` 新增 `wb = GALLERY_WB_DEFAULT` prop；`target` useMemo 里 6 盏灯颜色全部经 `applyWhiteBalance(...)`（`ambient / key / top` 直接用预设色；`rim / warm / back` 用 `shaperEffectiveColor(preset, id, shapers[id].temp)`），deps 加 `wb`；沿用既有 `light.color.lerp(target, k)` 平滑（`k = 1 − e^(−6·Δt)`、首帧 snap）→ 切换白平衡时 6 灯颜色平滑过渡。`ModelGallery` 组件新增 `wb` prop 透传 `<GalleryLightRig … wb={wb} />`。
+- **`src/App.tsx`**：import `GALLERY_WB_DEFAULT`、`normalizeGalleryWb`；state `galleryWb`（默认 `GALLERY_WB_DEFAULT`）；深链 `?wb=` 解析（有限数 → `normalizeGalleryWb`；空串 / 非数忽略）；`<ModelGallery … wb={galleryWb} />`、`<GalleryUI … wb={galleryWb} onWb={setGalleryWb} />`。
+- **`src/ui/GalleryUI.tsx`**：imports 增加 `GALLERY_WB_DEFAULT / _MAX / _MIN`、`formatGalleryWb`、`formatWbTag`、`stepGalleryWb`、`wbToneLabel`；props 增加 `wb / onWb`；`watermarkLine2` 末尾追加 `${formatWbTag(wb)}`；探针 `__galleryWb`（依赖数组含 `wb`）；`handleWbKey(key)`（`r` → `stepGalleryWb(wb, -1)`、`b` → `stepGalleryWb(wb, 1)`）接入拍照态与常规态两处键盘处理；灯光面板在「◎ 曝光补偿」行与「◎ 镜头视场」行之间插入「◑ 白平衡」行；提示语 4 处：拍照控制条 `… - = 曝光 · R B 白平衡 · Z X 视场 …`、特写顶栏 `… - = EV · R B WB · Z X FOV …`、宽景顶栏 `… , . ELEV · R B WB · P PHOTO`、窄铭牌 `… - = 曝光 · R B 白平衡 · Z X 视场 …`。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 `describe('galleryLights 全局白平衡（阶段 AT）')` 9 条（68 → **77 通过**）——常量；`normalizeGalleryWb`；`stepGalleryWb`；`formatGalleryWb` + `wbToneLabel`；`kelvinToRgbFloat`（6500K ≈ `[255, 254.1101, 250.0419]`，取整后等于 `kelvinToRgb`）；`whiteBalanceTint` 解析值 + Rec.709 亮度 = 1；冷暖单调（R 随 K 降、B 随 K 升）；`applyWhiteBalance`（6500K 恒等、非法 hex、大写转小写、studio 6 灯 × 4500 / 3000 / 10000 / 8000 / 2500、越界归一）；`formatWbTag`。全套 `npm run test` 27 文件 **347 通过**。
+- **无头验收（`.tmp/gallery-wb-at.mjs`，14/14 PASS，0 error；`screenshots/at-white-balance/report.json`）**：全景默认（面板 `{top 104, h 360, w 329}`，白平衡行 4 个控件齐全，显示 `6500K` / `中性`，探针 `__galleryWb = 6500`，6 灯 = 预设原色，强度与灯位与 AS 回归一致）→ 点 `−`×3 → 5000K / 偏暖，6 灯 = k5000 解析色（ambient `#aec2d1` / key `#ffeec7` / rim `#3adce6` / top `#3adce6` / warm `#ffd590` / back `#338ce6`），强度（key 2.3 / rim 1.15）与灯位（rim `[-8,4.5,-6]`）不变 → 点 `＋`×6 → 8000K / 偏冷，6 灯 = k8000 解析色 → 键盘 `R`×3 → 6500K 复原（6 灯回预设原色、显示 6500K / 中性），`B`×2 → 7500K / 偏冷（6 灯 = k7500 解析色），点值按钮复位 → 6500K / rim `#35e0ff` → 上限钳制 `＋`×8 → 10000K（再 ＋ 仍 10000K；显示 `10000K` / `偏冷`；6 灯 = k10000 解析色）→ 下限钳制 `−`×20 → 2500K（再 − 仍 2500K；显示 `2500K` / `偏暖`；6 灯 = k2500 解析色）→ 点值复位 → 6500K / 6 灯回预设原色 → 深链特写 `?view=gallery&asset=he3-cryo-tank&closeup=1&light=noir&lightAz=30&wb=4500&shaper=warm&shaperTemp=6500&shaperPower=120&capture=1&nolock=1`：`wb = 4500` / 显示 `4500K` / `偏暖`；warm = 色温 6500K `#fffefa` 再白平衡 → `#fff7d5`、强度 4.2；rim `#3cdad9` / back `#1e5ad9` / ambient `#7c8b9a` / key `#ece2d9` / top `#358bd9`；`gal-warm = R_y(30°)·[-6,3.2,7] = [-1.696, 3.2, 9.062]`（±0.3）；特写居中，顶栏提示含 `R B WB`、铭牌含 `R B 白平衡` → `P` 拍照：水印含 `· WARM 0° 120% 6500K · WB 4500K`、控制条提示含 `R B 白平衡`；拍照态 `R` → 4000K（warm `#fff5c6` / rim `#3fd8ca`、水印 `· WB 4000K`），`B` → 4500K 复原（warm `#fff7d5`），导出 `earthgame-gallery-he3-cryo-tank-noir-azp30.png` 1600×681、**736,463 B**（> 100 KB）= `__galleryPhotoLast` → `ESC` 只退拍照（closeup=true / photo=false / wb=4500 / 显示 4500K / warm 仍 `#fff7d5` / back 仍 `#1e5ad9`）→ 深链归一：`?wb=99999` → 10000K / 偏冷 / 6 灯 = k10000 解析色；`?wb=100` → 2500K / 偏暖 / 6 灯 = k2500 解析色 → 深链容错：`?wb=abc` → 回退 6500K 中性（6 灯回预设原色）→ 离馆清理：`?view=gallery&wb=4500` 点「✦ NASA 资产」切走（view=nasa）后 `__galleryWb` 为 `undefined`、相机 FOV 保持 50°（±0.2）。
+- **截图（`screenshots/at-white-balance/`，1600×900 JPEG q86；导出 PNG 同目录；平均亮度 / R/B 通道比 Pillow）**：`00-wide-default.jpg`（全景默认 · 6500K 中性，220,334 B，25.63，R/B 0.674）、`01-wide-wb5000-warm.jpg`（5000K 偏暖，221,202 B，25.57，0.693）、`02-wide-wb8000-cool.jpg`（8000K 偏冷，222,155 B，25.75，0.668）、`03-wide-wb2500-max-warm.jpg`（2500K 下限 · 强暖，221,638 B，25.63，0.750）、`04-closeup-noir-wb4500.jpg`（特写 · 冷峻 · 暖补 6500K · 白平衡 4500K，208,097 B，29.92，0.660）、`05-photo-noir-wb4500.jpg`（拍照 2.35:1 · 水印带 `… 6500K · WB 4500K`，131,460 B，24.31，0.710）、`export-he3-cryo-tank-noir-azp30.png`（1600×681 导出成片，736,463 B，30.50，0.696）。
+- **回归 / 门禁**：`npm run build` 0 错（`tsc -b && vite build`）；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 347 通过**；`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0 → `visual:baseline` 重写 16 张（gallery 基线随面板新增白平衡行刷新：dHash `9393134bd4307030` → `1393534bd4307030`、luma 24.33 → 24.93、saturation 38.63 → 39.11）→ `visual:diff` **16/16 通过**；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10、AM 11/11、AN 10/10、AO 11/11、AP 14/14、AQ 15/15、AR 15/15、AS 15/15、AT 14/14 全部 PASS（AP 脚本的面板高断言已同步为 360、AS 脚本上限放宽到 380；AT 无头首跑 12/14 的两处 FAIL 经核对均为脚本断言问题、非功能缺陷：拍照态灯光面板不渲染、`wbText` 为 null 已改断言 `=== null`，点值复位后 6 灯颜色逐字节收敛由 300 ms 固定等待改为 1200 ms；修正后第 3、4 次运行均 **14/14 PASS**，含门禁链内一次）。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-wb-at.mjs                                   # 14 项无头验收 + 6 张截图 + 导出 PNG（约 3–4 分钟：SwiftShader 慢帧）
+node .tmp/gallery-shaper-dist-as.mjs                          # 阶段 AS 回归（15 项）
+node .tmp/gallery-shaper-elev-ar.mjs                          # 阶段 AR 回归（15 项）
+node .tmp/gallery-shaper-aq.mjs                               # 阶段 AQ 回归（15 项）
+node .tmp/gallery-dof-ap.mjs                                  # 阶段 AP 回归（14 项；面板高断言已同步为 360）
+node .tmp/gallery-fov-ao.mjs; node .tmp/gallery-key-az-an.mjs # 阶段 AO / AN 回归（11 / 10 项）
+node .tmp/gallery-exposure-am.mjs; node .tmp/gallery-key-elev-al.mjs  # 阶段 AM / AL 回归（11 / 10 项）
+node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs       # 阶段 AH / AI 回归（16 / 13 项）
+node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs       # 阶段 AJ / AK 回归（各 11 项）
 node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
 npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 ```

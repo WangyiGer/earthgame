@@ -34,12 +34,14 @@ import {
   GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHT_DEFAULT,
+  GALLERY_WB_DEFAULT,
   defaultGalleryShapers,
   isGalleryLightId,
   isGalleryShaperId,
   normalizeDof,
   normalizeExposure,
   normalizeFov,
+  normalizeGalleryWb,
   normalizeKeyElev,
   normalizeLightAz,
   normalizeShaperDist,
@@ -154,6 +156,8 @@ export default function App() {
   const [galleryFov, setGalleryFov] = useState(GALLERY_FOV_DEFAULT)
   /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；?dof=0.6 深链） */
   const [galleryDof, setGalleryDof] = useState(GALLERY_DOF_DEFAULT)
+  /** 阶段 AT：全局白平衡（K，2500–10000 步长 500，默认 6500 = 中性不改色；?wb=4500 深链） */
+  const [galleryWb, setGalleryWb] = useState(GALLERY_WB_DEFAULT)
   /** 阶段 AQ：3 盏造型灯（rim / warm / back）单灯独立参数（方位 / 强度倍率 / 色温；默认 0° / 100% / 预设原色） */
   const [galleryShapers, setGalleryShapers] = useState<GalleryShaperTweaks>(() => defaultGalleryShapers())
   /** 阶段 AQ：当前选中的造型灯（面板 4 行控件与键盘 K/N M/U I/T Y 都作用于它；?shaper=warm 深链） */
@@ -220,6 +224,12 @@ export default function App() {
     if (nextDof !== null && nextDof.trim() !== '') {
       const dofNum = Number(nextDof)
       if (Number.isFinite(dofNum)) setGalleryDof(normalizeDof(dofNum))
+    }
+    // 阶段 AT：&wb=4500 设定全局白平衡（K，钳制到 2500–10000 并按 500K 取整；非有限数忽略，默认 6500 中性）
+    const nextWb = params.get('wb')
+    if (nextWb !== null && nextWb.trim() !== '') {
+      const wbNum = Number(nextWb)
+      if (Number.isFinite(wbNum)) setGalleryWb(normalizeGalleryWb(wbNum))
     }
     // 阶段 AQ：&shaper=warm 选中造型灯（rim / warm / back；未知值忽略，保持默认 rim）；
     // &shaperAz=30 &shaperPower=120 &shaperTemp=6500 设定「当前选中造型灯」的独立方位 / 强度倍率 / 色温；
@@ -381,6 +391,7 @@ export default function App() {
                 exposure={galleryExposure}
                 fov={galleryFov}
                 dof={galleryDof}
+                wb={galleryWb}
                 photo={galleryPhoto}
               />
             </Suspense>
@@ -416,6 +427,8 @@ export default function App() {
             onFov={setGalleryFov}
             dof={galleryDof}
             onDof={setGalleryDof}
+            wb={galleryWb}
+            onWb={setGalleryWb}
           />
         </>
       ) : view === 'nasa' ? (

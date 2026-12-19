@@ -21,11 +21,15 @@ import {
   GALLERY_SHAPER_ORDER,
   GALLERY_SHAPER_POWER_DEFAULT,
   GALLERY_SHAPER_TEMP_DEFAULT,
+  GALLERY_WB_DEFAULT,
+  GALLERY_WB_MAX,
+  GALLERY_WB_MIN,
   dofLabel,
   formatDof,
   formatExposure,
   formatFocal35,
   formatFov,
+  formatGalleryWb,
   formatKeyElev,
   formatLightAz,
   formatShaperDist,
@@ -33,6 +37,7 @@ import {
   formatShaperPower,
   formatShaperSummary,
   formatShaperTemp,
+  formatWbTag,
   nextGalleryLight,
   nextGalleryShaper,
   patchGalleryShaper,
@@ -41,6 +46,7 @@ import {
   stepDof,
   stepExposure,
   stepFov,
+  stepGalleryWb,
   stepKeyAz,
   stepKeyElev,
   stepLightAz,
@@ -49,6 +55,7 @@ import {
   stepShaperElev,
   stepShaperPower,
   stepShaperTemp,
+  wbToneLabel,
   type GalleryLightId,
   type GalleryShaperId,
   type GalleryShaperTweak,
@@ -116,6 +123,9 @@ interface GalleryUIProps {
   /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；> 0 时焦平面 = 选中展品中心，背景按距离虚化） */
   dof: number
   onDof: (v: number) => void
+  /** 阶段 AT：全局白平衡（K，2500–10000 步长 500，默认 6500 = 中性不改色） */
+  wb: number
+  onWb: (v: number) => void
 }
 
 /**
@@ -155,6 +165,8 @@ export default function GalleryUI({
   onFov,
   dof,
   onDof,
+  wb,
+  onWb,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -195,9 +207,9 @@ export default function GalleryUI({
   const shaperMeta = GALLERY_SHAPER_META[shaper]
   const setShaperTweak = (patch: Partial<GalleryShaperTweak>) => onShapers(patchGalleryShaper(shapers, shaper, patch))
 
-  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要 */
+  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K` */
   const watermarkLine2 =
-    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}`
+    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}`
 
   useEffect(() => {
     if (!auto || playerOpen) return
@@ -304,6 +316,7 @@ export default function GalleryUI({
       __galleryDof?: number
       __galleryShaper?: GalleryShaperId
       __galleryShapers?: GalleryShaperTweaks
+      __galleryWb?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -321,6 +334,7 @@ export default function GalleryUI({
     w.__galleryDof = dof
     w.__galleryShaper = shaper
     w.__galleryShapers = shapers
+    w.__galleryWb = wb
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -339,8 +353,9 @@ export default function GalleryUI({
       delete w.__galleryDof
       delete w.__galleryShaper
       delete w.__galleryShapers
+      delete w.__galleryWb
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -381,6 +396,18 @@ export default function GalleryUI({
       }
       if (k === 't' || k === 'y') {
         onShapers(patchGalleryShaper(shapers, shaper, { temp: stepShaperTemp(cur.temp, k === 'y' ? 1 : -1) }))
+        return true
+      }
+      return false
+    }
+    /**
+     * 阶段 AT：全局白平衡快捷键（常规态与拍照态共用）——
+     *   R 更暖（−500K，红增蓝减）/ B 更冷（+500K，蓝增红减）
+     */
+    const handleWbKey = (key: string): boolean => {
+      const k = key.toLowerCase()
+      if (k === 'r' || k === 'b') {
+        onWb(stepGalleryWb(wb, k === 'b' ? 1 : -1))
         return true
       }
       return false
@@ -432,6 +459,11 @@ export default function GalleryUI({
         }
         if (handleShaperKey(e.key)) {
           // 阶段 AQ / AR / AS：拍照态也能调造型灯（K 切换 / N M 方位 / Q E 仰角 / S D 距离 / U I 强度 / T Y 色温），预览与导出 PNG 同源
+          e.preventDefault()
+          return
+        }
+        if (handleWbKey(e.key)) {
+          // 阶段 AT：拍照态也能调全局白平衡（R 更暖 −500K / B 更冷 +500K），预览与导出 PNG 同源
           e.preventDefault()
         }
         return
@@ -504,6 +536,11 @@ export default function GalleryUI({
         e.preventDefault()
         return
       }
+      if (handleWbKey(e.key)) {
+        // 阶段 AT：全局白平衡 —— R 更暖（−500K）/ B 更冷（+500K）
+        e.preventDefault()
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -520,7 +557,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb])
 
   return (
     <>
@@ -635,7 +672,7 @@ export default function GalleryUI({
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · Z X 视场 · C V 景深 · K 造型 · N M / Q E / S D / U I / T Y
+                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · K 造型 · N M / Q E / S D / U I / T Y
               </span>
               <button
                 onClick={exportPhoto}
@@ -673,7 +710,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · Z X FOV · C V DOF · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · R B WB · Z X FOV · C V DOF · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -683,7 +720,7 @@ export default function GalleryUI({
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · P PHOTO
+                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · R B WB · P PHOTO
               </div>
             </>
           )}
@@ -919,6 +956,41 @@ export default function GalleryUI({
             ＋
           </button>
           <span className="text-xs text-ink-faint tracking-wider ml-1">−2…+2 EV</span>
+        </div>
+        {/* 阶段 AT：全局白平衡 —— 6 盏灯整体色温偏移（2500–10000K 步长 500；6500K = 中性不改色，等效相机白平衡推拉） */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">◑ 白平衡</span>
+          <button
+            onClick={() => onWb(stepGalleryWb(wb, -1))}
+            title={`全局白平衡 −500K（更暖：红增蓝减；${GALLERY_WB_MIN}K 止；快捷键 R）`}
+            data-testid="gallery-wb-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onWb(GALLERY_WB_DEFAULT)}
+            title="点击复位全局白平衡到 6500K（中性：6 盏灯恢复预设原色）"
+            data-testid="gallery-wb-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[64px] text-center text-gold-2"
+          >
+            {formatGalleryWb(wb)}
+          </button>
+          <button
+            onClick={() => onWb(stepGalleryWb(wb, 1))}
+            title={`全局白平衡 +500K（更冷：蓝增红减；${GALLERY_WB_MAX}K 止；快捷键 B）`}
+            data-testid="gallery-wb-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span
+            className="text-xs text-ink-faint tracking-wider ml-1"
+            data-testid="gallery-wb-label"
+            title="冷暖档位：6500K 中性 / 低于 6500K 偏暖（等效钨丝灯）/ 高于 6500K 偏冷（等效阴天）；作用于全部 6 盏灯（ambient / key / rim / top / warm / back），亮度归一不改曝光"
+          >
+            {wbToneLabel(wb)}
+          </span>
         </div>
         {/* 阶段 AO：镜头视场角（FOV）—— 透视相机垂直视场角，数值越大越广角、越小越长焦；实时作用于画布与拍照导出 */}
         <div className="flex items-center gap-1.5">
@@ -1243,7 +1315,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · Z X 视场 · C V 景深 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

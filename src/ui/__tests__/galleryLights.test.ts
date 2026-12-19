@@ -47,7 +47,12 @@ import {
   GALLERY_SHAPER_TEMP_MAX,
   GALLERY_SHAPER_TEMP_MIN,
   GALLERY_SHAPER_TEMP_STEP,
+  GALLERY_WB_DEFAULT,
+  GALLERY_WB_MAX,
+  GALLERY_WB_MIN,
+  GALLERY_WB_STEP,
   KEY_LIGHT_RADIUS,
+  applyWhiteBalance,
   defaultGalleryShaperTweak,
   defaultGalleryShapers,
   dofBokehScale,
@@ -65,6 +70,8 @@ import {
   formatShaperPower,
   formatShaperSummary,
   formatShaperTemp,
+  formatGalleryWb,
+  formatWbTag,
   fovToFocal35,
   galleryToneMappingExposure,
   isDefaultShaperTweak,
@@ -72,6 +79,7 @@ import {
   isGalleryShaperId,
   kelvinToHex,
   kelvinToRgb,
+  kelvinToRgbFloat,
   keyLightAzPosition,
   keyLightLocalPosition,
   nextGalleryLight,
@@ -79,6 +87,7 @@ import {
   normalizeDof,
   normalizeExposure,
   normalizeFov,
+  normalizeGalleryWb,
   normalizeKeyElev,
   normalizeLightAz,
   normalizeShaperDist,
@@ -99,11 +108,14 @@ import {
   stepKeyAz,
   stepKeyElev,
   stepLightAz,
+  stepGalleryWb,
   stepShaperAz,
   stepShaperDist,
   stepShaperElev,
   stepShaperPower,
   stepShaperTemp,
+  wbToneLabel,
+  whiteBalanceTint,
 } from '../../three/gallery-lights'
 import { galleryDofBridge, getGalleryDofEnabled, setGalleryDofEnabled, subscribeGalleryDof } from '../../three/gallery-dof'
 
@@ -1207,5 +1219,141 @@ describe('galleryLights 造型灯灯位距离倍率（阶段 AS）', () => {
         }
       }
     }
+  })
+})
+
+describe('galleryLights 全局白平衡（阶段 AT）', () => {
+  it('常量：默认 6500K（中性），范围 2500–10000，步长 500', () => {
+    expect(GALLERY_WB_DEFAULT).toBe(6500)
+    expect([GALLERY_WB_MIN, GALLERY_WB_MAX, GALLERY_WB_STEP]).toEqual([2500, 10000, 500])
+  })
+
+  it('normalizeGalleryWb：钳制 [2500, 10000] 后按 500K 取整；NaN / ±Infinity 回退 6500', () => {
+    expect(normalizeGalleryWb(6500)).toBe(6500)
+    expect(normalizeGalleryWb(6499)).toBe(6500)
+    expect(normalizeGalleryWb(6749)).toBe(6500)
+    expect(normalizeGalleryWb(6750)).toBe(7000)
+    expect(normalizeGalleryWb(4499)).toBe(4500)
+    expect(normalizeGalleryWb(4250)).toBe(4500)
+    expect(normalizeGalleryWb(4249)).toBe(4000)
+    expect(normalizeGalleryWb(1000)).toBe(2500)
+    expect(normalizeGalleryWb(-999)).toBe(2500)
+    expect(normalizeGalleryWb(99999)).toBe(10000)
+    expect(normalizeGalleryWb(Number.NaN)).toBe(6500)
+    expect(normalizeGalleryWb(Number.POSITIVE_INFINITY)).toBe(6500)
+    expect(normalizeGalleryWb(Number.NEGATIVE_INFINITY)).toBe(6500)
+  })
+
+  it('stepGalleryWb：±500K 步进，在 2500 / 10000 处钳制；NaN 起点按 6500 处理', () => {
+    expect(stepGalleryWb(6500, 1)).toBe(7000)
+    expect(stepGalleryWb(6500, -1)).toBe(6000)
+    expect(stepGalleryWb(6500, 0)).toBe(6500)
+    expect(stepGalleryWb(9750, 1)).toBe(10000)
+    expect(stepGalleryWb(10000, 1)).toBe(10000)
+    expect(stepGalleryWb(99999, -1)).toBe(9500)
+    expect(stepGalleryWb(2750, -1)).toBe(2500)
+    expect(stepGalleryWb(2500, -1)).toBe(2500)
+    expect(stepGalleryWb(Number.NaN, 1)).toBe(7000)
+    expect(stepGalleryWb(Number.NaN, -1)).toBe(6000)
+  })
+
+  it('formatGalleryWb / wbToneLabel：带 K 显示，6500K 中性 / 低 K 偏暖 / 高 K 偏冷（越界先归一）', () => {
+    expect(formatGalleryWb(6500)).toBe('6500K')
+    expect(formatGalleryWb(4500)).toBe('4500K')
+    expect(formatGalleryWb(10000)).toBe('10000K')
+    expect(formatGalleryWb(99999)).toBe('10000K')
+    expect(formatGalleryWb(100)).toBe('2500K')
+    expect(formatGalleryWb(Number.NaN)).toBe('6500K')
+    expect(wbToneLabel(6500)).toBe('中性')
+    expect(wbToneLabel(Number.NaN)).toBe('中性')
+    expect(wbToneLabel(6000)).toBe('偏暖')
+    expect(wbToneLabel(2500)).toBe('偏暖')
+    expect(wbToneLabel(7000)).toBe('偏冷')
+    expect(wbToneLabel(10000)).toBe('偏冷')
+  })
+
+  it('kelvinToRgbFloat：未取整浮点（6500K ≈ [255, 254.1101, 250.0419]），四舍五入后与 kelvinToRgb 整数口径一致', () => {
+    const [r, g, b] = kelvinToRgbFloat(6500)
+    expect(r).toBeCloseTo(255, 4)
+    expect(g).toBeCloseTo(254.1101, 3)
+    expect(b).toBeCloseTo(250.0419, 3)
+    for (const k of [2500, 3000, 4500, 5500, 6500, 8000, 10000]) {
+      const f = kelvinToRgbFloat(k).map((v) => Math.min(255, Math.round(v)))
+      expect(f).toEqual(kelvinToRgb(k))
+    }
+  })
+
+  it('whiteBalanceTint：6500K 恒等 [1,1,1]；解析值 2500 / 4500 / 8000 / 10000；亮度归一（0.2126R + 0.7152G + 0.0722B = 1）', () => {
+    expect(whiteBalanceTint(6500)).toEqual([1, 1, 1])
+    expect(whiteBalanceTint(Number.NaN)).toEqual([1, 1, 1])
+    expect(whiteBalanceTint(2500)).toEqual([1.4695, 0.9198, 0.4118])
+    expect(whiteBalanceTint(3000)).toEqual([1.3458, 0.9384, 0.5916])
+    expect(whiteBalanceTint(4500)).toEqual([1.1377, 0.9739, 0.8528])
+    expect(whiteBalanceTint(8000)).toEqual([0.9588, 0.9994, 1.1271])
+    expect(whiteBalanceTint(10000)).toEqual([0.9245, 1.0031, 1.192])
+    for (const k of [2500, 3000, 4500, 5500, 6000, 7000, 8000, 10000]) {
+      const [r, g, b] = whiteBalanceTint(k)
+      expect(0.2126 * r + 0.7152 * g + 0.0722 * b).toBeCloseTo(1, 3)
+    }
+  })
+
+  it('whiteBalanceTint：冷暖单调 —— K 越低红增益越高、蓝增益越低；跨越 6500K 后红 < 1 < 蓝', () => {
+    const r = [2500, 3500, 4500, 5500, 6500, 8000, 10000].map((k) => whiteBalanceTint(k)[0])
+    const b = [2500, 3500, 4500, 5500, 6500, 8000, 10000].map((k) => whiteBalanceTint(k)[2])
+    for (let i = 1; i < r.length; i++) {
+      expect(r[i]).toBeLessThan(r[i - 1])
+      expect(b[i]).toBeGreaterThan(b[i - 1])
+    }
+    expect(r[4]).toBe(1)
+    expect(b[4]).toBe(1)
+    expect(r[6]).toBeLessThan(1)
+    expect(b[6]).toBeGreaterThan(1)
+  })
+
+  it('applyWhiteBalance：6500K / 非法 hex 原样返回；预设 6 灯解析色（3000 / 4500 / 8000 / 10000）', () => {
+    const studio = GALLERY_LIGHTS.studio
+    expect(applyWhiteBalance('#35e0ff', 6500)).toBe('#35e0ff')
+    expect(applyWhiteBalance('#35e0ff', Number.NaN)).toBe('#35e0ff')
+    expect(applyWhiteBalance('not-a-hex', 4500)).toBe('not-a-hex')
+    expect(applyWhiteBalance('#35e0f', 4500)).toBe('#35e0f')
+    // 大写输入 → 小写输出
+    expect(applyWhiteBalance('#35E0FF', 4500)).toBe('#3cdad9')
+    // rim 轮廓光 #35e0ff
+    expect(applyWhiteBalance('#35e0ff', 3000)).toBe('#47d297')
+    expect(applyWhiteBalance('#35e0ff', 4500)).toBe('#3cdad9')
+    expect(applyWhiteBalance('#35e0ff', 10000)).toBe('#31e1ff')
+    // studio 预设 6 灯整体染色
+    const at4500 = {
+      ambient: applyWhiteBalance(studio.ambient.color, 4500),
+      key: applyWhiteBalance(studio.key.color, 4500),
+      rim: applyWhiteBalance(studio.rim.color, 4500),
+      top: applyWhiteBalance(studio.top.color, 4500),
+      warm: applyWhiteBalance(studio.warm.color, 4500),
+      back: applyWhiteBalance(studio.back.color, 4500),
+    }
+    expect(at4500).toEqual({
+      ambient: '#b5c1c6',
+      key: '#ffecbc',
+      rim: '#3cdad9',
+      top: '#3cdad9',
+      warm: '#ffd388',
+      back: '#358bd9',
+    })
+    expect(applyWhiteBalance(studio.key.color, 3000)).toBe('#ffe383')
+    expect(applyWhiteBalance(studio.ambient.color, 10000)).toBe('#93c7ff')
+    expect(applyWhiteBalance(studio.back.color, 8000)).toBe('#2d8fff')
+    expect(applyWhiteBalance(studio.warm.color, 2500)).toBe('#ffc842')
+    // 越界先归一：99999 → 10000、100 → 2500
+    expect(applyWhiteBalance('#35e0ff', 99999)).toBe('#31e1ff')
+    expect(applyWhiteBalance('#35e0ff', 100)).toBe('#4ece69')
+  })
+
+  it('formatWbTag：6500K 返回空串（保持阶段 AS 及之前水印原样）；其余 ` · WB <K>K`', () => {
+    expect(formatWbTag(6500)).toBe('')
+    expect(formatWbTag(Number.NaN)).toBe('')
+    expect(formatWbTag(4500)).toBe(' · WB 4500K')
+    expect(formatWbTag(10000)).toBe(' · WB 10000K')
+    expect(formatWbTag(2400)).toBe(' · WB 2500K')
+    expect(formatWbTag(99999)).toBe(' · WB 10000K')
   })
 })

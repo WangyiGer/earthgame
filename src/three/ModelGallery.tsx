@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
+import { GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, GALLERY_WB_DEFAULT, applyWhiteBalance, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
 import { galleryDofBridge, setGalleryDofEnabled } from './gallery-dof'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
@@ -842,6 +842,7 @@ function GalleryLightRig({
   shapers = DEFAULT_GALLERY_SHAPERS,
   exposure = GALLERY_EXPOSURE_DEFAULT,
   fov = GALLERY_FOV_DEFAULT,
+  wb = GALLERY_WB_DEFAULT,
 }: {
   preset: GalleryLightId
   /** 阶段 AI：灯组绕 Y 轴旋转角度（度，0 = 阶段 AH 的原灯位） */
@@ -858,6 +859,8 @@ function GalleryLightRig({
   exposure?: number
   /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72；50 = SceneCanvas 默认相机） */
   fov?: number
+  /** 阶段 AT：全局白平衡（K，2500–10000 步长 500；6500 = 中性不改色）—— 6 盏灯整体色温偏移 */
+  wb?: number
 }) {
   const scene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
@@ -900,18 +903,19 @@ function GalleryLightRig({
     }
   }, [camera])
 
-  // 目标颜色（THREE.Color）随预设 / 造型灯参数变化重算，避免每帧解析 hex 字符串
+  // 目标颜色（THREE.Color）随预设 / 造型灯参数 / 全局白平衡变化重算，避免每帧解析 hex 字符串；
+  // 阶段 AT：6 盏灯统一经 applyWhiteBalance 染色（6500K 原样返回，与阶段 AS 逐位一致）
   const target = useMemo(() => {
     const p = GALLERY_LIGHTS[preset]
     return {
-      ambient: new THREE.Color(p.ambient.color),
-      key: new THREE.Color(p.key.color),
-      rim: new THREE.Color(shaperEffectiveColor(preset, 'rim', shapers.rim.temp)),
-      top: new THREE.Color(p.top.color),
-      warm: new THREE.Color(shaperEffectiveColor(preset, 'warm', shapers.warm.temp)),
-      back: new THREE.Color(shaperEffectiveColor(preset, 'back', shapers.back.temp)),
+      ambient: new THREE.Color(applyWhiteBalance(p.ambient.color, wb)),
+      key: new THREE.Color(applyWhiteBalance(p.key.color, wb)),
+      rim: new THREE.Color(applyWhiteBalance(shaperEffectiveColor(preset, 'rim', shapers.rim.temp), wb)),
+      top: new THREE.Color(applyWhiteBalance(p.top.color, wb)),
+      warm: new THREE.Color(applyWhiteBalance(shaperEffectiveColor(preset, 'warm', shapers.warm.temp), wb)),
+      back: new THREE.Color(applyWhiteBalance(shaperEffectiveColor(preset, 'back', shapers.back.temp), wb)),
     }
-  }, [preset, shapers])
+  }, [preset, shapers, wb])
 
   useFrame((_, delta) => {
     const p = GALLERY_LIGHTS[preset]
@@ -1075,6 +1079,7 @@ export default function ModelGallery({
   exposure = GALLERY_EXPOSURE_DEFAULT,
   fov = GALLERY_FOV_DEFAULT,
   dof = GALLERY_DOF_DEFAULT,
+  wb = GALLERY_WB_DEFAULT,
   photo = false,
 }: {
   assetId: string
@@ -1099,6 +1104,8 @@ export default function ModelGallery({
   exposure?: number
   /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72，默认 50 = SceneCanvas 默认相机） */
   fov?: number
+  /** 阶段 AT：全局白平衡（K，2500–10000 步长 500，默认 6500 = 中性） */
+  wb?: number
   /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；> 0 时 PostFX 挂载 DepthOfField，焦平面 = 选中展品中心） */
   dof?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
@@ -1141,8 +1148,8 @@ export default function ModelGallery({
 
   return (
     <>
-      {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光 */}
-      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} shapers={shapers} exposure={exposure} fov={fov} />
+      {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光；阶段 AT：全局白平衡 */}
+      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} shapers={shapers} exposure={exposure} fov={fov} wb={wb} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 
