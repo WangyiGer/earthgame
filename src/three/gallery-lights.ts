@@ -108,3 +108,32 @@ export function nextGalleryLight(cur: GalleryLightId): GalleryLightId {
   const i = GALLERY_LIGHT_ORDER.indexOf(cur)
   return GALLERY_LIGHT_ORDER[(i + 1) % GALLERY_LIGHT_ORDER.length]
 }
+
+/**
+ * 阶段 AI：布光方位环（单位：度）
+ * 主光 / 轮廓光 / 暖补光 / 右后轮廓 4 盏灯整体绕场地 Y 轴旋转，模拟转动「反光板 / 灯架」；
+ * 环境底光与顶部中心点光不随方位变化（位置在轴上或作为全局底光）。
+ * 约定：0° = 阶段 AH 及之前的灯位；正值 = 灯组绕 Y 轴逆时针（俯视）扫过展品正面。
+ */
+export const GALLERY_LIGHT_AZ_STEP = 15
+
+/** 把任意角度归一到 (-180, 180] */
+export function normalizeLightAz(deg: number): number {
+  if (!Number.isFinite(deg)) return 0
+  let a = deg % 360
+  if (a > 180) a -= 360
+  if (a <= -180) a += 360
+  return Math.round(a * 10) / 10
+}
+
+/** 单步旋转（dir = ±1，步长 15°） */
+export function stepLightAz(cur: number, dir: number): number {
+  return normalizeLightAz(cur + dir * GALLERY_LIGHT_AZ_STEP)
+}
+
+/** UI 显示：0° / +45° / −30° */
+export function formatLightAz(deg: number): string {
+  const n = normalizeLightAz(deg)
+  const body = Number.isInteger(n) ? String(n) : n.toFixed(1)
+  return `${n > 0 ? '+' : ''}${body}°`
+}

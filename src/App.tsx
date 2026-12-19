@@ -22,7 +22,12 @@ import ShowroomUI from './ui/ShowroomUI'
 import NasaShowroomUI from './ui/NasaShowroomUI'
 import GalleryUI from './ui/GalleryUI'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
-import { GALLERY_LIGHT_DEFAULT, isGalleryLightId, type GalleryLightId } from './three/gallery-lights'
+import {
+  GALLERY_LIGHT_DEFAULT,
+  isGalleryLightId,
+  normalizeLightAz,
+  type GalleryLightId,
+} from './three/gallery-lights'
 import PolarOutpostUI from './ui/PolarOutpostUI'
 import PortViewUI from './ui/PortViewUI'
 import ElevatorRideButton from './ui/ElevatorRideButton'
@@ -108,6 +113,9 @@ export default function App() {
   const [galleryLight, setGalleryLight] = useState<GalleryLightId>(GALLERY_LIGHT_DEFAULT)
   /** 阶段 AH：特写巡检中相机绕展品自动环绕 */
   const [galleryAutoOrbit, setGalleryAutoOrbit] = useState(false)
+  /** 阶段 AI：布光方位环角度（度，?lightAz=120 深链）与自动旋光 */
+  const [galleryLightAz, setGalleryLightAz] = useState(0)
+  const [galleryLightSweep, setGalleryLightSweep] = useState(false)
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -130,6 +138,12 @@ export default function App() {
     // 阶段 AH：&light=golden 直接切到对应灯光预设（未知值忽略，回退默认影棚）
     const nextLight = params.get('light')
     if (isGalleryLightId(nextLight)) setGalleryLight(nextLight)
+    // 阶段 AI：&lightAz=120 直接设定布光方位环角度（度，归一到 (-180, 180]）
+    const nextAz = params.get('lightAz')
+    if (nextAz !== null && nextAz.trim() !== '') {
+      const azNum = Number(nextAz)
+      if (Number.isFinite(azNum)) setGalleryLightAz(normalizeLightAz(azNum))
+    }
   }, [setView, setPlanet])
 
   // 离开展示馆视图时复位特写巡检（下次进馆回到全景机位）。
@@ -139,6 +153,7 @@ export default function App() {
     if (prevViewRef.current === 'gallery' && view !== 'gallery') {
       setGalleryCloseup(false)
       setGalleryAutoOrbit(false)
+      setGalleryLightSweep(false)
     }
     prevViewRef.current = view
   }, [view])
@@ -241,6 +256,8 @@ export default function App() {
                 closeup={galleryCloseup}
                 lightPreset={galleryLight}
                 autoOrbit={galleryAutoOrbit}
+                lightAz={galleryLightAz}
+                lightSweep={galleryLightSweep}
               />
             </Suspense>
           </SceneCanvas>
@@ -253,6 +270,10 @@ export default function App() {
             onLightPreset={setGalleryLight}
             autoOrbit={galleryAutoOrbit}
             onAutoOrbit={setGalleryAutoOrbit}
+            lightAz={galleryLightAz}
+            onLightAz={setGalleryLightAz}
+            lightSweep={galleryLightSweep}
+            onLightSweep={setGalleryLightSweep}
           />
         </>
       ) : view === 'nasa' ? (

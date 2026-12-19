@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   GALLERY_LIGHTS,
+  GALLERY_LIGHT_AZ_STEP,
   GALLERY_LIGHT_DEFAULT,
   GALLERY_LIGHT_ORDER,
+  formatLightAz,
   isGalleryLightId,
   nextGalleryLight,
+  normalizeLightAz,
+  stepLightAz,
 } from '../../three/gallery-lights'
 
 describe('galleryLights 灯光预设（阶段 AH）', () => {
@@ -59,5 +63,41 @@ describe('galleryLights 灯光预设（阶段 AH）', () => {
     expect(nextGalleryLight('golden')).toBe('noir')
     expect(nextGalleryLight('noir')).toBe('lunar')
     expect(nextGalleryLight('lunar')).toBe('studio')
+  })
+})
+
+describe('galleryLights 布光方位环工具（阶段 AI）', () => {
+  it('步长 15°，normalizeLightAz 归一到 (-180, 180]', () => {
+    expect(GALLERY_LIGHT_AZ_STEP).toBe(15)
+    expect(normalizeLightAz(0)).toBe(0)
+    expect(normalizeLightAz(45)).toBe(45)
+    expect(normalizeLightAz(195)).toBe(-165)
+    expect(normalizeLightAz(-195)).toBe(165)
+    expect(normalizeLightAz(-180)).toBe(180)
+    expect(normalizeLightAz(180)).toBe(180)
+    expect(normalizeLightAz(540)).toBe(180)
+    expect(normalizeLightAz(-540)).toBe(180)
+    expect(normalizeLightAz(Number.NaN)).toBe(0)
+    expect(normalizeLightAz(Number.POSITIVE_INFINITY)).toBe(0)
+  })
+
+  it('stepLightAz 按 ±15° 步进并跨 ±180° 回绕', () => {
+    expect(stepLightAz(0, 1)).toBe(15)
+    expect(stepLightAz(0, -1)).toBe(-15)
+    expect(stepLightAz(45, 1)).toBe(60)
+    expect(stepLightAz(165, 1)).toBe(180)
+    expect(stepLightAz(180, 1)).toBe(-165)
+    expect(stepLightAz(-165, -1)).toBe(180)
+    expect(stepLightAz(180, -1)).toBe(165)
+    // 两次反向步进回到原点
+    expect(stepLightAz(stepLightAz(120, 1), -1)).toBe(120)
+  })
+
+  it('formatLightAz：0° 无符号，正值带 +，负值带 −', () => {
+    expect(formatLightAz(0)).toBe('0°')
+    expect(formatLightAz(45)).toBe('+45°')
+    expect(formatLightAz(-30)).toBe('-30°')
+    expect(formatLightAz(180)).toBe('+180°')
+    expect(formatLightAz(195)).toBe('-165°')
   })
 })

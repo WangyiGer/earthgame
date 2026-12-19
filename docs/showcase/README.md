@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AH）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆「特写巡检」已支持触屏双指（捏合缩放 / 双指扭转旋转）、双击复位、自动环绕与 4 套灯光预设（阶段 AH，2026-12-19），但灯光预设只改亮度 / 颜色 / IBL，无反光板 / 聚光位置移动，无展品级独立布光；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AI）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19），但仍是整组转动（无单灯独立位置 / 高度 / 反光板俯仰、无展品级独立布光）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -455,6 +455,32 @@ npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 
 ```powershell
 node .tmp/gallery-light-ah.mjs                                     # 16 项无头验收 + 7 张截图（约 3–4 分钟：SwiftShader 慢帧）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 展示馆「布光方位环 + 自动旋光」（阶段 AI · 2026-12-19）
+
+> 触发：阶段 AH 交付后用户「继续」。补齐 AH「剩余差距」里的「灯光预设只改亮度 / 颜色 / IBL，无反光板 / 聚光位置移动」：新增 **布光方位环**——主光 / 轮廓光 / 暖补光 / 右后轮廓 4 盏灯整体绕场地 Y 轴旋转（`−` / 值复位 / `＋` 每步 15°，`[` `]` 快捷键，深链 `?lightAz=120`），并可开启 **「↻ 自动旋光」** 让灯组持续缓慢绕场旋转（0.35 rad/s），让金属高光扫过展品；`top` 顶部点光在轴上、`ambient` 环境底光全局，均不随方位环转动，`key` 的 2048² 阴影随灯组一起旋转。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 方位环 | 作用灯 | 不改的灯 | 旋转约定 |
+| --- | --- | --- | --- |
+| `<group ref={rigRef}>` 绕 Y 轴 `rotation.y` | `gal-key` 主光（含阴影）`gal-rim` 轮廓 `gal-warm` 暖补光 `gal-back` 右后轮廓 | `gal-ambient` 环境底光、`gal-top` 顶部中心点光（`[0,8.5,0]` 在轴上）、IBL | `0°` = 阶段 AH 原灯位；正值 = 绕 Y 正向旋转；归一到 `(-180, 180]`；步长 15° |
+
+- **`src/three/gallery-lights.ts`**：新增 `GALLERY_LIGHT_AZ_STEP = 15`、`normalizeLightAz()`（归一到 `(-180, 180]`，非有限数回退 0）、`stepLightAz(cur, ±1)`、`formatLightAz()`（`0°` / `+45°` / `-30°`）。
+- **`src/three/ModelGallery.tsx`**：`GalleryLightRig` 新增 `azimuth`（度）/ `sweep` props 与 `rigRef` `<group>`（`key / rim / warm / back` 四灯移入 group，`ambient / top` 留在外面），`useFrame` 内以 `dtAz = min(delta, 0.6)` 阻尼 `azCur → azTarget`（lambda 8，低帧率 1–2 帧落位）；`sweep` 开启时 `azTarget += min(delta, 0.35) · 0.35 rad/s`（从当前角度起转），关闭后目标回到 `degToRad(azimuth)` 平滑回位；`ModelGallery` 新增 `lightAz?` / `lightSweep?` props。
+- **`src/App.tsx`**：新增 `galleryLightAz`（`?lightAz=` 深链，`Number()` 有限性校验后 `normalizeLightAz`）/ `galleryLightSweep` 状态；离开 gallery 视图时复位 `galleryLightSweep`（`galleryLightAz` 保留）；传入 `ModelGallery` / `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：左侧灯光面板改为两行（预设芯片行 + 「◐ 布光方位」`gallery-light-az-dec` / `gallery-light-az-value`（点击复位 0°）/ `gallery-light-az-inc` / `gallery-light-sweep`（开启后「⏸ 停止旋光」，选中态仍用 `holo-btn-gold` 不用 `active` class））；键盘 `[` / `]` ±15°；探针 `window.__galleryLightAz` / `window.__galleryLightSweep`；顶栏 / 铭牌提示补 `[ ] LIGHT DIR` / `[ ] 方位`。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 3 条（共 9 条）—— `normalizeLightAz` 边界回绕（195→−165、−195→165、−180→180、540→180、NaN/∞→0）、`stepLightAz` ±15° 与跨 ±180° 回绕、`formatLightAz` 符号。
+- **无头验收（`.tmp/gallery-light-ai.mjs`，13/13 PASS，0 error；`screenshots/ai-lightdir/report.json`）**：全景两行面板（高 64px）+ 默认 0° + 五灯世界坐标 = 阶段 AH 原值 → 「＋」×3 → 45°：key 世界坐标 `[11.667,13,1.061]`（解析值一致，±0.2 m）→ 点值复位 0°：key 回 `[7.5,13,9]` → `]` / `[` → +15° / 0° → 自动旋光 2.6 s：key 方位角 +0.486 rad、rim +0.489 rad，按钮「⏸ 停止旋光」→ 关闭 2.4 s 后回到 0°（偏差 −0.002 rad）→ 深链 `engine-nozzle / golden / lightAz=120`（key `[4.044,13,−10.995]`，2.25 m / 投影 800,450）、`he3-cryo-tank / noir / lightAz=-60`（key `[−4.044,13,10.995]`，5.519 m / 800,450）、`habitat-module / lunar / lightAz=180`（key `[−7.5,13,−9]`，3.546 m / 800,450）→ 特写中开启自动旋光 2.2 s 再转 +0.366 rad 仍居中 → ESC 退出后方位 180° 保持、灯组坐标不变、相机回 `[0,4.9,15.2]`。注：首轮 12/13，唯一 FAIL 是「点值复位」后 1.5 s key 仍距原位 0.169 m（方位阻尼上限 0.25 s，无头低帧率下只推进 1 帧）——把阻尼帧间隔上限放宽到 0.6 s（旋光步进单独 0.35 s）后复跑 13/13。
+- **截图（`screenshots/ai-lightdir/`，1600×900 JPEG q86，`report.json` 同目录）**：`00-wide-light-azimuth.jpg`（两行灯光面板）、`10-closeup-golden-az120.jpg`（主引擎喷口 · 暖金 · 120° 侧逆光）、`11-closeup-noir-az-60.jpg`（氦-3 储罐 · 冷峻 · −60°）、`12-closeup-lunar-az180.jpg`（月面居住舱 · 月面 · 180° 逆光，地面投影清晰）、`13-closeup-sweep.jpg`（特写中自动旋光，按钮「⏸ 停止旋光」）。
+- **回归 / 门禁**：`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0（27.3 s）→ `visual:baseline` 重写 16 张 → `visual:diff` **16/16 通过**；阶段 AH 无头脚本 `.tmp/gallery-light-ah.mjs` 复跑 **16/16 PASS**；`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` **26 文件 263 通过**。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-light-ai.mjs                                     # 13 项无头验收 + 5 张截图（约 2.5–3 分钟：SwiftShader 慢帧）
+node .tmp/gallery-light-ah.mjs                                     # 阶段 AH 回归（16 项）
 node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
 npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 ```

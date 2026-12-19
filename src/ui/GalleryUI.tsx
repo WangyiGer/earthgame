@@ -5,7 +5,9 @@ import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
 import {
   GALLERY_LIGHTS,
   GALLERY_LIGHT_ORDER,
+  formatLightAz,
   nextGalleryLight,
+  stepLightAz,
   type GalleryLightId,
 } from '../three/gallery-lights'
 import GalleryFilmPlayer from './GalleryFilmPlayer'
@@ -29,6 +31,11 @@ interface GalleryUIProps {
   /** 阶段 AH：特写巡检相机自动环绕 */
   autoOrbit: boolean
   onAutoOrbit: (v: boolean) => void
+  /** 阶段 AI：布光方位环角度（度）与自动旋光 */
+  lightAz: number
+  onLightAz: (v: number) => void
+  lightSweep: boolean
+  onLightSweep: (v: boolean) => void
 }
 
 /**
@@ -46,6 +53,10 @@ export default function GalleryUI({
   onLightPreset,
   autoOrbit,
   onAutoOrbit,
+  lightAz,
+  onLightAz,
+  lightSweep,
+  onLightSweep,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -85,16 +96,22 @@ export default function GalleryUI({
       __galleryCloseup?: boolean
       __galleryLight?: GalleryLightId
       __galleryAutoOrbit?: boolean
+      __galleryLightAz?: number
+      __galleryLightSweep?: boolean
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
     w.__galleryAutoOrbit = autoOrbit
+    w.__galleryLightAz = lightAz
+    w.__galleryLightSweep = lightSweep
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
       delete w.__galleryAutoOrbit
+      delete w.__galleryLightAz
+      delete w.__galleryLightSweep
     }
-  }, [closeup, lightPreset, autoOrbit])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -123,6 +140,11 @@ export default function GalleryUI({
         onLightPreset(nextGalleryLight(lightPreset))
         return
       }
+      if (e.key === '[' || e.key === ']') {
+        e.preventDefault()
+        onLightAz(stepLightAz(lightAz, e.key === ']' ? 1 : -1))
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -139,7 +161,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, closeup, onCloseup, lightPreset, onLightPreset])
+  }, [idx, n, onChange, playerOpen, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz])
 
   return (
     <>
@@ -158,7 +180,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · L LIGHT · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · [ ] LIGHT DIR · L LIGHT · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -168,7 +190,7 @@ export default function GalleryUI({
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP · L LIGHT
+                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR
               </div>
             </>
           )}
@@ -238,28 +260,68 @@ export default function GalleryUI({
           注意选中态用 holo-btn-gold 而不是 active class —— 目录项 / 放映厅检查脚本靠 .holo-btn.active 识别当前展品 */}
       <div
         data-testid="gallery-light-panel"
-        className={`absolute left-5 z-20 holo-panel holo-corner scanlines flex items-center gap-1.5 px-2.5 py-1.5 ${
+        className={`absolute left-5 z-20 holo-panel holo-corner scanlines flex flex-col items-stretch gap-1.5 px-2.5 py-1.5 ${
           closeup ? 'top-[148px]' : 'top-[104px]'
         }`}
       >
-        <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">灯光 · LIGHT</span>
-        {GALLERY_LIGHT_ORDER.map((id) => {
-          const p = GALLERY_LIGHTS[id]
-          const on = lightPreset === id
-          return (
-            <button
-              key={id}
-              onClick={() => onLightPreset(id)}
-              title={`${p.name} ${p.enName} — ${p.hint}（快捷键 L 循环）`}
-              data-testid={`gallery-light-${id}`}
-              data-active={on ? 'true' : 'false'}
-              aria-pressed={on}
-              className={`holo-btn rounded px-2 py-1 text-xs tracking-[0.18em] ${on ? 'holo-btn-gold text-gold-2' : ''}`}
-            >
-              {p.name}
-            </button>
-          )
-        })}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">灯光 · LIGHT</span>
+          {GALLERY_LIGHT_ORDER.map((id) => {
+            const p = GALLERY_LIGHTS[id]
+            const on = lightPreset === id
+            return (
+              <button
+                key={id}
+                onClick={() => onLightPreset(id)}
+                title={`${p.name} ${p.enName} — ${p.hint}（快捷键 L 循环）`}
+                data-testid={`gallery-light-${id}`}
+                data-active={on ? 'true' : 'false'}
+                aria-pressed={on}
+                className={`holo-btn rounded px-2 py-1 text-xs tracking-[0.18em] ${on ? 'holo-btn-gold text-gold-2' : ''}`}
+              >
+                {p.name}
+              </button>
+            )
+          })}
+        </div>
+        {/* 阶段 AI：布光方位环 —— 主光 / 轮廓 / 补光灯组绕场地 Y 轴旋转（模拟转动反光板） */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">◐ 布光方位</span>
+          <button
+            onClick={() => onLightAz(stepLightAz(lightAz, -1))}
+            title="灯组逆时针转 15°（快捷键 [）"
+            data-testid="gallery-light-az-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onLightAz(0)}
+            title="点击复位到 0°（阶段 AH 原灯位）"
+            data-testid="gallery-light-az-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatLightAz(lightAz)}
+          </button>
+          <button
+            onClick={() => onLightAz(stepLightAz(lightAz, 1))}
+            title="灯组顺时针转 15°（快捷键 ]）"
+            data-testid="gallery-light-az-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <button
+            onClick={() => onLightSweep(!lightSweep)}
+            title="自动旋光：灯组持续缓慢绕场旋转，让金属高光扫过展品（再点停止并回到设定角度）"
+            data-testid="gallery-light-sweep"
+            data-active={lightSweep ? 'true' : 'false'}
+            aria-pressed={lightSweep}
+            className={`holo-btn rounded px-2 py-0.5 text-xs leading-none ml-1 whitespace-nowrap ${lightSweep ? 'holo-btn-gold text-gold-2' : ''}`}
+          >
+            {lightSweep ? '⏸ 停止旋光' : '↻ 自动旋光'}
+          </button>
+        </div>
       </div>
 
       {/* 特写巡检取景框（阶段 AG）：四角括号 + 顶部模式徽标，只做视觉框定，不吃指针事件 */}
@@ -355,7 +417,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

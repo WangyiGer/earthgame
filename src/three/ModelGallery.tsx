@@ -448,6 +448,8 @@ const INSPECT_EXIT_S = 0.9
 const INSPECT_SWITCH_S = 0.8
 /** 阶段 AH：特写「自动环绕」镜头角速度（rad/s，绕展品中心） */
 const AUTO_ORBIT_SPEED = 0.34
+/** 阶段 AI：灯光「自动旋光」角速度（rad/s，灯组绕场地 Y 轴） */
+const LIGHT_SWEEP_SPEED = 0.35
 
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -787,8 +789,19 @@ function GalleryFocusRig({
  * 首次帧直接取预设精确值，避免进馆时从默认值渐变 / ?light= 深链闪一下。
  * 灯位（position / shadow 参数）保持固定，只有强度与颜色随预设变化。
  */
-function GalleryLightRig({ preset }: { preset: GalleryLightId }) {
+function GalleryLightRig({
+  preset,
+  azimuth = 0,
+  sweep = false,
+}: {
+  preset: GalleryLightId
+  /** 阶段 AI：灯组绕 Y 轴旋转角度（度，0 = 阶段 AH 的原灯位） */
+  azimuth?: number
+  /** 阶段 AI：自动旋光（灯组持续缓慢旋转，关掉后平滑回到 azimuth） */
+  sweep?: boolean
+}) {
   const scene = useThree((s) => s.scene)
+  const rigRef = useRef<THREE.Group>(null)
   const ambient = useRef<THREE.AmbientLight>(null)
   const key = useRef<THREE.DirectionalLight>(null)
   const rim = useRef<THREE.DirectionalLight>(null)
@@ -796,6 +809,10 @@ function GalleryLightRig({ preset }: { preset: GalleryLightId }) {
   const warm = useRef<THREE.PointLight>(null)
   const back = useRef<THREE.PointLight>(null)
   const first = useRef(true)
+  /** 阶段 AI：灯组当前方位角 / 目标方位角（弧度）与上一帧是否在自动旋光 */
+  const azCur = useRef(THREE.MathUtils.degToRad(azimuth))
+  const azTarget = useRef(THREE.MathUtils.degToRad(azimuth))
+  const prevSweep = useRef(sweep)
 
   // 目标颜色（THREE.Color）随预设变化重算，避免每帧解析 hex 字符串
   const target = useMemo(() => {
@@ -829,6 +846,20 @@ function GalleryLightRig({ preset }: { preset: GalleryLightId }) {
       ? p.env
       : THREE.MathUtils.lerp(scene.environmentIntensity ?? 1, p.env, k)
     first.current = false
+
+    // 阶段 AI：灯组方位环 —— 自动旋光时目标持续累加，否则阻尼回落到 azimuth（度 → 弧度）
+    // 阻尼用上限 0.6 s 的真实帧间隔（低帧率下 1–2 帧落位）；旋光步进上限 0.35 s，保证低速帧下转速仍接近实时
+    const dtAz = Math.min(delta, 0.6)
+    if (sweep) {
+      if (!prevSweep.current) azTarget.current = azCur.current
+      azTarget.current += Math.min(delta, 0.35) * LIGHT_SWEEP_SPEED
+      prevSweep.current = true
+    } else {
+      azTarget.current = THREE.MathUtils.degToRad(azimuth)
+      prevSweep.current = false
+    }
+    azCur.current = THREE.MathUtils.damp(azCur.current, azTarget.current, 8, dtAz)
+    if (rigRef.current) rigRef.current.rotation.y = azCur.current
   })
 
   // 初始 JSX 属性取默认预设；首帧 useFrame 会直接对齐到当前 preset（含 ?light= 深链）
@@ -839,34 +870,7 @@ function GalleryLightRig({ preset }: { preset: GalleryLightId }) {
       <StudioEnvironment intensity={p0.env} />
 
       <ambientLight ref={ambient} name="gal-ambient" intensity={p0.ambient.intensity} color={p0.ambient.color} />
-      {/* 主光：右上前方暖白，带阴影把展台/展品压在地面上 */}
-      <directionalLight
-        ref={key}
-        name="gal-key"
-        castShadow
-        position={[7.5, 13, 9]}
-        intensity={p0.key.intensity}
-        color={p0.key.color}
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={1}
-        shadow-camera-far={40}
-        shadow-camera-left={-9}
-        shadow-camera-right={9}
-        shadow-camera-top={9}
-        shadow-camera-bottom={-9}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.03}
-      />
-      {/* 冷青轮廓光：左后，勾金属边缘 */}
-      <directionalLight
-        ref={rim}
-        name="gal-rim"
-        position={[-8, 4.5, -6]}
-        intensity={p0.rim.intensity}
-        color={p0.rim.color}
-      />
-      {/* 顶部青蓝环境点光 + 正面暖色补光 + 右后深蓝轮廓 */}
+      {/* 顶部青蓝环境点光（位于 Y 轴上，不随方位环旋转） */}
       <pointLight
         ref={top}
         name="gal-top"
@@ -876,24 +880,55 @@ function GalleryLightRig({ preset }: { preset: GalleryLightId }) {
         decay={2}
         color={p0.top.color}
       />
-      <pointLight
-        ref={warm}
-        name="gal-warm"
-        position={[-6, 3.2, 7]}
-        intensity={p0.warm.intensity}
-        distance={16}
-        decay={2}
-        color={p0.warm.color}
-      />
-      <pointLight
-        ref={back}
-        name="gal-back"
-        position={[7, 3, -6]}
-        intensity={p0.back.intensity}
-        distance={16}
-        decay={2}
-        color={p0.back.color}
-      />
+      {/* 阶段 AI：布光方位环 —— 主光 / 轮廓光 / 正面暖补光 / 右后轮廓 4 盏灯整体绕场地 Y 轴旋转（模拟转动反光板） */}
+      <group ref={rigRef}>
+        {/* 主光：右上前方暖白，带阴影把展台/展品压在地面上 */}
+        <directionalLight
+          ref={key}
+          name="gal-key"
+          castShadow
+          position={[7.5, 13, 9]}
+          intensity={p0.key.intensity}
+          color={p0.key.color}
+          shadow-mapSize-width={2048}
+          shadow-mapSize-height={2048}
+          shadow-camera-near={1}
+          shadow-camera-far={40}
+          shadow-camera-left={-9}
+          shadow-camera-right={9}
+          shadow-camera-top={9}
+          shadow-camera-bottom={-9}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.03}
+        />
+        {/* 冷青轮廓光：左后，勾金属边缘 */}
+        <directionalLight
+          ref={rim}
+          name="gal-rim"
+          position={[-8, 4.5, -6]}
+          intensity={p0.rim.intensity}
+          color={p0.rim.color}
+        />
+        {/* 正面暖色补光 + 右后深蓝轮廓 */}
+        <pointLight
+          ref={warm}
+          name="gal-warm"
+          position={[-6, 3.2, 7]}
+          intensity={p0.warm.intensity}
+          distance={16}
+          decay={2}
+          color={p0.warm.color}
+        />
+        <pointLight
+          ref={back}
+          name="gal-back"
+          position={[7, 3, -6]}
+          intensity={p0.back.intensity}
+          distance={16}
+          decay={2}
+          color={p0.back.color}
+        />
+      </group>
     </>
   )
 }
@@ -904,6 +939,8 @@ export default function ModelGallery({
   closeup = false,
   lightPreset = GALLERY_LIGHT_DEFAULT,
   autoOrbit = false,
+  lightAz = 0,
+  lightSweep = false,
 }: {
   assetId: string
   onChange?: (id: string) => void
@@ -913,6 +950,10 @@ export default function ModelGallery({
   lightPreset?: GalleryLightId
   /** 阶段 AH：特写巡检中相机绕展品自动缓慢环绕 */
   autoOrbit?: boolean
+  /** 阶段 AI：布光方位环角度（度，0 = 阶段 AH 原灯位） */
+  lightAz?: number
+  /** 阶段 AI：自动旋光（灯组持续绕 Y 轴旋转） */
+  lightSweep?: boolean
 }) {
   const idx = Math.max(
     0,
@@ -949,8 +990,8 @@ export default function ModelGallery({
 
   return (
     <>
-      {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡） */}
-      <GalleryLightRig preset={lightPreset} />
+      {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光 */}
+      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 

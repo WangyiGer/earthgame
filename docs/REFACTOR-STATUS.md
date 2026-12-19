@@ -1075,3 +1075,23 @@
 - **范围**：新增 `src/three/gallery-lights.ts`、`src/ui/__tests__/galleryLights.test.ts`；改动 `src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
 - **复现**：`node .tmp/gallery-light-ah.mjs`（16 项 + 7 张截图，约 3–4 分钟）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
 - **剩余差距**（截至阶段 AH，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；灯光预设只改亮度 / 颜色 / IBL（无反光板 / 聚光位置移动、无展品级独立布光）；桌面 exe 未重打（仍为 §307 版本）。
+
+## 建模展示馆 · 阶段 AI：布光方位环（灯组绕 Y 轴旋转 ±15°/步）+ 自动旋光（2026-12-19）
+
+> 触发：阶段 AH 交付后用户「继续」。补齐 AH「剩余差距」里的「灯光预设只改亮度 / 颜色 / IBL，无反光板 / 聚光位置移动」：新增 **布光方位环**——`key / rim / warm / back` 4 盏灯整体绕场地 Y 轴旋转（`−` / 值复位 / `＋` 每步 15°，`[` `]` 快捷键，深链 `?lightAz=120`），并支持 **「↻ 自动旋光」**（0.35 rad/s 持续旋转，金属高光扫过展品）；`top`（在轴上）与 `ambient` 不随方位环转动，`key` 的 2048² 阴影随灯组旋转。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 方位环 | 作用灯 | 不改的灯 | 约定 |
+| --- | --- | --- | --- |
+| `<group ref={rigRef}>` 绕 Y `rotation.y` | `gal-key`（含阴影）`gal-rim` `gal-warm` `gal-back` | `gal-ambient`、`gal-top`（`[0,8.5,0]` 在轴上）、IBL | `0°` = 阶段 AH 原灯位；归一到 `(-180, 180]`；步长 15° |
+
+- **`src/three/gallery-lights.ts`**：新增 `GALLERY_LIGHT_AZ_STEP = 15`、`normalizeLightAz()`、`stepLightAz(cur, ±1)`、`formatLightAz()`。
+- **`src/three/ModelGallery.tsx`**：`GalleryLightRig` 新增 `azimuth / sweep` props 与 `rigRef` group（4 灯移入）；`useFrame` 内 `dtAz = min(delta, 0.6)` 阻尼 `azCur → azTarget`（lambda 8）；`sweep` 时 `azTarget += min(delta, 0.35) · 0.35 rad/s`，关闭后回落到 `degToRad(azimuth)`；`ModelGallery` 新增 `lightAz? / lightSweep?`。
+- **`src/App.tsx`**：新增 `galleryLightAz`（`?lightAz=` 深链）/ `galleryLightSweep`；离开 gallery 视图复位 `galleryLightSweep`；传入 `ModelGallery / GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：灯光面板改两行（预设芯片行 + 「◐ 布光方位」`gallery-light-az-dec / -value（复位 0°）/ -inc / -sweep`，选中态仍用 `holo-btn-gold` 不用 `active` class）；`[` `]` ±15°；探针 `__galleryLightAz / __galleryLightSweep`；提示文案补方位键。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 3 条（共 9 条）：`normalizeLightAz` 回绕 / `stepLightAz` 步进与跨 ±180° / `formatLightAz` 符号。
+- **无头验收（`.tmp/gallery-light-ai.mjs`，13/13 PASS，0 error；`screenshots/ai-lightdir/report.json`）**：两行面板（高 64px）+ 默认 0° 原灯位 → 45°：key `[11.667,13,1.061]` 与解析值一致 → 复位 0° → `]` / `[` ±15° → 自动旋光 2.6 s：key +0.486 rad / rim +0.489 rad → 关闭回 0°（−0.002 rad）→ 深链 3 组（engine-nozzle/golden/120 → key `[4.044,13,−10.995]`，2.25 m/800,450；he3-cryo-tank/noir/−60 → key `[−4.044,13,10.995]`，5.519 m；habitat-module/lunar/180 → key `[−7.5,13,−9]`，3.546 m）→ 特写中自动旋光 2.2 s 再转 +0.366 rad → ESC 后方位保持、灯组不变。首轮 12/13（复位后 1.5 s 残差 0.169 m，无头低帧率只推进 1 帧）→ 阻尼帧间隔上限 0.25→0.6 s 后复跑 13/13。
+- **截图（`screenshots/ai-lightdir/`，1600×900 JPEG q86）**：`00-wide-light-azimuth.jpg`、`10-closeup-golden-az120.jpg`、`11-closeup-noir-az-60.jpg`、`12-closeup-lunar-az180.jpg`、`13-closeup-sweep.jpg`。
+- **回归 / 门禁**：`check:gallery-player` 12/12 PASS；`check-luna-exhibits.mjs` 5/5 PASS；`capture.mjs gallery` ok / errors=0 / warnings=0（27.3 s）→ `visual:baseline` 重写 16 张 → `visual:diff` 16/16；阶段 AH 无头脚本复跑 16/16 PASS；`build` 0 错；`lint` 0 error（80 warning 既有）；`test` 26 文件 263 通过。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现**：`node .tmp/gallery-light-ai.mjs`（13 项 + 5 张截图）→ `node .tmp/gallery-light-ah.mjs`（AH 回归 16 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
+- **剩余差距**（截至阶段 AI，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；布光方位环仍是整组转动（无单灯独立位置 / 高度 / 反光板俯仰、无展品级独立布光）；桌面 exe 未重打（仍为 §307 版本）。
