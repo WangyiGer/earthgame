@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_EXPOSURE_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, galleryToneMappingExposure, keyLightLocalPosition, type GalleryLightId } from './gallery-lights'
+import { GALLERY_EXPOSURE_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, galleryToneMappingExposure, keyLightAzPosition, type GalleryLightId } from './gallery-lights'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
 import { getDetailNormalTexture } from './studio/studioTextures'
@@ -794,6 +794,7 @@ function GalleryLightRig({
   azimuth = 0,
   sweep = false,
   keyElev = GALLERY_KEY_ELEV_DEFAULT,
+  keyAz = GALLERY_KEY_AZ_DEFAULT,
   exposure = GALLERY_EXPOSURE_DEFAULT,
 }: {
   preset: GalleryLightId
@@ -803,6 +804,8 @@ function GalleryLightRig({
   sweep?: boolean
   /** 阶段 AL：主光仰角（度，15–80；48 = 阶段 AH/AI 原灯位） */
   keyElev?: number
+  /** 阶段 AN：主光独立方位偏移（度，-180…180；0 = 跟随方位环，仅主光绕 Y 旋转） */
+  keyAz?: number
   /** 阶段 AM：曝光补偿（EV，−2…+2；0 = 基准曝光 0.78） */
   exposure?: number
 }) {
@@ -824,6 +827,8 @@ function GalleryLightRig({
   const keyElevCur = useRef(keyElev)
   /** 阶段 AM：当前曝光补偿（EV），逐帧阻尼到 exposure */
   const evCur = useRef(exposure)
+  /** 阶段 AN：主光当前独立方位偏移（度），逐帧阻尼到 keyAz */
+  const keyAzCur = useRef(keyAz)
 
   // 目标颜色（THREE.Color）随预设变化重算，避免每帧解析 hex 字符串
   const target = useMemo(() => {
@@ -876,7 +881,9 @@ function GalleryLightRig({
     // 与方位环正交（group 的 rotation.y 管方位，本地坐标管高度）；首帧 snap 直接落位（含 ?keyElev= 深链）
     keyElevCur.current = snap ? keyElev : THREE.MathUtils.damp(keyElevCur.current, keyElev, 8, dtAz)
     if (key.current) {
-      const [kx, ky, kz] = keyLightLocalPosition(keyElevCur.current)
+      // 阶段 AN：独立方位偏移与仰角合成（group 的 rotation.y 管整组方位环；这里只管主光自身）
+      keyAzCur.current = snap ? keyAz : THREE.MathUtils.damp(keyAzCur.current, keyAz, 8, dtAz)
+      const [kx, ky, kz] = keyLightAzPosition(keyElevCur.current, keyAzCur.current)
       key.current.position.set(kx, ky, kz)
     }
 
@@ -965,6 +972,7 @@ export default function ModelGallery({
   lightAz = 0,
   lightSweep = false,
   keyElev = GALLERY_KEY_ELEV_DEFAULT,
+  keyAz = GALLERY_KEY_AZ_DEFAULT,
   exposure = GALLERY_EXPOSURE_DEFAULT,
   photo = false,
 }: {
@@ -982,6 +990,8 @@ export default function ModelGallery({
   lightSweep?: boolean
   /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位） */
   keyElev?: number
+  /** 阶段 AN：主光独立方位偏移（度，-180…180，默认 0 = 跟随方位环） */
+  keyAz?: number
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78） */
   exposure?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
@@ -1023,7 +1033,7 @@ export default function ModelGallery({
   return (
     <>
       {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光 */}
-      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} exposure={exposure} />
+      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} exposure={exposure} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 

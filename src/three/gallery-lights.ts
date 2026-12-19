@@ -222,3 +222,30 @@ export function exposureFactor(ev: number): number {
 export function galleryToneMappingExposure(ev: number): number {
   return GALLERY_BASE_EXPOSURE * exposureFactor(ev)
 }
+
+/**
+ * 阶段 AN：主光独立方位偏移（度）——只旋转主光，其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）不动
+ * 在阶段 AI 方位环（整组绕 Y）+ 阶段 AL 主光仰角之上，再给主光一个独立的绕 Y 偏移：
+ *   世界坐标 = R_y(azimuth) · R_y(keyAz) · keyLightLocalPosition(elev) = R_y(azimuth + keyAz) · keyLightLocalPosition(elev)
+ * 约定与方位环一致：0° = 跟随灯组方位环；正值 = 主光绕 Y 逆时针（俯视）扫过展品正面；归一到 (-180, 180]。
+ */
+export const GALLERY_KEY_AZ_DEFAULT = 0
+export const GALLERY_KEY_AZ_STEP = 15
+
+/** 单步旋转主光独立方位（dir = ±1，步长 15°，跨 ±180° 回绕） */
+export function stepKeyAz(cur: number, dir: number): number {
+  return normalizeLightAz(normalizeLightAz(cur) + dir * GALLERY_KEY_AZ_STEP)
+}
+
+/**
+ * 主光在「方位环 group 本地坐标」中再叠加独立方位偏移后的坐标：
+ * 先按仰角取球面灯位 keyLightLocalPosition(elev)，再绕 Y 旋转 azOffset（与 three rotation.y 同向：
+ * x' = x cosθ + z sinθ, z' = −x sinθ + z cosθ）。azOffset = 0 时与 keyLightLocalPosition 完全一致。
+ */
+export function keyLightAzPosition(elevDeg: number, azOffsetDeg: number): [number, number, number] {
+  const [x, y, z] = keyLightLocalPosition(elevDeg)
+  const t = (normalizeLightAz(azOffsetDeg) * Math.PI) / 180
+  const c = Math.cos(t)
+  const s = Math.sin(t)
+  return [x * c + z * s, y, -x * s + z * c]
+}

@@ -29,6 +29,7 @@ import {
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import {
   GALLERY_EXPOSURE_DEFAULT,
+  GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHT_DEFAULT,
   isGalleryLightId,
@@ -133,6 +134,8 @@ export default function App() {
   const [galleryKeyElev, setGalleryKeyElev] = useState(GALLERY_KEY_ELEV_DEFAULT)
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78；?ev=0.5 深链） */
   const [galleryExposure, setGalleryExposure] = useState(GALLERY_EXPOSURE_DEFAULT)
+  /** 阶段 AN：主光独立方位偏移（度，默认 0 = 跟随方位环；?keyAz=45 深链） */
+  const [galleryKeyAz, setGalleryKeyAz] = useState(GALLERY_KEY_AZ_DEFAULT)
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -177,6 +180,12 @@ export default function App() {
     if (nextEv !== null && nextEv.trim() !== '') {
       const evNum = Number(nextEv)
       if (Number.isFinite(evNum)) setGalleryExposure(normalizeExposure(evNum))
+    }
+    // 阶段 AN：&keyAz=45 设定主光独立方位偏移（度，归一到 (-180, 180]；非有限数忽略）
+    const nextKeyAz = params.get('keyAz')
+    if (nextKeyAz !== null && nextKeyAz.trim() !== '') {
+      const keyAzNum = Number(nextKeyAz)
+      if (Number.isFinite(keyAzNum)) setGalleryKeyAz(normalizeLightAz(keyAzNum))
     }
   }, [setView, setPlanet])
 
@@ -295,6 +304,7 @@ export default function App() {
                 lightAz={galleryLightAz}
                 lightSweep={galleryLightSweep}
                 keyElev={galleryKeyElev}
+                keyAz={galleryKeyAz}
                 exposure={galleryExposure}
                 photo={galleryPhoto}
               />
@@ -319,6 +329,8 @@ export default function App() {
             onPhotoAspect={setGalleryPhotoAspect}
             keyElev={galleryKeyElev}
             onKeyElev={setGalleryKeyElev}
+            keyAz={galleryKeyAz}
+            onKeyAz={setGalleryKeyAz}
             exposure={galleryExposure}
             onExposure={setGalleryExposure}
           />

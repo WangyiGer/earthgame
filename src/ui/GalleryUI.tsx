@@ -4,6 +4,7 @@ import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
 import {
   GALLERY_EXPOSURE_DEFAULT,
+  GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHTS,
   GALLERY_LIGHT_ORDER,
@@ -12,6 +13,7 @@ import {
   formatLightAz,
   nextGalleryLight,
   stepExposure,
+  stepKeyAz,
   stepKeyElev,
   stepLightAz,
   type GalleryLightId,
@@ -61,6 +63,9 @@ interface GalleryUIProps {
   /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位） */
   keyElev: number
   onKeyElev: (v: number) => void
+  /** 阶段 AN：主光独立方位偏移（度，-180…180，默认 0 = 跟随方位环） */
+  keyAz: number
+  onKeyAz: (v: number) => void
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78） */
   exposure: number
   onExposure: (v: number) => void
@@ -91,6 +96,8 @@ export default function GalleryUI({
   onPhotoAspect,
   keyElev,
   onKeyElev,
+  keyAz,
+  onKeyAz,
   exposure,
   onExposure,
 }: GalleryUIProps) {
@@ -179,7 +186,7 @@ export default function GalleryUI({
       ctx.fillStyle = 'rgba(255,255,255,0.6)'
       ctx.font = `600 ${lay.line2Size}px Arial, 'Microsoft YaHei', sans-serif`
       ctx.fillText(
-        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)}`,
+        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)}`,
         rect.w - lay.padX,
         lay.line2Y,
       )
@@ -232,6 +239,7 @@ export default function GalleryUI({
       __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number; aspect: GalleryPhotoAspect; watermark: boolean }
       __galleryKeyElev?: number
       __galleryExposure?: number
+      __galleryKeyAz?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -244,6 +252,7 @@ export default function GalleryUI({
     w.__galleryPhotoWatermark = photoWatermark
     w.__galleryKeyElev = keyElev
     w.__galleryExposure = exposure
+    w.__galleryKeyAz = keyAz
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -257,8 +266,9 @@ export default function GalleryUI({
       delete w.__galleryPhotoLast
       delete w.__galleryKeyElev
       delete w.__galleryExposure
+      delete w.__galleryKeyAz
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -343,6 +353,12 @@ export default function GalleryUI({
         onExposure(stepExposure(exposure, e.key === '=' ? 1 : -1))
         return
       }
+      if (e.key === ';' || e.key === "'") {
+        // 阶段 AN：主光独立方位偏移 −/＋ 15°（只转主光，±180° 回绕）
+        e.preventDefault()
+        onKeyAz(stepKeyAz(keyAz, e.key === "'" ? 1 : -1))
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -359,7 +375,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, exposure, onExposure])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, exposure, onExposure])
 
   return (
     <>
@@ -429,7 +445,7 @@ export default function GalleryUI({
                   MOVE MOUNTAIN · BLENDER ATELIER
                 </div>
                 <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
-                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)} · ELEV {formatKeyElev(keyElev)} · EV {formatExposure(exposure)}
+                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)} · ELEV {formatKeyElev(keyElev)} · EV {formatExposure(exposure)} · KAZ {formatLightAz(keyAz)}
                 </div>
               </div>
             )}
@@ -512,7 +528,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · - = EV · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -701,6 +717,35 @@ export default function GalleryUI({
           </button>
           <span className="text-xs text-ink-faint tracking-wider ml-1">15°–80° · 单灯</span>
         </div>
+        {/* 阶段 AN：主光独立方位偏移 —— 只转主光（其余 3 盏造型灯仍随方位环整组旋转） */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">☀ 主光方位</span>
+          <button
+            onClick={() => onKeyAz(stepKeyAz(keyAz, -1))}
+            title="主光独立逆时针 −15°（相对灯组方位环；其余灯不动；快捷键 ;）"
+            data-testid="gallery-key-az-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onKeyAz(GALLERY_KEY_AZ_DEFAULT)}
+            title="点击复位主光独立偏移到 0°（主光重新跟随灯组方位环）"
+            data-testid="gallery-key-az-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatLightAz(keyAz)}
+          </button>
+          <button
+            onClick={() => onKeyAz(stepKeyAz(keyAz, 1))}
+            title="主光独立顺时针 +15°（相对灯组方位环；其余灯不动；快捷键 '）"
+            data-testid="gallery-key-az-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span className="text-xs text-ink-faint tracking-wider ml-1">±180° · 独立</span>
+        </div>
         {/* 阶段 AM：曝光补偿 —— 渲染器曝光 = 0.78 × 2^EV，实时作用于画布预览与导出 PNG */}
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">◉ 曝光补偿</span>
@@ -825,7 +870,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · - = 曝光 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

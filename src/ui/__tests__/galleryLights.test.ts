@@ -5,6 +5,8 @@ import {
   GALLERY_EXPOSURE_MAX,
   GALLERY_EXPOSURE_MIN,
   GALLERY_EXPOSURE_STEP,
+  GALLERY_KEY_AZ_DEFAULT,
+  GALLERY_KEY_AZ_STEP,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_KEY_ELEV_MAX,
   GALLERY_KEY_ELEV_MIN,
@@ -20,12 +22,14 @@ import {
   formatLightAz,
   galleryToneMappingExposure,
   isGalleryLightId,
+  keyLightAzPosition,
   keyLightLocalPosition,
   nextGalleryLight,
   normalizeExposure,
   normalizeKeyElev,
   normalizeLightAz,
   stepExposure,
+  stepKeyAz,
   stepKeyElev,
   stepLightAz,
 } from '../../three/gallery-lights'
@@ -290,5 +294,96 @@ describe('galleryLights 曝光补偿（阶段 AM）', () => {
     // 相对基准的倍率关系：+1 EV 恰好是 0 EV 的两倍
     expect(galleryToneMappingExposure(1) / galleryToneMappingExposure(0)).toBeCloseTo(2, 6)
     expect(galleryToneMappingExposure(-1) / galleryToneMappingExposure(0)).toBeCloseTo(0.5, 6)
+  })
+})
+
+describe('galleryLights 主光独立方位偏移（阶段 AN）', () => {
+  it('常量：默认 0°、步长 15°；stepKeyAz 按 ±15° 步进并跨 ±180° 回绕', () => {
+    expect(GALLERY_KEY_AZ_DEFAULT).toBe(0)
+    expect(GALLERY_KEY_AZ_STEP).toBe(15)
+    expect(stepKeyAz(0, 1)).toBe(15)
+    expect(stepKeyAz(0, -1)).toBe(-15)
+    expect(stepKeyAz(45, 1)).toBe(60)
+    expect(stepKeyAz(165, 1)).toBe(180)
+    expect(stepKeyAz(180, 1)).toBe(-165)
+    expect(stepKeyAz(-165, -1)).toBe(180)
+    expect(stepKeyAz(180, -1)).toBe(165)
+    // 13 步 195° 回绕成 −165°；两次反向步进回到原值
+    let walk = 0
+    for (let i = 0; i < 13; i++) walk = stepKeyAz(walk, 1)
+    expect(walk).toBe(-165)
+    expect(stepKeyAz(stepKeyAz(-30, 1), -1)).toBe(-30)
+  })
+
+  it('keyLightAzPosition(elev, 0) 与 keyLightLocalPosition(elev) 完全一致（默认不改变原灯位）', () => {
+    for (const deg of [15, 48, 60, 80]) {
+      const a = keyLightAzPosition(deg, 0)
+      const b = keyLightLocalPosition(deg)
+      expect(a[0]).toBeCloseTo(b[0], 6)
+      expect(a[1]).toBeCloseTo(b[1], 6)
+      expect(a[2]).toBeCloseTo(b[2], 6)
+    }
+  })
+
+  it('keyLightAzPosition 绕 Y 解析值：48° 仰角下 ±90° / 180° / 45° / 15°', () => {
+    const p90 = keyLightAzPosition(48, 90)
+    expect(p90[0]).toBeCloseTo(8.996, 2)
+    expect(p90[1]).toBeCloseTo(13.005, 2)
+    expect(p90[2]).toBeCloseTo(-7.496, 2)
+
+    const p180 = keyLightAzPosition(48, 180)
+    expect(p180[0]).toBeCloseTo(-7.496, 2)
+    expect(p180[1]).toBeCloseTo(13.005, 2)
+    expect(p180[2]).toBeCloseTo(-8.996, 2)
+
+    const pm90 = keyLightAzPosition(48, -90)
+    expect(pm90[0]).toBeCloseTo(-8.996, 2)
+    expect(pm90[1]).toBeCloseTo(13.005, 2)
+    expect(pm90[2]).toBeCloseTo(7.496, 2)
+
+    const p45 = keyLightAzPosition(48, 45)
+    expect(p45[0]).toBeCloseTo(11.662, 2)
+    expect(p45[1]).toBeCloseTo(13.005, 2)
+    expect(p45[2]).toBeCloseTo(1.06, 2)
+
+    const p15 = keyLightAzPosition(48, 15)
+    expect(p15[0]).toBeCloseTo(9.569, 2)
+    expect(p15[1]).toBeCloseTo(13.005, 2)
+    expect(p15[2]).toBeCloseTo(6.749, 2)
+
+    // 仰角 60° + 偏移 150°（= 方位环 30° + 主光独立 120°）
+    const p60 = keyLightAzPosition(60, 150)
+    expect(p60[0]).toBeCloseTo(-1.49, 2)
+    expect(p60[1]).toBeCloseTo(15.155, 2)
+    expect(p60[2]).toBeCloseTo(-8.622, 2)
+  })
+
+  it('旋转只改变水平方向：半径 17.5 m 与 y（仰角高度）保持不变', () => {
+    for (const elev of [15, 48, 70]) {
+      const base = keyLightLocalPosition(elev)
+      for (const az of [-150, -90, -15, 0, 30, 90, 165, 180]) {
+        const p = keyLightAzPosition(elev, az)
+        expect(Math.hypot(p[0], p[1], p[2])).toBeCloseTo(17.5, 4)
+        expect(p[1]).toBeCloseTo(base[1], 5)
+        // 水平投影半径 = 17.5·cos(elev)，与偏移角无关
+        expect(Math.hypot(p[0], p[2])).toBeCloseTo(Math.hypot(base[0], base[2]), 4)
+      }
+    }
+  })
+
+  it('偏移角先归一到 (−180, 180]：195° = −165°，360° = 0°，NaN 回退 0°', () => {
+    const a = keyLightAzPosition(48, 195)
+    const b = keyLightAzPosition(48, -165)
+    expect(a[0]).toBeCloseTo(b[0], 3)
+    expect(a[2]).toBeCloseTo(b[2], 3)
+
+    const c = keyLightAzPosition(48, 360)
+    const d = keyLightAzPosition(48, 0)
+    expect(c[0]).toBeCloseTo(d[0], 5)
+    expect(c[2]).toBeCloseTo(d[2], 5)
+
+    const e = keyLightAzPosition(48, Number.NaN)
+    expect(e[0]).toBeCloseTo(d[0], 5)
+    expect(e[2]).toBeCloseTo(d[2], 5)
   })
 })
