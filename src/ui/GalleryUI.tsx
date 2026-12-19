@@ -377,10 +377,11 @@ export default function GalleryUI({
               </div>
             )}
             {photoWatermark && (
+              // 2.35:1 时下黑边 109px 足够高；16:9 / 1:1 下黑边为 0，水印抬高到导出控制条上方，避免遮挡预览
               <div
                 data-testid="gallery-photo-watermark"
                 className="absolute text-right"
-                style={{ right: bars.right + 28, bottom: bars.bottom + 14 }}
+                style={{ right: bars.right + 28, bottom: Math.max(bars.bottom + 14, 70) }}
               >
                 <div
                   className="text-[11px] tracking-[0.42em] text-white/85"
