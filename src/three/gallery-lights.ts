@@ -849,3 +849,106 @@ export function formatAccentTag(pct: number): string {
   const n = normalizeAccentPower(pct)
   return n === GALLERY_ACCENT_DEFAULT ? '' : ` · ACCENT ${n}%`
 }
+
+/* ================================================================
+ * 阶段 AV：展品聚光 · 独立色温 + 独立方位
+ * ------------------------------------------------------------------
+ * 在阶段 AU「聚光强度倍率」之上，给选中展品的聚光点光 gal-accent 再加两项独立控制：
+ *   · 聚光色温 temp：0 = 预设暖白 #fff3da（默认，与阶段 AU 逐位一致）；> 0 取 2500–10000K 步长 500K
+ *     （首跳：更暖 ↓ 3000K、更冷 ↑ 6500K）；点光色 = applyWhiteBalance(kelvinToHex(temp), wb)
+ *     —— 先按色温取色，再叠全局白平衡（与造型灯同源；6500K 色温再经 4500K 白平衡 → #fff7d5）。
+ *     顶光光锥仍取展品主题色 asset.color（展品身份色，不随色温变化）。
+ *   · 聚光方位 az：点光绕展品本地 Y 轴旋转（默认 0° = 阶段 AU 灯位 [0, 6.4, 0.8]；±180° 步长 15° 回绕）：
+ *     位置 = [0.8·sin(az), 6.4, 0.8·cos(az)]（= R_y(az)·[0,0,0.8]），灯到展品轴线水平距离恒 0.8 m、高度恒 6.4 m
+ *     → 高光 / 点光影子绕展品转动；顶光光锥在轴上竖直向下，不随方位变化。
+ *   两项均无阻尼、即时生效；白平衡仍同时作用于 6 盏全局灯 + 聚光点光（第 7 盏）。
+ * ================================================================ */
+/** 阶段 AV：聚光色温默认 0 = 预设暖白 #fff3da */
+export const GALLERY_ACCENT_TEMP_DEFAULT = 0
+export const GALLERY_ACCENT_TEMP_MIN = 2500
+export const GALLERY_ACCENT_TEMP_MAX = 10000
+export const GALLERY_ACCENT_TEMP_STEP = 500
+/** 从「预设」首次往更冷 / 更暖跳到的色温（与造型灯色温首跳一致） */
+export const GALLERY_ACCENT_TEMP_FIRST_UP = 6500
+export const GALLERY_ACCENT_TEMP_FIRST_DOWN = 3000
+/** 阶段 AV：聚光方位默认 0°（= 阶段 AU 灯位 [0, 6.4, 0.8]），步长 15°，±180° 回绕 */
+export const GALLERY_ACCENT_AZ_DEFAULT = 0
+export const GALLERY_ACCENT_AZ_STEP = 15
+/** 阶段 AV：聚光点光默认色（色温 = 0 时）、绕展品 Y 轴轨道半径（m）与高度（m） */
+export const GALLERY_ACCENT_BASE_COLOR = '#fff3da'
+export const GALLERY_ACCENT_ORBIT_RADIUS = 0.8
+export const GALLERY_ACCENT_HEIGHT = 6.4
+
+/** 聚光色温归一：非有限或 ≤ 0 → 0（预设）；否则钳 [2500, 10000] 后按 500 取整 */
+export function normalizeAccentTemp(k: number): number {
+  if (!Number.isFinite(k) || k <= 0) return GALLERY_ACCENT_TEMP_DEFAULT
+  const c = Math.min(GALLERY_ACCENT_TEMP_MAX, Math.max(GALLERY_ACCENT_TEMP_MIN, k))
+  return Math.round(c / GALLERY_ACCENT_TEMP_STEP) * GALLERY_ACCENT_TEMP_STEP
+}
+
+/** 色温步进：dir > 0 更冷 +500K / dir < 0 更暖 −500K；从「预设」首跳 6500K（冷）/ 3000K（暖）；两端钳制 */
+export function stepAccentTemp(cur: number, dir: number): number {
+  const n = normalizeAccentTemp(cur)
+  if (dir === 0) return n
+  if (n === GALLERY_ACCENT_TEMP_DEFAULT) return dir > 0 ? GALLERY_ACCENT_TEMP_FIRST_UP : GALLERY_ACCENT_TEMP_FIRST_DOWN
+  return normalizeAccentTemp(n + dir * GALLERY_ACCENT_TEMP_STEP)
+}
+
+/** 显示格式：0 → `预设`，其余 `4500K` */
+export function formatAccentTemp(k: number): string {
+  const n = normalizeAccentTemp(k)
+  return n <= 0 ? '预设' : `${n}K`
+}
+
+/** 聚光方位归一：与灯组方位环同口径，归一到 (−180, 180]（保留 1 位小数） */
+export function normalizeAccentAz(deg: number): number {
+  return normalizeLightAz(deg)
+}
+
+/** 聚光方位步进：+15°（顺时针）/ −15°（逆时针），±180° 回绕 */
+export function stepAccentAz(cur: number, dir: number): number {
+  return normalizeLightAz(normalizeLightAz(cur) + dir * GALLERY_ACCENT_AZ_STEP)
+}
+
+/** 聚光方位显示：`0°` / `+30°` / `-45°` */
+export function formatAccentAz(deg: number): string {
+  return formatLightAz(deg)
+}
+
+/**
+ * 聚光点光在展品本地坐标系中的位置：R_y(az) 作用于阶段 AU 灯位 [0, 6.4, 0.8] →
+ *   [0.8·sin(az), 6.4, 0.8·cos(az)]（保留 4 位小数，-0 归一为 0）。
+ * az = 0 → [0, 6.4, 0.8]（与阶段 AU 逐位一致）；+90° → [0.8, 6.4, 0]；180° → [0, 6.4, -0.8]；−90° → [-0.8, 6.4, 0]。
+ */
+export function accentAzimuthPosition(az: number): [number, number, number] {
+  const rad = (normalizeLightAz(az) * Math.PI) / 180
+  const r4 = (v: number) => Math.round(v * 10000) / 10000 || 0
+  return [r4(GALLERY_ACCENT_ORBIT_RADIUS * Math.sin(rad)), GALLERY_ACCENT_HEIGHT, r4(GALLERY_ACCENT_ORBIT_RADIUS * Math.cos(rad))]
+}
+
+/**
+ * 聚光点光最终颜色 = applyWhiteBalance(色温色, 全局白平衡)：
+ *   · temp = 0 → 预设暖白 #fff3da，再叠白平衡（6500K 恒等；4500K → #ffedba，与阶段 AU 一致）
+ *   · temp > 0 → kelvinToHex(temp) 再叠白平衡（6500K → #fffefa；6500K × 4500K 白平衡 → #fff7d5；5000K × 4500K → #ffdeb0）
+ */
+export function accentEffectiveColor(temp: number, wb: number): string {
+  const k = normalizeAccentTemp(temp)
+  return applyWhiteBalance(k > 0 ? kelvinToHex(k) : GALLERY_ACCENT_BASE_COLOR, wb)
+}
+
+/**
+ * 拍照水印聚光后缀（阶段 AV 扩展）：三项全默认（100% / 0° / 预设）返回空串；
+ * 否则 ` · ACCENT <pct>%`，再按需追加 ` <K>K`（色温非预设）与 ` AZ<±deg>`（方位非 0°）。
+ * 例：100/0/0 → ''；150/0/0 → ` · ACCENT 150%`（与阶段 AU 完全一致）；100/0/4500 → ` · ACCENT 100% 4500K`；
+ *     100/30/0 → ` · ACCENT 100% AZ+30°`；120/-45/6500 → ` · ACCENT 120% 6500K AZ-45°`
+ */
+export function formatAccentSummary(pct: number, az: number, temp: number): string {
+  const p = normalizeAccentPower(pct)
+  const a = normalizeLightAz(az)
+  const k = normalizeAccentTemp(temp)
+  if (p === GALLERY_ACCENT_DEFAULT && a === 0 && k === 0) return ''
+  let s = ` · ACCENT ${p}%`
+  if (k > 0) s += ` ${k}K`
+  if (a !== 0) s += ` AZ${formatLightAz(a)}`
+  return s
+}

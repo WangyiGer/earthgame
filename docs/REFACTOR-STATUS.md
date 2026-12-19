@@ -1272,7 +1272,7 @@
 - **回归 / 门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 310 通过**；`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0 → `visual:baseline` 重写 16 张 → `visual:diff` **16/16 通过**；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10、AM 11/11、AN 10/10、AO 11/11 全部 PASS（AH / AI / AN 与 luna-exhibits 在本轮首跑时出现慢帧计时抖动：点击 30 s 超时 / 自动环绕 2.6 s 只转 0.078 rad / 阻尼未收敛，单独复跑全部通过；AH 脚本的「自动环绕」「双击复位」两处固定延时改为最长 9 s 的收敛轮询，非 AP 逻辑回归）。
 - **范围**：改动 `src/three/gallery-lights.ts`、`src/three/gallery-dof.ts`（新）、`src/three/PostFX.tsx`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
 - **复现**：`node .tmp/gallery-dof-ap.mjs`（14 项 + 6 张截图 + 导出 PNG）→ `node .tmp/gallery-fov-ao.mjs`（AO 11 项）→ `node .tmp/gallery-key-az-an.mjs`（AN 10 项）→ `node .tmp/gallery-exposure-am.mjs`（AM 11 项）→ `node .tmp/gallery-key-elev-al.mjs`（AL 10 项）→ `node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs`（AH 16 / AI 13 项）→ `node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs`（AJ / AK 各 11 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
-- **剩余差距**（截至阶段 AU，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；展示馆灯光已支持 4 套预设 + 方位环 + 主光仰角（阶段 AL）+ 主光独立方位（±180°，阶段 AN）+ 其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）单灯独立方位（±180°）/ 强度倍率（0–200%）/ 色温（预设或 2500–10000K 步长 500K）（阶段 AQ）+ 单灯仰角偏移（相对原灯位仰角 −15°…+50° 步长 5°、等半径球面、实际仰角钳 5°–80°，阶段 AR）+ 单灯灯位距离倍率（50%–150% 步长 10%，100% = 原灯位半径，沿当前方向收近 / 推远，与仰角 / 方位正交合成，阶段 AS，2026-12-20）+ 全局白平衡（6 盏灯整体色温偏移 2500–10000K 步长 500K，6500K 中性不改色，作用全部 6 盏灯，深链 `?wb=`，阶段 AT，2026-12-20；阶段 AU 起同时染色第 7 盏灯 gal-accent）+ 展品聚光（选中展品专属顶光光锥 + 近距暖白点光 gal-accent，强度倍率 0–200% 步长 10%，默认 100%，键盘 H/J，深链 `?accent=`，阶段 AU，2026-12-20），但仍无展品级独立色温 / 独立方位、无阴影软硬度控制；拍照已支持多画幅 + 三分线 + 水印 + 曝光补偿 + 镜头视场 FOV + 景深虚化 DoF（阶段 AJ–AP），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 其余相机参数）；桌面 exe 未重打（仍为 §307 版本）；阶段 AF 新贴图/顶点色未用于重渲静态场景图与短片；GLB 未做 LOD。
+- **剩余差距**（截至阶段 AV，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；展示馆灯光已支持 4 套预设 + 方位环 + 主光仰角（阶段 AL）+ 主光独立方位（±180°，阶段 AN）+ 其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）单灯独立方位（±180°）/ 强度倍率（0–200%）/ 色温（预设或 2500–10000K 步长 500K）（阶段 AQ）+ 单灯仰角偏移（相对原灯位仰角 −15°…+50° 步长 5°、等半径球面、实际仰角钳 5°–80°，阶段 AR）+ 单灯灯位距离倍率（50%–150% 步长 10%，100% = 原灯位半径，沿当前方向收近 / 推远，与仰角 / 方位正交合成，阶段 AS，2026-12-20）+ 全局白平衡（6 盏灯整体色温偏移 2500–10000K 步长 500K，6500K 中性不改色，作用全部 6 盏灯，深链 `?wb=`，阶段 AT，2026-12-20；阶段 AU 起同时染色第 7 盏灯 gal-accent）+ 展品聚光（选中展品专属顶光光锥 + 近距暖白点光 gal-accent，强度倍率 0–200% 步长 10%，默认 100%，键盘 H/J，深链 `?accent=`，阶段 AU，2026-12-20）+ 聚光独立色温（0 = 预设暖白 #fff3da 或 2500–10000K 步长 500K，首跳 3000K / 6500K，点光取色 kelvinToHex 后再叠全局白平衡，光锥保持展品主题色，键盘 ⇧R / ⇧B，深链 `?accentTemp=`，阶段 AV，2026-12-20）+ 聚光独立方位（近距点光 gal-accent 绕展品本地 Y 轴 ±180° 步长 15° 回绕，轨道半径恒 0.8 m、高恒 6.4 m，0° = 阶段 AU 灯位 [0, 6.4, 0.8]，光锥在轴心不随方位动，键盘 ⇧H / ⇧J，深链 `?accentAz=`，阶段 AV，2026-12-20），但仍无阴影软硬度控制（软阴影 / 接触硬化）；拍照已支持多画幅 + 三分线 + 水印 + 曝光补偿 + 镜头视场 FOV + 景深虚化 DoF（阶段 AJ–AP），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 其余相机参数）；桌面 exe 未重打（仍为 §307 版本）；阶段 AF 新贴图/顶点色未用于重渲静态场景图与短片；GLB 未做 LOD。
 
 ## 建模展示馆 · 阶段 AQ：其余 3 盏造型灯单灯独立控制（方位 ±180° / 强度倍率 0–200% / 色温 预设或 2500–10000K）（2026-12-19）
 
@@ -1517,6 +1517,88 @@ node .tmp/gallery-shaper-dist-as.mjs                          # 阶段 AS 回归
 node .tmp/gallery-shaper-elev-ar.mjs                          # 阶段 AR 回归（15 项；面板高断言已同步为 <= 384）
 node .tmp/gallery-shaper-aq.mjs                               # 阶段 AQ 回归（15 项；面板高断言已同步为 <= 404）
 node .tmp/gallery-dof-ap.mjs                                  # 阶段 AP 回归（14 项；面板高断言已同步为 === 384）
+node .tmp/gallery-fov-ao.mjs; node .tmp/gallery-key-az-an.mjs # 阶段 AO / AN 回归（11 / 10 项）
+node .tmp/gallery-exposure-am.mjs; node .tmp/gallery-key-elev-al.mjs  # 阶段 AM / AL 回归（11 / 10 项）
+node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs       # 阶段 AH / AI 回归（16 / 13 项）
+node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs       # 阶段 AJ / AK 回归（各 11 项）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 建模展示馆 · 阶段 AV：展品聚光 · 独立色温（0=预设 或 2500–10000K 步长 500K）+ 独立方位（±180° 步长 15°）（2026-12-20）
+
+> 触发：阶段 AU 交付后用户「继续」。补齐阶段 AU「剩余差距」里的「无展品级独立色温 / 独立方位」：在阶段 AU 的**聚光强度倍率**（0%–200% 步长 10%）之上，给选中展品的近距聚光点光 `gal-accent` 再加两项**独立、无阻尼、即时生效**的控制——**聚光色温**（`0` = 预设暖白 `#fff3da`，与阶段 AU 逐位一致；`> 0` 取 2500–10000K 步长 500K，从预设首跳更冷 6500K / 更暖 3000K）与**聚光方位**（点光绕展品本地 Y 轴旋转，`0°` = 阶段 AU 灯位 `[0, 6.4, 0.8]`，±180° 步长 15° 回绕，轨道半径恒 0.8 m、高度恒 6.4 m）。点光最终色 = `applyWhiteBalance(temp > 0 ? kelvinToHex(temp) : '#fff3da', wb)`（先色温再全局白平衡；仍是白平衡作用下的第 7 盏灯）；**顶光光锥 `LightCone` 仍取展品主题色 `asset.color`、仍在轴心竖直向下**，不随色温 / 方位变化。面板在「✦ 展品聚光」行之后新增「✦ 聚光色温」「✦ 聚光方位」两行，键盘新增 Shift 组合 `⇧R` / `⇧B`（色温）与 `⇧H` / `⇧J`（方位），深链 `?accentTemp=` `?accentAz=`；拍照水印由单项 ` · ACCENT 150%` 升级为 `formatAccentSummary(pct, az, temp)`（三项全默认仍为空串，单开强度时与阶段 AU 逐字一致）。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 聚光色温 | `kelvinToHex` 原色 | 再叠 4500K 白平衡（示例） | 显示 |
+| --- | --- | --- | --- |
+| **0（默认）** | **`#fff3da`**（预设暖白，不换算色温） | `#ffedba`（= 阶段 AU，逐位一致） | `预设` |
+| 2500K（下限） | `#ff9f46` | `#ff9b3c` | `2500K` |
+| 3000K（预设 → 更暖首跳） | `#ffb16e` | `#ffac5e` | `3000K` |
+| 3500K | `#ffc18d` | `#ffbc78` | `3500K` |
+| 4000K | `#ffcea6` | `#ffc98e` | `4000K` |
+| 4500K | `#ffdabb` | `#ffd49f` | `4500K` |
+| 5000K | `#ffe4ce` | `#ffdeb0` | `5000K` |
+| 5500K | `#ffedde` | `#ffe7bd` | `5500K` |
+| 6000K | `#fff6ed` | `#fff0ca` | `6000K` |
+| 6500K（预设 → 更冷首跳） | `#fffefa` | `#fff7d5` | `6500K` |
+| 7000K | `#f3f2ff` | `#ffecd9` | `7000K` |
+| 7500K | `#e6ebff` | `#ffe5d9` | `7500K` |
+| 8000K | `#dde6ff` | `#fbe0d9` | `8000K` |
+| 8500K | `#d7e2ff` | `#f5dcd9` | `8500K` |
+| 9000K | `#d2dfff` | `#efd9d9` | `9000K` |
+| 9500K | `#cddcff` | `#e9d6d9` | `9500K` |
+| 10000K（上限） | `#cadaff` | `#e6d4d9` | `10000K` |
+
+| 聚光方位（步长 15°，±180° 回绕） | 点光本地坐标 `[x, 6.4, z]`（= `[0.8·sin az, 6.4, 0.8·cos az]`） | 世界坐标（选中 `docking-collar` 时 = 本地 + `[0, 0, 5.5]`） |
+| --- | --- | --- |
+| **0°（默认 = 阶段 AU 灯位）** | **`[0, 6.4, 0.8]`** | **`[0, 6.4, 6.3]`** |
+| ±15° | `[±0.2071, 6.4, 0.7727]` | `[±0.2071, 6.4, 6.2727]` |
+| ±30° | `[±0.4, 6.4, 0.6928]` | `[±0.4, 6.4, 6.1928]` |
+| ±45° | `[±0.5657, 6.4, 0.5657]` | `[±0.5657, 6.4, 6.0657]` |
+| ±60° | `[±0.6928, 6.4, 0.4]` | `[±0.6928, 6.4, 5.9]` |
+| ±75° | `[±0.7727, 6.4, 0.2071]` | `[±0.7727, 6.4, 5.7071]` |
+| ±90° | `[±0.8, 6.4, 0]` | `[±0.8, 6.4, 5.5]` |
+| ±105° | `[±0.7727, 6.4, -0.2071]` | `[±0.7727, 6.4, 5.2929]` |
+| ±120° | `[±0.6928, 6.4, -0.4]` | `[±0.6928, 6.4, 5.1]` |
+| ±135° | `[±0.5657, 6.4, -0.5657]` | `[±0.5657, 6.4, 4.9343]` |
+| ±150° | `[±0.4, 6.4, -0.6928]` | `[±0.4, 6.4, 4.8072]` |
+| ±165° | `[±0.2071, 6.4, -0.7727]` | `[±0.2071, 6.4, 4.7273]` |
+| 180°（±180 同一位置；−180 归一为 +180） | `[0, 6.4, -0.8]` | `[0, 6.4, 4.7]` |
+
+> `+15°` 为顺时针（与方位环 / 造型方位同向）：`x = 0.8·sin(az)` 在 `+az` 时为正；位置保留 4 位小数、`-0` 归一为 `+0`。`az = 0°` 与阶段 AU 灯位 `[0, 6.4, 0.8]` 逐位一致。选中第 `idx` 件展品时，展示环把展品本地系绕 Y 旋转 `θ = −idx·72°`，故世界方位角 = `az − idx·72°`（例：`he3-cryo-tank` idx 2、`accentAz = 45°` → 世界角 `−99°` → `[-0.790, 6.4, 5.375]`）。
+
+| 键位 / 入口 | 语义 | 说明 |
+| --- | --- | --- |
+| 面板「✦ 聚光色温」 | `gallery-accent-temp-dec`（−500K 更暖）/ `gallery-accent-temp-value`（显示 `预设` / `6500K`，点数值复位 0）/ `gallery-accent-temp-inc`（+500K 更冷）+ 右侧 `2500–10000K` | 位于「✦ 展品聚光」之后、「✦ 聚光方位」之前；值按钮 `w-[64px]`；从预设首次 − 跳 3000K、首次 ＋ 跳 6500K（与造型灯色温同口径） |
+| 面板「✦ 聚光方位」 | `gallery-accent-az-dec`（−15° 逆时针）/ `gallery-accent-az-value`（显示 `0°` / `+30°` / `-45°`，点数值复位 0）/ `gallery-accent-az-inc`（+15° 顺时针）+ 右侧 `±180°` | 值按钮 `w-[58px]`；面板 1600×900 `{top 104, h 432, w 329}`（阶段 AU 384 → AV 432，+2 行 × 24；宽 329 不变） |
+| 键盘 `⇧R` / `⇧B`（大写字母） | 聚光色温 −500K 更暖 / +500K 更冷（钳 [2500, 10000]） | `handleAccentKey` 的大写分支；宽景 / 特写 / 拍照态均生效；**必须排在 `handleShaperKey` / `handleWbKey` 之前**（后两者 `toLowerCase()` 会把 `⇧R` / `⇧B` 截走当全局白平衡） |
+| 键盘 `⇧H` / `⇧J`（大写字母） | 聚光方位 −15° 逆时针 / +15° 顺时针（±180° 回绕：180 +15 → −165） | 同上；不影响强度与白平衡 |
+| 键盘 `h` / `j`（小写，不变） | 聚光强度 −10% / +10%（0–200%） | 阶段 AU 语义原样保留 |
+| 深链 `?accentTemp=` | 有限数 → `normalizeAccentTemp`（≤ 0 / 非有限 → 0；否则钳 [2500, 10000] 按 500 取整）；`99999` → 10000K、`-5` → 预设、`abc` 忽略 | 紧接 `?accent=` 解析之后 |
+| 深链 `?accentAz=` | 有限数 → `normalizeAccentAz`（= `normalizeLightAz`，归一到 (−180, 180]）；`195` → −165°、`-180` → +180、`abc` 忽略 | 同上 |
+| 水印 | `formatAccentSummary(pct, az, temp)`：三项全默认（100% / 0° / 预设）→ `''`；否则 ` · ACCENT ${p}%`，色温非预设再追加 ` ${k}K`，方位非 0° 再追加 ` AZ${formatLightAz(a)}` | 顺序 强度 → 色温 → 方位；单开强度 ` · ACCENT 150%` 与阶段 AU `formatAccentTag` 逐字一致；例 ` · ACCENT 150% 5000K AZ+45°`、` · ACCENT 100% 4500K`、` · ACCENT 100% AZ+30°` |
+| 探针 | `__galleryAccent`（number，原）、`__galleryAccentTemp`（number）、`__galleryAccentAz`（number） | 离馆 cleanup 一并 `delete` |
+| 提示语 4 处 | 拍照控制条 `… C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · K 造型 · N M / Q E / S D / U I / T Y`；特写顶栏 `… C V DOF · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT`；宽景顶栏 `… R B WB · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · P PHOTO`；窄铭牌 `… C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · K 造型 · N M 造型方位 · …` | 旧子串 `/H J ACCENT/`、`/H J 聚光/`、`/N M \/ Q E \/ S D \/ U I \/ T Y/` 全部保留 |
+
+- **`src/three/gallery-lights.ts`**：末尾追加「阶段 AV」段——常量 `GALLERY_ACCENT_TEMP_DEFAULT = 0`、`_MIN = 2500`、`_MAX = 10000`、`_STEP = 500`、`_FIRST_UP = 6500`、`_FIRST_DOWN = 3000`、`GALLERY_ACCENT_AZ_DEFAULT = 0`、`_AZ_STEP = 15`、`GALLERY_ACCENT_BASE_COLOR = '#fff3da'`、`GALLERY_ACCENT_ORBIT_RADIUS = 0.8`、`GALLERY_ACCENT_HEIGHT = 6.4`。函数：`normalizeAccentTemp(k)`（非有限或 ≤ 0 → 0；否则钳 [2500, 10000] 按 500 取整）、`stepAccentTemp(cur, dir)`（±500K；预设下 dir > 0 → 6500 / dir < 0 → 3000）、`formatAccentTemp(k)`（0 → `预设`，否则 `6500K`）、`normalizeAccentAz(deg)`（= `normalizeLightAz`）、`stepAccentAz(cur, dir)`（±15° 回绕）、`formatAccentAz(deg)`（= `formatLightAz`）、`accentAzimuthPosition(az)`（`R_y(az)·[0, 0, 0.8]` → `[0.8·sin, 6.4, 0.8·cos]`，4 位小数、`-0` → `0`）、`accentEffectiveColor(temp, wb)`（`applyWhiteBalance(temp > 0 ? kelvinToHex(temp) : '#fff3da', wb)`）、`formatAccentSummary(pct, az, temp)`（三项全默认空串；强度 → 色温 → 方位）。`formatAccentTag(pct)` 保留不动（阶段 AU 单测继续覆盖）。
+- **`src/three/ModelGallery.tsx`**：`ExhibitAccent({ power, wb, color, temp, az })` → 点光 `position={accentAzimuthPosition(az)}`、`color={accentEffectiveColor(temp, wb)}`（强度仍 `accentPointIntensity(power)`、`distance 9.5`、`decay 2`）；`LightCone` 行不变（轴心 `[0, 8.6, 0]`、高 8.0、底半径 2.05、色 = `asset.color`、强度 `accentConeIntensity(power)`）。`Exhibit` 新增 `accentTemp = GALLERY_ACCENT_TEMP_DEFAULT` / `accentAz = GALLERY_ACCENT_AZ_DEFAULT` props → `<ExhibitAccent power={accentPower} wb={accentWb} temp={accentTemp} az={accentAz} color={asset.color} />`；`ModelGallery` 新增 `accentTemp` / `accentAz` props 并透传。
+- **`src/App.tsx`**：import `GALLERY_ACCENT_AZ_DEFAULT`、`GALLERY_ACCENT_TEMP_DEFAULT`、`normalizeAccentAz`、`normalizeAccentTemp`；state `galleryAccentTemp`（默认 `GALLERY_ACCENT_TEMP_DEFAULT`）、`galleryAccentAz`（默认 `GALLERY_ACCENT_AZ_DEFAULT`）；深链 `?accentTemp=` / `?accentAz=` 解析（`trim() !== '' && Number.isFinite` → 归一，放在 `?accent=` 之后）；`<ModelGallery … accentTemp={galleryAccentTemp} accentAz={galleryAccentAz} />`、`<GalleryUI … accentTemp={galleryAccentTemp} onAccentTemp={setGalleryAccentTemp} accentAz={galleryAccentAz} onAccentAz={setGalleryAccentAz} />`。
+- **`src/ui/GalleryUI.tsx`**：imports 增加 `GALLERY_ACCENT_AZ_DEFAULT`、`GALLERY_ACCENT_TEMP_DEFAULT / _MAX / _MIN`、`formatAccentAz`、`formatAccentSummary`、`formatAccentTemp`、`stepAccentAz`、`stepAccentTemp`（移除不再使用的 `formatAccentTag`）；props 增加 `accentTemp / onAccentTemp / accentAz / onAccentAz`；`watermarkLine2` 末尾 `${formatWbTag(wb)}${formatAccentTag(accent)}` → `${formatWbTag(wb)}${formatAccentSummary(accent, accentAz, accentTemp)}`；探针新增 `__galleryAccentTemp` / `__galleryAccentAz`（写入 + cleanup + 依赖数组）；`handleAccentKey(key)` 改为大写分支 `'H'/'J'` → `onAccentAz(stepAccentAz(accentAz, ±1))`、`'R'/'B'` → `onAccentTemp(stepAccentTemp(accentTemp, B ? +1 : −1))`、小写 `'h'/'j'` → 原强度；拍照态与常规态两处键盘处理均把 `handleAccentKey` 提到 `handleShaperKey` / `handleWbKey` 之前；灯光面板在「✦ 展品聚光」行后插入「✦ 聚光色温」「✦ 聚光方位」两行（共 6 个新 testid）；提示语 4 处追加 `⇧H ⇧J 方位/⇧H ⇧J AZ` 与 `⇧R ⇧B 色温/⇧R ⇧B TEMP`。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 `describe('galleryLights 展品聚光 · 独立色温 + 独立方位（阶段 AV）')` 8 条（83 → **91 通过**）——常量口径；`normalizeAccentTemp`（≤ 0 / 非有限 / 越界 / 取整）；`stepAccentTemp`（首跳、步进、两端钳制、NaN、步数守恒）；`formatAccentTemp`；`normalizeAccentAz` + `stepAccentAz` + `formatAccentAz`（回绕、24 步归零、带符号显示）；`accentAzimuthPosition`（0° / ±15° / ±30° / 45° / 90° / 180° / ±90° / 360° / 195°；`-0` 归一 `+0`；全周 24 档水平半径恒 0.8、高恒 6.4）；`accentEffectiveColor`（temp 0 与阶段 AU 逐位一致；2500–10000K 全 16 档与 `kelvinToHex` 对拍；色温 × 白平衡叠加：6500×4500 `#fff7d5`、5000×4500 `#ffdeb0`、4000×4500 `#ffc98e`）；`formatAccentSummary`（默认空串、单项、组合顺序、单开强度与 `formatAccentTag` 逐字一致）。全套 `npm run test` 27 文件 **361 通过**。
+- **无头验收（`.tmp/gallery-accent-av.mjs`，13/13 PASS，0 error；`screenshots/av-accent/report.json`）**：全景默认（面板 `{top 104, h 432, w 329}`，两行新控件 6 个 testid 齐全，显示 `预设` / `0°`，探针 `__galleryAccent = 100` / `__galleryAccentTemp = 0` / `__galleryAccentAz = 0`；`gal-accent` 唯一 PointLight @ `[0, 6.4, 6.3]`、i=18、`#fff3da`、distance 9.5 / decay 2；docking-collar 顶光光锥 ∈ [0.76, 1.0]×0.15、色 `#7fe9ff`、轴心 `[0, 4.6, 5.5]`（LightCone mesh 位于 `8.6 − 8/2`）；6 盏全局灯 = studio 原色且强度 / 灯位与阶段 AT 回归一致）→ **色温按钮与钳制**：`＋` → 6500K / `#fffefa`，值复位 → 预设 `#fff3da`，`−` → 3000K / `#ffb16e`，`−`×6 → 2500K / `#ff9f46`（再 −×2 仍 2500K），值复位 → 预设，`＋`×8 → 10000K / `#cadaff`（再 ＋×2 仍 10000K），值复位 → 预设；全程强度 18、灯位 `[0, 6.4, 6.3]`、光锥 `#7fe9ff` ∈ [0.76, 1.0]×0.15 且轴心不变 → **色温键盘 `⇧B` / `⇧R`**：预设 `⇧B` → 6500K，`⇧B` → 7000K / `#f3f2ff`，`⇧R` → 6500K，`⇧R` → 6000K / `#fff6ed`，预设下 `⇧R` → 3000K / `#ffb16e`；全程 `__galleryWb = 6500`、6 盏灯仍 studio 原色（`⇧B` 未被全局白平衡截走）、强度 100% / 方位 0° 不变 → **方位按钮与回绕**：`＋` → +15°（`[0.207, 6.4, 6.273]`），`＋`×5 → +90°（`[0.8, 6.4, 5.5]`），`＋`×6 → +180°（`[0, 6.4, 4.7]`），再 `＋` → −165° 回绕（`[-0.207, 6.4, 4.727]`），值复位 → 0°（`[0, 6.4, 6.3]`）；光锥色 / 不透明度 / 轴心不变 → **方位键盘 `⇧J` / `⇧H`**：0 → +15° → +30°（`[0.4, 6.4, 6.193]`）→ +15° → 0° → −15°（`[-0.207, 6.4, 6.273]`），强度仍 100% / i=18、色温预设、白平衡 6500K，值复位 → 0° → **组合**（150% + 4500K + +30°）：显示 `150%` / `4500K` / `+30°`，`gal-accent` i=27、`#ffdabb`、`[0.4, 6.4, 6.193]`；光锥 ∈ [0.76, 1.0]×0.225、`#7fe9ff`、轴心不变 → **深链特写** `?view=gallery&asset=he3-cryo-tank&closeup=1&light=noir&lightAz=30&wb=4500&shaper=warm&shaperTemp=6500&shaperPower=120&accent=150&accentTemp=5000&accentAz=45&capture=1&nolock=1`：`150%` / `5000K` / `+45°`（探针 150 / 5000 / 45），`gal-accent` i=27、色 = 5000K 色温 `#ffe4ce` 再叠 4500K 白平衡 → `#ffdeb0`、世界 ≈ `[-0.790, 6.4, 5.375]`；光锥 `#8fe3ff` ∈ [0.76, 1.0]×0.225 在轴心；`gal-warm` 仍 `#fff7d5`（AT 回归）；特写居中，顶栏含 `⇧H ⇧J AZ` / `⇧R ⇧B TEMP`、铭牌含 `⇧H ⇧J 方位` / `⇧R ⇧B 色温` / `N M 造型方位` / `S D 造型距离` → **拍照模式**：水印含 `· WARM 0° 120% 6500K · WB 4500K · ACCENT 150% 5000K AZ+45°`，控制条提示含 `H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温` 与 `N M / Q E / S D / U I / T Y`；拍照态 `⇧B` → 5500K（`#ffe7bd`、水印 `ACCENT 150% 5500K AZ+45°`），`⇧J` → +60°（水印 `ACCENT 150% 5500K AZ+60°`、世界 `[-0.796, 6.4, 5.584]`），`⇧R` → 5000K，`⇧H` → +45°（#ffdeb0、水印 `ACCENT 150% 5000K AZ+45°`），`j` → 160%（i=28.8、水印 `ACCENT 160% 5000K AZ+45°`），`h` → 150%（i=27）；拍照态面板不渲染（`accentText` / `tempText` / `azText` = null）→ **拍照导出** `earthgame-gallery-he3-cryo-tank-noir-azp30.png` 1600×681、**748,760 B**（> 100 KB）= `__galleryPhotoLast` → `ESC` 只退拍照（closeup=true / photo=false / 150% / 5000K / +45°，`gal-accent` i=27 仍 `#ffdeb0`、光锥 ∈ [0.76, 1.0]×0.225）→ **深链归一与容错**：`?accentTemp=99999&accentAz=195` → 10000K / `#cadaff` / −165°（`[-0.207, 6.4, 4.727]`，显示 `10000K` / `-165°`）；`?accentTemp=-5&accentAz=abc` → 预设 `#fff3da` / 0°；`?accentTemp=abc&accentAz=abc` → 预设 / 0° → **离馆清理**：gallery（`accentTemp=4500&accentAz=30`：4500K / `#ffdabb` / `[0.4, 6.4, 6.193]`）点「✦ NASA 资产」切走后 `__galleryAccentTemp` / `__galleryAccentAz` 探针为 `undefined`、相机 FOV 保持 50°（±0.2）、场景无 `gal-accent` 残留 → 控制台 0 error。
+- **截图（`screenshots/av-accent/`，1600×900 JPEG q86；导出 PNG 同目录；平均亮度 / R/B 通道比 Pillow）**：`00-wide-default.jpg`（全景默认 · 100% / 预设 / 0° · 对接环组件，228,600 B，luma 25.68，R/B 0.680）、`01-wide-temp6500.jpg`（聚光色温 6500K · 中性白 `#fffefa`，228,870 B，26.00，0.671）、`02-wide-accent150-temp4500-az30.jpg`（组合 150% + 4500K + 方位 +30°，231,324 B，27.51，0.638）、`03-closeup-noir-wb4500-accent150-temp5000-az45.jpg`（特写巡检 · 冷峻 · 暖补 6500K 120% · 白平衡 4500K · 聚光 150% 5000K AZ+45°，217,836 B，32.36，0.639）、`04-photo-noir-accent150-temp5500-az60.jpg`（拍照 2.35:1 · 水印带 `… WB 4500K · ACCENT 150% 5500K AZ+60°`，134,677 B，26.62，0.678）、`export-he3-cryo-tank-noir-t5000-azp45.png`（1600×681 导出成片，748,760 B，31.94，0.687）。
+- **回归 / 门禁**：`npm run build` 0 错（`tsc -b && vite build`）；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 361 通过**；`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0 → `visual:baseline` 重写 16 张（gallery 基线随面板新增聚光色温 / 聚光方位两行刷新：dHash `1393134bd4307030` → `1693134bd4307030`、luma 25.03 → 25.08、contrast 29.78 → 29.74、saturation 39.3 → 39.33）→ `visual:diff` **16/16 通过**；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10、AM 11/11、AN 10/10、AO 11/11、AP 14/14、AQ 15/15、AR 15/15、AS 15/15、AT 14/14、AU 14/14、AV 13/13 全部 PASS（AP 脚本的面板高断言已同步为 432、AQ 放宽到 452、AR 432、AS 442、AT 446；AU 脚本同步为 432；AV 自测 13/13 一次通过，仅首跑时发现无头脚本把顶光光锥 mesh 世界高度误写为 8.6（实为 `8.6 − 8/2 = 4.6`）导致 3 项轴心断言 FAIL，修正锚点后重跑 13/13 + 门禁链内一次 13/13 PASS）。23 步门禁链（`.tmp/run-av-gates.ps1`，04:00:41 → 04:45:18 约 45 分钟）全部 exit=0。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`（另同步 `.tmp/` 历史无头脚本的面板高断言：AP `=== 432`、AQ `<= 452`、AR `<= 432`、AS `<= 442`、AT `<= 446`、AU `=== 432`）；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-accent-av.mjs                               # 13 项无头验收 + 5 张截图 + 导出 PNG（约 6 分钟：SwiftShader 慢帧）
+node .tmp/gallery-accent-au.mjs                               # 阶段 AU 回归（14 项；面板高断言已同步为 === 432）
+node .tmp/gallery-wb-at.mjs                                   # 阶段 AT 回归（14 项；面板高断言已同步为 <= 446）
+node .tmp/gallery-shaper-dist-as.mjs                          # 阶段 AS 回归（15 项；面板高断言已同步为 <= 442）
+node .tmp/gallery-shaper-elev-ar.mjs                          # 阶段 AR 回归（15 项；面板高断言已同步为 <= 432）
+node .tmp/gallery-shaper-aq.mjs                               # 阶段 AQ 回归（15 项；面板高断言已同步为 <= 452）
+node .tmp/gallery-dof-ap.mjs                                  # 阶段 AP 回归（14 项；面板高断言已同步为 === 432）
 node .tmp/gallery-fov-ao.mjs; node .tmp/gallery-key-az-an.mjs # 阶段 AO / AN 回归（11 / 10 项）
 node .tmp/gallery-exposure-am.mjs; node .tmp/gallery-key-elev-al.mjs  # 阶段 AM / AL 回归（11 / 10 项）
 node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs       # 阶段 AH / AI 回归（16 / 13 项）

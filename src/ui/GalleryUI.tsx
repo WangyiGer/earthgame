@@ -3,9 +3,13 @@ import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
 import {
+  GALLERY_ACCENT_AZ_DEFAULT,
   GALLERY_ACCENT_DEFAULT,
   GALLERY_ACCENT_MAX,
   GALLERY_ACCENT_MIN,
+  GALLERY_ACCENT_TEMP_DEFAULT,
+  GALLERY_ACCENT_TEMP_MAX,
+  GALLERY_ACCENT_TEMP_MIN,
   GALLERY_DOF_DEFAULT,
   GALLERY_EXPOSURE_DEFAULT,
   GALLERY_FOV_DEFAULT,
@@ -29,8 +33,10 @@ import {
   GALLERY_WB_MIN,
   accentPowerLabel,
   dofLabel,
+  formatAccentAz,
   formatAccentPower,
-  formatAccentTag,
+  formatAccentSummary,
+  formatAccentTemp,
   formatDof,
   formatExposure,
   formatFocal35,
@@ -49,7 +55,9 @@ import {
   patchGalleryShaper,
   shaperBaseElevation,
   shaperRadius,
+  stepAccentAz,
   stepAccentPower,
+  stepAccentTemp,
   stepDof,
   stepExposure,
   stepFov,
@@ -136,6 +144,12 @@ interface GalleryUIProps {
   /** 阶段 AU：展品聚光强度倍率（%，0–200 步长 10，默认 100 = 阶段 AT 原强度；作用于选中展品的顶光光锥 + 近距点光） */
   accent: number
   onAccent: (v: number) => void
+  /** 阶段 AV：展品聚光独立色温（0 = 预设暖白 #fff3da；> 0 为 2500–10000K 步长 500，默认 0；只染近距点光，光锥保持展品主题色） */
+  accentTemp: number
+  onAccentTemp: (v: number) => void
+  /** 阶段 AV：展品聚光独立方位（度，±180° 步长 15°，默认 0 = 阶段 AU 灯位 [0, 6.4, 0.8]；近距点光绕展品本地 Y 轴旋转） */
+  accentAz: number
+  onAccentAz: (v: number) => void
 }
 
 /**
@@ -179,6 +193,10 @@ export default function GalleryUI({
   onWb,
   accent,
   onAccent,
+  accentTemp,
+  onAccentTemp,
+  accentAz,
+  onAccentAz,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -219,9 +237,9 @@ export default function GalleryUI({
   const shaperMeta = GALLERY_SHAPER_META[shaper]
   const setShaperTweak = (patch: Partial<GalleryShaperTweak>) => onShapers(patchGalleryShaper(shapers, shaper, patch))
 
-  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K`；阶段 AU 聚光非 100% 时末尾追加 ` · ACCENT 150%` */
+  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K`；阶段 AU 聚光非 100% 时末尾追加 ` · ACCENT 150%`；阶段 AV 再由 formatAccentSummary 追加 ` 4500K`（聚光色温）与 ` AZ+30°`（聚光方位） */
   const watermarkLine2 =
-    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}${formatAccentTag(accent)}`
+    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}${formatAccentSummary(accent, accentAz, accentTemp)}`
 
   useEffect(() => {
     if (!auto || playerOpen) return
@@ -330,6 +348,8 @@ export default function GalleryUI({
       __galleryShapers?: GalleryShaperTweaks
       __galleryWb?: number
       __galleryAccent?: number
+      __galleryAccentTemp?: number
+      __galleryAccentAz?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -349,6 +369,8 @@ export default function GalleryUI({
     w.__galleryShapers = shapers
     w.__galleryWb = wb
     w.__galleryAccent = accent
+    w.__galleryAccentTemp = accentTemp
+    w.__galleryAccentAz = accentAz
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -369,8 +391,10 @@ export default function GalleryUI({
       delete w.__galleryShapers
       delete w.__galleryWb
       delete w.__galleryAccent
+      delete w.__galleryAccentTemp
+      delete w.__galleryAccentAz
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb, accent])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb, accent, accentTemp, accentAz])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -428,13 +452,23 @@ export default function GalleryUI({
       return false
     }
     /**
-     * 阶段 AU：展品聚光快捷键（常规态与拍照态共用）——
-     *   H 减弱 −10%（点光与顶光光锥一起变暗，0% = 关闭）/ J 增强 +10%（200% 止）
+     * 阶段 AU / AV：展品聚光快捷键（常规态与拍照态共用）——
+     *   h 减弱 −10%（点光与顶光光锥一起变暗，0% = 关闭）/ j 增强 +10%（200% 止）
+     *   ⇧H / ⇧J（大写）：聚光方位 −15° / +15°（只移动近距点光 gal-accent 绕展品 Y 轴，±180° 回绕）
+     *   ⇧R / ⇧B（大写）：聚光色温 −500K 更暖 / +500K 更冷（0 = 预设 #fff3da，首跳 3000K / 6500K）
+     * 注意：必须整体排在 handleShaperKey / handleWbKey 之前调用 —— 后两者的 toLowerCase() 会把 ⇧R / ⇧B 截走当成全局白平衡。
      */
     const handleAccentKey = (key: string): boolean => {
-      const k = key.toLowerCase()
-      if (k === 'h' || k === 'j') {
-        onAccent(stepAccentPower(accent, k === 'j' ? 1 : -1))
+      if (key === 'H' || key === 'J') {
+        onAccentAz(stepAccentAz(accentAz, key === 'J' ? 1 : -1))
+        return true
+      }
+      if (key === 'R' || key === 'B') {
+        onAccentTemp(stepAccentTemp(accentTemp, key === 'B' ? 1 : -1))
+        return true
+      }
+      if (key === 'h' || key === 'j') {
+        onAccent(stepAccentPower(accent, key === 'j' ? 1 : -1))
         return true
       }
       return false
@@ -484,6 +518,11 @@ export default function GalleryUI({
           onDof(stepDof(dof, e.key === 'v' || e.key === 'V' ? 1 : -1))
           return
         }
+        if (handleAccentKey(e.key)) {
+          // 阶段 AU / AV：拍照态也能调展品聚光（h/j 强度、⇧H/⇧J 方位、⇧R/⇧B 色温），预览与导出 PNG 同源；须排在造型灯 / 白平衡之前
+          e.preventDefault()
+          return
+        }
         if (handleShaperKey(e.key)) {
           // 阶段 AQ / AR / AS：拍照态也能调造型灯（K 切换 / N M 方位 / Q E 仰角 / S D 距离 / U I 强度 / T Y 色温），预览与导出 PNG 同源
           e.preventDefault()
@@ -491,11 +530,6 @@ export default function GalleryUI({
         }
         if (handleWbKey(e.key)) {
           // 阶段 AT：拍照态也能调全局白平衡（R 更暖 −500K / B 更冷 +500K），预览与导出 PNG 同源
-          e.preventDefault()
-          return
-        }
-        if (handleAccentKey(e.key)) {
-          // 阶段 AU：拍照态也能调展品聚光（H −10% / J +10%，0–200%），预览与导出 PNG 同源
           e.preventDefault()
         }
         return
@@ -563,6 +597,11 @@ export default function GalleryUI({
         onDof(stepDof(dof, e.key === 'v' || e.key === 'V' ? 1 : -1))
         return
       }
+      if (handleAccentKey(e.key)) {
+        // 阶段 AU / AV：展品聚光 —— h/j 强度（−10% / +10%，0–200%）、⇧H/⇧J 方位（∓15°）、⇧R/⇧B 色温（∓500K）；须排在造型灯 / 白平衡之前
+        e.preventDefault()
+        return
+      }
       if (handleShaperKey(e.key)) {
         // 阶段 AQ / AR / AS：造型灯 —— K 切换 / N M 方位 / Q E 仰角 / S D 距离 / U I 强度 / T Y 色温
         e.preventDefault()
@@ -570,11 +609,6 @@ export default function GalleryUI({
       }
       if (handleWbKey(e.key)) {
         // 阶段 AT：全局白平衡 —— R 更暖（−500K）/ B 更冷（+500K）
-        e.preventDefault()
-        return
-      }
-      if (handleAccentKey(e.key)) {
-        // 阶段 AU：展品聚光 —— H 减弱（−10%）/ J 增强（+10%），0–200% 钳制
         e.preventDefault()
         return
       }
@@ -594,7 +628,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb, accent, onAccent])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb, accent, onAccent, accentTemp, onAccentTemp, accentAz, onAccentAz])
 
   return (
     <>
@@ -709,7 +743,7 @@ export default function GalleryUI({
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · K 造型 · N M / Q E / S D / U I / T Y
+                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · K 造型 · N M / Q E / S D / U I / T Y
               </span>
               <button
                 onClick={exportPhoto}
@@ -747,7 +781,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · R B WB · Z X FOV · C V DOF · H J ACCENT · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · R B WB · Z X FOV · C V DOF · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -757,7 +791,7 @@ export default function GalleryUI({
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · R B WB · H J ACCENT · P PHOTO
+                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · R B WB · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · P PHOTO
               </div>
             </>
           )}
@@ -1126,6 +1160,66 @@ export default function GalleryUI({
             {accentPowerLabel(accent)}
           </span>
         </div>
+        {/* 阶段 AV：聚光色温 —— 0 = 预设暖白 #fff3da；2500–10000K 步长 500（⇧R 更暖 / ⇧B 更冷，首跳 3000K / 6500K）；只染近距点光 gal-accent（再叠全局白平衡），顶光光锥保持展品主题色 */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✦ 聚光色温</span>
+          <button
+            onClick={() => onAccentTemp(stepAccentTemp(accentTemp, -1))}
+            title={`聚光色温 −500K（更暖更黄；${GALLERY_ACCENT_TEMP_MIN}K 止；快捷键 ⇧R）；从预设首跳 3000K`}
+            data-testid="gallery-accent-temp-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onAccentTemp(GALLERY_ACCENT_TEMP_DEFAULT)}
+            title="点击复位聚光色温到预设暖白 #fff3da（再叠全局白平衡；独立于造型灯色温）"
+            data-testid="gallery-accent-temp-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[64px] text-center text-gold-2"
+          >
+            {formatAccentTemp(accentTemp)}
+          </button>
+          <button
+            onClick={() => onAccentTemp(stepAccentTemp(accentTemp, 1))}
+            title={`聚光色温 +500K（更冷更蓝；${GALLERY_ACCENT_TEMP_MAX}K 止；快捷键 ⇧B）；从预设首跳 6500K`}
+            data-testid="gallery-accent-temp-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span className="text-xs text-ink-faint tracking-wider ml-1">
+            {GALLERY_ACCENT_TEMP_MIN}–{GALLERY_ACCENT_TEMP_MAX}K
+          </span>
+        </div>
+        {/* 阶段 AV：聚光方位 —— 近距点光 gal-accent 绕展品本地 Y 轴 ±180° 步长 15°（0° = 阶段 AU 灯位 [0, 6.4, 0.8]；⇧H 逆时针 / ⇧J 顺时针）；顶光光锥在轴心不随方位动 */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✦ 聚光方位</span>
+          <button
+            onClick={() => onAccentAz(stepAccentAz(accentAz, -1))}
+            title="聚光方位 −15°（近距点光绕展品逆时针；±180° 回绕；快捷键 ⇧H）"
+            data-testid="gallery-accent-az-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onAccentAz(GALLERY_ACCENT_AZ_DEFAULT)}
+            title="点击复位聚光方位到 0°（点光灯位回到展品正前上方 [0, 6.4, 0.8]）"
+            data-testid="gallery-accent-az-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatAccentAz(accentAz)}
+          </button>
+          <button
+            onClick={() => onAccentAz(stepAccentAz(accentAz, 1))}
+            title="聚光方位 +15°（近距点光绕展品顺时针；±180° 回绕；快捷键 ⇧J）"
+            data-testid="gallery-accent-az-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span className="text-xs text-ink-faint tracking-wider ml-1">±180°</span>
+        </div>
         {/* 阶段 AQ：造型灯单灯选择 —— 其余 3 盏造型灯（轮廓 rim / 暖补 warm / 后轮廓 back）各自独立方位 / 强度 / 色温（快捷键 K 循环） */}
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✧ 造型灯</span>
@@ -1387,7 +1481,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

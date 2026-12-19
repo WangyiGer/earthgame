@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_ACCENT_DEFAULT, GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, GALLERY_WB_DEFAULT, accentConeIntensity, accentPointIntensity, applyWhiteBalance, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
+import { GALLERY_ACCENT_AZ_DEFAULT, GALLERY_ACCENT_DEFAULT, GALLERY_ACCENT_TEMP_DEFAULT, GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, GALLERY_WB_DEFAULT, accentAzimuthPosition, accentConeIntensity, accentEffectiveColor, accentPointIntensity, applyWhiteBalance, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
 import { galleryDofBridge, setGalleryDofEnabled } from './gallery-dof'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
@@ -209,18 +209,21 @@ function GalleryModel({
  * 100% 与阶段 AT 逐位一致；0% 即关闭（强度 0 / 光锥不可见）。
  * 点光名 gal-accent 供无头探针读取；色 #fff3da 同受全局白平衡染色（6500K 恒等，4500K → #ffedba）。
  * 挂在选中展品本地坐标系内 → 自动跟随展品（不随方位环旋转），场景中同一时刻只有 1 个 gal-accent。
+ * 阶段 AV：再加独立色温 temp（0 = 预设 #fff3da；> 0 取 2500–10000K → kelvinToHex 后再叠白平衡，accentEffectiveColor）
+ * 与独立方位 az（点光绕展品本地 Y 轴旋转：accentAzimuthPosition(az)，0° = 阶段 AU 灯位 [0, 6.4, 0.8]）；
+ * 顶光光锥保持展品主题色与轴心位置不变。
  */
-function ExhibitAccent({ power, wb, color }: { power: number; wb: number; color: string }) {
+function ExhibitAccent({ power, wb, color, temp, az }: { power: number; wb: number; color: string; temp: number; az: number }) {
   return (
     <>
       <LightCone position={[0, 8.6, 0]} height={8.0} radius={2.05} color={color} intensity={accentConeIntensity(power)} />
       <pointLight
         name="gal-accent"
-        position={[0, 6.4, 0.8]}
+        position={accentAzimuthPosition(az)}
         intensity={accentPointIntensity(power)}
         distance={9.5}
         decay={2}
-        color={applyWhiteBalance('#fff3da', wb)}
+        color={accentEffectiveColor(temp, wb)}
       />
     </>
   )
@@ -235,6 +238,8 @@ function Exhibit({
   hideTag = false,
   accentPower = GALLERY_ACCENT_DEFAULT,
   accentWb = GALLERY_WB_DEFAULT,
+  accentTemp = GALLERY_ACCENT_TEMP_DEFAULT,
+  accentAz = GALLERY_ACCENT_AZ_DEFAULT,
 }: {
   asset: GalleryAsset
   index: number
@@ -246,6 +251,10 @@ function Exhibit({
   accentPower?: number
   /** 阶段 AU：全局白平衡（K，用于给聚光点光 gal-accent 染色，与 6 盏全局灯同源） */
   accentWb?: number
+  /** 阶段 AV：聚光点光独立色温（0 = 预设暖白 #fff3da；> 0 为 2500–10000K，再叠全局白平衡） */
+  accentTemp?: number
+  /** 阶段 AV：聚光点光独立方位（度，0 = 阶段 AU 灯位 [0, 6.4, 0.8]；绕展品本地 Y 轴 ±180°） */
+  accentAz?: number
 }) {
   const angle = index * STEP
   const x = Math.sin(angle) * RING_RADIUS
@@ -329,8 +338,8 @@ function Exhibit({
         <GalleryModel asset={asset} spin={selected} onMeasure={onMeasure} />
       </group>
 
-      {/* 选中态：顶光光锥 + 近距聚光（阶段 AU：强度倍率 0–200% 统一缩放两者，点光名 gal-accent） */}
-      {selected && <ExhibitAccent power={accentPower} wb={accentWb} color={asset.color} />}
+      {/* 选中态：顶光光锥 + 近距聚光（阶段 AU：强度倍率 0–200% 统一缩放两者，点光名 gal-accent；阶段 AV：再叠独立色温 + 独立方位） */}
+      {selected && <ExhibitAccent power={accentPower} wb={accentWb} temp={accentTemp} az={accentAz} color={asset.color} />}
 
       {/* 名称标签（特写巡检时隐藏选中展品自己的标签：近景下 sprite 放大顶出画面，UI 铭牌已有名称） */}
       {!hideTag && (
@@ -1105,6 +1114,8 @@ export default function ModelGallery({
   dof = GALLERY_DOF_DEFAULT,
   wb = GALLERY_WB_DEFAULT,
   accent = GALLERY_ACCENT_DEFAULT,
+  accentTemp = GALLERY_ACCENT_TEMP_DEFAULT,
+  accentAz = GALLERY_ACCENT_AZ_DEFAULT,
   photo = false,
 }: {
   assetId: string
@@ -1133,6 +1144,10 @@ export default function ModelGallery({
   wb?: number
   /** 阶段 AU：展品聚光强度倍率（%，0–200 步长 10，默认 100 = 阶段 AT 原强度；作用于选中展品的顶光光锥 + 近距点光 gal-accent） */
   accent?: number
+  /** 阶段 AV：展品聚光独立色温（0 = 预设暖白 #fff3da；> 0 为 2500–10000K，再叠全局白平衡） */
+  accentTemp?: number
+  /** 阶段 AV：展品聚光独立方位（度，0 = 阶段 AU 灯位 [0, 6.4, 0.8]；绕展品本地 Y 轴 ±180° 步长 15°） */
+  accentAz?: number
   /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；> 0 时 PostFX 挂载 DepthOfField，焦平面 = 选中展品中心） */
   dof?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
@@ -1200,6 +1215,8 @@ export default function ModelGallery({
             onSelect={() => onChange?.(asset.id)}
             accentPower={accent}
             accentWb={wb}
+            accentTemp={accentTemp}
+            accentAz={accentAz}
           />
         ))}
       </group>

@@ -28,7 +28,9 @@ import {
 } from './ui/galleryPhoto'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import {
+  GALLERY_ACCENT_AZ_DEFAULT,
   GALLERY_ACCENT_DEFAULT,
+  GALLERY_ACCENT_TEMP_DEFAULT,
   GALLERY_EXPOSURE_DEFAULT,
   GALLERY_DOF_DEFAULT,
   GALLERY_FOV_DEFAULT,
@@ -39,7 +41,9 @@ import {
   defaultGalleryShapers,
   isGalleryLightId,
   isGalleryShaperId,
+  normalizeAccentAz,
   normalizeAccentPower,
+  normalizeAccentTemp,
   normalizeDof,
   normalizeExposure,
   normalizeFov,
@@ -162,6 +166,10 @@ export default function App() {
   const [galleryWb, setGalleryWb] = useState(GALLERY_WB_DEFAULT)
   /** 阶段 AU：展品聚光强度倍率（%，0–200 步长 10，默认 100 = 阶段 AT 原强度；?accent=150 深链） */
   const [galleryAccent, setGalleryAccent] = useState(GALLERY_ACCENT_DEFAULT)
+  /** 阶段 AV：展品聚光独立色温（0 = 预设暖白 #fff3da；> 0 为 2500–10000K 步长 500，默认 0；?accentTemp=4500 深链） */
+  const [galleryAccentTemp, setGalleryAccentTemp] = useState(GALLERY_ACCENT_TEMP_DEFAULT)
+  /** 阶段 AV：展品聚光独立方位（度，±180° 步长 15°，默认 0 = 阶段 AU 灯位 [0, 6.4, 0.8]；?accentAz=45 深链） */
+  const [galleryAccentAz, setGalleryAccentAz] = useState(GALLERY_ACCENT_AZ_DEFAULT)
   /** 阶段 AQ：3 盏造型灯（rim / warm / back）单灯独立参数（方位 / 强度倍率 / 色温；默认 0° / 100% / 预设原色） */
   const [galleryShapers, setGalleryShapers] = useState<GalleryShaperTweaks>(() => defaultGalleryShapers())
   /** 阶段 AQ：当前选中的造型灯（面板 4 行控件与键盘 K/N M/U I/T Y 都作用于它；?shaper=warm 深链） */
@@ -240,6 +248,18 @@ export default function App() {
     if (nextAccent !== null && nextAccent.trim() !== '') {
       const accentNum = Number(nextAccent)
       if (Number.isFinite(accentNum)) setGalleryAccent(normalizeAccentPower(accentNum))
+    }
+    // 阶段 AV：&accentTemp=4500 设定展品聚光独立色温（K，≤ 0 / 非有限数 → 预设 0；钳制到 2500–10000 并按 500K 取整）
+    const nextAccentTemp = params.get('accentTemp')
+    if (nextAccentTemp !== null && nextAccentTemp.trim() !== '') {
+      const accentTempNum = Number(nextAccentTemp)
+      if (Number.isFinite(accentTempNum)) setGalleryAccentTemp(normalizeAccentTemp(accentTempNum))
+    }
+    // 阶段 AV：&accentAz=45 设定展品聚光独立方位（度，归一到 (−180, 180]；非有限数忽略，默认 0°）
+    const nextAccentAz = params.get('accentAz')
+    if (nextAccentAz !== null && nextAccentAz.trim() !== '') {
+      const accentAzNum = Number(nextAccentAz)
+      if (Number.isFinite(accentAzNum)) setGalleryAccentAz(normalizeAccentAz(accentAzNum))
     }
     // 阶段 AQ：&shaper=warm 选中造型灯（rim / warm / back；未知值忽略，保持默认 rim）；
     // &shaperAz=30 &shaperPower=120 &shaperTemp=6500 设定「当前选中造型灯」的独立方位 / 强度倍率 / 色温；
@@ -403,6 +423,8 @@ export default function App() {
                 dof={galleryDof}
                 wb={galleryWb}
                 accent={galleryAccent}
+                accentTemp={galleryAccentTemp}
+                accentAz={galleryAccentAz}
                 photo={galleryPhoto}
               />
             </Suspense>
@@ -442,6 +464,10 @@ export default function App() {
             onWb={setGalleryWb}
             accent={galleryAccent}
             onAccent={setGalleryAccent}
+            accentTemp={galleryAccentTemp}
+            onAccentTemp={setGalleryAccentTemp}
+            accentAz={galleryAccentAz}
+            onAccentAz={setGalleryAccentAz}
           />
         </>
       ) : view === 'nasa' ? (

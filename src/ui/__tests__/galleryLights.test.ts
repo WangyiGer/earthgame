@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
+  GALLERY_ACCENT_AZ_DEFAULT,
+  GALLERY_ACCENT_AZ_STEP,
+  GALLERY_ACCENT_BASE_COLOR,
   GALLERY_ACCENT_CONE_BASE,
   GALLERY_ACCENT_DEFAULT,
+  GALLERY_ACCENT_HEIGHT,
   GALLERY_ACCENT_MAX,
   GALLERY_ACCENT_MIN,
+  GALLERY_ACCENT_ORBIT_RADIUS,
   GALLERY_ACCENT_POINT_BASE,
   GALLERY_ACCENT_STEP,
+  GALLERY_ACCENT_TEMP_DEFAULT,
+  GALLERY_ACCENT_TEMP_FIRST_DOWN,
+  GALLERY_ACCENT_TEMP_FIRST_UP,
+  GALLERY_ACCENT_TEMP_MAX,
+  GALLERY_ACCENT_TEMP_MIN,
+  GALLERY_ACCENT_TEMP_STEP,
   GALLERY_BASE_EXPOSURE,
   GALLERY_DOF_DEFAULT,
   GALLERY_DOF_MAX,
@@ -58,7 +69,9 @@ import {
   GALLERY_WB_MIN,
   GALLERY_WB_STEP,
   KEY_LIGHT_RADIUS,
+  accentAzimuthPosition,
   accentConeIntensity,
+  accentEffectiveColor,
   accentPointIntensity,
   accentPowerLabel,
   applyWhiteBalance,
@@ -68,8 +81,11 @@ import {
   dofFocusRange,
   dofLabel,
   exposureFactor,
+  formatAccentAz,
   formatAccentPower,
+  formatAccentSummary,
   formatAccentTag,
+  formatAccentTemp,
   formatDof,
   formatExposure,
   formatFocal35,
@@ -95,7 +111,9 @@ import {
   keyLightLocalPosition,
   nextGalleryLight,
   nextGalleryShaper,
+  normalizeAccentAz,
   normalizeAccentPower,
+  normalizeAccentTemp,
   normalizeDof,
   normalizeExposure,
   normalizeFov,
@@ -114,7 +132,9 @@ import {
   shaperEffectiveIntensity,
   shaperLightPosition,
   shaperRadius,
+  stepAccentAz,
   stepAccentPower,
+  stepAccentTemp,
   stepDof,
   stepExposure,
   stepFov,
@@ -1463,5 +1483,165 @@ describe('galleryLights 展品聚光（阶段 AU）', () => {
     expect(applyWhiteBalance('#fff3da', 2500)).toBe('#ffe05a')
     expect(applyWhiteBalance('#fff3da', 4000)).toBe('#ffeaac')
     expect(applyWhiteBalance('#fff3da', 10000)).toBe('#ecf4ff')
+  })
+})
+
+describe('galleryLights 展品聚光 · 独立色温 + 独立方位（阶段 AV）', () => {
+  it('常量口径：色温 0 = 预设，2500–10000K 步长 500（首跳 3000K / 6500K）；方位 0° 步长 15°；轨道半径 0.8、高 6.4、底色 #fff3da', () => {
+    expect(GALLERY_ACCENT_TEMP_DEFAULT).toBe(0)
+    expect(GALLERY_ACCENT_TEMP_MIN).toBe(2500)
+    expect(GALLERY_ACCENT_TEMP_MAX).toBe(10000)
+    expect(GALLERY_ACCENT_TEMP_STEP).toBe(500)
+    expect(GALLERY_ACCENT_TEMP_FIRST_DOWN).toBe(3000)
+    expect(GALLERY_ACCENT_TEMP_FIRST_UP).toBe(6500)
+    expect(GALLERY_ACCENT_AZ_DEFAULT).toBe(0)
+    expect(GALLERY_ACCENT_AZ_STEP).toBe(15)
+    expect(GALLERY_ACCENT_BASE_COLOR).toBe('#fff3da')
+    expect(GALLERY_ACCENT_ORBIT_RADIUS).toBe(0.8)
+    expect(GALLERY_ACCENT_HEIGHT).toBe(6.4)
+  })
+
+  it('normalizeAccentTemp：非有限或 ≤ 0 → 0（预设）；否则钳 [2500, 10000] 后按 500 取整', () => {
+    expect(normalizeAccentTemp(0)).toBe(0)
+    expect(normalizeAccentTemp(-5)).toBe(0)
+    expect(normalizeAccentTemp(Number.NaN)).toBe(0)
+    expect(normalizeAccentTemp(Number.POSITIVE_INFINITY)).toBe(0)
+    expect(normalizeAccentTemp(1)).toBe(2500)
+    expect(normalizeAccentTemp(2400)).toBe(2500)
+    expect(normalizeAccentTemp(2600)).toBe(2500)
+    expect(normalizeAccentTemp(2749)).toBe(2500)
+    expect(normalizeAccentTemp(2750)).toBe(3000)
+    expect(normalizeAccentTemp(4500)).toBe(4500)
+    expect(normalizeAccentTemp(6500)).toBe(6500)
+    expect(normalizeAccentTemp(10001)).toBe(10000)
+    expect(normalizeAccentTemp(99999)).toBe(10000)
+  })
+
+  it('stepAccentTemp：⇧B 更冷 +500K / ⇧R 更暖 −500K；从预设首跳 6500K / 3000K；两端钳制', () => {
+    expect(stepAccentTemp(0, 1)).toBe(6500)
+    expect(stepAccentTemp(0, -1)).toBe(3000)
+    expect(stepAccentTemp(6500, 1)).toBe(7000)
+    expect(stepAccentTemp(6500, -1)).toBe(6000)
+    expect(stepAccentTemp(3000, -1)).toBe(2500)
+    expect(stepAccentTemp(2500, -1)).toBe(2500)
+    expect(stepAccentTemp(10000, 1)).toBe(10000)
+    expect(stepAccentTemp(9500, 1)).toBe(10000)
+    expect(stepAccentTemp(4500, 0)).toBe(4500)
+    expect(stepAccentTemp(0, 0)).toBe(0)
+    expect(stepAccentTemp(Number.NaN, 1)).toBe(6500)
+    expect(stepAccentTemp(Number.NaN, -1)).toBe(3000)
+    expect(stepAccentTemp(-100, 1)).toBe(6500)
+    // 从预设出发：+1 → 6500 → −1 一步回到 6000 而不再回到预设（与造型灯色温口径一致）
+    expect(stepAccentTemp(stepAccentTemp(0, 1), -1)).toBe(6000)
+    // 顺时针与逆时针步数守恒
+    let t = 0
+    for (let i = 0; i < 8; i++) t = stepAccentTemp(t, 1)
+    for (let i = 0; i < 8; i++) t = stepAccentTemp(t, -1)
+    expect(t).toBe(6000)
+  })
+
+  it('formatAccentTemp：0 → 预设；其余 `<K>K`', () => {
+    expect(formatAccentTemp(0)).toBe('预设')
+    expect(formatAccentTemp(Number.NaN)).toBe('预设')
+    expect(formatAccentTemp(-5)).toBe('预设')
+    expect(formatAccentTemp(4500)).toBe('4500K')
+    expect(formatAccentTemp(6500)).toBe('6500K')
+    expect(formatAccentTemp(99999)).toBe('10000K')
+    expect(formatAccentTemp(2400)).toBe('2500K')
+  })
+
+  it('聚光方位：normalizeAccentAz 归一到 (−180, 180]；stepAccentAz ∓15° 回绕；formatAccentAz 带符号', () => {
+    expect(normalizeAccentAz(0)).toBe(0)
+    expect(normalizeAccentAz(30)).toBe(30)
+    expect(normalizeAccentAz(195)).toBe(-165)
+    expect(normalizeAccentAz(-195)).toBe(165)
+    expect(normalizeAccentAz(360)).toBe(0)
+    expect(normalizeAccentAz(-180)).toBe(180)
+    expect(normalizeAccentAz(180)).toBe(180)
+    expect(stepAccentAz(0, 1)).toBe(15)
+    expect(stepAccentAz(0, -1)).toBe(-15)
+    expect(stepAccentAz(165, 1)).toBe(180)
+    expect(stepAccentAz(180, 1)).toBe(-165)
+    expect(stepAccentAz(-165, -1)).toBe(180)
+    expect(stepAccentAz(180, -1)).toBe(165)
+    expect(stepAccentAz(30, 0)).toBe(30)
+    expect(formatAccentAz(0)).toBe('0°')
+    expect(formatAccentAz(30)).toBe('+30°')
+    expect(formatAccentAz(-45)).toBe('-45°')
+    expect(formatAccentAz(180)).toBe('+180°')
+    // 24 步（+15° × 24 = 360°）回到 0°
+    let a = 0
+    for (let i = 0; i < 24; i++) a = stepAccentAz(a, 1)
+    expect(a).toBe(0)
+  })
+
+  it('accentAzimuthPosition：R_y(az)·[0, 6.4, 0.8]；0° 与阶段 AU 灯位逐位一致，轨道半径恒 0.8、高度恒 6.4', () => {
+    expect(accentAzimuthPosition(0)).toEqual([0, GALLERY_ACCENT_HEIGHT, GALLERY_ACCENT_ORBIT_RADIUS])
+    expect(accentAzimuthPosition(15)).toEqual([0.2071, 6.4, 0.7727])
+    expect(accentAzimuthPosition(30)).toEqual([0.4, 6.4, 0.6928])
+    expect(accentAzimuthPosition(45)).toEqual([0.5657, 6.4, 0.5657])
+    expect(accentAzimuthPosition(90)).toEqual([0.8, 6.4, 0])
+    expect(accentAzimuthPosition(180)).toEqual([0, 6.4, -0.8])
+    expect(accentAzimuthPosition(-90)).toEqual([-0.8, 6.4, 0])
+    expect(accentAzimuthPosition(-15)).toEqual([-0.2071, 6.4, 0.7727])
+    expect(accentAzimuthPosition(360)).toEqual([0, 6.4, 0.8])
+    expect(accentAzimuthPosition(195)).toEqual(accentAzimuthPosition(-165))
+    // -0 归一为 +0（180° 的 x 分量）
+    expect(Object.is(accentAzimuthPosition(180)[0], 0)).toBe(true)
+    // 全周 24 档：水平半径恒 0.8、高度恒 6.4
+    for (let az = -180; az <= 180; az += 15) {
+      const [x, y, z] = accentAzimuthPosition(az)
+      expect(y).toBe(GALLERY_ACCENT_HEIGHT)
+      expect(Math.hypot(x, z)).toBeCloseTo(GALLERY_ACCENT_ORBIT_RADIUS, 3)
+    }
+  })
+
+  it('accentEffectiveColor：先色温再白平衡；temp = 0 → 预设 #fff3da（与阶段 AU 逐位一致）', () => {
+    // temp = 0：阶段 AU 原样（预设暖白再叠白平衡）
+    expect(accentEffectiveColor(0, 6500)).toBe('#fff3da')
+    expect(accentEffectiveColor(0, 4500)).toBe('#ffedba')
+    expect(accentEffectiveColor(0, 2500)).toBe('#ffe05a')
+    expect(accentEffectiveColor(Number.NaN, 6500)).toBe('#fff3da')
+    expect(accentEffectiveColor(-100, 6500)).toBe('#fff3da')
+    // temp > 0：kelvinToHex(temp) 再叠白平衡
+    expect(accentEffectiveColor(2500, 6500)).toBe('#ff9f46')
+    expect(accentEffectiveColor(3000, 6500)).toBe('#ffb16e')
+    expect(accentEffectiveColor(4500, 6500)).toBe('#ffdabb')
+    expect(accentEffectiveColor(5000, 6500)).toBe('#ffe4ce')
+    expect(accentEffectiveColor(6500, 6500)).toBe('#fffefa')
+    expect(accentEffectiveColor(8000, 6500)).toBe('#dde6ff')
+    expect(accentEffectiveColor(10000, 6500)).toBe('#cadaff')
+    // 色温 × 白平衡叠加
+    expect(accentEffectiveColor(6500, 4500)).toBe('#fff7d5')
+    expect(accentEffectiveColor(5000, 4500)).toBe('#ffdeb0')
+    expect(accentEffectiveColor(4000, 4500)).toBe('#ffc98e')
+    // 越界色温先归一再换算
+    expect(accentEffectiveColor(99999, 6500)).toBe('#cadaff')
+    expect(accentEffectiveColor(1, 6500)).toBe('#ff9f46')
+    // 与 kelvinToHex 直接对拍（白平衡 6500 恒等）
+    for (let k = 2500; k <= 10000; k += 500) {
+      expect(accentEffectiveColor(k, 6500)).toBe(kelvinToHex(k))
+    }
+  })
+
+  it('formatAccentSummary：三项全默认空串；否则按 强度 → 色温 → 方位 顺序追加，阶段 AU 单开强度时逐字一致', () => {
+    expect(formatAccentSummary(100, 0, 0)).toBe('')
+    expect(formatAccentSummary(Number.NaN, 0, 0)).toBe('')
+    expect(formatAccentSummary(100, 0, Number.NaN)).toBe('')
+    // 单项
+    expect(formatAccentSummary(150, 0, 0)).toBe(' · ACCENT 150%')
+    expect(formatAccentSummary(100, 0, 4500)).toBe(' · ACCENT 100% 4500K')
+    expect(formatAccentSummary(100, 30, 0)).toBe(' · ACCENT 100% AZ+30°')
+    expect(formatAccentSummary(100, -45, 0)).toBe(' · ACCENT 100% AZ-45°')
+    expect(formatAccentSummary(0, 0, 0)).toBe(' · ACCENT 0%')
+    // 组合：强度 → 色温 → 方位
+    expect(formatAccentSummary(120, -45, 6500)).toBe(' · ACCENT 120% 6500K AZ-45°')
+    expect(formatAccentSummary(150, 45, 5000)).toBe(' · ACCENT 150% 5000K AZ+45°')
+    expect(formatAccentSummary(100, 0, 50000)).toBe(' · ACCENT 100% 10000K')
+    expect(formatAccentSummary(100, 195, 0)).toBe(' · ACCENT 100% AZ-165°')
+    // 单开强度时与阶段 AU 的 formatAccentTag 逐字一致（保历史水印回归）
+    for (const p of [0, 10, 50, 100, 150, 200, 999, -10]) {
+      expect(formatAccentSummary(p, 0, 0)).toBe(formatAccentTag(p))
+    }
   })
 })
