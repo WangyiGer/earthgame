@@ -34,13 +34,21 @@ import {
   GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHT_DEFAULT,
+  defaultGalleryShapers,
   isGalleryLightId,
+  isGalleryShaperId,
   normalizeDof,
   normalizeExposure,
   normalizeFov,
   normalizeKeyElev,
   normalizeLightAz,
+  normalizeShaperPower,
+  normalizeShaperTemp,
+  patchGalleryShaper,
   type GalleryLightId,
+  type GalleryShaperId,
+  type GalleryShaperTweak,
+  type GalleryShaperTweaks,
 } from './three/gallery-lights'
 import PolarOutpostUI from './ui/PolarOutpostUI'
 import PortViewUI from './ui/PortViewUI'
@@ -144,6 +152,10 @@ export default function App() {
   const [galleryFov, setGalleryFov] = useState(GALLERY_FOV_DEFAULT)
   /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；?dof=0.6 深链） */
   const [galleryDof, setGalleryDof] = useState(GALLERY_DOF_DEFAULT)
+  /** 阶段 AQ：3 盏造型灯（rim / warm / back）单灯独立参数（方位 / 强度倍率 / 色温；默认 0° / 100% / 预设原色） */
+  const [galleryShapers, setGalleryShapers] = useState<GalleryShaperTweaks>(() => defaultGalleryShapers())
+  /** 阶段 AQ：当前选中的造型灯（面板 4 行控件与键盘 K/N M/U I/T Y 都作用于它；?shaper=warm 深链） */
+  const [galleryShaper, setGalleryShaper] = useState<GalleryShaperId>('rim')
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -206,6 +218,32 @@ export default function App() {
     if (nextDof !== null && nextDof.trim() !== '') {
       const dofNum = Number(nextDof)
       if (Number.isFinite(dofNum)) setGalleryDof(normalizeDof(dofNum))
+    }
+    // 阶段 AQ：&shaper=warm 选中造型灯（rim / warm / back；未知值忽略，保持默认 rim）；
+    // &shaperAz=30 &shaperPower=120 &shaperTemp=6500 设定「当前选中造型灯」的独立方位 / 强度倍率 / 色温
+    const nextShaper = params.get('shaper')
+    const activeShaper: GalleryShaperId = isGalleryShaperId(nextShaper) ? nextShaper : 'rim'
+    if (isGalleryShaperId(nextShaper)) setGalleryShaper(nextShaper)
+    {
+      const patch: Partial<GalleryShaperTweak> = {}
+      const nextShaperAz = params.get('shaperAz')
+      if (nextShaperAz !== null && nextShaperAz.trim() !== '') {
+        const n = Number(nextShaperAz)
+        if (Number.isFinite(n)) patch.az = normalizeLightAz(n)
+      }
+      const nextShaperPower = params.get('shaperPower')
+      if (nextShaperPower !== null && nextShaperPower.trim() !== '') {
+        const n = Number(nextShaperPower)
+        if (Number.isFinite(n)) patch.power = normalizeShaperPower(n)
+      }
+      const nextShaperTemp = params.get('shaperTemp')
+      if (nextShaperTemp !== null && nextShaperTemp.trim() !== '') {
+        const n = Number(nextShaperTemp)
+        if (Number.isFinite(n)) patch.temp = normalizeShaperTemp(n)
+      }
+      if (Object.keys(patch).length > 0) {
+        setGalleryShapers((prev) => patchGalleryShaper(prev, activeShaper, patch))
+      }
     }
   }, [setView, setPlanet])
 
@@ -325,6 +363,7 @@ export default function App() {
                 lightSweep={galleryLightSweep}
                 keyElev={galleryKeyElev}
                 keyAz={galleryKeyAz}
+                shapers={galleryShapers}
                 exposure={galleryExposure}
                 fov={galleryFov}
                 dof={galleryDof}
@@ -353,6 +392,10 @@ export default function App() {
             onKeyElev={setGalleryKeyElev}
             keyAz={galleryKeyAz}
             onKeyAz={setGalleryKeyAz}
+            shaper={galleryShaper}
+            onShaper={setGalleryShaper}
+            shapers={galleryShapers}
+            onShapers={setGalleryShapers}
             exposure={galleryExposure}
             onExposure={setGalleryExposure}
             fov={galleryFov}

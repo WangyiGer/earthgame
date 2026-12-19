@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, galleryToneMappingExposure, keyLightAzPosition, type GalleryLightId } from './gallery-lights'
+import { GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
 import { galleryDofBridge, setGalleryDofEnabled } from './gallery-dof'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
@@ -830,12 +830,16 @@ function GalleryDofDriver({ dof, centerRef }: { dof: number; centerRef: { curren
  * 首次帧直接取预设精确值，避免进馆时从默认值渐变 / ?light= 深链闪一下。
  * 灯位（position / shadow 参数）保持固定，只有强度与颜色随预设变化。
  */
+/** 阶段 AQ：3 盏造型灯默认参数单例（作为 prop 默认值，避免每次渲染新建对象） */
+const DEFAULT_GALLERY_SHAPERS: GalleryShaperTweaks = defaultGalleryShapers()
+
 function GalleryLightRig({
   preset,
   azimuth = 0,
   sweep = false,
   keyElev = GALLERY_KEY_ELEV_DEFAULT,
   keyAz = GALLERY_KEY_AZ_DEFAULT,
+  shapers = DEFAULT_GALLERY_SHAPERS,
   exposure = GALLERY_EXPOSURE_DEFAULT,
   fov = GALLERY_FOV_DEFAULT,
 }: {
@@ -848,6 +852,8 @@ function GalleryLightRig({
   keyElev?: number
   /** 阶段 AN：主光独立方位偏移（度，-180…180；0 = 跟随方位环，仅主光绕 Y 旋转） */
   keyAz?: number
+  /** 阶段 AQ：其余 3 盏造型灯（rim / warm / back）各自的独立方位 / 强度倍率 / 色温 */
+  shapers?: GalleryShaperTweaks
   /** 阶段 AM：曝光补偿（EV，−2…+2；0 = 基准曝光 0.78） */
   exposure?: number
   /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72；50 = SceneCanvas 默认相机） */
@@ -874,6 +880,8 @@ function GalleryLightRig({
   const evCur = useRef(exposure)
   /** 阶段 AN：主光当前独立方位偏移（度），逐帧阻尼到 keyAz */
   const keyAzCur = useRef(keyAz)
+  /** 阶段 AQ：3 盏造型灯当前独立方位偏移（度），逐帧阻尼到各自 tweak.az */
+  const shaperAzCur = useRef<Record<GalleryShaperId, number>>({ rim: 0, warm: 0, back: 0 })
   /** 阶段 AO：镜头当前视场角（度），逐帧阻尼到 fov */
   const fovCur = useRef(fov)
 
@@ -888,18 +896,18 @@ function GalleryLightRig({
     }
   }, [camera])
 
-  // 目标颜色（THREE.Color）随预设变化重算，避免每帧解析 hex 字符串
+  // 目标颜色（THREE.Color）随预设 / 造型灯参数变化重算，避免每帧解析 hex 字符串
   const target = useMemo(() => {
     const p = GALLERY_LIGHTS[preset]
     return {
       ambient: new THREE.Color(p.ambient.color),
       key: new THREE.Color(p.key.color),
-      rim: new THREE.Color(p.rim.color),
+      rim: new THREE.Color(shaperEffectiveColor(preset, 'rim', shapers.rim.temp)),
       top: new THREE.Color(p.top.color),
-      warm: new THREE.Color(p.warm.color),
-      back: new THREE.Color(p.back.color),
+      warm: new THREE.Color(shaperEffectiveColor(preset, 'warm', shapers.warm.temp)),
+      back: new THREE.Color(shaperEffectiveColor(preset, 'back', shapers.back.temp)),
     }
-  }, [preset])
+  }, [preset, shapers])
 
   useFrame((_, delta) => {
     const p = GALLERY_LIGHTS[preset]
@@ -912,10 +920,11 @@ function GalleryLightRig({
     }
     apply(ambient.current, p.ambient.intensity, target.ambient)
     apply(key.current, p.key.intensity, target.key)
-    apply(rim.current, p.rim.intensity, target.rim)
+    // 阶段 AQ：3 盏造型灯强度 = 预设强度 × 倍率（%），颜色 = 色温换算色（temp > 0）或预设原色（temp = 0）
+    apply(rim.current, shaperEffectiveIntensity(preset, 'rim', shapers.rim.power), target.rim)
     apply(top.current, p.top.intensity, target.top)
-    apply(warm.current, p.warm.intensity, target.warm)
-    apply(back.current, p.back.intensity, target.back)
+    apply(warm.current, shaperEffectiveIntensity(preset, 'warm', shapers.warm.power), target.warm)
+    apply(back.current, shaperEffectiveIntensity(preset, 'back', shapers.back.power), target.back)
     scene.environmentIntensity = snap
       ? p.env
       : THREE.MathUtils.lerp(scene.environmentIntensity ?? 1, p.env, k)
@@ -943,6 +952,20 @@ function GalleryLightRig({
       keyAzCur.current = snap ? keyAz : THREE.MathUtils.damp(keyAzCur.current, keyAz, 8, dtAz)
       const [kx, ky, kz] = keyLightAzPosition(keyElevCur.current, keyAzCur.current)
       key.current.position.set(kx, ky, kz)
+    }
+
+    // 阶段 AQ：3 盏造型灯各自在方位环 group 本地坐标内绕 Y 偏移（0° = 阶段 AH 原灯位，与 ?shaperAz= 深链首帧 snap 落位）
+    const shaperLights: Array<[GalleryShaperId, THREE.Object3D | null]> = [
+      ['rim', rim.current],
+      ['warm', warm.current],
+      ['back', back.current],
+    ]
+    for (const [id, light] of shaperLights) {
+      const azTargetDeg = shapers[id].az
+      shaperAzCur.current[id] = snap ? azTargetDeg : THREE.MathUtils.damp(shaperAzCur.current[id], azTargetDeg, 8, dtAz)
+      if (!light) continue
+      const [sx, sy, sz] = shaperLightPosition(id, shaperAzCur.current[id])
+      light.position.set(sx, sy, sz)
     }
 
     // 阶段 AM：曝光补偿 —— 渲染器曝光 = 0.78 × 2^EV（展示间基准与 StudioEnvironment 对齐）；首帧 snap 落位（含 ?ev= 深链）
@@ -1038,6 +1061,7 @@ export default function ModelGallery({
   lightSweep = false,
   keyElev = GALLERY_KEY_ELEV_DEFAULT,
   keyAz = GALLERY_KEY_AZ_DEFAULT,
+  shapers = DEFAULT_GALLERY_SHAPERS,
   exposure = GALLERY_EXPOSURE_DEFAULT,
   fov = GALLERY_FOV_DEFAULT,
   dof = GALLERY_DOF_DEFAULT,
@@ -1059,6 +1083,8 @@ export default function ModelGallery({
   keyElev?: number
   /** 阶段 AN：主光独立方位偏移（度，-180…180，默认 0 = 跟随方位环） */
   keyAz?: number
+  /** 阶段 AQ：3 盏造型灯（rim / warm / back）各自独立方位 / 强度倍率 / 色温（默认 0° / 100% / 预设原色） */
+  shapers?: GalleryShaperTweaks
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78） */
   exposure?: number
   /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72，默认 50 = SceneCanvas 默认相机） */
@@ -1106,7 +1132,7 @@ export default function ModelGallery({
   return (
     <>
       {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光 */}
-      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} exposure={exposure} fov={fov} />
+      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} shapers={shapers} exposure={exposure} fov={fov} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 

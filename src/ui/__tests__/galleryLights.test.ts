@@ -23,7 +23,23 @@ import {
   GALLERY_LIGHT_AZ_STEP,
   GALLERY_LIGHT_DEFAULT,
   GALLERY_LIGHT_ORDER,
+  GALLERY_SHAPER_AZ_DEFAULT,
+  GALLERY_SHAPER_AZ_STEP,
+  GALLERY_SHAPER_META,
+  GALLERY_SHAPER_ORDER,
+  GALLERY_SHAPER_POWER_DEFAULT,
+  GALLERY_SHAPER_POWER_MAX,
+  GALLERY_SHAPER_POWER_MIN,
+  GALLERY_SHAPER_POWER_STEP,
+  GALLERY_SHAPER_TEMP_DEFAULT,
+  GALLERY_SHAPER_TEMP_FIRST_DOWN,
+  GALLERY_SHAPER_TEMP_FIRST_UP,
+  GALLERY_SHAPER_TEMP_MAX,
+  GALLERY_SHAPER_TEMP_MIN,
+  GALLERY_SHAPER_TEMP_STEP,
   KEY_LIGHT_RADIUS,
+  defaultGalleryShaperTweak,
+  defaultGalleryShapers,
   dofBokehScale,
   dofFocusRange,
   dofLabel,
@@ -34,23 +50,41 @@ import {
   formatFov,
   formatKeyElev,
   formatLightAz,
+  formatShaperPower,
+  formatShaperSummary,
+  formatShaperTemp,
   fovToFocal35,
   galleryToneMappingExposure,
+  isDefaultShaperTweak,
   isGalleryLightId,
+  isGalleryShaperId,
+  kelvinToHex,
+  kelvinToRgb,
   keyLightAzPosition,
   keyLightLocalPosition,
   nextGalleryLight,
+  nextGalleryShaper,
   normalizeDof,
   normalizeExposure,
   normalizeFov,
   normalizeKeyElev,
   normalizeLightAz,
+  normalizeShaperPower,
+  normalizeShaperTemp,
+  patchGalleryShaper,
+  rotateLightAzPosition,
+  shaperEffectiveColor,
+  shaperEffectiveIntensity,
+  shaperLightPosition,
   stepDof,
   stepExposure,
   stepFov,
   stepKeyAz,
   stepKeyElev,
   stepLightAz,
+  stepShaperAz,
+  stepShaperPower,
+  stepShaperTemp,
 } from '../../three/gallery-lights'
 import { galleryDofBridge, getGalleryDofEnabled, setGalleryDofEnabled, subscribeGalleryDof } from '../../three/gallery-dof'
 
@@ -590,5 +624,235 @@ describe('galleryDofBridge 运行时桥（阶段 AP）', () => {
     expect(getGalleryDofEnabled()).toBe(true)
     setGalleryDofEnabled(false)
     expect(getGalleryDofEnabled()).toBe(false)
+  })
+})
+
+describe('galleryLights 造型灯单灯控制（阶段 AQ）', () => {
+  it('元数据：3 盏造型灯顺序 rim / warm / back，原灯位与阶段 AH 硬编码一致，isGalleryShaperId / nextGalleryShaper 循环', () => {
+    expect(GALLERY_SHAPER_ORDER).toEqual(['rim', 'warm', 'back'])
+    expect(GALLERY_SHAPER_META.rim.base).toEqual([-8, 4.5, -6])
+    expect(GALLERY_SHAPER_META.warm.base).toEqual([-6, 3.2, 7])
+    expect(GALLERY_SHAPER_META.back.base).toEqual([7, 3, -6])
+    expect(GALLERY_SHAPER_META.rim.kind).toBe('directional')
+    expect(GALLERY_SHAPER_META.warm.kind).toBe('point')
+    expect(GALLERY_SHAPER_META.back.kind).toBe('point')
+    for (const id of GALLERY_SHAPER_ORDER) {
+      expect(GALLERY_SHAPER_META[id].name.length).toBeGreaterThan(0)
+      expect(GALLERY_SHAPER_META[id].en).toBe(id.toUpperCase())
+      expect(GALLERY_SHAPER_META[id].hint.length).toBeGreaterThan(0)
+    }
+    expect(isGalleryShaperId('rim')).toBe(true)
+    expect(isGalleryShaperId('warm')).toBe(true)
+    expect(isGalleryShaperId('back')).toBe(true)
+    expect(isGalleryShaperId('key')).toBe(false)
+    expect(isGalleryShaperId('RIM')).toBe(false)
+    expect(isGalleryShaperId(null)).toBe(false)
+    expect(isGalleryShaperId(undefined)).toBe(false)
+    expect(nextGalleryShaper('rim')).toBe('warm')
+    expect(nextGalleryShaper('warm')).toBe('back')
+    expect(nextGalleryShaper('back')).toBe('rim')
+  })
+
+  it('默认参数：每盏 0° / 100% / 预设原色，defaultGalleryShapers 每次返回新对象且 isDefaultShaperTweak 为真', () => {
+    const a = defaultGalleryShapers()
+    const b = defaultGalleryShapers()
+    expect(a).not.toBe(b)
+    expect(a.rim).not.toBe(b.rim)
+    for (const id of GALLERY_SHAPER_ORDER) {
+      expect(a[id]).toEqual({ az: 0, power: 100, temp: 0 })
+      expect(defaultGalleryShaperTweak()).toEqual({ az: GALLERY_SHAPER_AZ_DEFAULT, power: GALLERY_SHAPER_POWER_DEFAULT, temp: GALLERY_SHAPER_TEMP_DEFAULT })
+      expect(isDefaultShaperTweak(a[id])).toBe(true)
+    }
+    expect(isDefaultShaperTweak({ az: 15, power: 100, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, power: 90, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, power: 100, temp: 6500 })).toBe(false)
+  })
+
+  it('stepShaperAz：±15° 步进、归一到 (-180, 180]（+13 步 = −165°，−2 步 = +165°）', () => {
+    expect(GALLERY_SHAPER_AZ_STEP).toBe(15)
+    expect(stepShaperAz(0, 1)).toBe(15)
+    expect(stepShaperAz(0, -1)).toBe(-15)
+    expect(stepShaperAz(165, 1)).toBe(180)
+    expect(stepShaperAz(180, 1)).toBe(-165)
+    expect(stepShaperAz(-165, -1)).toBe(180)
+    let a = 0
+    for (let i = 0; i < 13; i++) a = stepShaperAz(a, 1)
+    expect(a).toBe(-165)
+    expect(stepShaperAz(stepShaperAz(a, -1), -1)).toBe(165)
+    expect(stepShaperAz(Number.NaN, 1)).toBe(15)
+  })
+
+  it('强度倍率：normalize 钳制 [0, 200]% 并按 10% 取整，NaN 回退 100；step ±10 边界钳制；format 带 %', () => {
+    expect([GALLERY_SHAPER_POWER_MIN, GALLERY_SHAPER_POWER_MAX, GALLERY_SHAPER_POWER_STEP]).toEqual([0, 200, 10])
+    expect(normalizeShaperPower(120)).toBe(120)
+    expect(normalizeShaperPower(124)).toBe(120)
+    expect(normalizeShaperPower(125)).toBe(130)
+    expect(normalizeShaperPower(-30)).toBe(0)
+    expect(normalizeShaperPower(260)).toBe(200)
+    expect(normalizeShaperPower(Number.NaN)).toBe(100)
+    expect(normalizeShaperPower(Number.POSITIVE_INFINITY)).toBe(100)
+    expect(stepShaperPower(100, 1)).toBe(110)
+    expect(stepShaperPower(100, -1)).toBe(90)
+    expect(stepShaperPower(0, -1)).toBe(0)
+    expect(stepShaperPower(200, 1)).toBe(200)
+    expect(stepShaperPower(Number.NaN, 1)).toBe(110)
+    expect(formatShaperPower(100)).toBe('100%')
+    expect(formatShaperPower(0)).toBe('0%')
+    expect(formatShaperPower(250)).toBe('200%')
+    expect(formatShaperPower(Number.NaN)).toBe('100%')
+  })
+
+  it('色温：normalize 0/NaN/负数 → 0（预设原色），否则钳制 [2500, 10000] 按 500 取整；step 0→+6500 / 0→−3000，边界钳制', () => {
+    expect([GALLERY_SHAPER_TEMP_MIN, GALLERY_SHAPER_TEMP_MAX, GALLERY_SHAPER_TEMP_STEP]).toEqual([2500, 10000, 500])
+    expect([GALLERY_SHAPER_TEMP_FIRST_UP, GALLERY_SHAPER_TEMP_FIRST_DOWN]).toEqual([6500, 3000])
+    expect(normalizeShaperTemp(0)).toBe(0)
+    expect(normalizeShaperTemp(-100)).toBe(0)
+    expect(normalizeShaperTemp(Number.NaN)).toBe(0)
+    expect(normalizeShaperTemp(100)).toBe(2500)
+    expect(normalizeShaperTemp(2600)).toBe(2500)
+    expect(normalizeShaperTemp(2700)).toBe(2500)
+    expect(normalizeShaperTemp(2800)).toBe(3000)
+    expect(normalizeShaperTemp(6500)).toBe(6500)
+    expect(normalizeShaperTemp(12000)).toBe(10000)
+    expect(normalizeShaperTemp(9800)).toBe(10000)
+    expect(stepShaperTemp(0, 1)).toBe(6500)
+    expect(stepShaperTemp(0, -1)).toBe(3000)
+    expect(stepShaperTemp(0, 0)).toBe(0)
+    expect(stepShaperTemp(6500, -1)).toBe(6000)
+    expect(stepShaperTemp(6500, 1)).toBe(7000)
+    expect(stepShaperTemp(3000, -1)).toBe(2500)
+    expect(stepShaperTemp(2500, -1)).toBe(2500)
+    expect(stepShaperTemp(10000, 1)).toBe(10000)
+    expect(stepShaperTemp(Number.NaN, 1)).toBe(6500)
+    expect(formatShaperTemp(0)).toBe('预设')
+    expect(formatShaperTemp(-50)).toBe('预设')
+    expect(formatShaperTemp(6500)).toBe('6500K')
+    expect(formatShaperTemp(10000)).toBe('10000K')
+    expect(formatShaperTemp(99999)).toBe('10000K')
+  })
+
+  it('kelvinToRgb / kelvinToHex：锚点色（2500→#ff9f46，3000→#ffb16e，4000→#ffcea6，5000→#ffe4ce，6500→#fffefa，7000→#f3f2ff，8500→#d7e2ff，10000→#cadaff）', () => {
+    expect(kelvinToHex(2500)).toBe('#ff9f46')
+    expect(kelvinToHex(3000)).toBe('#ffb16e')
+    expect(kelvinToHex(4000)).toBe('#ffcea6')
+    expect(kelvinToHex(5000)).toBe('#ffe4ce')
+    expect(kelvinToHex(6500)).toBe('#fffefa')
+    expect(kelvinToHex(7000)).toBe('#f3f2ff')
+    expect(kelvinToHex(8500)).toBe('#d7e2ff')
+    expect(kelvinToHex(10000)).toBe('#cadaff')
+    expect(kelvinToRgb(2500)).toEqual([255, 159, 70])
+    expect(kelvinToRgb(10000)).toEqual([202, 218, 255])
+    for (const k of [2500, 3000, 6500, 10000]) {
+      const hex = kelvinToHex(k)
+      expect(hex).toMatch(/^#[0-9a-f]{6}$/)
+      const [r, g, b] = kelvinToRgb(k)
+      expect(hex).toBe('#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join(''))
+    }
+    // 越高 K 越蓝：蓝通道随色温单调不减（2500→10000），6500 以上红通道回落
+    const bList = [2500, 3000, 4000, 5000, 6500, 7000, 8500, 10000].map((k) => kelvinToRgb(k)[2])
+    for (let i = 1; i < bList.length; i++) expect(bList[i]).toBeGreaterThanOrEqual(bList[i - 1])
+    expect(kelvinToRgb(10000)[0]).toBeLessThan(kelvinToRgb(6500)[0])
+    // 非有限数回退 6500K；越界钳制到 [1000, 40000]（不抛错、不产生 NaN）
+    expect(kelvinToHex(Number.NaN)).toBe(kelvinToHex(6500))
+    for (const k of [0, -500, 1e9]) {
+      const rgb = kelvinToRgb(k)
+      for (const c of rgb) {
+        expect(Number.isInteger(c)).toBe(true)
+        expect(c).toBeGreaterThanOrEqual(0)
+        expect(c).toBeLessThanOrEqual(255)
+      }
+    }
+  })
+
+  it('shaperEffectiveColor：temp = 0 时逐预设逐灯等于 GALLERY_LIGHTS 原色；temp > 0 时用色温换算色（越界先归一）', () => {
+    for (const presetId of GALLERY_LIGHT_ORDER) {
+      for (const shaper of GALLERY_SHAPER_ORDER) {
+        expect(shaperEffectiveColor(presetId, shaper, 0)).toBe(GALLERY_LIGHTS[presetId][shaper].color)
+        expect(shaperEffectiveColor(presetId, shaper, -200)).toBe(GALLERY_LIGHTS[presetId][shaper].color)
+        expect(shaperEffectiveColor(presetId, shaper, Number.NaN)).toBe(GALLERY_LIGHTS[presetId][shaper].color)
+        expect(shaperEffectiveColor(presetId, shaper, 6500)).toBe('#fffefa')
+      }
+    }
+    expect(shaperEffectiveColor('studio', 'rim', 2500)).toBe('#ff9f46')
+    expect(shaperEffectiveColor('noir', 'back', 99999)).toBe('#cadaff')
+  })
+
+  it('shaperEffectiveIntensity：预设强度 × 倍率 / 100（100% 回归原值，0% 熄灭，200% 翻倍，保留 3 位小数）', () => {
+    for (const presetId of GALLERY_LIGHT_ORDER) {
+      for (const shaper of GALLERY_SHAPER_ORDER) {
+        const base = GALLERY_LIGHTS[presetId][shaper].intensity
+        expect(shaperEffectiveIntensity(presetId, shaper, 100)).toBe(base)
+        expect(shaperEffectiveIntensity(presetId, shaper, 0)).toBe(0)
+        expect(shaperEffectiveIntensity(presetId, shaper, 200)).toBe(Math.round(base * 2 * 1000) / 1000)
+        expect(shaperEffectiveIntensity(presetId, shaper, 50)).toBe(Math.round(base * 0.5 * 1000) / 1000)
+        expect(shaperEffectiveIntensity(presetId, shaper, Number.NaN)).toBe(base)
+      }
+    }
+    expect(shaperEffectiveIntensity('studio', 'rim', 110)).toBe(1.265)
+    expect(shaperEffectiveIntensity('studio', 'back', 150)).toBe(13.5)
+    expect(shaperEffectiveIntensity('golden', 'warm', 200)).toBe(32)
+    expect(shaperEffectiveIntensity('noir', 'back', 250)).toBe(32)
+  })
+
+  it('rotateLightAzPosition / shaperLightPosition：0° 原样，90° / 180° / −90° 与 R_y 解析值一致', () => {
+    expect(rotateLightAzPosition([1, 2, 3], 0)).toEqual([1, 2, 3])
+    const r90 = rotateLightAzPosition([1, 2, 3], 90)
+    expect(r90[0]).toBeCloseTo(3, 10)
+    expect(r90[1]).toBe(2)
+    expect(r90[2]).toBeCloseTo(-1, 10)
+    const r180 = rotateLightAzPosition([1, 2, 3], 180)
+    expect(r180[0]).toBeCloseTo(-1, 10)
+    expect(r180[1]).toBe(2)
+    expect(r180[2]).toBeCloseTo(-3, 10)
+    const rm90 = rotateLightAzPosition([1, 2, 3], -90)
+    expect(rm90[0]).toBeCloseTo(-3, 10)
+    expect(rm90[2]).toBeCloseTo(1, 10)
+    for (const shaper of GALLERY_SHAPER_ORDER) {
+      const base = GALLERY_SHAPER_META[shaper].base
+      const p0 = shaperLightPosition(shaper, 0)
+      expect(p0[0]).toBeCloseTo(base[0], 10)
+      expect(p0[1]).toBe(base[1])
+      expect(p0[2]).toBeCloseTo(base[2], 10)
+      // 旋转 360° 回到原位
+      const p360 = shaperLightPosition(shaper, 360)
+      expect(p360[0]).toBeCloseTo(base[0], 8)
+      expect(p360[2]).toBeCloseTo(base[2], 8)
+    }
+    // rim [-8, 4.5, -6] 绕 Y +90° → [-6, 4.5, 8]；back [7, 3, -6] 绕 Y −90° → [6, 3, 7]
+    const rim90 = shaperLightPosition('rim', 90)
+    expect(rim90[0]).toBeCloseTo(-6, 10)
+    expect(rim90[1]).toBe(4.5)
+    expect(rim90[2]).toBeCloseTo(8, 10)
+    const backM90 = shaperLightPosition('back', -90)
+    expect(backM90[0]).toBeCloseTo(6, 10)
+    expect(backM90[1]).toBe(3)
+    expect(backM90[2]).toBeCloseTo(7, 10)
+  })
+
+  it('patchGalleryShaper：只替换选中那盏（其余两盏引用不变）、入参归一化、支持连续链式修改', () => {
+    const base = defaultGalleryShapers()
+    const p1 = patchGalleryShaper(base, 'warm', { az: 30, power: 120, temp: 6500 })
+    expect(p1.warm).toEqual({ az: 30, power: 120, temp: 6500 })
+    expect(p1.rim).toBe(base.rim)
+    expect(p1.back).toBe(base.back)
+    expect(base.warm).toEqual({ az: 0, power: 100, temp: 0 })
+    const p2 = patchGalleryShaper(p1, 'warm', { az: 210 })
+    expect(p2.warm).toEqual({ az: -150, power: 120, temp: 6500 })
+    expect(p2.warm).not.toBe(p1.warm)
+    const p3 = patchGalleryShaper(base, 'back', { power: 999, temp: -5 })
+    expect(p3.back).toEqual({ az: 0, power: 200, temp: 0 })
+    expect(p3.rim).toBe(base.rim)
+    expect(p3.warm).toBe(base.warm)
+    const p4 = patchGalleryShaper(base, 'rim', {})
+    expect(p4.rim).toEqual(base.rim)
+    expect(p4.rim).not.toBe(base.rim)
+  })
+
+  it('formatShaperSummary：水印摘要（预设原色写预设 hex；启用色温写 <K>K；含 EN 名 / 方位 / 倍率）', () => {
+    expect(formatShaperSummary('studio', 'rim', { az: 0, power: 100, temp: 0 })).toBe('RIM 0° 100% #35e0ff')
+    expect(formatShaperSummary('golden', 'warm', { az: -30, power: 120, temp: 6500 })).toBe('WARM -30° 120% 6500K')
+    expect(formatShaperSummary('noir', 'back', { az: 90, power: 50, temp: 0 })).toBe('BACK +90° 50% #1a5cff')
+    expect(formatShaperSummary('lunar', 'back', { az: 0, power: 200, temp: 99999 })).toBe('BACK 0° 200% 10000K')
+    expect(formatShaperSummary('studio', 'warm', { az: 195, power: -10, temp: -1 })).toBe('WARM -165° 0% #ffd9a0')
   })
 })

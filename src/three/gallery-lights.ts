@@ -347,3 +347,202 @@ export function dofFocusRange(v: number): number {
   const n = normalizeDof(v)
   return Math.round((10 - n * 6.5) * 100) / 100
 }
+
+/**
+ * 阶段 AQ：其余 3 盏造型灯（轮廓 rim / 暖补 warm / 后轮廓 back）单灯独立控制 —— 方位 / 强度 / 色温
+ * 阶段 AN 已让主光 gal-key 拥有独立方位；这里把另外 3 盏「造型灯」也各自独立出来，每盏 3 个参数：
+ *   · az    独立方位偏移（度，(-180, 180]，步长 15°，默认 0 = 跟随灯组方位环阶段 AI）
+ *           灯位 = R_y(azOffset) · 阶段 AH 原灯位（在方位环 group 本地坐标内，再叠 group.rotation.y）；
+ *           0° 时与阶段 AH/AI/AN 的原灯位逐位一致（AI 回归的 worldMatch 不变）
+ *   · power 强度倍率（%，0–200，步长 10，默认 100 = 预设原始强度；实际强度 = 预设强度 × power / 100）
+ *   · temp  色温（K，0 = 预设原色；2500–10000 K，步长 500；> 0 时用色温换算色覆盖该灯预设色）
+ * 三盏灯的默认参数（0° / 100% / 0）与阶段 AP 的布光逐项一致，不改变任何既有回归口径。
+ */
+export type GalleryShaperId = 'rim' | 'warm' | 'back'
+
+export const GALLERY_SHAPER_ORDER: GalleryShaperId[] = ['rim', 'warm', 'back']
+
+export const GALLERY_SHAPER_META: Record<
+  GalleryShaperId,
+  { name: string; en: string; kind: 'directional' | 'point'; base: [number, number, number]; hint: string }
+> = {
+  rim: { name: '轮廓', en: 'RIM', kind: 'directional', base: [-8, 4.5, -6], hint: '左后冷青轮廓光（平行光，勾金属边缘）' },
+  warm: { name: '暖补', en: 'WARM', kind: 'point', base: [-6, 3.2, 7], hint: '左前暖色补光（点光，照亮正面阴影）' },
+  back: { name: '后轮廓', en: 'BACK', kind: 'point', base: [7, 3, -6], hint: '右后深蓝轮廓光（点光，把展品从背景里勾出来）' },
+}
+
+export function isGalleryShaperId(v: unknown): v is GalleryShaperId {
+  return v === 'rim' || v === 'warm' || v === 'back'
+}
+
+/** 循环切换造型灯：rim → warm → back → rim（快捷键 K） */
+export function nextGalleryShaper(id: GalleryShaperId): GalleryShaperId {
+  const i = GALLERY_SHAPER_ORDER.indexOf(id)
+  return GALLERY_SHAPER_ORDER[(i + 1) % GALLERY_SHAPER_ORDER.length]
+}
+
+export interface GalleryShaperTweak {
+  /** 独立方位偏移（度，(-180, 180]，默认 0 = 跟随灯组方位环） */
+  az: number
+  /** 强度倍率（%，0–200，默认 100 = 预设原强度） */
+  power: number
+  /** 色温（K，0 = 预设原色；2500–10000，步长 500） */
+  temp: number
+}
+
+export type GalleryShaperTweaks = Record<GalleryShaperId, GalleryShaperTweak>
+
+export const GALLERY_SHAPER_AZ_DEFAULT = 0
+export const GALLERY_SHAPER_AZ_STEP = 15
+export const GALLERY_SHAPER_POWER_DEFAULT = 100
+export const GALLERY_SHAPER_POWER_MIN = 0
+export const GALLERY_SHAPER_POWER_MAX = 200
+export const GALLERY_SHAPER_POWER_STEP = 10
+/** 色温 0 = 预设原色（不覆盖预设色）；> 0 为绝对 K 值 */
+export const GALLERY_SHAPER_TEMP_DEFAULT = 0
+export const GALLERY_SHAPER_TEMP_MIN = 2500
+export const GALLERY_SHAPER_TEMP_MAX = 10000
+export const GALLERY_SHAPER_TEMP_STEP = 500
+/** 从「预设原色 0」第一次 +/− 跳到的色温：+ → 6500K（标准日光白），− → 3000K（钨丝暖光） */
+export const GALLERY_SHAPER_TEMP_FIRST_UP = 6500
+export const GALLERY_SHAPER_TEMP_FIRST_DOWN = 3000
+
+/** 单盏造型灯默认参数（0° / 100% / 预设原色） */
+export function defaultGalleryShaperTweak(): GalleryShaperTweak {
+  return { az: GALLERY_SHAPER_AZ_DEFAULT, power: GALLERY_SHAPER_POWER_DEFAULT, temp: GALLERY_SHAPER_TEMP_DEFAULT }
+}
+
+/** 3 盏造型灯默认参数（每次返回新对象，可直接作为 React state 初值） */
+export function defaultGalleryShapers(): GalleryShaperTweaks {
+  return { rim: defaultGalleryShaperTweak(), warm: defaultGalleryShaperTweak(), back: defaultGalleryShaperTweak() }
+}
+
+/** 单步旋转造型灯独立方位（dir = ±1，步长 15°，归一到 (-180, 180]；与主光方位同一口径） */
+export function stepShaperAz(cur: number, dir: number): number {
+  return normalizeLightAz(normalizeLightAz(cur) + dir * GALLERY_SHAPER_AZ_STEP)
+}
+
+/** 造型灯强度倍率钳制到 [0, 200]%，按 10% 取整；非有限数回退 100% */
+export function normalizeShaperPower(p: number): number {
+  if (!Number.isFinite(p)) return GALLERY_SHAPER_POWER_DEFAULT
+  const c = Math.min(GALLERY_SHAPER_POWER_MAX, Math.max(GALLERY_SHAPER_POWER_MIN, p))
+  return Math.round(c / GALLERY_SHAPER_POWER_STEP) * GALLERY_SHAPER_POWER_STEP
+}
+
+/** 单步调节造型灯强度倍率（dir = ±1，步长 10%，在 0 / 200 处钳制） */
+export function stepShaperPower(cur: number, dir: number): number {
+  return normalizeShaperPower(normalizeShaperPower(cur) + dir * GALLERY_SHAPER_POWER_STEP)
+}
+
+/** 色温钳制：≤ 0 或非有限数 → 0（预设原色）；否则钳制到 [2500, 10000] 并按 500 K 取整 */
+export function normalizeShaperTemp(k: number): number {
+  if (!Number.isFinite(k) || k <= 0) return GALLERY_SHAPER_TEMP_DEFAULT
+  const c = Math.min(GALLERY_SHAPER_TEMP_MAX, Math.max(GALLERY_SHAPER_TEMP_MIN, k))
+  return Math.round(c / GALLERY_SHAPER_TEMP_STEP) * GALLERY_SHAPER_TEMP_STEP
+}
+
+/**
+ * 单步调节造型灯色温（dir = +1 更冷更蓝 / −1 更暖更黄）：
+ *   · 0（预设原色）起步：+ → 6500K；− → 3000K
+ *   · 其余按 500 K 步进，在 2500 K / 10000 K 处钳制（回到预设原色请点数值复位）
+ */
+export function stepShaperTemp(cur: number, dir: number): number {
+  const n = normalizeShaperTemp(cur)
+  if (dir === 0) return n
+  if (n === GALLERY_SHAPER_TEMP_DEFAULT) return dir > 0 ? GALLERY_SHAPER_TEMP_FIRST_UP : GALLERY_SHAPER_TEMP_FIRST_DOWN
+  return normalizeShaperTemp(n + dir * GALLERY_SHAPER_TEMP_STEP)
+}
+
+/** UI 数值显示：100% / 0% / 200% */
+export function formatShaperPower(p: number): string {
+  return `${normalizeShaperPower(p)}%`
+}
+
+/** UI 数值显示：预设（= 预设原色）/ 6500K / 10000K */
+export function formatShaperTemp(k: number): string {
+  const n = normalizeShaperTemp(k)
+  return n <= 0 ? '预设' : `${n}K`
+}
+
+/**
+ * 色温 K → sRGB [r, g, b]（0–255 整数；Tanner Helland 近似：2500K 暖橙 → 6500K 日光白 → 10000K 冷蓝）
+ * 纯函数，与 three 无关；gallery-lights 的造型灯色温覆盖与单测都走这里。
+ */
+export function kelvinToRgb(kelvin: number): [number, number, number] {
+  const t = Math.min(40000, Math.max(1000, Number.isFinite(kelvin) ? kelvin : 6500)) / 100
+  let r: number
+  let g: number
+  let b: number
+  if (t <= 66) r = 255
+  else r = 329.698727446 * Math.pow(t - 60, -0.1332047592)
+  if (t <= 66) g = 99.4708025861 * Math.log(t) - 161.1195681661
+  else g = 288.1221695283 * Math.pow(t - 60, -0.0755148492)
+  if (t >= 66) b = 255
+  else if (t <= 19) b = 0
+  else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307
+  const clamp = (v: number) => Math.min(255, Math.max(0, Math.round(v)))
+  return [clamp(r), clamp(g), clamp(b)]
+}
+
+/** 色温 K → '#rrggbb'（小写 6 位 hex，与 GALLERY_LIGHTS 预设色同格式） */
+export function kelvinToHex(kelvin: number): string {
+  const [r, g, b] = kelvinToRgb(kelvin)
+  return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')
+}
+
+/** 造型灯实际光色：temp > 0 → 色温换算色（kelvinToHex）；temp = 0 → 预设原色 GALLERY_LIGHTS[preset][shaper].color */
+export function shaperEffectiveColor(preset: GalleryLightId, shaper: GalleryShaperId, temp: number): string {
+  const k = normalizeShaperTemp(temp)
+  return k > 0 ? kelvinToHex(k) : GALLERY_LIGHTS[preset][shaper].color
+}
+
+/** 造型灯实际强度：预设强度 × 倍率（%），保留 3 位小数 */
+export function shaperEffectiveIntensity(preset: GalleryLightId, shaper: GalleryShaperId, power: number): number {
+  const raw = (GALLERY_LIGHTS[preset][shaper].intensity * normalizeShaperPower(power)) / 100
+  return Math.round(raw * 1000) / 1000
+}
+
+/** 绕 Y 旋转灯位（与 three rotation.y 同向：x' = x cosθ + z sinθ, z' = −x sinθ + z cosθ）；0° 原样返回 */
+export function rotateLightAzPosition(base: readonly [number, number, number], azOffsetDeg: number): [number, number, number] {
+  const t = (normalizeLightAz(azOffsetDeg) * Math.PI) / 180
+  const c = Math.cos(t)
+  const s = Math.sin(t)
+  const [x, y, z] = base
+  return [x * c + z * s, y, -x * s + z * c]
+}
+
+/** 造型灯在方位环 group 本地坐标中的位置（默认 0° 与阶段 AH 原灯位逐位一致） */
+export function shaperLightPosition(shaper: GalleryShaperId, azOffsetDeg: number): [number, number, number] {
+  return rotateLightAzPosition(GALLERY_SHAPER_META[shaper].base, azOffsetDeg)
+}
+
+/** 造型灯参数是否全为默认（0° / 100% / 预设原色） */
+export function isDefaultShaperTweak(t: GalleryShaperTweak): boolean {
+  return normalizeLightAz(t.az) === 0 && normalizeShaperPower(t.power) === GALLERY_SHAPER_POWER_DEFAULT && normalizeShaperTemp(t.temp) === 0
+}
+
+/** 不可变更新某一盏造型灯的若干参数（其余灯原样引用，方便 React 直接 setState；入参经归一化） */
+export function patchGalleryShaper(
+  tweaks: GalleryShaperTweaks,
+  shaper: GalleryShaperId,
+  patch: Partial<GalleryShaperTweak>,
+): GalleryShaperTweaks {
+  const cur = tweaks[shaper]
+  return {
+    ...tweaks,
+    [shaper]: {
+      az: patch.az !== undefined ? normalizeLightAz(patch.az) : cur.az,
+      power: patch.power !== undefined ? normalizeShaperPower(patch.power) : cur.power,
+      temp: patch.temp !== undefined ? normalizeShaperTemp(patch.temp) : cur.temp,
+    },
+  }
+}
+
+/**
+ * 拍照水印用：单盏造型灯一行摘要 `RIM +0° 100% #35e0ff` / `WARM -30° 120% 6500K`
+ * （色温 = 预设原色时写预设色 hex；启用绝对色温时写 `<K>K`）—— 小写 hex 与预设字典一致
+ */
+export function formatShaperSummary(preset: GalleryLightId, shaper: GalleryShaperId, tweak: GalleryShaperTweak): string {
+  const colorTag = normalizeShaperTemp(tweak.temp) > 0 ? `${normalizeShaperTemp(tweak.temp)}K` : GALLERY_LIGHTS[preset][shaper].color
+  return `${GALLERY_SHAPER_META[shaper].en} ${formatLightAz(tweak.az)} ${normalizeShaperPower(tweak.power)}% ${colorTag}`
+}
