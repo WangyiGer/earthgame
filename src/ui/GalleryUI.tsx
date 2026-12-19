@@ -4,15 +4,19 @@ import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
 import {
   GALLERY_EXPOSURE_DEFAULT,
+  GALLERY_FOV_DEFAULT,
   GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHTS,
   GALLERY_LIGHT_ORDER,
   formatExposure,
+  formatFocal35,
+  formatFov,
   formatKeyElev,
   formatLightAz,
   nextGalleryLight,
   stepExposure,
+  stepFov,
   stepKeyAz,
   stepKeyElev,
   stepLightAz,
@@ -69,6 +73,9 @@ interface GalleryUIProps {
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78） */
   exposure: number
   onExposure: (v: number) => void
+  /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72，默认 50 = SceneCanvas 默认相机） */
+  fov: number
+  onFov: (v: number) => void
 }
 
 /**
@@ -100,6 +107,8 @@ export default function GalleryUI({
   onKeyAz,
   exposure,
   onExposure,
+  fov,
+  onFov,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -186,7 +195,7 @@ export default function GalleryUI({
       ctx.fillStyle = 'rgba(255,255,255,0.6)'
       ctx.font = `600 ${lay.line2Size}px Arial, 'Microsoft YaHei', sans-serif`
       ctx.fillText(
-        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)}`,
+        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)}`,
         rect.w - lay.padX,
         lay.line2Y,
       )
@@ -240,6 +249,7 @@ export default function GalleryUI({
       __galleryKeyElev?: number
       __galleryExposure?: number
       __galleryKeyAz?: number
+      __galleryFov?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -253,6 +263,7 @@ export default function GalleryUI({
     w.__galleryKeyElev = keyElev
     w.__galleryExposure = exposure
     w.__galleryKeyAz = keyAz
+    w.__galleryFov = fov
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -267,8 +278,9 @@ export default function GalleryUI({
       delete w.__galleryKeyElev
       delete w.__galleryExposure
       delete w.__galleryKeyAz
+      delete w.__galleryFov
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -305,6 +317,12 @@ export default function GalleryUI({
           // 阶段 AM：拍照态也能实时调曝光补偿（− / = ±0.5 EV），预览与导出 PNG 同源
           e.preventDefault()
           onExposure(stepExposure(exposure, e.key === '=' ? 1 : -1))
+          return
+        }
+        if (e.key === 'z' || e.key === 'Z' || e.key === 'x' || e.key === 'X') {
+          // 阶段 AO：拍照态也能调镜头视场（Z 长焦 −2° / X 广角 +2°），预览与导出 PNG 同源
+          e.preventDefault()
+          onFov(stepFov(fov, e.key === 'x' || e.key === 'X' ? 1 : -1))
         }
         return
       }
@@ -359,6 +377,12 @@ export default function GalleryUI({
         onKeyAz(stepKeyAz(keyAz, e.key === "'" ? 1 : -1))
         return
       }
+      if (e.key === 'z' || e.key === 'Z' || e.key === 'x' || e.key === 'X') {
+        // 阶段 AO：镜头视场角 —— Z 长焦（FOV −2°，视角收窄）/ X 广角（FOV +2°，视角放宽）
+        e.preventDefault()
+        onFov(stepFov(fov, e.key === 'x' || e.key === 'X' ? 1 : -1))
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -375,7 +399,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, exposure, onExposure])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, exposure, onExposure, fov, onFov])
 
   return (
     <>
@@ -445,7 +469,7 @@ export default function GalleryUI({
                   MOVE MOUNTAIN · BLENDER ATELIER
                 </div>
                 <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
-                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)} · ELEV {formatKeyElev(keyElev)} · EV {formatExposure(exposure)} · KAZ {formatLightAz(keyAz)}
+                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)} · ELEV {formatKeyElev(keyElev)} · EV {formatExposure(exposure)} · KAZ {formatLightAz(keyAz)} · FOV {formatFov(fov)}
                 </div>
               </div>
             )}
@@ -490,7 +514,7 @@ export default function GalleryUI({
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光
+                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · Z X 视场
               </span>
               <button
                 onClick={exportPhoto}
@@ -528,7 +552,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · Z X FOV · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -775,6 +799,37 @@ export default function GalleryUI({
           </button>
           <span className="text-xs text-ink-faint tracking-wider ml-1">−2…+2 EV</span>
         </div>
+        {/* 阶段 AO：镜头视场角（FOV）—— 透视相机垂直视场角，数值越大越广角、越小越长焦；实时作用于画布与拍照导出 */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">◎ 镜头视场</span>
+          <button
+            onClick={() => onFov(stepFov(fov, -1))}
+            title="镜头视场 −2°：视角收窄、长焦拉近（空间压缩感；快捷键 Z）"
+            data-testid="gallery-fov-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onFov(GALLERY_FOV_DEFAULT)}
+            title="点击复位镜头视场到 50°（SceneCanvas 默认相机 FOV，全画幅等效 ≈26mm）"
+            data-testid="gallery-fov-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatFov(fov)}
+          </button>
+          <button
+            onClick={() => onFov(stepFov(fov, 1))}
+            title="镜头视场 +2°：视角放宽、广角透视（近大远小更夸张；快捷键 X）"
+            data-testid="gallery-fov-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span className="text-xs text-ink-faint tracking-wider ml-1" data-testid="gallery-fov-focal" title="全画幅 35mm 等效焦距（按 24 mm 片门高：f = 12 / tan(FOV / 2)）">
+            {formatFocal35(fov)}
+          </span>
+        </div>
       </div>
 
       {/* 特写巡检取景框（阶段 AG）：四角括号 + 顶部模式徽标，只做视觉框定，不吃指针事件 */}
@@ -870,7 +925,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · Z X 视场 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

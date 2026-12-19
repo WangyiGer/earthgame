@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_EXPOSURE_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, galleryToneMappingExposure, keyLightAzPosition, type GalleryLightId } from './gallery-lights'
+import { GALLERY_EXPOSURE_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, galleryToneMappingExposure, keyLightAzPosition, type GalleryLightId } from './gallery-lights'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
 import { getDetailNormalTexture } from './studio/studioTextures'
@@ -441,7 +441,8 @@ const INSPECT_EL = 0.24
 /** 展品最大边（宽或高）占对应画面方向的比例（其余留给展台 / 光晕 / 呼吸空间） */
 const INSPECT_FILL = 0.68
 const INSPECT_MIN_DIST = 1.75
-const INSPECT_MAX_DIST = 8
+/** 阶段 AO：上限 8 → 14 m —— 长焦（FOV 24°）下按 68% 占画面反推的取景距离可达 ≈12.1 m，需给足后退空间 */
+const INSPECT_MAX_DIST = 14
 const INSPECT_ENTER_S = 1.05
 const INSPECT_EXIT_S = 0.9
 /** 特写中切换展品：重新飞入稍快一些 */
@@ -459,11 +460,14 @@ function GalleryFocusRig({
   active,
   assetId,
   autoOrbit = false,
+  fov = GALLERY_FOV_DEFAULT,
 }: {
   active: boolean
   assetId: string
   /** 阶段 AH：特写巡检中相机绕展品自动缓慢环绕（拖拽 / 滚轮仍可随时接管） */
   autoOrbit?: boolean
+  /** 阶段 AO：镜头视场角目标值（度）—— 取景距离按目标 FOV 反推，深链 closeup + fov 首帧不失准 */
+  fov?: number
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const scene = useThree((s) => s.scene)
@@ -513,7 +517,8 @@ function GalleryFocusRig({
    * 取两者较大值，保证最大边约占画面 68%。
    */
   const fitDistance = (h: number, w: number) => {
-    const halfFov = THREE.MathUtils.degToRad((camera.fov || 50) / 2)
+    // 阶段 AO：用目标 FOV（prop）而非相机当前 fov —— 深链 ?closeup=1&fov=30 时相机 fov 可能尚未由 rig 落位
+    const halfFov = THREE.MathUtils.degToRad((fov || GALLERY_FOV_DEFAULT) / 2)
     const tanV = Math.tan(halfFov)
     const tanH = tanV * (camera.aspect || 16 / 9)
     const dV = h / (2 * INSPECT_FILL * tanV)
@@ -796,6 +801,7 @@ function GalleryLightRig({
   keyElev = GALLERY_KEY_ELEV_DEFAULT,
   keyAz = GALLERY_KEY_AZ_DEFAULT,
   exposure = GALLERY_EXPOSURE_DEFAULT,
+  fov = GALLERY_FOV_DEFAULT,
 }: {
   preset: GalleryLightId
   /** 阶段 AI：灯组绕 Y 轴旋转角度（度，0 = 阶段 AH 的原灯位） */
@@ -808,9 +814,12 @@ function GalleryLightRig({
   keyAz?: number
   /** 阶段 AM：曝光补偿（EV，−2…+2；0 = 基准曝光 0.78） */
   exposure?: number
+  /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72；50 = SceneCanvas 默认相机） */
+  fov?: number
 }) {
   const scene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
+  const camera = useThree((s) => s.camera)
   const rigRef = useRef<THREE.Group>(null)
   const ambient = useRef<THREE.AmbientLight>(null)
   const key = useRef<THREE.DirectionalLight>(null)
@@ -829,6 +838,19 @@ function GalleryLightRig({
   const evCur = useRef(exposure)
   /** 阶段 AN：主光当前独立方位偏移（度），逐帧阻尼到 keyAz */
   const keyAzCur = useRef(keyAz)
+  /** 阶段 AO：镜头当前视场角（度），逐帧阻尼到 fov */
+  const fovCur = useRef(fov)
+
+  // 阶段 AO：离开展示馆（组件卸载）时把相机 FOV 还原为 SceneCanvas 默认 50°，
+  // 避免 NASA 展示间等不自设 fov 的视图继承展示馆镜头
+  useEffect(() => {
+    return () => {
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = GALLERY_FOV_DEFAULT
+        camera.updateProjectionMatrix()
+      }
+    }
+  }, [camera])
 
   // 目标颜色（THREE.Color）随预设变化重算，避免每帧解析 hex 字符串
   const target = useMemo(() => {
@@ -890,6 +912,13 @@ function GalleryLightRig({
     // 阶段 AM：曝光补偿 —— 渲染器曝光 = 0.78 × 2^EV（展示间基准与 StudioEnvironment 对齐）；首帧 snap 落位（含 ?ev= 深链）
     evCur.current = snap ? exposure : THREE.MathUtils.damp(evCur.current, exposure, 8, dtAz)
     gl.toneMappingExposure = galleryToneMappingExposure(evCur.current)
+
+    // 阶段 AO：镜头视场角 —— 阻尼写入透视相机垂直 FOV（度），只在变化时更新投影矩阵；首帧 snap 直接落位（含 ?fov= 深链）
+    fovCur.current = snap ? fov : THREE.MathUtils.damp(fovCur.current, fov, 8, dtAz)
+    if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - fovCur.current) > 1e-3) {
+      camera.fov = fovCur.current
+      camera.updateProjectionMatrix()
+    }
   })
 
   // 初始 JSX 属性取默认预设；首帧 useFrame 会直接对齐到当前 preset（含 ?light= 深链）
@@ -974,6 +1003,7 @@ export default function ModelGallery({
   keyElev = GALLERY_KEY_ELEV_DEFAULT,
   keyAz = GALLERY_KEY_AZ_DEFAULT,
   exposure = GALLERY_EXPOSURE_DEFAULT,
+  fov = GALLERY_FOV_DEFAULT,
   photo = false,
 }: {
   assetId: string
@@ -994,6 +1024,8 @@ export default function ModelGallery({
   keyAz?: number
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78） */
   exposure?: number
+  /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72，默认 50 = SceneCanvas 默认相机） */
+  fov?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
   photo?: boolean
 }) {
@@ -1033,12 +1065,12 @@ export default function ModelGallery({
   return (
     <>
       {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光 */}
-      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} exposure={exposure} />
+      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} exposure={exposure} fov={fov} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 
-      {/* 阶段 AG：特写巡检相机 rig（closeup=false 时不接管相机，由 OrbitControls 负责全景） */}
-      <GalleryFocusRig active={closeup} assetId={assetId} autoOrbit={autoOrbit} />
+      {/* 阶段 AG：特写巡检相机 rig（closeup=false 时不接管相机，由 OrbitControls 负责全景）；阶段 AO：取景距离按目标 FOV 反推 */}
+      <GalleryFocusRig active={closeup} assetId={assetId} autoOrbit={autoOrbit} fov={fov} />
 
       <GalleryHall />
 

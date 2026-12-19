@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AN）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19）+ 主光仰角（单灯独立高度 15°–80°，只移动主光 gal-key，阶段 AL，2026-12-19）+ 主光独立方位（主光在整组方位环之上再叠 ±180° 独立偏移，其余 3 盏造型灯不动，阶段 AN，2026-12-19），但其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）仍随方位环整组固定（无单灯独立方位 / 反光板俯仰 / 强度与色温独立调节、无展品级独立布光）；展示馆拍照模式 2.0 已支持 2.35:1 / 16:9 / 1:1 多画幅 + 三分构图线 + 水印开关与烧录（阶段 AJ/AK，2026-12-19）+ 曝光补偿（EV −2…+2 实时调渲染器 toneMappingExposure，预览与导出同源，阶段 AM，2026-12-19），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无焦距 / 景深 / 白平衡等其余相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AO）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19）+ 主光仰角（单灯独立高度 15°–80°，只移动主光 gal-key，阶段 AL，2026-12-19）+ 主光独立方位（主光在整组方位环之上再叠 ±180° 独立偏移，其余 3 盏造型灯不动，阶段 AN，2026-12-19），但其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）仍随方位环整组固定（无单灯独立方位 / 反光板俯仰 / 强度与色温独立调节、无展品级独立布光）；展示馆拍照模式 2.0 已支持 2.35:1 / 16:9 / 1:1 多画幅 + 三分构图线 + 水印开关与烧录（阶段 AJ/AK，2026-12-19）+ 曝光补偿（EV −2…+2 实时调渲染器 toneMappingExposure，预览与导出同源，阶段 AM，2026-12-19）+ 镜头视场角（FOV 24°–72° 实时调透视相机垂直视场并显示全画幅等效焦距，特写取景距离按目标 FOV 反推，阶段 AO，2026-12-19），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无景深 / 白平衡等其余相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -635,6 +635,44 @@ npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 
 ```powershell
 node .tmp/gallery-key-az-an.mjs                                   # 10 项无头验收 + 4 张截图 + 导出 PNG（约 2.5–3 分钟：SwiftShader 慢帧）
+node .tmp/gallery-exposure-am.mjs                                 # 阶段 AM 回归（11 项）
+node .tmp/gallery-key-elev-al.mjs                                 # 阶段 AL 回归（10 项）
+node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs    # 阶段 AH / AI 回归（16 / 13 项）
+node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs    # 阶段 AJ / AK 回归（各 11 项）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 展示馆「镜头视场角 · FOV（相机参数第二项）」（阶段 AO · 2026-12-19）
+
+> 触发：阶段 AN 交付后用户「继续」。延续 AM「相机参数」序列（第一项曝光补偿 → 第二项镜头视场）：**镜头视场角（垂直 FOV）**——直接调透视相机 `camera.fov`（默认 50° 与 SceneCanvas 的 `camera={{ fov: 50 }}` 对齐），范围 24°–72°、步长 2°：数值越大越广角（画面更宽、透视夸张），越小越长焦（视角收窄、空间压缩感）；面板辅助文案实时显示**全画幅 35 mm 等效焦距** `f = 12 / tan(FOV / 2)`（24 mm 片门高，50° ≈ 26 mm、24° ≈ 56 mm、72° ≈ 17 mm）。灯光面板第六行「◎ 镜头视场 −/值/＋ + 焦距辅助」（点数值复位 50°），键盘 `Z` 长焦 −2° / `X` 广角 +2°（宽景 / 特写 / 拍照态均生效），深链 `?fov=30`；拍照水印第二行末尾追加 `· FOV 30°`（预览与导出烧录同源）。特写巡检取景距离改为按**目标 FOV** 反推（深链 `closeup=1&fov=30` 首帧不失准），并把特写最远距离上限 8 → 14 m（长焦 24° 下 68% 占画面需后退 ≈12.1 m）；离开展示馆时把相机 FOV 还原 50°。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| FOV（默认 50°） | 全画幅等效焦距 | 观感 | 快捷键 |
+| --- | --- | --- | --- |
+| 24°（下限） | ≈56 mm | 长焦：视角收窄、空间压缩感 | `Z` ×13（从 50° 起） |
+| 30° | ≈45 mm | 中长焦特写 | `?fov=30` 深链 |
+| 36° | ≈37 mm | 偏窄人像焦段 | `Z` ×7 |
+| 40° | ≈33 mm | 标准偏窄 | |
+| 48° | ≈27 mm | 略收 | `Z` ×1 |
+| 50°（默认） | ≈26 mm | SceneCanvas 默认相机；阶段 AH–AN 原画面 | 点数值复位 |
+| 52° | ≈25 mm | 略放 | `X` ×1 |
+| 60° | ≈21 mm | 广角 | |
+| 72°（上限） | ≈17 mm | 超广角：透视夸张、展品阵列全景 | `X` ×11（从 50° 起） |
+
+- **`src/three/gallery-lights.ts`**：新增 `GALLERY_FOV_DEFAULT = 50` / `MIN = 24` / `MAX = 72` / `STEP = 2`、`normalizeFov()`（钳制 + 1 位小数，非有限数回退 50）、`stepFov()`（±2° 步进，在 24° / 72° 处钳制）、`formatFov()`（`50°` / `50.4°`）、`fovToFocal35()`（`12 / tan(FOV / 2)`，保留 1 位小数）、`formatFocal35()`（`≈26mm`，由未取整焦距四舍五入到整数毫米，避免 56.46→56.5→57 的二次进位；该细节在单测首跑时发现并修正）。
+- **`src/three/ModelGallery.tsx`**：`GalleryLightRig` 新增 `fov` prop；`useThree((s) => s.camera)` 取透视相机，`fovCur` 用 `damp(…, 8, min(delta, 0.6))` 阻尼、首帧 snap 直接落位（含 `?fov=` 深链），逐帧在 `|camera.fov − fovCur| > 1e-3` 时写 `camera.fov` + `updateProjectionMatrix()`；组件卸载 cleanup 把 `camera.fov` 还原 50°（避免 NASA 展示间等不自设 FOV 的视图继承展示馆镜头）。`GalleryFocusRig` 新增 `fov` prop，`fitDistance()` 改用目标 `fov`（而非相机当前 `camera.fov`）——深链 `closeup=1&fov=30` 首帧量取即按 30° 反推；`INSPECT_MAX_DIST` 8 → 14 m。`ModelGallery` props 新增 `fov` 并透传两处。
+- **`src/App.tsx`**：新增 `galleryFov` 状态（`?fov=` 深链，`Number.isFinite` 校验后 `normalizeFov` 钳制到 24–72）；离馆不复位（与 lightAz / keyElev / exposure / keyAz 同口径）；透传 `ModelGallery` / `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：灯光面板在「◉ 曝光补偿」之后新增第六行「◎ 镜头视场」`gallery-fov-dec / value / inc`（数值按钮点击复位 50°）+ 焦距辅助 `gallery-fov-focal`（`≈26mm`，悬停提示换算公式）；键盘 `Z` 长焦 −2° / `X` 广角 +2°（宽景 / 特写分支与**拍照态分支**均响应，拍照态在 `-`/`=` 曝光之后处理）；探针 `window.__galleryFov`；水印预览与 `exportPhoto` 烧录在 KAZ 之后追加 ` · FOV ${formatFov(fov)}`（既有 `展品 · 灯光 · AZ · ELEV · EV · KAZ` 顺序不变，兼容 AN 回归）；特写顶栏英文提示补 `· Z X FOV`，窄铭牌补 `Z X 视场`，拍照控制条提示补 `Z X 视场`；宽景顶栏保持单行不变。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 6 条（共 32 条）——FOV 常量与默认值在范围内且落在步进网格；`normalizeFov` 钳制 / 1 位小数 / 非有限回退；`stepFov` 步进、边界钳制、13 步 Z 到 24° 与 11 步 X 到 72°、NaN 起点；`formatFov`；`fovToFocal35` 解析值（50→25.7、24→56.5、30→44.8、26→52.0、60→20.8、48→27.0、72→16.5）与单调递减、越界先钳制；`formatFocal35`（≈26 / 56 / 45 / 21 / 17 mm，NaN → ≈26mm）。全套 `npm run test` 27 文件 **302 通过**。
+- **无头验收（`.tmp/gallery-fov-ao.mjs`，11/11 PASS，0 error；`screenshots/ao-fov/report.json`）**：宽景默认第六行控件齐全（1600×900 面板 top 104 / 高 160 / 宽 327，较 AN 的 136 高 +24）、`__galleryFov=50`、显示 `50°`、焦距 `≈26mm`、`__r3camera.fov = 50`、相机位 [0, 4.9, 15.2] → 点「−」×5 → `40°` / `≈33mm`，相机 fov 阻尼到 **40.000**，相机位置仍 [0, 4.9, 15.2]（只改投影不改机位）→ 键盘 `Z` ×2 → `36°` / `≈37mm`，`X` ×8 → `52°` / `≈25mm`，相机 fov **52.000** → 点数值复位 → `50°` / `≈26mm` / fov 50.000 → 钳制：`Z` ×20 → `24°` / `≈56mm` / fov **24.000**，`X` ×30 → `72°` / `≈17mm` / fov **72.000** → 深链 `?asset=he3-cryo-tank&closeup=1&light=noir&lightAz=30&keyAz=120&keyElev=60&ev=-0.5&fov=30`：探针 30 / 显示 `30°` / `≈45mm` / 相机 fov **30.000**，特写取景距离 **9.605 m**（= 5.519 × tan 25° / tan 15°，与按目标 FOV 反推完全一致；若仍按 50° 会是 5.519），展品投影 **[800, 450]** 居中 → `P` 拍照：水印含 `HE-3 CRYO STORAGE TANK · NOIR · AZ +30° · ELEV 60° · EV -0.5 · KAZ +120° · FOV 30°`，导出 `earthgame-gallery-he3-cryo-tank-noir-azp30.png` 1600×681、**698,080 B**（Pillow 平均亮度 22.52），`__galleryPhotoLast` 与文件一致 → 拍照态 `Z` → `28°`（水印 `FOV 28°`、相机 fov 28.000），`X` → 回 `30°`（水印 `FOV 30°`），`ESC` 只退拍照（closeup=true / photo=false / fov=30 保持）→ 深链归一 / 容错：`?fov=100` → 钳 `72°`（`≈17mm`，fov 72.000），`?fov=abc` → 回退 `50°`（`≈26mm`，fov 50.000）→ 离馆清理：`?view=gallery&fov=24`（fov 24.000）点「✦ NASA 资产」切走（view=nasa）后 `__r3camera.fov = 50.000`、`__galleryFov` 探针 `undefined`。
+- **截图（`screenshots/ao-fov/`，1600×900 JPEG q86；导出 PNG 同目录，平均亮度 Pillow）**：`00-wide-fov50.jpg`（默认 50° / ≈26mm，24.13）、`01-wide-fov24-tele.jpg`（长焦 24° / ≈56mm，37.33）、`02-wide-fov72-wide.jpg`（广角 72° / ≈17mm，23.32）、`03-closeup-noir-fov30.jpg`（特写 · 冷峻 · 方位环 +30° · 主光 +120° · 仰角 60° · EV −0.5 · FOV 30°，22.88）、`04-photo-fov30.jpg`（拍照 2.35:1 · 水印带 `FOV 30°`，19.07）、`export-he3-cryo-tank-fov30.png`（1600×681 导出成片，22.52）。
+- **回归 / 门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 302 通过**；`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0（见本轮门禁记录）→ `visual:baseline` 重写 16 张 → `visual:diff` **16/16 通过**；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10、AM 11/11、AN 10/10 全部 PASS。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-fov-ao.mjs                                      # 11 项无头验收 + 5 张截图 + 导出 PNG（约 3.5–4 分钟：SwiftShader 慢帧）
+node .tmp/gallery-key-az-an.mjs                                   # 阶段 AN 回归（10 项）
 node .tmp/gallery-exposure-am.mjs                                 # 阶段 AM 回归（11 项）
 node .tmp/gallery-key-elev-al.mjs                                 # 阶段 AL 回归（10 项）
 node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs    # 阶段 AH / AI 回归（16 / 13 项）

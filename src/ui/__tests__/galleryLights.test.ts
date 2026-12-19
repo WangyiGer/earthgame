@@ -5,6 +5,10 @@ import {
   GALLERY_EXPOSURE_MAX,
   GALLERY_EXPOSURE_MIN,
   GALLERY_EXPOSURE_STEP,
+  GALLERY_FOV_DEFAULT,
+  GALLERY_FOV_MAX,
+  GALLERY_FOV_MIN,
+  GALLERY_FOV_STEP,
   GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_AZ_STEP,
   GALLERY_KEY_ELEV_DEFAULT,
@@ -18,17 +22,22 @@ import {
   KEY_LIGHT_RADIUS,
   exposureFactor,
   formatExposure,
+  formatFocal35,
+  formatFov,
   formatKeyElev,
   formatLightAz,
+  fovToFocal35,
   galleryToneMappingExposure,
   isGalleryLightId,
   keyLightAzPosition,
   keyLightLocalPosition,
   nextGalleryLight,
   normalizeExposure,
+  normalizeFov,
   normalizeKeyElev,
   normalizeLightAz,
   stepExposure,
+  stepFov,
   stepKeyAz,
   stepKeyElev,
   stepLightAz,
@@ -385,5 +394,87 @@ describe('galleryLights 主光独立方位偏移（阶段 AN）', () => {
     const e = keyLightAzPosition(48, Number.NaN)
     expect(e[0]).toBeCloseTo(d[0], 5)
     expect(e[2]).toBeCloseTo(d[2], 5)
+  })
+})
+
+describe('galleryLights 镜头视场角 FOV（阶段 AO）', () => {
+  it('常量：默认 50°、范围 24°–72°、步长 2°；默认值在范围内且落在步进网格上', () => {
+    expect(GALLERY_FOV_DEFAULT).toBe(50)
+    expect(GALLERY_FOV_MIN).toBe(24)
+    expect(GALLERY_FOV_MAX).toBe(72)
+    expect(GALLERY_FOV_STEP).toBe(2)
+    expect(GALLERY_FOV_DEFAULT).toBeGreaterThanOrEqual(GALLERY_FOV_MIN)
+    expect(GALLERY_FOV_DEFAULT).toBeLessThanOrEqual(GALLERY_FOV_MAX)
+    expect((GALLERY_FOV_DEFAULT - GALLERY_FOV_MIN) % GALLERY_FOV_STEP).toBe(0)
+  })
+
+  it('normalizeFov：钳制到 [24, 72]、保留 1 位小数、非有限数回退 50°', () => {
+    expect(normalizeFov(10)).toBe(24)
+    expect(normalizeFov(-5)).toBe(24)
+    expect(normalizeFov(100)).toBe(72)
+    expect(normalizeFov(24)).toBe(24)
+    expect(normalizeFov(72)).toBe(72)
+    expect(normalizeFov(50.04)).toBe(50)
+    expect(normalizeFov(50.16)).toBe(50.2)
+    expect(normalizeFov(Number.NaN)).toBe(50)
+    expect(normalizeFov(Number.POSITIVE_INFINITY)).toBe(50)
+    expect(normalizeFov(Number.NEGATIVE_INFINITY)).toBe(50)
+  })
+
+  it('stepFov：±2° 步进，在 24° / 72° 处钳制；从 50° 连按 13 步 Z 到 24°、11 步 X 到 72°', () => {
+    expect(stepFov(50, 1)).toBe(52)
+    expect(stepFov(50, -1)).toBe(48)
+    expect(stepFov(52, -1)).toBe(50)
+    expect(stepFov(46, -1)).toBe(44)
+    // 边界钳制
+    expect(stepFov(24, -1)).toBe(24)
+    expect(stepFov(25, -1)).toBe(24)
+    expect(stepFov(72, 1)).toBe(72)
+    expect(stepFov(71, 1)).toBe(72)
+    // 全程步进
+    let down = 50
+    for (let i = 0; i < 13; i++) down = stepFov(down, -1)
+    expect(down).toBe(24)
+    let up = 50
+    for (let i = 0; i < 11; i++) up = stepFov(up, 1)
+    expect(up).toBe(72)
+    // 反向一步回到原值；非有限起点回退默认后再步进
+    expect(stepFov(stepFov(50, 1), -1)).toBe(50)
+    expect(stepFov(Number.NaN, 1)).toBe(52)
+  })
+
+  it('formatFov：整数不带小数，非整数保留 1 位；越界先钳制', () => {
+    expect(formatFov(50)).toBe('50°')
+    expect(formatFov(24)).toBe('24°')
+    expect(formatFov(72)).toBe('72°')
+    expect(formatFov(50.4)).toBe('50.4°')
+    expect(formatFov(10)).toBe('24°')
+    expect(formatFov(100)).toBe('72°')
+    expect(formatFov(Number.NaN)).toBe('50°')
+  })
+
+  it('fovToFocal35：f = 12 / tan(FOV / 2)（24 mm 片门高）解析值与单调递减', () => {
+    expect(fovToFocal35(50)).toBeCloseTo(25.7, 1)
+    expect(fovToFocal35(24)).toBeCloseTo(56.5, 1)
+    expect(fovToFocal35(30)).toBeCloseTo(44.8, 1)
+    expect(fovToFocal35(26)).toBeCloseTo(52.0, 1)
+    expect(fovToFocal35(60)).toBeCloseTo(20.8, 1)
+    expect(fovToFocal35(48)).toBeCloseTo(27.0, 1)
+    expect(fovToFocal35(72)).toBeCloseTo(16.5, 1)
+    // 越界先钳制：10° 等同 24°，100° 等同 72°
+    expect(fovToFocal35(10)).toBe(fovToFocal35(24))
+    expect(fovToFocal35(100)).toBe(fovToFocal35(72))
+    // 视场越大焦距越短（单调递减）
+    const list = [24, 30, 36, 40, 46, 50, 52, 60, 70, 72].map((d) => fovToFocal35(d))
+    for (let i = 1; i < list.length; i++) expect(list[i]).toBeLessThan(list[i - 1])
+  })
+
+  it('formatFocal35：四舍五入到整数毫米的辅助文案', () => {
+    expect(formatFocal35(50)).toBe('≈26mm')
+    expect(formatFocal35(24)).toBe('≈56mm')
+    expect(formatFocal35(30)).toBe('≈45mm')
+    expect(formatFocal35(60)).toBe('≈21mm')
+    expect(formatFocal35(72)).toBe('≈17mm')
+    expect(formatFocal35(Number.NaN)).toBe('≈26mm')
   })
 })

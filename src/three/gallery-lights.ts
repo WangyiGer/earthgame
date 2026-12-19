@@ -249,3 +249,47 @@ export function keyLightAzPosition(elevDeg: number, azOffsetDeg: number): [numbe
   const s = Math.sin(t)
   return [x * c + z * s, y, -x * s + z * c]
 }
+
+/**
+ * 阶段 AO：镜头视场角（相机参数第二项，单位：度，垂直 FOV）—— 透视相机 camera.fov
+ * 展示馆镜头默认 50°（与 SceneCanvas 的 camera fov = 50 对齐）；范围 24°–72°、步长 2°：
+ *   · 数值更大 = 广角：画面更宽、透视夸张（近大远小），适合拍全场景 / 展品阵列
+ *   · 数值更小 = 长焦：视角收窄、空间压缩感，适合拍展品局部 / 细节特写
+ * 全画幅等效焦距按 24 mm 片门高换算：f = 12 / tan(FOV / 2)（50° ≈ 26 mm，24° ≈ 56 mm，72° ≈ 17 mm）。
+ * 与阶段 AM 曝光补偿一样属于「相机参数」，实时作用于 WebGL 画布与拍照导出。
+ */
+export const GALLERY_FOV_DEFAULT = 50
+export const GALLERY_FOV_MIN = 24
+export const GALLERY_FOV_MAX = 72
+export const GALLERY_FOV_STEP = 2
+
+/** 视场角钳制到 [24, 72]，非有限数回退默认 50°（保留 1 位小数） */
+export function normalizeFov(deg: number): number {
+  if (!Number.isFinite(deg)) return GALLERY_FOV_DEFAULT
+  const c = Math.min(GALLERY_FOV_MAX, Math.max(GALLERY_FOV_MIN, deg))
+  return Math.round(c * 10) / 10
+}
+
+/** 单步缩放视场角（dir = ±1，步长 2°，在 24° / 72° 处钳制；dir > 0 = 广角，dir < 0 = 长焦） */
+export function stepFov(cur: number, dir: number): number {
+  return normalizeFov(normalizeFov(cur) + dir * GALLERY_FOV_STEP)
+}
+
+/** UI 显示：50° / 24° / 72.5° */
+export function formatFov(deg: number): string {
+  const n = normalizeFov(deg)
+  const body = Number.isInteger(n) ? String(n) : n.toFixed(1)
+  return `${body}°`
+}
+
+/** 全画幅 35 mm 等效焦距（按 24 mm 片门高）：f = 12 / tan(FOV / 2)，单位 mm（保留 1 位小数） */
+export function fovToFocal35(fovDeg: number): number {
+  const half = (normalizeFov(fovDeg) * Math.PI) / 360
+  return Math.round((12 / Math.tan(half)) * 10) / 10
+}
+
+/** UI 辅助文案：≈26mm / ≈56mm / ≈17mm（由未取整焦距四舍五入到整数毫米，避免 56.46→56.5→57 的二次进位） */
+export function formatFocal35(fovDeg: number): string {
+  const half = (normalizeFov(fovDeg) * Math.PI) / 360
+  return `≈${Math.round(12 / Math.tan(half))}mm`
+}
