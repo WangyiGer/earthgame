@@ -27,6 +27,10 @@ import {
   GALLERY_SHAPER_AZ_STEP,
   GALLERY_SHAPER_ABS_ELEV_MAX,
   GALLERY_SHAPER_ABS_ELEV_MIN,
+  GALLERY_SHAPER_DIST_DEFAULT,
+  GALLERY_SHAPER_DIST_MAX,
+  GALLERY_SHAPER_DIST_MIN,
+  GALLERY_SHAPER_DIST_STEP,
   GALLERY_SHAPER_ELEV_DEFAULT,
   GALLERY_SHAPER_ELEV_MAX,
   GALLERY_SHAPER_ELEV_MIN,
@@ -56,6 +60,7 @@ import {
   formatFov,
   formatKeyElev,
   formatLightAz,
+  formatShaperDist,
   formatShaperElev,
   formatShaperPower,
   formatShaperSummary,
@@ -76,6 +81,7 @@ import {
   normalizeFov,
   normalizeKeyElev,
   normalizeLightAz,
+  normalizeShaperDist,
   normalizeShaperElev,
   normalizeShaperPower,
   normalizeShaperTemp,
@@ -86,6 +92,7 @@ import {
   shaperEffectiveColor,
   shaperEffectiveIntensity,
   shaperLightPosition,
+  shaperRadius,
   stepDof,
   stepExposure,
   stepFov,
@@ -93,6 +100,7 @@ import {
   stepKeyElev,
   stepLightAz,
   stepShaperAz,
+  stepShaperDist,
   stepShaperElev,
   stepShaperPower,
   stepShaperTemp,
@@ -664,26 +672,29 @@ describe('galleryLights 造型灯单灯控制（阶段 AQ）', () => {
     expect(nextGalleryShaper('back')).toBe('rim')
   })
 
-  it('默认参数：每盏 0° 方位 / 0° 仰角 / 100% / 预设原色，defaultGalleryShapers 每次返回新对象且 isDefaultShaperTweak 为真', () => {
+  it('默认参数：每盏 0° 方位 / 0° 仰角 / 100% 距离 / 100% 强度 / 预设原色，defaultGalleryShapers 每次返回新对象且 isDefaultShaperTweak 为真', () => {
     const a = defaultGalleryShapers()
     const b = defaultGalleryShapers()
     expect(a).not.toBe(b)
     expect(a.rim).not.toBe(b.rim)
     for (const id of GALLERY_SHAPER_ORDER) {
-      expect(a[id]).toEqual({ az: 0, elev: 0, power: 100, temp: 0 })
+      expect(a[id]).toEqual({ az: 0, elev: 0, dist: 100, power: 100, temp: 0 })
       expect(defaultGalleryShaperTweak()).toEqual({
         az: GALLERY_SHAPER_AZ_DEFAULT,
         elev: GALLERY_SHAPER_ELEV_DEFAULT,
+        dist: GALLERY_SHAPER_DIST_DEFAULT,
         power: GALLERY_SHAPER_POWER_DEFAULT,
         temp: GALLERY_SHAPER_TEMP_DEFAULT,
       })
       expect(isDefaultShaperTweak(a[id])).toBe(true)
     }
-    expect(isDefaultShaperTweak({ az: 15, elev: 0, power: 100, temp: 0 })).toBe(false)
-    expect(isDefaultShaperTweak({ az: 0, elev: 15, power: 100, temp: 0 })).toBe(false)
-    expect(isDefaultShaperTweak({ az: 0, elev: -15, power: 100, temp: 0 })).toBe(false)
-    expect(isDefaultShaperTweak({ az: 0, elev: 0, power: 90, temp: 0 })).toBe(false)
-    expect(isDefaultShaperTweak({ az: 0, elev: 0, power: 100, temp: 6500 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 15, elev: 0, dist: 100, power: 100, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, elev: 15, dist: 100, power: 100, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, elev: -15, dist: 100, power: 100, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, elev: 0, dist: 110, power: 100, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, elev: 0, dist: 90, power: 100, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, elev: 0, dist: 100, power: 90, temp: 0 })).toBe(false)
+    expect(isDefaultShaperTweak({ az: 0, elev: 0, dist: 100, power: 100, temp: 6500 })).toBe(false)
   })
 
   it('stepShaperAz：±15° 步进、归一到 (-180, 180]（+13 步 = −165°，−2 步 = +165°）', () => {
@@ -847,18 +858,18 @@ describe('galleryLights 造型灯单灯控制（阶段 AQ）', () => {
     expect(backM90[2]).toBeCloseTo(7, 10)
   })
 
-  it('patchGalleryShaper：只替换选中那盏（其余两盏引用不变）、入参归一化、支持连续链式修改（含阶段 AR 仰角）', () => {
+  it('patchGalleryShaper：只替换选中那盏（其余两盏引用不变）、入参归一化、支持连续链式修改（含阶段 AR 仰角 / AS 距离）', () => {
     const base = defaultGalleryShapers()
     const p1 = patchGalleryShaper(base, 'warm', { az: 30, power: 120, temp: 6500 })
-    expect(p1.warm).toEqual({ az: 30, elev: 0, power: 120, temp: 6500 })
+    expect(p1.warm).toEqual({ az: 30, elev: 0, dist: 100, power: 120, temp: 6500 })
     expect(p1.rim).toBe(base.rim)
     expect(p1.back).toBe(base.back)
-    expect(base.warm).toEqual({ az: 0, elev: 0, power: 100, temp: 0 })
+    expect(base.warm).toEqual({ az: 0, elev: 0, dist: 100, power: 100, temp: 0 })
     const p2 = patchGalleryShaper(p1, 'warm', { az: 210, elev: 15 })
-    expect(p2.warm).toEqual({ az: -150, elev: 15, power: 120, temp: 6500 })
+    expect(p2.warm).toEqual({ az: -150, elev: 15, dist: 100, power: 120, temp: 6500 })
     expect(p2.warm).not.toBe(p1.warm)
     const p3 = patchGalleryShaper(base, 'back', { power: 999, temp: -5, elev: 999 })
-    expect(p3.back).toEqual({ az: 0, elev: 50, power: 200, temp: 0 })
+    expect(p3.back).toEqual({ az: 0, elev: 50, dist: 100, power: 200, temp: 0 })
     expect(p3.rim).toBe(base.rim)
     expect(p3.warm).toBe(base.warm)
     const p4 = patchGalleryShaper(base, 'rim', {})
@@ -869,18 +880,31 @@ describe('galleryLights 造型灯单灯控制（阶段 AQ）', () => {
     expect(patchGalleryShaper(p5, 'rim', { elev: Number.NaN }).rim.elev).toBe(0)
     expect(isDefaultShaperTweak(p5.rim)).toBe(false)
     expect(isDefaultShaperTweak(defaultGalleryShaperTweak())).toBe(true)
+    // 阶段 AS：dist 归一化（999 → 150、-999 → 50、非 10 倍数取整、NaN → 100）
+    const p6 = patchGalleryShaper(base, 'warm', { dist: 999 })
+    expect(p6.warm).toEqual({ az: 0, elev: 0, dist: 150, power: 100, temp: 0 })
+    expect(p6.rim).toBe(base.rim)
+    expect(patchGalleryShaper(base, 'warm', { dist: -999 }).warm.dist).toBe(50)
+    expect(patchGalleryShaper(base, 'warm', { dist: 124 }).warm.dist).toBe(120)
+    expect(patchGalleryShaper(base, 'warm', { dist: Number.NaN }).warm.dist).toBe(100)
+    expect(isDefaultShaperTweak(p6.warm)).toBe(false)
   })
 
-  it('formatShaperSummary：水印摘要（预设原色写预设 hex；启用色温写 <K>K；含 EN 名 / 方位 / 倍率；阶段 AR 仰角非 0 时末尾追加 E±°）', () => {
-    expect(formatShaperSummary('studio', 'rim', { az: 0, elev: 0, power: 100, temp: 0 })).toBe('RIM 0° 100% #35e0ff')
-    expect(formatShaperSummary('golden', 'warm', { az: -30, elev: 0, power: 120, temp: 6500 })).toBe('WARM -30° 120% 6500K')
-    expect(formatShaperSummary('noir', 'back', { az: 90, elev: 0, power: 50, temp: 0 })).toBe('BACK +90° 50% #1a5cff')
-    expect(formatShaperSummary('lunar', 'back', { az: 0, elev: 0, power: 200, temp: 99999 })).toBe('BACK 0° 200% 10000K')
-    expect(formatShaperSummary('studio', 'warm', { az: 195, elev: 0, power: -10, temp: -1 })).toBe('WARM -165° 0% #ffd9a0')
+  it('formatShaperSummary：水印摘要（预设原色写预设 hex；启用色温写 <K>K；含 EN 名 / 方位 / 倍率；阶段 AR 仰角非 0 末尾 E±°；阶段 AS 距离非 100% 末尾 D% ）', () => {
+    expect(formatShaperSummary('studio', 'rim', { az: 0, elev: 0, dist: 100, power: 100, temp: 0 })).toBe('RIM 0° 100% #35e0ff')
+    expect(formatShaperSummary('golden', 'warm', { az: -30, elev: 0, dist: 100, power: 120, temp: 6500 })).toBe('WARM -30° 120% 6500K')
+    expect(formatShaperSummary('noir', 'back', { az: 90, elev: 0, dist: 100, power: 50, temp: 0 })).toBe('BACK +90° 50% #1a5cff')
+    expect(formatShaperSummary('lunar', 'back', { az: 0, elev: 0, dist: 100, power: 200, temp: 99999 })).toBe('BACK 0° 200% 10000K')
+    expect(formatShaperSummary('studio', 'warm', { az: 195, elev: 0, dist: 100, power: -10, temp: -1 })).toBe('WARM -165° 0% #ffd9a0')
     // 阶段 AR：仰角偏移非 0 才追加 ` E+15°` / ` E-10°`；越界先钳制到 [−15, +50]
-    expect(formatShaperSummary('studio', 'rim', { az: 30, elev: 15, power: 120, temp: 0 })).toBe('RIM +30° 120% #35e0ff E+15°')
-    expect(formatShaperSummary('noir', 'warm', { az: -45, elev: -10, power: 100, temp: 6500 })).toBe('WARM -45° 100% 6500K E-10°')
-    expect(formatShaperSummary('studio', 'back', { az: 0, elev: 99, power: 100, temp: 0 })).toBe('BACK 0° 100% #2f8fff E+50°')
+    expect(formatShaperSummary('studio', 'rim', { az: 30, elev: 15, dist: 100, power: 120, temp: 0 })).toBe('RIM +30° 120% #35e0ff E+15°')
+    expect(formatShaperSummary('noir', 'warm', { az: -45, elev: -10, dist: 100, power: 100, temp: 6500 })).toBe('WARM -45° 100% 6500K E-10°')
+    expect(formatShaperSummary('studio', 'back', { az: 0, elev: 99, dist: 100, power: 100, temp: 0 })).toBe('BACK 0° 100% #2f8fff E+50°')
+    // 阶段 AS：距离倍率非 100% 才追加 ` D110%`（在 E±° 之后）；越界先钳制到 [50, 150]
+    expect(formatShaperSummary('studio', 'warm', { az: 0, elev: 0, dist: 120, power: 100, temp: 0 })).toBe('WARM 0° 100% #ffd9a0 D120%')
+    expect(formatShaperSummary('noir', 'warm', { az: -45, elev: 15, dist: 60, power: 120, temp: 6500 })).toBe('WARM -45° 120% 6500K E+15° D60%')
+    expect(formatShaperSummary('studio', 'back', { az: 0, elev: 0, dist: 999, power: 100, temp: 0 })).toBe('BACK 0° 100% #2f8fff D150%')
+    expect(formatShaperSummary('studio', 'rim', { az: 0, elev: 0, dist: 10, power: 100, temp: 0 })).toBe('RIM 0° 100% #35e0ff D50%')
   })
 })
 
@@ -1033,5 +1057,155 @@ describe('galleryLights 造型灯仰角偏移（阶段 AR）', () => {
     expect(backAz90ElM15[0]).toBeCloseTo(-6.286, 3)
     expect(backAz90ElM15[1]).toBeCloseTo(0.845, 3)
     expect(backAz90ElM15[2]).toBeCloseTo(-7.333, 3)
+  })
+})
+
+describe('galleryLights 造型灯灯位距离倍率（阶段 AS）', () => {
+  it('常量：默认 100%，范围 50–150（步长 10%）', () => {
+    expect(GALLERY_SHAPER_DIST_DEFAULT).toBe(100)
+    expect([GALLERY_SHAPER_DIST_MIN, GALLERY_SHAPER_DIST_MAX, GALLERY_SHAPER_DIST_STEP]).toEqual([50, 150, 10])
+  })
+
+  it('normalizeShaperDist：钳制 [50, 150] 按 10 取整；NaN / ±Infinity 回退 100', () => {
+    expect(normalizeShaperDist(100)).toBe(100)
+    expect(normalizeShaperDist(120)).toBe(120)
+    expect(normalizeShaperDist(124)).toBe(120)
+    expect(normalizeShaperDist(125)).toBe(130)
+    expect(normalizeShaperDist(96)).toBe(100)
+    expect(normalizeShaperDist(10)).toBe(50)
+    expect(normalizeShaperDist(-999)).toBe(50)
+    expect(normalizeShaperDist(999)).toBe(150)
+    expect(normalizeShaperDist(Number.NaN)).toBe(100)
+    expect(normalizeShaperDist(Number.POSITIVE_INFINITY)).toBe(100)
+    expect(normalizeShaperDist(Number.NEGATIVE_INFINITY)).toBe(100)
+  })
+
+  it('stepShaperDist：±10% 步进，在 50 / 150 处钳制；NaN 起点按 100 处理', () => {
+    expect(stepShaperDist(100, 1)).toBe(110)
+    expect(stepShaperDist(100, -1)).toBe(90)
+    expect(stepShaperDist(140, 1)).toBe(150)
+    expect(stepShaperDist(150, 1)).toBe(150)
+    expect(stepShaperDist(60, -1)).toBe(50)
+    expect(stepShaperDist(50, -1)).toBe(50)
+    expect(stepShaperDist(Number.NaN, 1)).toBe(110)
+    expect(stepShaperDist(Number.NaN, -1)).toBe(90)
+    expect(stepShaperDist(999, -1)).toBe(140)
+  })
+
+  it('formatShaperDist：带 % 显示 100% / 50% / 150%，越界先归一', () => {
+    expect(formatShaperDist(100)).toBe('100%')
+    expect(formatShaperDist(50)).toBe('50%')
+    expect(formatShaperDist(150)).toBe('150%')
+    expect(formatShaperDist(999)).toBe('150%')
+    expect(formatShaperDist(-1)).toBe('50%')
+    expect(formatShaperDist(Number.NaN)).toBe('100%')
+  })
+
+  it('shaperRadius：原灯位半径 × 倍率（rim 10.966 / warm 9.759 / back 9.695；50% 与 150%）', () => {
+    expect(shaperRadius('rim')).toBeCloseTo(10.966, 3)
+    expect(shaperRadius('warm')).toBeCloseTo(9.759, 3)
+    expect(shaperRadius('back')).toBeCloseTo(9.695, 3)
+    expect(shaperRadius('rim', 50)).toBeCloseTo(5.483, 3)
+    expect(shaperRadius('rim', 150)).toBeCloseTo(16.449, 3)
+    expect(shaperRadius('warm', 50)).toBeCloseTo(4.88, 3)
+    expect(shaperRadius('warm', 150)).toBeCloseTo(14.639, 3)
+    expect(shaperRadius('back', 50)).toBeCloseTo(4.848, 3)
+    expect(shaperRadius('back', 150)).toBeCloseTo(14.543, 3)
+    // 越界 / 非法值先归一
+    expect(shaperRadius('rim', 999)).toBeCloseTo(16.449, 3)
+    expect(shaperRadius('rim', Number.NaN)).toBeCloseTo(10.966, 3)
+  })
+
+  it('shaperLightPosition（阶段 AS 距离，elev = 0）：50% / 150% 是原灯位的严格等比缩放（rim / warm / back 解析值）', () => {
+    const rim50 = shaperLightPosition('rim', 0, 0, 50)
+    expect(rim50[0]).toBeCloseTo(-4, 6)
+    expect(rim50[1]).toBeCloseTo(2.25, 6)
+    expect(rim50[2]).toBeCloseTo(-3, 6)
+    const rim150 = shaperLightPosition('rim', 0, 0, 150)
+    expect(rim150[0]).toBeCloseTo(-12, 6)
+    expect(rim150[1]).toBeCloseTo(6.75, 6)
+    expect(rim150[2]).toBeCloseTo(-9, 6)
+    const warm50 = shaperLightPosition('warm', 0, 0, 50)
+    expect(warm50[0]).toBeCloseTo(-3, 6)
+    expect(warm50[1]).toBeCloseTo(1.6, 9)
+    expect(warm50[2]).toBeCloseTo(3.5, 6)
+    const warm150 = shaperLightPosition('warm', 0, 0, 150)
+    expect(warm150[0]).toBeCloseTo(-9, 6)
+    expect(warm150[1]).toBeCloseTo(4.8, 9)
+    expect(warm150[2]).toBeCloseTo(10.5, 6)
+    const back50 = shaperLightPosition('back', 0, 0, 50)
+    expect(back50[0]).toBeCloseTo(3.5, 6)
+    expect(back50[1]).toBeCloseTo(1.5, 9)
+    expect(back50[2]).toBeCloseTo(-3, 6)
+    const back150 = shaperLightPosition('back', 0, 0, 150)
+    expect(back150[0]).toBeCloseTo(10.5, 6)
+    expect(back150[1]).toBeCloseTo(4.5, 9)
+    expect(back150[2]).toBeCloseTo(-9, 6)
+    // 第 4 参默认 100：三参 / 两参 / 显式 100 全部相等（阶段 AQ / AR 调用逐位不变）
+    expect(shaperLightPosition('rim', 0, 15, 100)).toEqual(shaperLightPosition('rim', 0, 15))
+    expect(shaperLightPosition('back', 90, 0, 100)).toEqual(shaperLightPosition('back', 90))
+    expect(shaperLightPosition('warm', 30, -15, 100)).toEqual(shaperLightPosition('warm', 30, -15))
+    // 越界 / 非数归一：999 → 150、-999 → 50、NaN → 100（= 原灯位）
+    expect(shaperLightPosition('rim', 0, 0, 999)).toEqual(shaperLightPosition('rim', 0, 0, 150))
+    expect(shaperLightPosition('rim', 0, 0, -999)).toEqual(shaperLightPosition('rim', 0, 0, 50))
+    expect(shaperLightPosition('rim', 0, 0, Number.NaN)).toEqual(shaperLightPosition('rim', 0, 0))
+  })
+
+  it('shaperLightPosition（阶段 AS）：距离 × 仰角 × 方位三参合成解析值（θ 不随距离变化，方向不变、只改远近）', () => {
+    const rimD150E15 = shaperLightPosition('rim', 0, 15, 150)
+    expect(rimD150E15[0]).toBeCloseTo(-10.198, 3)
+    expect(rimD150E15[1]).toBeCloseTo(10.396, 3)
+    expect(rimD150E15[2]).toBeCloseTo(-7.648, 3)
+    const rimAz30E15D150 = shaperLightPosition('rim', 30, 15, 150)
+    expect(rimAz30E15D150[0]).toBeCloseTo(-12.655, 3)
+    expect(rimAz30E15D150[1]).toBeCloseTo(10.396, 3)
+    expect(rimAz30E15D150[2]).toBeCloseTo(-1.525, 3)
+    // warm 仰角 −15 被地板钳到 5°：50% → 半径 4.880 → [-3.163, 0.425, 3.691]
+    const warmD50Em15 = shaperLightPosition('warm', 0, -15, 50)
+    expect(warmD50Em15[0]).toBeCloseTo(-3.163, 3)
+    expect(warmD50Em15[1]).toBeCloseTo(0.425, 3)
+    expect(warmD50Em15[2]).toBeCloseTo(3.691, 3)
+    // back az 45° & elev +50° & dist 150% → [0.418, 13.484, -5.432]
+    const backAz45E50D150 = shaperLightPosition('back', 45, 50, 150)
+    expect(backAz45E50D150[0]).toBeCloseTo(0.418, 3)
+    expect(backAz45E50D150[1]).toBeCloseTo(13.484, 3)
+    expect(backAz45E50D150[2]).toBeCloseTo(-5.432, 3)
+    // warm az −15° & elev +15° & dist 60% → [-4.001, 3.283, 2.739]
+    const warmAzm15E15D60 = shaperLightPosition('warm', -15, 15, 60)
+    expect(warmAzm15E15D60[0]).toBeCloseTo(-4.001, 3)
+    expect(warmAzm15E15D60[1]).toBeCloseTo(3.283, 3)
+    expect(warmAzm15E15D60[2]).toBeCloseTo(2.739, 3)
+    // dist = 100 时与阶段 AR 解析值逐位一致（rim +15° → [-6.798, 6.931, -5.099]）
+    const rimE15D100 = shaperLightPosition('rim', 0, 15, 100)
+    expect(rimE15D100[0]).toBeCloseTo(-6.798, 3)
+    expect(rimE15D100[1]).toBeCloseTo(6.931, 3)
+    expect(rimE15D100[2]).toBeCloseTo(-5.099, 3)
+  })
+
+  it('shaperLightPosition（阶段 AS）：不变量——|p| = R₀ × dist/100，方向（单位向量）不随距离变化；elev = 0 时严格等比', () => {
+    for (const id of GALLERY_SHAPER_ORDER) {
+      const base = GALLERY_SHAPER_META[id].base
+      const r0 = Math.hypot(base[0], base[1], base[2])
+      for (const e of [0, 15, -15, 50]) {
+        const ref = shaperLightPosition(id, 0, e, 100)
+        const refLen = Math.hypot(ref[0], ref[1], ref[2])
+        for (const d of [50, 80, 110, 150]) {
+          const p = shaperLightPosition(id, 0, e, d)
+          const len = Math.hypot(p[0], p[1], p[2])
+          expect(len).toBeCloseTo(r0 * (d / 100), 2)
+          // 单位方向向量与 100% 时一致
+          expect(p[0] / len).toBeCloseTo(ref[0] / refLen, 6)
+          expect(p[1] / len).toBeCloseTo(ref[1] / refLen, 6)
+          expect(p[2] / len).toBeCloseTo(ref[2] / refLen, 6)
+          if (e === 0) {
+            // elev = 0：每个分量都严格等于 base × d / 100
+            const k = d / 100
+            expect(p[0]).toBeCloseTo(base[0] * k, 9)
+            expect(p[1]).toBeCloseTo(base[1] * k, 9)
+            expect(p[2]).toBeCloseTo(base[2] * k, 9)
+          }
+        }
+      }
+    }
   })
 })

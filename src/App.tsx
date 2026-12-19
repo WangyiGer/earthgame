@@ -42,6 +42,7 @@ import {
   normalizeFov,
   normalizeKeyElev,
   normalizeLightAz,
+  normalizeShaperDist,
   normalizeShaperElev,
   normalizeShaperPower,
   normalizeShaperTemp,
@@ -223,6 +224,7 @@ export default function App() {
     // 阶段 AQ：&shaper=warm 选中造型灯（rim / warm / back；未知值忽略，保持默认 rim）；
     // &shaperAz=30 &shaperPower=120 &shaperTemp=6500 设定「当前选中造型灯」的独立方位 / 强度倍率 / 色温；
     // 阶段 AR：&shaperElev=15 设定该灯的仰角偏移（−15…+50，0 = 原灯位仰角）
+    // 阶段 AS：&shaperDist=120 设定该灯的灯位距离倍率（50…150，100 = 原灯位半径）
     const nextShaper = params.get('shaper')
     const activeShaper: GalleryShaperId = isGalleryShaperId(nextShaper) ? nextShaper : 'rim'
     if (isGalleryShaperId(nextShaper)) setGalleryShaper(nextShaper)
@@ -237,6 +239,11 @@ export default function App() {
       if (nextShaperElev !== null && nextShaperElev.trim() !== '') {
         const n = Number(nextShaperElev)
         if (Number.isFinite(n)) patch.elev = normalizeShaperElev(n)
+      }
+      const nextShaperDist = params.get('shaperDist')
+      if (nextShaperDist !== null && nextShaperDist.trim() !== '') {
+        const n = Number(nextShaperDist)
+        if (Number.isFinite(n)) patch.dist = normalizeShaperDist(n)
       }
       const nextShaperPower = params.get('shaperPower')
       if (nextShaperPower !== null && nextShaperPower.trim() !== '') {

@@ -884,6 +884,8 @@ function GalleryLightRig({
   const shaperAzCur = useRef<Record<GalleryShaperId, number>>({ rim: 0, warm: 0, back: 0 })
   /** 阶段 AR：3 盏造型灯当前仰角偏移（度），逐帧阻尼到各自 tweak.elev */
   const shaperElevCur = useRef<Record<GalleryShaperId, number>>({ rim: 0, warm: 0, back: 0 })
+  /** 阶段 AS：3 盏造型灯当前灯位距离倍率（%），逐帧阻尼到各自 tweak.dist */
+  const shaperDistCur = useRef<Record<GalleryShaperId, number>>({ rim: 100, warm: 100, back: 100 })
   /** 阶段 AO：镜头当前视场角（度），逐帧阻尼到 fov */
   const fovCur = useRef(fov)
 
@@ -968,8 +970,11 @@ function GalleryLightRig({
       // 阶段 AR：仰角偏移独立阻尼到 tweak.elev（0° = 阶段 AH 原灯位仰角；等半径球面抬升 / 压低）
       const elevTargetDeg = shapers[id].elev
       shaperElevCur.current[id] = snap ? elevTargetDeg : THREE.MathUtils.damp(shaperElevCur.current[id], elevTargetDeg, 8, dtAz)
+      // 阶段 AS：灯位距离倍率独立阻尼到 tweak.dist（100% = 阶段 AH 原灯位半径；沿当前方向收近 / 推远）
+      const distTargetPct = shapers[id].dist
+      shaperDistCur.current[id] = snap ? distTargetPct : THREE.MathUtils.damp(shaperDistCur.current[id], distTargetPct, 8, dtAz)
       if (!light) continue
-      const [sx, sy, sz] = shaperLightPosition(id, shaperAzCur.current[id], shaperElevCur.current[id])
+      const [sx, sy, sz] = shaperLightPosition(id, shaperAzCur.current[id], shaperElevCur.current[id], shaperDistCur.current[id])
       light.position.set(sx, sy, sz)
     }
 

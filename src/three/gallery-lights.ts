@@ -356,7 +356,9 @@ export function dofFocusRange(v: number): number {
  *           0° 时与阶段 AH/AI/AN 的原灯位逐位一致（AI 回归的 worldMatch 不变）
  *   · power 强度倍率（%，0–200，步长 10，默认 100 = 预设原始强度；实际强度 = 预设强度 × power / 100）
  *   · temp  色温（K，0 = 预设原色；2500–10000 K，步长 500；> 0 时用色温换算色覆盖该灯预设色）
- * 三盏灯的默认参数（0° / 100% / 0）与阶段 AP 的布光逐项一致，不改变任何既有回归口径。
+ *   · elev  仰角偏移（度，阶段 AR：−15…+50，步长 5，默认 0 = 原灯位仰角；等半径球面抬升 / 压低，实际仰角钳 5–80°）
+ *   · dist  灯位距离倍率（%，阶段 AS：50–150，步长 10，默认 100 = 原灯位半径；沿当前方向收近 / 推远，R = R₀ × dist / 100）
+ * 三盏灯的默认参数（0° / 0° / 100% / 100% / 0）与阶段 AP 的布光逐项一致，不改变任何既有回归口径。
  */
 export type GalleryShaperId = 'rim' | 'warm' | 'back'
 
@@ -386,6 +388,8 @@ export interface GalleryShaperTweak {
   az: number
   /** 阶段 AR：仰角偏移（度，−15…+50，默认 0 = 阶段 AH 原灯位仰角；等半径球面抬升 / 压低，实际仰角钳制 5–80°） */
   elev: number
+  /** 阶段 AS：灯位距离倍率（%，50–150，步长 10，默认 100 = 阶段 AH 原灯位半径；灯沿当前方向收近 / 推远） */
+  dist: number
   /** 强度倍率（%，0–200，默认 100 = 预设原强度） */
   power: number
   /** 色温（K，0 = 预设原色；2500–10000，步长 500） */
@@ -421,12 +425,23 @@ export const GALLERY_SHAPER_ELEV_STEP = 5
 /** 叠加偏移后的实际仰角钳制范围（度）：5°（不穿展台）– 80°（接近顶光，与主光仰角上限一致） */
 export const GALLERY_SHAPER_ABS_ELEV_MIN = 5
 export const GALLERY_SHAPER_ABS_ELEV_MAX = 80
+/**
+ * 阶段 AS：造型灯灯位距离倍率（%）—— 沿当前灯位方向（方位 / 仰角之后）缩放灯到展台中心的距离，默认 100 = 原半径：
+ *   · 50% 收近（贴进展品：点光按平方反比更亮更硬、明暗反差更大；rim 平行光只改灯位不影响方向）
+ *   · 150% 推远（更均匀柔和的补光；warm / back 是 distance=16 的点光，150% 半径 ≈ 14.6 m < 16 m 不会衰减到 0）
+ *   · R = 原灯位半径 R₀ × dist / 100：rim 10.966 m → 5.483…16.449；warm 9.759 → 4.880…14.639；back 9.695 → 4.848…14.543
+ */
+export const GALLERY_SHAPER_DIST_DEFAULT = 100
+export const GALLERY_SHAPER_DIST_MIN = 50
+export const GALLERY_SHAPER_DIST_MAX = 150
+export const GALLERY_SHAPER_DIST_STEP = 10
 
-/** 单盏造型灯默认参数（0° / 0° / 100% / 预设原色） */
+/** 单盏造型灯默认参数（0° 方位 / 0° 仰角 / 100% 距离 / 100% 强度 / 预设原色） */
 export function defaultGalleryShaperTweak(): GalleryShaperTweak {
   return {
     az: GALLERY_SHAPER_AZ_DEFAULT,
     elev: GALLERY_SHAPER_ELEV_DEFAULT,
+    dist: GALLERY_SHAPER_DIST_DEFAULT,
     power: GALLERY_SHAPER_POWER_DEFAULT,
     temp: GALLERY_SHAPER_TEMP_DEFAULT,
   }
@@ -459,6 +474,23 @@ export function formatShaperElev(deg: number): string {
   const n = normalizeShaperElev(deg)
   const body = Number.isInteger(n) ? String(n) : n.toFixed(1)
   return `${n > 0 ? '+' : ''}${body}°`
+}
+
+/** 造型灯灯位距离倍率钳制到 [50, 150]%，按 10% 取整；非有限数回退 100%（= 原灯位半径） */
+export function normalizeShaperDist(pct: number): number {
+  if (!Number.isFinite(pct)) return GALLERY_SHAPER_DIST_DEFAULT
+  const c = Math.min(GALLERY_SHAPER_DIST_MAX, Math.max(GALLERY_SHAPER_DIST_MIN, pct))
+  return Math.round(c / GALLERY_SHAPER_DIST_STEP) * GALLERY_SHAPER_DIST_STEP
+}
+
+/** 单步调节造型灯灯位距离倍率（dir = ±1，步长 10%，在 50% / 150% 处钳制） */
+export function stepShaperDist(cur: number, dir: number): number {
+  return normalizeShaperDist(normalizeShaperDist(cur) + dir * GALLERY_SHAPER_DIST_STEP)
+}
+
+/** UI 数值显示：100% / 50% / 150% */
+export function formatShaperDist(pct: number): string {
+  return `${normalizeShaperDist(pct)}%`
 }
 
 /** 造型灯强度倍率钳制到 [0, 200]%，按 10% 取整；非有限数回退 100% */
@@ -563,37 +595,53 @@ export function shaperAbsoluteElevation(shaper: GalleryShaperId, elevOffsetDeg: 
   return Math.round(c * 10) / 10
 }
 
+/** 造型灯原灯位半径（m，到展台中心距离）：rim ≈ 10.966 / warm ≈ 9.759 / back ≈ 9.695；乘以距离倍率得当前半径（保留 3 位小数） */
+export function shaperRadius(shaper: GalleryShaperId, distPct = GALLERY_SHAPER_DIST_DEFAULT): number {
+  const [bx, by, bz] = GALLERY_SHAPER_META[shaper].base
+  const raw = (Math.hypot(bx, by, bz) * normalizeShaperDist(distPct)) / 100
+  return Math.round(raw * 1000) / 1000
+}
+
 /**
  * 造型灯在方位环 group 本地坐标中的位置：
  *   · 阶段 AQ：绕 Y 方位偏移（0° = 阶段 AH 原灯位逐位一致，直接返回 base）
  *   · 阶段 AR：仰角偏移 —— 沿「以展台中心为球心、原灯位到中心距离 R 为半径」的球面抬升 / 压低：
  *     y = R·sin(θ)，水平分量保持 (bx, bz) 方向、长度 √(bx²+bz²) × cos(θ)/cos(θ₀)，
  *     灯到展品距离恒定；θ = clamp(θ₀ + 偏移, 5°, 80°)（θ₀ = 原灯位仰角）
- *   · 先算仰角、再绕 Y 转 azOffsetDeg
+ *   · 阶段 AS：距离倍率 —— R = R₀ × dist / 100，沿同一方向收近 / 推远；dist = 100 时与阶段 AR 逐位一致，
+ *     elev = 0 且 dist = 100 时直接走阶段 AQ 的 rotateLightAzPosition(base, az)
+ *   · 先算仰角 / 半径，再绕 Y 转 azOffsetDeg
  */
 export function shaperLightPosition(
   shaper: GalleryShaperId,
   azOffsetDeg: number,
   elevOffsetDeg = GALLERY_SHAPER_ELEV_DEFAULT,
+  distPct = GALLERY_SHAPER_DIST_DEFAULT,
 ): [number, number, number] {
   const base = GALLERY_SHAPER_META[shaper].base
   const e = normalizeShaperElev(elevOffsetDeg)
-  if (e === 0) return rotateLightAzPosition(base, azOffsetDeg)
+  const d = normalizeShaperDist(distPct)
+  if (e === 0 && d === GALLERY_SHAPER_DIST_DEFAULT) return rotateLightAzPosition(base, azOffsetDeg)
   const [bx, by, bz] = base
   const hr0 = Math.hypot(bx, bz)
-  const radius = Math.hypot(hr0, by)
-  const th = (shaperAbsoluteElevation(shaper, e) * Math.PI) / 180
+  const r0 = Math.hypot(hr0, by)
+  const radius = (r0 * d) / 100
+  // elev = 0 时用未舍入的原灯位仰角，保证距离倍率就是严格的等比缩放 base × (d / 100)；
+  // elev ≠ 0 时沿用阶段 AR 的 1 位小数实际仰角（dist = 100 与阶段 AR 逐位一致）
+  const thDeg = e === 0 ? shaperBaseElevation(shaper) : shaperAbsoluteElevation(shaper, e)
+  const th = (thDeg * Math.PI) / 180
   const hr = radius * Math.cos(th)
   const y = radius * Math.sin(th)
   const scale = hr / hr0
   return rotateLightAzPosition([bx * scale, y, bz * scale], azOffsetDeg)
 }
 
-/** 造型灯参数是否全为默认（0° 方位 / 0° 仰角 / 100% / 预设原色） */
+/** 造型灯参数是否全为默认（0° 方位 / 0° 仰角 / 100% 距离 / 100% 强度 / 预设原色） */
 export function isDefaultShaperTweak(t: GalleryShaperTweak): boolean {
   return (
     normalizeLightAz(t.az) === 0 &&
     normalizeShaperElev(t.elev) === 0 &&
+    normalizeShaperDist(t.dist) === GALLERY_SHAPER_DIST_DEFAULT &&
     normalizeShaperPower(t.power) === GALLERY_SHAPER_POWER_DEFAULT &&
     normalizeShaperTemp(t.temp) === 0
   )
@@ -611,6 +659,7 @@ export function patchGalleryShaper(
     [shaper]: {
       az: patch.az !== undefined ? normalizeLightAz(patch.az) : cur.az,
       elev: patch.elev !== undefined ? normalizeShaperElev(patch.elev) : cur.elev,
+      dist: patch.dist !== undefined ? normalizeShaperDist(patch.dist) : cur.dist,
       power: patch.power !== undefined ? normalizeShaperPower(patch.power) : cur.power,
       temp: patch.temp !== undefined ? normalizeShaperTemp(patch.temp) : cur.temp,
     },
@@ -621,10 +670,13 @@ export function patchGalleryShaper(
  * 拍照水印用：单盏造型灯一行摘要 `RIM 0° 100% #35e0ff` / `WARM -30° 120% 6500K`
  * （色温 = 预设原色时写预设色 hex；启用绝对色温时写 `<K>K`）—— 小写 hex 与预设字典一致；
  * 阶段 AR：仰角偏移非 0 时在末尾追加 ` E+15°` / ` E-10°`（仰角 = 0 不追加，保持 AQ 水印原样）
+ * 阶段 AS：距离倍率非 100% 时继续在末尾追加 ` D110%`（距离 = 100% 不追加，保持 AQ / AR 水印原样）
  */
 export function formatShaperSummary(preset: GalleryLightId, shaper: GalleryShaperId, tweak: GalleryShaperTweak): string {
   const colorTag = normalizeShaperTemp(tweak.temp) > 0 ? `${normalizeShaperTemp(tweak.temp)}K` : GALLERY_LIGHTS[preset][shaper].color
   const elev = normalizeShaperElev(tweak.elev)
   const elevTag = elev === 0 ? '' : ` E${formatShaperElev(elev)}`
-  return `${GALLERY_SHAPER_META[shaper].en} ${formatLightAz(tweak.az)} ${normalizeShaperPower(tweak.power)}% ${colorTag}${elevTag}`
+  const dist = normalizeShaperDist(tweak.dist)
+  const distTag = dist === GALLERY_SHAPER_DIST_DEFAULT ? '' : ` D${formatShaperDist(dist)}`
+  return `${GALLERY_SHAPER_META[shaper].en} ${formatLightAz(tweak.az)} ${normalizeShaperPower(tweak.power)}% ${colorTag}${elevTag}${distTag}`
 }
