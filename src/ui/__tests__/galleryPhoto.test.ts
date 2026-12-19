@@ -13,6 +13,17 @@ import {
   photoWatermarkLayout,
   type GalleryPhotoAspect,
 } from '../galleryPhoto'
+import {
+  GALLERY_PHOTO_SCALE_DEFAULT,
+  GALLERY_PHOTO_SCALE_LABELS,
+  GALLERY_PHOTO_SCALE_ORDER,
+  formatPhotoScaleTag,
+  isGalleryPhotoScale,
+  nextGalleryPhotoScale,
+  normalizePhotoScale,
+  photoOutputSize,
+  type GalleryPhotoScale,
+} from '../galleryPhoto'
 
 describe('gallery 拍照模式纯函数（阶段 AJ）', () => {
   it('2.35:1 宽银幕比例常量', () => {
@@ -154,5 +165,85 @@ describe('gallery 拍照模式 2.0：多画幅 / 遮幅 / 水印排版（阶段 
     expect(l.padX).toBeGreaterThanOrEqual(0)
     expect(l.line1Y).toBeLessThan(l.line2Y)
     expect(photoWatermarkLayout(0, -5).line2Y).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('gallery 拍照模式：超采样导出（阶段 AX）', () => {
+  it('倍率表：1× / 2×，顺序 / 标签 / 默认倍率', () => {
+    expect(GALLERY_PHOTO_SCALE_ORDER).toEqual([1, 2])
+    expect(GALLERY_PHOTO_SCALE_LABELS).toEqual({ 1: '1×', 2: '2×' })
+    expect(GALLERY_PHOTO_SCALE_DEFAULT).toBe(1)
+  })
+
+  it('isGalleryPhotoScale 仅接受 1 / 2', () => {
+    expect(isGalleryPhotoScale(1)).toBe(true)
+    expect(isGalleryPhotoScale(2)).toBe(true)
+    expect(isGalleryPhotoScale(0)).toBe(false)
+    expect(isGalleryPhotoScale(4)).toBe(false)
+    expect(isGalleryPhotoScale('2')).toBe(false)
+    expect(isGalleryPhotoScale(null)).toBe(false)
+    expect(isGalleryPhotoScale(undefined)).toBe(false)
+  })
+
+  it('normalizePhotoScale：非数字 / 空串 / 非有限数回退 1，越界四舍五入后钳到 [1, 2]', () => {
+    expect(normalizePhotoScale(1)).toBe(1)
+    expect(normalizePhotoScale(2)).toBe(2)
+    expect(normalizePhotoScale('2')).toBe(2)
+    expect(normalizePhotoScale(' 2 ')).toBe(2)
+    expect(normalizePhotoScale('1')).toBe(1)
+    expect(normalizePhotoScale(1.4)).toBe(1)
+    expect(normalizePhotoScale(1.5)).toBe(2)
+    expect(normalizePhotoScale(0)).toBe(1)
+    expect(normalizePhotoScale(-3)).toBe(1)
+    expect(normalizePhotoScale(999)).toBe(2)
+    expect(normalizePhotoScale('abc')).toBe(1)
+    expect(normalizePhotoScale('')).toBe(1)
+    expect(normalizePhotoScale(NaN)).toBe(1)
+    expect(normalizePhotoScale(Infinity)).toBe(1)
+    expect(normalizePhotoScale(null)).toBe(1)
+    expect(normalizePhotoScale(undefined)).toBe(1)
+  })
+
+  it('nextGalleryPhotoScale：1 → 2 → 1 来回切换（非法输入按 1 处理后 → 2）', () => {
+    expect(nextGalleryPhotoScale(1)).toBe(2)
+    expect(nextGalleryPhotoScale(2)).toBe(1)
+    expect(nextGalleryPhotoScale(1)).toBe(2)
+    expect(nextGalleryPhotoScale(7 as unknown as GalleryPhotoScale)).toBe(1)
+  })
+
+  it('photoOutputSize：1× 与 photoCropRect 完全一致；2× 宽高各 ×2（1600×900 → 3200×1362 / 3200×1800 / 1800×1800）', () => {
+    expect(photoOutputSize(1600, 900)).toEqual({ w: 1600, h: 681 })
+    expect(photoOutputSize(1600, 900, 2.35, 1)).toEqual({ w: 1600, h: 681 })
+    expect(photoOutputSize(1600, 900, 2.35, 2)).toEqual({ w: 3200, h: 1362 })
+    expect(photoOutputSize(1600, 900, GALLERY_PHOTO_ASPECTS.wide, 2)).toEqual({ w: 3200, h: 1800 })
+    expect(photoOutputSize(1600, 900, 1, 2)).toEqual({ w: 1800, h: 1800 })
+    // 1× 与既有裁剪函数同源
+    const c = photoCropRect(1600, 900, 2.35)
+    expect(photoOutputSize(1600, 900, 2.35, 1)).toEqual({ w: c.w, h: c.h })
+  })
+
+  it('photoOutputSize：800×450 画布 2× = 1600×681（与 1600×900 画布 1× 同尺寸）；非法倍率按 1 兜底', () => {
+    expect(photoOutputSize(800, 450, 2.35, 2)).toEqual({ w: 1600, h: 681 })
+    expect(photoOutputSize(1600, 900, 2.35, 5 as unknown as GalleryPhotoScale)).toEqual({ w: 3200, h: 1362 })
+    expect(photoOutputSize(1600, 900, 2.35, 0 as unknown as GalleryPhotoScale)).toEqual({ w: 1600, h: 681 })
+  })
+
+  it('photoFileName 倍率后缀：2× 在画幅后缀之后追加 -2x；1× 与旧文件名一致', () => {
+    expect(photoFileName('he3-cryo-tank', 'noir', 30)).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30.png')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'cinema', 1)).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30.png')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'cinema', 2)).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30-2x.png')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'wide', 2)).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30-wide-2x.png')
+    expect(photoFileName('docking-collar', 'studio', 0, 'square', 2)).toBe('earthgame-gallery-docking-collar-studio-az0-square-2x.png')
+    expect(photoFileName('engine-nozzle', 'golden', -120, 'wide', 2)).toBe('earthgame-gallery-engine-nozzle-golden-azm120-wide-2x.png')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'cinema', 9 as unknown as GalleryPhotoScale)).toBe(
+      'earthgame-gallery-he3-cryo-tank-noir-azp30-2x.png',
+    )
+  })
+
+  it('formatPhotoScaleTag：1× 空串，2× ` · SS 2×`（非法倍率按 1 处理为空串）', () => {
+    expect(formatPhotoScaleTag(1)).toBe('')
+    expect(formatPhotoScaleTag(2)).toBe(' · SS 2×')
+    expect(formatPhotoScaleTag(0 as unknown as GalleryPhotoScale)).toBe('')
+    expect(formatPhotoScaleTag(5 as unknown as GalleryPhotoScale)).toBe(' · SS 2×')
   })
 })

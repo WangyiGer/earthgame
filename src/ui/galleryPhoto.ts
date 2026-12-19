@@ -37,17 +37,22 @@ export function photoCropRect(width: number, height: number, aspect: number = GA
   return { x: Math.round((W - cw) / 2), y: Math.round((H - ch) / 2), w: cw, h: ch }
 }
 
-/** 导出文件名：earthgame-gallery-<assetId>-<light>-az<角度>[-wide|-square].png（正角 p / 负角 m / 0 原样；2.35:1 无后缀） */
+/**
+ * 导出文件名：earthgame-gallery-<assetId>-<light>-az<角度>[-wide|-square][-2x].png
+ * （正角 p / 负角 m / 0 原样；2.35:1 无画幅后缀；阶段 AX：2× 超采样追加 -2x）
+ */
 export function photoFileName(
   assetId: string,
   lightId: string,
   lightAz: number,
   aspect: GalleryPhotoAspect = 'cinema',
+  scale: GalleryPhotoScale = 1,
 ): string {
   const az = Math.round(lightAz)
   const tag = az === 0 ? '0' : az > 0 ? `p${az}` : `m${Math.abs(az)}`
   const suffix = aspect === 'wide' ? '-wide' : aspect === 'square' ? '-square' : ''
-  return `earthgame-gallery-${assetId}-${lightId}-az${tag}${suffix}.png`
+  const ss = normalizePhotoScale(scale) === 2 ? '-2x' : ''
+  return `earthgame-gallery-${assetId}-${lightId}-az${tag}${suffix}${ss}.png`
 }
 
 /* ===================== 阶段 AK：多画幅 / 遮幅 / 水印排版 ===================== */
@@ -122,4 +127,59 @@ export function photoWatermarkLayout(w: number, h: number): PhotoWatermarkLayout
   const line2Y = H - bottomPad
   const line1Y = line2Y - Math.round(line1Size * 1.45)
   return { padX, line1Y, line2Y, line1Size, line2Size }
+}
+
+/* ===================== 阶段 AX：超采样导出（像素倍率 1× / 2×） ===================== */
+
+/**
+ * 导出像素倍率：
+ *   · 1（默认）—— 画布像素直接按画幅裁剪（与阶段 AJ–AW 完全一致）
+ *   · 2（2× 超采样）—— 导出前临时把 WebGL 渲染器像素比 ×2，让 EffectComposer 按 2 倍缓冲
+ *     重新渲染一帧（宽高各 ×2 = 4 倍像素采样），抓帧后立刻恢复像素比；成片宽高各 ×2
+ */
+export type GalleryPhotoScale = 1 | 2
+
+export const GALLERY_PHOTO_SCALE_ORDER: GalleryPhotoScale[] = [1, 2]
+export const GALLERY_PHOTO_SCALE_LABELS: Record<GalleryPhotoScale, string> = { 1: '1×', 2: '2×' }
+export const GALLERY_PHOTO_SCALE_DEFAULT: GalleryPhotoScale = 1
+
+export function isGalleryPhotoScale(v: unknown): v is GalleryPhotoScale {
+  return v === 1 || v === 2
+}
+
+/** 任意输入 → 合法像素倍率：非数字 / 空串 / 非有限数回退 1；否则四舍五入后钳到 [1, 2]（1.4 → 1，1.5 → 2，999 → 2） */
+export function normalizePhotoScale(v: unknown): GalleryPhotoScale {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
+  if (!Number.isFinite(n)) return GALLERY_PHOTO_SCALE_DEFAULT
+  return Math.min(2, Math.max(1, Math.round(n))) === 2 ? 2 : 1
+}
+
+/** 切换像素倍率：1 ↔ 2（拍照底栏「⬆ 超采样」按钮 / 快捷键 4） */
+export function nextGalleryPhotoScale(scale: GalleryPhotoScale): GalleryPhotoScale {
+  return normalizePhotoScale(scale) === 2 ? 1 : 2
+}
+
+export interface PhotoOutputSize {
+  w: number
+  h: number
+}
+
+/**
+ * 导出成片尺寸：画布像素先乘倍率，再按画幅比居中裁剪（像素取整）。
+ * scale = 1 时与 photoCropRect 的结果完全一致；1600×900 画布 2.35:1 1× → 1600×681、2× → 3200×1362。
+ */
+export function photoOutputSize(
+  canvasW: number,
+  canvasH: number,
+  aspect: number = GALLERY_PHOTO_ASPECT,
+  scale: GalleryPhotoScale = 1,
+): PhotoOutputSize {
+  const s = normalizePhotoScale(scale)
+  const r = photoCropRect(Math.max(1, Math.round(canvasW)) * s, Math.max(1, Math.round(canvasH)) * s, aspect)
+  return { w: r.w, h: r.h }
+}
+
+/** 水印第二行追加标记：2× 超采样追加 ` · SS 2×`（super-sampling）；1×（默认）为空串（与阶段 AW formatShadowSummary 同口径） */
+export function formatPhotoScaleTag(scale: GalleryPhotoScale): string {
+  return normalizePhotoScale(scale) === 2 ? ' · SS 2×' : ''
 }

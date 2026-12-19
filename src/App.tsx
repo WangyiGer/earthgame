@@ -23,8 +23,11 @@ import NasaShowroomUI from './ui/NasaShowroomUI'
 import GalleryUI from './ui/GalleryUI'
 import {
   GALLERY_PHOTO_ASPECT_DEFAULT,
+  GALLERY_PHOTO_SCALE_DEFAULT,
   isGalleryPhotoAspect,
+  normalizePhotoScale,
   type GalleryPhotoAspect,
+  type GalleryPhotoScale,
 } from './ui/galleryPhoto'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import {
@@ -156,6 +159,8 @@ export default function App() {
   const [galleryPhoto, setGalleryPhoto] = useState(false)
   /** 阶段 AK：拍照画幅（2.35:1 / 16:9 / 1:1；?photoAspect=square 深链） */
   const [galleryPhotoAspect, setGalleryPhotoAspect] = useState<GalleryPhotoAspect>(GALLERY_PHOTO_ASPECT_DEFAULT)
+  /** 阶段 AX：拍照导出像素倍率（1× 画布像素 / 2× 超采样；?photoScale=2 深链） */
+  const [galleryPhotoScale, setGalleryPhotoScale] = useState<GalleryPhotoScale>(GALLERY_PHOTO_SCALE_DEFAULT)
   /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位；?keyElev=70 深链） */
   const [galleryKeyElev, setGalleryKeyElev] = useState(GALLERY_KEY_ELEV_DEFAULT)
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78；?ev=0.5 深链） */
@@ -215,6 +220,12 @@ export default function App() {
     // 阶段 AK：&photoAspect=wide|square 指定拍照画幅（未知值忽略，回退 2.35:1）
     const nextPhotoAspect = params.get('photoAspect')
     if (isGalleryPhotoAspect(nextPhotoAspect)) setGalleryPhotoAspect(nextPhotoAspect)
+    // 阶段 AX：&photoScale=2 指定拍照导出像素倍率（2× 超采样；四舍五入后钳到 1–2，非数字忽略回退 1×）
+    const nextPhotoScale = params.get('photoScale')
+    if (nextPhotoScale !== null && nextPhotoScale.trim() !== '') {
+      const photoScaleNum = Number(nextPhotoScale)
+      if (Number.isFinite(photoScaleNum)) setGalleryPhotoScale(normalizePhotoScale(photoScaleNum))
+    }
     // 阶段 AL：&keyElev=70 设定主光仰角（度，钳制到 15–80；非有限数忽略）
     const nextKeyElev = params.get('keyElev')
     if (nextKeyElev !== null && nextKeyElev.trim() !== '') {
@@ -331,6 +342,7 @@ export default function App() {
       setGalleryLightSweep(false)
       setGalleryPhoto(false)
       setGalleryPhotoAspect(GALLERY_PHOTO_ASPECT_DEFAULT)
+      setGalleryPhotoScale(GALLERY_PHOTO_SCALE_DEFAULT)
     }
     prevViewRef.current = view
   }, [view])
@@ -468,6 +480,8 @@ export default function App() {
             onPhoto={setGalleryPhoto}
             photoAspect={galleryPhotoAspect}
             onPhotoAspect={setGalleryPhotoAspect}
+            photoScale={galleryPhotoScale}
+            onPhotoScale={setGalleryPhotoScale}
             keyElev={galleryKeyElev}
             onKeyElev={setGalleryKeyElev}
             keyAz={galleryKeyAz}
