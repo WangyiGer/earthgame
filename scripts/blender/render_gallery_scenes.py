@@ -32,7 +32,8 @@ SCENES = ['docking-collar', 'engine-nozzle', 'he3-cryo-tank', 'habitat-module', 
 # 动效模式（--anim）：静帧时 anim=False；动画时 finish() 走 FFmpeg H.264 输出 MP4
 # dof=景深光圈（0 关闭）；earth_spin / cloud_drift / cloud_lat=4 秒内 UV 经/纬向漂移量（地球自转 + 云层独立流动）
 MOTION = {'anim': False, 'frames': 120, 'fps': 24,
-          'dof': 4.0, 'earth_spin': 0.07, 'cloud_drift': 0.125, 'cloud_lat': 0.010}
+          'dof': 4.0, 'earth_spin': 0.07, 'cloud_drift': 0.125, 'cloud_lat': 0.010,
+          'preview': False}
 
 # make_earth() 登记的 (白天贴图 Mapping, 云层 Mapping)，供 anim_earth() 打关键帧
 EARTH_ANIM = []
@@ -467,6 +468,39 @@ def anim_camera(cam, keys):
         cam.keyframe_insert('rotation_euler', frame=f)
 
 
+def anim_shots(scene, shots):
+    """多机位剪辑（阶段 AC，动效模式）：shots = [(name, lens, f0, [(frame, loc, target), ...]), ...]
+
+    第 1 个镜头复用场景主相机（与静帧机位一致），其余镜头新建命名相机；
+    在每个镜头的 f0 帧创建时间线标记绑定对应相机 → 单次动画渲染内完成硬切。
+    每个相机记录 focus_target（景深焦点，取首帧注视点）与 shot_range / shot_name（供 --shots-preview 使用）。
+    """
+    base = scene.camera
+    cams = []
+    for i, (name, lens, f0, keys) in enumerate(shots):
+        f_last = keys[-1][0]
+        if i == 0 and base is not None:
+            cam = base
+            cam.data.lens = lens
+            cam.location = Vector(keys[0][1])
+            cam.rotation_euler = look_at_rot(keys[0][1], keys[0][2])
+        else:
+            cam = add_camera(scene, keys[0][1], keys[0][2], lens)
+        cam.name = 'Cam_' + name
+        cam.data.name = 'Cam_' + name
+        cam['focus_target'] = [float(v) for v in keys[0][2]]
+        cam['shot_name'] = name
+        cam['shot_range'] = [int(f0), int(f_last)]
+        anim_camera(cam, keys)
+        if f0 <= 1:
+            scene.camera = cam
+        mk = scene.timeline_markers.new(name, frame=int(f0))
+        mk.camera = cam
+        cams.append(cam)
+    log('shots:', ', '.join('%s[%d-%d]' % (c['shot_name'], c['shot_range'][0], c['shot_range'][1]) for c in cams))
+    return cams
+
+
 def anim_flicker_mat(mat, base=1.0, amp=0.14, seed=0.0, frames=None, step=2, speed=1.0):
     frames = frames or MOTION['frames']
     node = mat.node_tree.nodes.get('FlickerMul') if mat and mat.node_tree else None
@@ -562,14 +596,37 @@ def enable_dof(cam, fstop=4.0):
 def finish(scene, out_path):
     """静帧 → PNG；动效模式 → FFmpeg H.264 MP4（帧范围 / fps 由 MOTION 决定）。"""
     if MOTION['anim']:
-        cam = scene.camera
-        if cam is not None and MOTION.get('dof'):
-            enable_dof(cam, fstop=MOTION['dof'])
+        # 多机位：给每个镜头相机各自挂一份景深焦点空物体（FocusTarget 跟随各自的 focus_target）
+        cams = [o for o in scene.objects if o.type == 'CAMERA' and o.get('focus_target')]
+        if MOTION.get('dof'):
+            for cam in cams:
+                enable_dof(cam, fstop=MOTION['dof'])
         anim_earth(spin=MOTION.get('earth_spin', 0.07), drift=MOTION.get('cloud_drift', 0.125),
                    lat=MOTION.get('cloud_lat', 0.010))
         scene.render.fps = MOTION['fps']
         scene.frame_start = 1
         scene.frame_end = MOTION['frames']
+        if MOTION.get('preview'):
+            # --shots-preview：不渲染整段动画，只在每个镜头中点渲染一张 50% 分辨率 / 16 SPP 的 PNG 供构图核对
+            scene.render.image_settings.media_type = 'IMAGE'
+            scene.render.image_settings.file_format = 'PNG'
+            scene.render.image_settings.color_mode = 'RGB'
+            scene.render.resolution_percentage = 50
+            base_samples = scene.cycles.samples
+            scene.cycles.samples = 16
+            stem, _ = os.path.splitext(out_path)
+            for cam in sorted(cams, key=lambda c: c.get('shot_range', [0])[0]):
+                f0, f1 = cam.get('shot_range', [1, MOTION['frames']])
+                mid = (f0 + f1) // 2
+                scene.camera = cam
+                scene.frame_set(mid)
+                scene.render.filepath = '%s_shot%d_%s.png' % (stem, mid, cam.get('shot_name', cam.name))
+                bpy.ops.render.render(write_still=True)
+                log('preview', scene.render.filepath)
+            scene.render.resolution_percentage = 100
+            scene.cycles.samples = base_samples
+            scene.render.use_file_extension = True
+            return
         try:
             # Blender 5.x：先切媒体类型为视频，FFMPEG 才会进入 file_format 枚举
             scene.render.image_settings.media_type = 'VIDEO'
@@ -863,13 +920,25 @@ def build_orbital_dock(out_path, samples):
     add_area(scene, 'Rim', (3.8, 5.6, 4.6), (0.5, 0, 1.2), 3.0, 950, (0.58, 0.8, 1.0))
 
     if MOTION['anim']:
-        # 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮
-        N = MOTION['frames']
-        anim_camera(scene.camera, [
-            (1, cam_loc, cam_target),
-            (N // 2, (-4.6, -13.25, 3.72), (0.9, 0.0, 2.58)),
-            (N, (-3.95, -13.05, 3.95), (0.92, 0.0, 2.62)),
+        # 多机位（阶段 AC）：A 远景绕飞建立 → B 中景对接环与舱前段 → C 特写对接环 / 端口灯
+        anim_shots(scene, [
+            ('wide', 42.0, 1, [
+                (1, cam_loc, cam_target),
+                (18, (-4.9, -13.22, 3.6), (0.9, 0.0, 2.56)),
+                (36, (-4.6, -13.25, 3.72), (0.9, 0.0, 2.58)),
+            ]),
+            ('medium', 50.0, 37, [
+                (37, (-5.0, -8.6, 2.5), (0.5, 0.0, 1.55)),
+                (54, (-4.6, -8.5, 2.6), (0.55, 0.0, 1.56)),
+                (72, (-4.2, -8.4, 2.7), (0.6, 0.0, 1.58)),
+            ]),
+            ('close', 65.0, 73, [
+                (73, (-2.2, -4.6, 1.75), (-0.55, 0.0, 1.3)),
+                (84, (-1.7, -4.4, 1.82), (-0.5, 0.0, 1.31)),
+                (96, (-1.2, -4.2, 1.9), (-0.45, 0.0, 1.32)),
+            ]),
         ])
+        # 对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮
         anim_emit('M_CyanEmit', 9.0, lo=0.82, hi=1.32, cycles=2.0)
         anim_emit('M_RedEmit', 22.0, lo=0.15, hi=1.25, cycles=4.0, blink=True)
         anim_emit('M_GreenEmit', 16.0, lo=0.18, hi=1.25, cycles=3.0, phase=0.5, blink=True)
@@ -1047,13 +1116,25 @@ def build_engine_hotfire(out_path, samples):
     make_earth(scene, ep, 5.4, rot_z=1.2, tilt=0.3)
 
     if MOTION['anim']:
-        # 缓慢推近 + 微升机位；尾焰 / 点光高频抖动
-        N = MOTION['frames']
-        anim_camera(scene.camera, [
-            (1, cam_loc, cam_target),
-            (N // 2, (-10.45, -14.95, 2.22), (-0.05, 0.35, 3.42)),
-            (N, (-9.6, -15.35, 2.45), (-0.1, 0.3, 3.18)),
+        # 多机位（阶段 AC）：A 远景点火全景 → B 低机位中景喷口 + 尾焰 → C 特写钟口 / 喉部亮盘与蓝白尾焰
+        anim_shots(scene, [
+            ('wide', 40.0, 1, [
+                (1, cam_loc, cam_target),
+                (18, (-11.05, -14.72, 2.1), (0.0, 0.38, 3.56)),
+                (36, (-10.45, -14.95, 2.22), (-0.05, 0.35, 3.42)),
+            ]),
+            ('medium', 48.0, 37, [
+                (37, (0.3, -9.4, 1.3), (0.0, 0.0, 2.85)),
+                (54, (0.45, -8.8, 1.42), (0.0, 0.0, 2.88)),
+                (72, (0.6, -8.2, 1.55), (0.0, 0.0, 2.92)),
+            ]),
+            ('close', 58.0, 73, [
+                (73, (1.5, -4.4, 1.85), (0.0, 0.0, 2.42)),
+                (84, (1.2, -4.2, 1.78), (0.0, 0.0, 2.4)),
+                (96, (0.9, -4.0, 1.72), (0.0, 0.0, 2.38)),
+            ]),
         ])
+        # 尾焰 / 点光高频抖动
         anim_pulse_mat(vol_outer, lo=0.92, hi=1.1, cycles=3.0, phase=0.1)
         anim_flicker_mat(vol_core, base=1.0, amp=0.16, seed=0.7, speed=1.15)
         anim_light('PlumeLight', 3400, amp=0.16, seed=0.7)
@@ -1144,13 +1225,25 @@ def build_he3_base(out_path, samples):
     make_earth(scene, ep, 6.8, rot_z=2.9, tilt=0.2)
 
     if MOTION['anim']:
-        # 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁
-        N = MOTION['frames']
-        anim_camera(scene.camera, [
-            (1, cam_loc, cam_target),
-            (N // 2, (-6.12, -10.5, 2.07), (-0.5, 0.7, 1.97)),
-            (N, (-5.56, -10.16, 2.16), (-0.5, 0.68, 2.0)),
+        # 多机位（阶段 AC）：A 远景主罐 + 处理厂 + 太阳阵建立 → B 右前中景主罐 / 太阳能阵 / 地球 → C 特写罐顶阀门与铜环
+        anim_shots(scene, [
+            ('wide', 42.0, 1, [
+                (1, cam_loc, cam_target),
+                (18, (-6.36, -10.65, 2.03), (-0.5, 0.7, 1.96)),
+                (36, (-6.12, -10.5, 2.07), (-0.5, 0.7, 1.97)),
+            ]),
+            ('medium', 44.0, 37, [
+                (37, (-1.2, -9.4, 1.75), (0.2, 0.4, 2.05)),
+                (54, (-1.8, -9.05, 1.82), (0.18, 0.4, 2.04)),
+                (72, (-2.4, -8.7, 1.9), (0.16, 0.4, 2.02)),
+            ]),
+            ('close', 58.0, 73, [
+                (73, (-1.9, -4.9, 3.05), (0.0, 0.0, 2.5)),
+                (84, (-1.4, -4.7, 2.98), (0.0, 0.0, 2.48)),
+                (96, (-0.9, -4.5, 2.9), (0.0, 0.0, 2.46)),
+            ]),
         ])
+        # 基座青环呼吸、泛光灯微幅闪烁
         anim_emit('M_CyanEmit', 9.0, lo=0.8, hi=1.32, cycles=1.8)
         anim_emit('M_WarmLamp', 26.0, lo=0.94, hi=1.07, cycles=2.0)
         anim_light('LampSpot', 2400, amp=0.06, cycles=2.0)
@@ -1247,13 +1340,25 @@ def build_habitat_base(out_path, samples):
     make_earth(scene, ep, 9.4, rot_z=4.1, tilt=0.24)
 
     if MOTION['anim']:
-        # 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪
-        N = MOTION['frames']
-        anim_camera(scene.camera, [
-            (1, cam_loc, cam_target),
-            (N // 2, (-6.55, -10.85, 2.30), (-0.05, 0.9, 1.78)),
-            (N, (-6.15, -10.35, 2.37), (-0.1, 0.9, 1.8)),
+        # 多机位（阶段 AC）：A 远景居住舱 + 穹顶 + 通讯塔 + 大地球 → B 中景舱体与穹顶 / 塔架 → C 特写舱体舷窗段
+        anim_shots(scene, [
+            ('wide', 42.0, 1, [
+                (1, cam_loc, cam_target),
+                (18, (-6.77, -11.12, 2.27), (-0.02, 0.9, 1.76)),
+                (36, (-6.55, -10.85, 2.30), (-0.05, 0.9, 1.78)),
+            ]),
+            ('medium', 46.0, 37, [
+                (37, (-3.2, -7.4, 1.85), (-0.6, 1.0, 1.65)),
+                (54, (-2.6, -7.0, 1.9), (-0.55, 1.0, 1.66)),
+                (72, (-2.0, -6.6, 1.95), (-0.5, 1.0, 1.68)),
+            ]),
+            ('close', 58.0, 73, [
+                (73, (3.6, -4.2, 2.15), (0.35, 0.1, 1.4)),
+                (84, (3.0, -4.0, 2.08), (0.3, 0.1, 1.38)),
+                (96, (2.4, -3.8, 2.0), (0.25, 0.1, 1.36)),
+            ]),
         ])
+        # 舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪
         anim_emit('M_WarmWindow', 14.0, lo=0.86, hi=1.18, cycles=1.5)
         anim_emit('M_CyanEmit', 8.0, lo=0.82, hi=1.26, cycles=2.0, phase=0.25)
         anim_emit('M_RedBeacon', 26.0, lo=0.12, hi=1.3, cycles=4.0, blink=True)
@@ -1363,13 +1468,25 @@ def build_beacon_field(out_path, samples):
     make_earth(scene, ep, 7.2, rot_z=0.7, tilt=0.3)
 
     if MOTION['anim']:
-        # 镜头缓慢横移推近；光柱呼吸脉动 + 信标点光同步
-        N = MOTION['frames']
-        anim_camera(scene.camera, [
-            (1, cam_loc, cam_target),
-            (N // 2, (-5.65, -10.75, 1.98), (0.35, 0.5, 2.36)),
-            (N, (-4.95, -11.05, 2.16), (0.42, 0.5, 2.48)),
+        # 多机位（阶段 AC）：A 夜航远景信标光柱 + 起降坪 → B 低机位仰拍信标塔 / 光柱 / 着陆器 → C 特写信标灯芯与光柱根部
+        anim_shots(scene, [
+            ('wide', 40.0, 1, [
+                (1, cam_loc, cam_target),
+                (18, (-6.0, -10.6, 1.9), (0.32, 0.5, 2.3)),
+                (36, (-5.65, -10.75, 1.98), (0.35, 0.5, 2.36)),
+            ]),
+            ('medium', 40.0, 37, [
+                (37, (-0.8, -8.4, 1.3), (0.7, 1.0, 2.8)),
+                (54, (-0.1, -7.9, 1.42), (0.7, 1.0, 2.82)),
+                (72, (0.6, -7.4, 1.55), (0.7, 1.0, 2.85)),
+            ]),
+            ('close', 55.0, 73, [
+                (73, (-4.3, -5.3, 2.45), (-1.35, -1.0, 3.18)),
+                (84, (-3.8, -5.15, 2.55), (-1.35, -1.0, 3.2)),
+                (96, (-3.3, -5.0, 2.65), (-1.35, -1.0, 3.22)),
+            ]),
         ])
+        # 光柱呼吸脉动 + 信标点光同步
         anim_pulse_mat(beam_m, lo=0.62, hi=1.32, cycles=1.75, phase=0.05)
         anim_light('BeaconLight', 1600, amp=0.34, cycles=1.75)
         anim_pulse_mat(bpy.data.materials.get('M_Amber'), lo=0.82, hi=1.18, cycles=1.75, phase=0.05)
@@ -1400,6 +1517,8 @@ def main():
     ap.add_argument('--fstop', type=float, default=4.0, help='动效景深光圈；0 关闭景深')
     ap.add_argument('--earth-spin', type=float, default=0.07, help='动效地球自转 UV 经度漂移量')
     ap.add_argument('--cloud-drift', type=float, default=0.125, help='动效云层 UV 经度漂移量')
+    ap.add_argument('--shots-preview', action='store_true',
+                    help='多机位预览：不渲染整段动画，仅在每个镜头中点渲染 800×450 / 16 SPP PNG（文件名含 shot<帧>_<镜头名>）')
     args = ap.parse_args(argv)
     anim_ids = [s.strip() for s in args.anim.split(',') if s.strip()]
     MOTION['anim'] = bool(anim_ids)
@@ -1408,6 +1527,7 @@ def main():
     MOTION['dof'] = args.fstop
     MOTION['earth_spin'] = args.earth_spin
     MOTION['cloud_drift'] = args.cloud_drift
+    MOTION['preview'] = bool(args.shots_preview)
     default_out = os.path.join(ROOT, '.tmp', 'showcase', 'motion' if anim_ids else 'scenes')
     out_dir = os.path.abspath(args.out or default_out)
     os.makedirs(out_dir, exist_ok=True)

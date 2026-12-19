@@ -108,17 +108,18 @@ python scripts/blender/compose_scenes.py
 （`mat_volume_glow`：闭合锥体内 Volume Emission，Generated 坐标做径向离轴羽化 × 轴向渐变，
 `FlickerMul` 节点供动画相乘；**4D Noise 湍流扰动**在强度上起伏，静态出细密云絮质感、动效模式随 W 演化）；
 同时 `render_gallery_scenes.py` 的 `--anim` 动效模式已覆盖全部 5 个场景：
-相机关键帧推近 / 横移 / 绕飞（`anim_camera`）+ 光效抖动 / 脉动（`anim_flicker_mat / anim_pulse_mat /
-anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender 内置 FFmpeg 输出 H.264 MP4
+（阶段 AC 起每个场景改为 **3 机位硬切**：0–1.5 s 远景建立 A / 1.5–3.0 s 中景主体 B / 3.0–4.0 s 特写细节 C，见下方「单场景多机位剪辑」小节；
+各镜头内部仍有缓慢推拉 / 横移微动，`anim_shots` 为每镜建独立相机并绑定时间线标记）
+光效抖动 / 脉动（`anim_flicker_mat / anim_pulse_mat / anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender 内置 FFmpeg 输出 H.264 MP4
 （1600×900 · 24 fps · 96 帧 = 4.0 s · 40 SPP）。
 
-| 文件 | 场景 | 镜头与动效 | 规格 |
+| 文件 | 场景 | 镜头与动效（阶段 AC：三机位硬切 + 镜内微动） | 规格 |
 | --- | --- | --- | --- |
-| `motion/docking-collar.mp4` | 01 轨道港对接 | 缓慢横移绕飞；对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.69 MB |
-| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | 缓慢推近 + 微升机位；湍流尾焰：内芯高频抖动 + 4D 演化、外焰 3 次脉动、点光同步；远景地球自转 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.88 MB |
-| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | 缓慢推近主罐；基座青环呼吸、泛光灯微幅闪烁；天空地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.47 MB |
-| `motion/habitat-module.mp4` | 04 月面常驻基地 | 缓慢推近居住舱；舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.69 MB |
-| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | 缓慢横移推近；湍流光柱 / 灯芯 / 信标点光 1.75 次呼吸脉动；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.58 MB |
+| `motion/docking-collar.mp4` | 01 轨道港对接 | A 远景建立（42 mm，对接环 + 太阳能帆板 + 地球边缘）→ B 中景主体（50 mm，对接端口青灯呼吸、红/绿航标灯、暖窗）→ C 特写细节（65 mm，对接环金属压环与发光内圈）；地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.69 MB |
+| `motion/engine-nozzle.mp4` | 02 月面试车台点火 | A 远景建立（40 mm，塔架 + 试车台 + 地球）→ B 中景主体（48 mm，正面低机位对称于支撑臂间，湍流尾焰内芯抖动 + 4D 演化、外焰 3 次脉动、点光同步）→ C 特写细节（58 mm，避开支撑柱的喷口唇缘与尾焰根部） | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.61 MB |
+| `motion/he3-cryo-tank.mp4` | 03 月面采掘基地 | A 远景建立（42 mm，储罐 + 基座青环 + 地球）→ B 中景主体（44 mm，左前 3/4 主罐、泛光灯微闪）→ C 特写细节（58 mm，罐顶阀门与铜环）；天空地球自转 + 云层漂移 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.46 MB |
+| `motion/habitat-module.mp4` | 04 月面常驻基地 | A 远景建立（42 mm，红色居住舱 + 穹顶 + 天线）→ B 中景主体（46 mm，舷窗暖光微呼吸、基座青环脉动）→ C 特写细节（58 mm，3/4 舷窗铜环与舱体弧面） | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.74 MB |
+| `motion/nav-beacon.mp4` | 05 起降场夜航引导 | A 远景建立（40 mm，信标塔 + 着陆器 + 灯环）→ B 中景主体（40 mm，灯杆与着陆器、湍流光柱 1.75 次呼吸脉动）→ C 特写细节（55 mm，灯头光柱 + 着陆器 + 地球边缘）；声呐/配乐不变 | 1600×900 · 24 fps · 4.0 s · H.264 + AAC 立体声 · 1.34 MB |
 
 ```powershell
 # 动效短片（默认输出 .tmp/showcase/motion/<id>.mp4；体积场景约 6.5 s/帧、其余约 2–3 s/帧，RTX 5060 Laptop OptiX）
@@ -149,7 +150,7 @@ anim_light`）+ 普通自发光脉动 / 快闪（`anim_emit`），经 Blender �
 
 | 文件 | 内容 | 规格 |
 | --- | --- | --- |
-| `motion/showreel.mp4` | 片头卡 + 5 场景（章节字幕叠加层）+ 片尾卡，首尾 0.5 s 黑场淡入淡出；含程序化配乐 + 音效 | 1600×900 · 24 fps · 23.00 s · H.264 High + AAC 192k 立体声 · 7.13 MB |
+| `motion/showreel.mp4` | 片头卡 + 5 场景（章节字幕叠加层，每场景内 3 机位硬切）+ 片尾卡，首尾 0.5 s 黑场淡入淡出；含程序化配乐 + 音效 | 1600×900 · 24 fps · 23.00 s · H.264 High + AAC 192k 立体声 · 8.04 MB |
 
 - 每个场景在进入 `xfade` 前先叠一张 Pillow 生成的 RGBA 字幕层：顶部左「BLENDER ATELIER · 场景展示
   SCENE 0N / 05」胶囊、顶部右「展品 0N · 名称 · TRIS TRIS」徽标、底部左英文场景代号（主色）/ 主色分隔线 /
@@ -210,7 +211,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - 实测（ffmpeg 解码 AAC 后复核）：5 条均 4.000 s，视频 1600×900 · 24 fps（码率与原片一致，`-c:v copy`），音频 AAC LC 48 kHz 立体声 190 kbps；
   峰值 0.665–0.734 无削波，RMS -16.0 dBFS（引擎 -16.6 dBFS）；频谱能量分布（低 / 中 / 高 / 空气，20–150 / 150–1k / 1–4k / 4–16k Hz）：
   01 -4.1 / -2.5 / -13.2 / -24.8；02 -1.0 / -7.0 / -30.2 / -28.6；03 -2.7 / -3.6 / -16.2 / -20.0；04 -6.6 / -1.3 / -14.5 / -29.2；05 -4.7 / -8.2 / -2.9 / -25.5 dB。
-- 合辑短片 `showreel.mp4` 的配乐不变（混流时只取各短片的 `[i:v]` 视频流）；用带音轨的短片重建 `showreel.mp4` 验证通过（仍 7,125,058 B / 23.00 s / 双流）。
+- 合辑短片 `showreel.mp4` 的配乐不变（混流时只取各短片的 `[i:v]` 视频流）；用带音轨的短片重建 `showreel.mp4` 验证通过（阶段 AC 多机位重渲后为 8,037,074 B / 23.00 s / 双流）。
 - 用法：
 
 ```powershell
@@ -223,7 +224,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 
 建模展示馆页面内直接观影：顶栏新增金色入口「▶ 场景短片」，打开「SCENE FILMS · 场景短片放映厅」弹层——左侧大播放器 + 右侧片目轨（6 部：合辑 `showreel` + 5 场景带声短片），`ESC` / 点击遮罩 / 「✕ 关闭」退出；弹层打开时 `← →` 与 `1–9` 快捷键让给播放器，关闭后归还展品切换。支持深链 `?view=gallery&film=showreel` 或 `&film=<展品id>` 直接打开并选中对应片目。
 
-- **运行时镜像**：游戏读取 `public/showcase/motion/{showreel,docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon}.mp4`（与 `docs/showcase/motion/` 同源镜像，合计约 16.6 MB）与 `public/showcase/posters/<id>.jpg`（6 张 1280×720 抽帧海报：showreel t=1.4 s，engine-nozzle t=1.5 s，其余 t=2.0 s，合计约 0.32 MB）。短片或配乐重渲后同步复制两份即可。
+- **运行时镜像**：游戏读取 `public/showcase/motion/{showreel,docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon}.mp4`（与 `docs/showcase/motion/` 同源镜像；阶段 AC 多机位版合计约 15.9 MB）与 `public/showcase/posters/<id>.jpg`（6 张 1280×720 抽帧海报：showreel t=1.4 s，5 条单场景统一 t=2.2 s 取 B 中景镜头，合计约 0.29 MB）。短片或配乐重渲后同步复制两份即可。
 - **数据与组件**：`src/ui/galleryFilms.ts`（`GALLERY_FILMS` 片目元数据：id / 关联展品 / 编号 / 标题 / 英文代号 / 看点 / 片源 / 海报 / 时长 / 主色 / 规格徽标；`isGalleryFilmId`、`findGalleryFilm` 未知 id 回退合辑）；`src/ui/GalleryFilmPlayer.tsx`（framer-motion 弹层：dialog 语义、`<video controls autoPlay playsInline poster>`、右轨 6 个 `aria-pressed` 片目按钮 + 当前展品角标、进度条、管线署名行）；`GalleryUI.tsx` 顶栏入口 + `?film=` 深链 + 快捷键隔离。全 Tailwind / `holo-*` 工具类，无新增依赖。
 - **无头验收脚本**：`scripts/visual/check-gallery-player.mjs`（`npm run check:gallery-player`，无头系统 Edge + SwiftShader，自动拉起 / 关闭 5190 dev server），9 项检查全过：
   1. 顶栏「▶ 场景短片」入口存在（截图 `screenshots/gallery-player/01-closed.jpg`）
@@ -232,7 +233,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
   4. 片目切换 → `engine-nozzle.mp4`：`duration=4`、`1600×900`、可解码（截图 `03-engine.jpg`）
   5. 片目切换 → `habitat-module.mp4`：`duration=4` + 「当前展品」角标恰好 1 个（截图 `04-habitat.jpg`）
   6. `ESC` 关闭后 `← →` 仍可切换展品（键盘焦点归还）
-  7. 6 条 mp4 + 6 张海报经 dev server 全部 HTTP 200 且体积正常（showreel 6,958 KB、单场景 1,432–1,836 KB、海报 43–63 KB）
+  7. 6 条 mp4 + 6 张海报经 dev server 全部 HTTP 200 且体积正常（阶段 AC 版实测 showreel 7,849 KB、单场景 1,304–1,703 KB、海报 32–56 KB；阈值 20 KB，暗场 nav-beacon 海报 32 KB 仍远高于空文件）
   8. 深链 `?view=gallery&film=nav-beacon` 直达并选中 nav-beacon.mp4
   9. 控制台 0 error（favicon 404 / PointerLock 无头噪声除外）
 - **单测**：`src/ui/__tests__/galleryFilms.test.ts`（6 部片目与 `GALLERY_ASSETS` 一一对应、id 唯一、回退逻辑、public 片源 / 海报镜像存在）+ `galleryFilmPlayer.test.tsx`（SSR：关闭态空渲染、打开态 dialog 语义 / video 源与海报 / 6 个片目按钮 / 未知 id 回退），全仓 `npm run test` 25 文件 250 通过。
@@ -248,4 +249,38 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**：每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AC）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片为纯场景镜头，无角色 / 宇航员动画；桌面 exe 未重打（仍为 §307 版本）。
+
+## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
+
+> 触发：阶段 AB 交付后用户「继续继续」。补齐阶段 AB「剩余差距」里唯一的影视项：把 5 条单场景 4 s 短片从「单一机位缓动」升级为「同场景 3 机位硬切」，并新增一张 5 × 3 分镜板。
+
+- **多机位机制（`scripts/blender/render_gallery_scenes.py`）**：`MOTION` 新增 `preview` 标志与 CLI `--shots-preview`；新增 `anim_shots(scene, shots)`——`shots = [(name, lens, f0, [(frame, loc, target), ...]), ...]`，第 1 镜复用场景主相机并改名 `Cam_<name>`，其余经 `add_camera` 新建命名相机（如 `Cam_wide / Cam_medium / Cam_close`），每镜写 `cam['focus_target']`（首帧注视点）、`cam['shot_name']`、`cam['shot_range']=[f0, f_last]` 并 `anim_camera(cam, keys)`；在每镜起始帧 `f0`（37 / 73）建时间线标记 `scene.timeline_markers.new(name, frame=f0).camera = cam`，Blender 输出视频时按标记自动切换相机 → 形成 1.50 s / 3.00 s 两处硬切。`finish()` 动效分支改为遍历所有带 `focus_target` 的相机逐个 `enable_dof(cam, fstop)`（每相机一个 `FocusTarget` 空物体，随相机运动跟焦）；`--shots-preview` 按 `shot_range` 在每镜中点以 800×450 / 16 SPP 渲 15 张 PNG 预览（约 50 s），用于机位迭代。
+- **镜头规划（Blender 帧 1 = 视频帧 0；硬切落在视频索引 36 / 72）**：
+
+| 场景 | A 远景建立（0–1.50 s） | B 中景主体（1.50–3.00 s） | C 特写细节（3.00–4.00 s） |
+| --- | --- | --- | --- |
+| 01 轨道港对接 | 42 mm `(-5.2,-13.2,3.5)→(0.9,0,2.55)` | 50 mm `(-5.0,-8.6,2.5)→(0.5,0,1.55)` | 65 mm `(-2.2,-4.6,1.75)→(-0.55,0,1.3)` 对接环发光内圈 |
+| 02 试车台点火 | 40 mm `(-11.5,-14.5,2.0)→(0,0.4,3.7)` | 48 mm `(0.3,-9.4,1.3)→(0,0,2.85)` 正面低机位 | 58 mm `(1.5,-4.4,1.85)→(0,0,2.42)` 避开支撑柱 |
+| 03 采掘基地 | 42 mm `(-6.6,-10.8,2.0)→(-0.5,0.7,1.95)` | 44 mm `(-1.2,-9.4,1.75)→(0.2,0.4,2.05)` 左前 3/4 | 58 mm `(-1.9,-4.9,3.05)→(0,0,2.5)` 罐顶阀门 + 铜环 |
+| 04 常驻基地 | 42 mm `(-7.0,-11.4,2.25)→(0,0.9,1.75)` | 46 mm `(-3.2,-7.4,1.85)→(-0.6,1.0,1.65)` | 58 mm `(3.6,-4.2,2.15)→(0.35,0.1,1.4)` 3/4 舷窗铜环 |
+| 05 夜航引导 | 40 mm `(-6.4,-10.4,1.8)→(0.3,0.5,2.25)` | 40 mm `(-0.8,-8.4,1.3)→(0.7,1.0,2.8)` | 55 mm `(-4.3,-5.3,2.45)→(-1.35,-1.0,3.18)` 灯头 + 光柱 + 地球边缘 |
+
+  每镜 3 个关键帧（首 / 中 / 尾）做缓慢推拉微动，机位经 15 张预览多轮修正：engine 中景原被支撑柱遮挡 → 改正面低位、特写避开立柱并降曝光；he3 中景原切顶 / 灯杆挡 → 改左前；he3 特写过近只坦克身 → 拉远；habitat 特写原正面偏平 → 改 3/4；nav 中景切边、特写过近 → 均拉远。
+- **全量重渲（约 38 分钟，日志 `.tmp/showcase/motion/render.log`）**：`blender -b --python scripts/blender/render_gallery_scenes.py -- --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon --out .tmp/showcase/motion --frames 96 --fps 24 --samples 40`（无音轨）。抽帧验证硬切准确：video 帧 35（t=1.458 s）仍为 wide、帧 36（t=1.50 s）已是 medium；帧 71 为 medium、帧 72（t=3.00 s）已是 close。
+- **后处理链**：5 条无音轨原片覆盖 `docs/showcase/motion/<id>.mp4` → Blender Python 运行 `compose_motion_audio.py --mux` 混回阶段 Z 专属音轨（`-c:v copy`，4.00 s，RMS -16.0 dBFS、engine -16.6 dBFS，峰值 0.665–0.734 无削波）→ 复制到 `public/showcase/motion/` → 系统 python 运行 `compose_showreel.py` 重建 23.00 s 合辑（配乐 23.00 s 峰值 0.891 / RMS -16.9 dBFS；`docs/showcase/motion/showreel.mp4` 8,037,074 B = 8.04 MB，`public/` 同源副本）→ ffmpeg 重抽海报（showreel t=1.4 s；5 条单场景统一 t=2.2 s 取 B 中景，`scale=1280:720:flags=lanczos -q:v 4`，32–56 KB）。
+- **最终验收（ffmpeg 探针）**：5 条单场景均 4.00 s / H.264 1600×900 24 fps / AAC 48 kHz 立体声；体积 1,692,570 / 1,611,521 / 1,457,183 / 1,744,004 / 1,335,509 B；合辑 23.00 s / 8,037,074 B；`docs/showcase/motion/` 与 `public/showcase/motion/` 6 条 sha256 完全一致；`public/showcase/posters/` 6 张（56 / 52 / 50 / 46 / 33 / 57 KB）。
+- **新增分镜板 `scripts/blender/compose_shots_board.py` → `docs/showcase/scenes/shots-board.jpg`**（2400×2152，约 1.0 MB，副本 `screenshots/motion-shots/shots-board.jpg`）：Pillow + `imageio_ffmpeg`，从 `docs/showcase/motion/<id>.mp4` 抽 t=0.75 / 2.25 / 3.50 s 三帧（A/B/C 各一帧，先抽 1328×747 再 Lanczos 缩放），左侧行头为场景序号 / 标题 / 英文 / 展品名 / tris / 时长 / 硬切时间 + 1.5 : 1.5 : 1.0 s 比例条，右侧 3 列分镜格带「A · 远景建立 / B · 中景主体 / C · 特写细节」角标、镜号 `0N-A/B/C`、时间区间与抽帧时刻；页眉含 5 场景 × 3 镜总数、Blender 5.3 / Cycles 40 SPP / 1600×900 / 24 fps 规格与图例，页脚为管线署名。两轮版面修正：行头列加宽到 334 px、英文副标题只取「·」前段防压格、右上图例与右下署名按 `textlength` 右对齐、时间角标上移 16 px 防贴底裁切。
+- **播放器文案同步（`src/ui/galleryFilms.ts`）**：5 条单场景 `desc` 改为「三机位硬切：远景建立 → 中景主体 → 特写 …」并保留原光效 / 音效描述；合辑 `desc` 补「场景内 3 机位硬切（1.5 s / 3.0 s）」。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`node scripts/visual/check-gallery-player.mjs` 12/12 PASS（媒体体积阈值 40 KB → 20 KB，因暗场 nav-beacon 海报 32 KB；05 定格图 t=7.0 s 为 showreel 场景 02 的 wide 镜头、章节 02 金色高亮，一致）；`npm run visual:diff` 16/16 通过。
+- **复现命令**：
+
+```powershell
+# 15 镜预览（800×450 / 16 SPP PNG，输出 .tmp/showcase/motion-preview/）
+& 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python scripts/blender/render_gallery_scenes.py -- --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon --out .tmp/showcase/motion-preview --frames 96 --fps 24 --samples 40 --shots-preview
+# 全量多机位重渲 → 混音 → 合辑 → 分镜板
+& 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python scripts/blender/render_gallery_scenes.py -- --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon --out .tmp/showcase/motion --frames 96 --fps 24 --samples 40
+& 'C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe' scripts/blender/compose_motion_audio.py --mux
+python scripts/blender/compose_showreel.py
+python scripts/blender/compose_shots_board.py
+```

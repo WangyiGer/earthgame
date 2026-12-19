@@ -326,7 +326,8 @@ try {
     return out
   }, FILM_IDS)
   report.media = media
-  const mediaOk = media.every((m) => m.status === 200 && m.len > 40_000 && /video\/mp4|image\/jpeg/.test(m.type || ''))
+  // 阈值 20 KB：暗场海报（nav-beacon 约 32 KB）在 q:v 4 下体积最小，仍足以排除空文件 / 404 占位
+  const mediaOk = media.every((m) => m.status === 200 && m.len > 20_000 && /video\/mp4|image\/jpeg/.test(m.type || ''))
   record('6 条 mp4 + 6 张海报均 200 且体积正常', mediaOk, media.map((m) => `${m.status}:${(m.len / 1024).toFixed(0)}K`).join(' '))
 
   // 7. 深链 ?film=nav-beacon（先关掉第一页，避免无头 SwiftShader 双页并行抢占解码 / rAF）

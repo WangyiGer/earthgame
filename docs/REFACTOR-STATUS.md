@@ -932,4 +932,28 @@
 - **单测**：`galleryFilms.test.ts` +2（章节时间点序列与 id 顺序、`showreelChapterAt` 12 个边界点）；`galleryFilmPlayer.test.tsx` +2（合辑 SSR：章节条 / 7 章节按钮 / 6 `<img>` / 13 个 `aria-pressed` / 上下一部按钮；单场景 SSR：无章节条、6 缩略图、6 个 `aria-pressed`）。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在 16 张基线预设截图内，未重捕基线）。
 - **范围**：改动 `src/ui/GalleryFilmPlayer.tsx`、`src/ui/galleryFilms.ts`、2 个单测、`scripts/visual/check-gallery-player.mjs`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 3D 场景、媒体文件与依赖。
-- **剩余差距**：每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AC）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片为纯场景镜头，无角色 / 宇航员动画；桌面 exe 未重打（仍为 §307 版本）。
+
+## 建模展示馆 · 阶段 AC：单场景多机位剪辑（5 场景 × 3 镜头硬切 + 分镜板，2026-12-19）
+
+> 触发：阶段 AB 交付后用户「继续继续」。补齐阶段 AB「剩余差距」里唯一的影视项：5 条 4 s 单场景短片由「单一机位缓动」升级为「同场景 3 机位硬切」（远景建立 → 中景主体 → 特写细节），同步重建合辑、海报与分镜板。
+
+- **多机位机制（`scripts/blender/render_gallery_scenes.py`）**：`MOTION` 增 `'preview': False` 与 CLI `--shots-preview`；新增 `anim_shots(scene, shots)`（`shots=[(name, lens, f0, [(frame, loc, target), ...]), ...]`：第 1 镜复用场景主相机并改名 `Cam_<name>`，其余经 `add_camera` 新建命名相机；写 `cam['focus_target'] = 首帧注视点`、`cam['shot_name']`、`cam['shot_range']=[f0, f_last]` 并 `anim_camera(cam, keys)`；在 `f0`（37 / 73）建时间线标记 `scene.timeline_markers.new(name, frame=f0).camera = cam` → Blender 渲染视频按标记切机位，硬切落在 1.50 s / 3.00 s）。`finish()` 动效分支改为遍历所有带 `focus_target` 的 CAMERA 逐个 `enable_dof(cam, fstop)`（每相机一个 FocusTarget 空物体）；`--shots-preview` 在 `finish()` 设 FFMPEG 之前分支：`media_type='IMAGE'` / PNG / `resolution_percentage=50` / 16 SPP，按 `shot_range` 排序在每镜中点渲 `%s_shot%d_%s.png` 后返回。5 个 builder 的 `if MOTION['anim']:` 块全部由 `anim_camera(scene.camera, ...)` 改为 `anim_shots(scene, [...])`，其余光效 / 体积动画仍覆盖 1..96 帧。
+- **镜头规划**（每镜 3 关键帧首 / 中 / 尾缓慢推拉微动；40–65 mm 焦距；经 15 张预览多轮修正——engine 中景被支撑柱挡改正面低机位、特写避立柱并降曝光；he3 中景切顶 / 灯杆挡改左前、特写过近拉远；habitat 特写正面偏平改 3/4；nav 中景切边、特写过近均拉远）：
+
+| 场景 | A 远景建立 0–1.50 s | B 中景主体 1.50–3.00 s | C 特写细节 3.00–4.00 s |
+| --- | --- | --- | --- |
+| 01 docking-collar | 42 mm `(-5.2,-13.2,3.5)→(0.9,0,2.55)` | 50 mm `(-5.0,-8.6,2.5)→(0.5,0,1.55)` | 65 mm `(-2.2,-4.6,1.75)→(-0.55,0,1.3)` |
+| 02 engine-nozzle | 40 mm `(-11.5,-14.5,2.0)→(0,0.4,3.7)` | 48 mm `(0.3,-9.4,1.3)→(0,0,2.85)` | 58 mm `(1.5,-4.4,1.85)→(0,0,2.42)` |
+| 03 he3-cryo-tank | 42 mm `(-6.6,-10.8,2.0)→(-0.5,0.7,1.95)` | 44 mm `(-1.2,-9.4,1.75)→(0.2,0.4,2.05)` | 58 mm `(-1.9,-4.9,3.05)→(0,0,2.5)` |
+| 04 habitat-module | 42 mm `(-7.0,-11.4,2.25)→(0,0.9,1.75)` | 46 mm `(-3.2,-7.4,1.85)→(-0.6,1.0,1.65)` | 58 mm `(3.6,-4.2,2.15)→(0.35,0.1,1.4)` |
+| 05 nav-beacon | 40 mm `(-6.4,-10.4,1.8)→(0.3,0.5,2.25)` | 40 mm `(-0.8,-8.4,1.3)→(0.7,1.0,2.8)` | 55 mm `(-4.3,-5.3,2.45)→(-1.35,-1.0,3.18)` |
+
+- **全量重渲（约 38 分钟）**：`--anim <5 ids> --out .tmp/showcase/motion --frames 96 --fps 24 --samples 40`（无音轨；docking ~3:50、engine ~11–12 min、he3 ~4:40、habitat ~4:50、nav ~6:40）。抽帧验证：video 帧 35（t=1.458 s）仍 wide、帧 36（t=1.50 s）已 medium，帧 71 medium、帧 72（t=3.00 s）已 close；硬切帧与时间线标记严格对齐（Blender 帧 1 = 视频帧 0）。
+- **后处理链**：5 条无音轨原片覆盖 `docs/showcase/motion/<id>.mp4` → Blender Python `compose_motion_audio.py --mux` 混回阶段 Z 专属音轨（`-c:v copy`，4.00 s，RMS -16.0 dBFS、engine -16.6 dBFS，峰值 0.665–0.734）→ 复制 `public/showcase/motion/` → 系统 python `compose_showreel.py` 重建 23.00 s 合辑（score 23.00 s 峰值 0.891 / RMS -16.9 dBFS；`showreel.mp4` 8,037,074 B，旧 7,125,058 B）→ ffmpeg 重抽 6 张海报到 `public/showcase/posters/`：showreel t=1.4 s（57 KB），5 条单场景统一 t=2.2 s 取 B 中景（54 / 52 / 50 / 46 / 33 KB），`scale=1280:720:flags=lanczos -q:v 4`。
+- **最终探针**：5 条单场景均 4.00 s / H.264 1600×900 24 fps / AAC 48 kHz 立体声；体积 1,692,570 / 1,611,521 / 1,457,183 / 1,744,004 / 1,335,509 B（1.69 / 1.61 / 1.46 / 1.74 / 1.34 MB）；合辑 23.00 s / 8,037,074 B（8.04 MB）；`docs/showcase/motion/` 与 `public/showcase/motion/` 6 条 sha256 完全一致；镜像合计约 15.9 MB，海报合计约 0.29 MB。
+- **分镜板（新增 `scripts/blender/compose_shots_board.py` → `docs/showcase/scenes/shots-board.jpg`，2400×2152 / 约 1.0 MB，副本 `screenshots/motion-shots/shots-board.jpg`）**：Pillow + `imageio_ffmpeg`，从 5 条 `docs/showcase/motion/<id>.mp4` 抽 t=0.75 / 2.25 / 3.50 s 三帧（A / B / C 各一帧，1328×747 抽取后 Lanczos 缩入格）；左侧行头含序号 / 场景标题 / 英文 / 展品名 / tris / 时长 / 硬切时间 + 1.5 : 1.5 : 1.0 s 比例条；3 列分镜格带 A/B/C 景别胶囊、镜号 `0N-A/B/C`、时间区间、抽帧时刻；页眉含 5 场景 × 3 镜与 Blender 5.3 / Cycles 40 SPP / 1600×900 / 24 fps 规格及图例，页脚管线署名。两轮版面修正：行头列加宽至 334 px、英文副标题只取「·」前段、右上图例 / 右下署名按 `textlength` 右对齐、时间角标上移 16 px 防贴底裁切。
+- **播放器文案（`src/ui/galleryFilms.ts`）**：5 条单场景 `desc` 改为「三机位硬切：远景建立 → 中景主体 → 特写 …」并保留原光效 / 音效描述；合辑 `desc` 补「场景内 3 机位硬切（1.5 s / 3.0 s）」。
+- **验收脚本调整（`scripts/visual/check-gallery-player.mjs`）**：媒体体积阈值 40 KB → 20 KB（暗场 nav-beacon 海报 32 KB，仍足以排除空文件 / 404 占位）；12 项全 PASS，`screenshots/gallery-player/*.jpg` 与 `report.json` 已用多机位版重生成（05 定格 t=7.0 s 为 showreel 场景 02 的 wide 镜头 + 章节 02 金色高亮一致）。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`node scripts/visual/check-gallery-player.mjs` 12/12 PASS；`npm run visual:diff` 16/16 通过。
+- **范围**：改动 `scripts/blender/render_gallery_scenes.py`、`scripts/visual/check-gallery-player.mjs`、`src/ui/galleryFilms.ts`、`docs/showcase/motion/*.mp4`（6）、`public/showcase/motion/*.mp4`（6）、`public/showcase/posters/*.jpg`（6）、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；新增 `scripts/blender/compose_shots_board.py`、`docs/showcase/scenes/shots-board.jpg`。未改 3D 场景、游戏逻辑与依赖，未改阶段 AB 的组件结构。
