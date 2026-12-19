@@ -8,14 +8,17 @@
  *   1. 正常落位 ?view=gallery&capture=1：顶栏「▶ 场景短片」按钮存在；截图 01-closed.jpg
  *   2. 点击按钮 → 放映厅弹层打开（dialog 语义）、默认播 showreel.mp4（23 s）：
  *      video 可解码（readyState ≥ 2、1600×900）、currentTime 推进；截图 02-showreel.jpg
+ *   2b. 片目轨 6 张海报缩略图 <img> 全部加载（阶段 AB）
+ *   2c. 合辑章节跳转：7 个章节按钮，点「02 试车台点火」→ currentTime ≥ 6.5 s 且章节高亮；截图 05-showreel-chapter.jpg（阶段 AB）
  *   3. 片目条切换「月面试车台点火」→ engine-nozzle.mp4（4.00 s）；截图 03-engine.jpg
  *   4. 片目条切换「月面常驻基地」→ habitat-module.mp4（4.00 s，含「当前展品」角标）；截图 04-habitat.jpg
+ *   4b. 底部「下一部」→ nav-beacon.mp4（单场景短片不显示章节条）（阶段 AB）
  *   5. ESC 关闭弹层；关闭后 ← → 仍可切换展品（键盘焦点归还）
  *   6. 深链 ?view=gallery&film=nav-beacon 直接打开并选中 nav-beacon.mp4
  *   7. 6 条 mp4 + 6 张海报经 dev server 全部 200 且体积正常
  *   8. 控制台 0 error（favicon 404 与 PointerLock 无头噪声除外）
  *
- * 产物：screenshots/gallery-player/{01-closed,02-showreel,03-engine,04-habitat}.jpg + report.json
+ * 产物：screenshots/gallery-player/{01-closed,02-showreel,03-engine,04-habitat,05-showreel-chapter}.jpg + report.json
  */
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -203,6 +206,57 @@ try {
     JSON.stringify({ dur: reel?.duration, t: reel?.currentTime, size: `${reel?.w}x${reel?.h}`, paused: reel?.paused, err: reel?.error }),
   )
 
+  // 2b. 片目轨缩略图（6 张海报 <img> 全部加载）
+  const thumbs = await page.evaluate(() => {
+    const imgs = Array.from(document.querySelectorAll('[data-testid="gallery-film-player"] img'))
+    return {
+      count: imgs.length,
+      loaded: imgs.filter((i) => i.complete && i.naturalWidth > 0).length,
+      widths: imgs.map((i) => i.naturalWidth),
+    }
+  })
+  record('片目轨 6 张海报缩略图全部加载', thumbs.count === 6 && thumbs.loaded === 6, JSON.stringify(thumbs))
+
+  // 2c. 合辑章节跳转：点到「02 试车台点火」→ currentTime ≥ 6.5 且章节按钮高亮
+  await page.locator('[aria-label="章节跳转：02 试车台点火"]').click()
+  await sleep(700)
+  const afterJump = await videoState(page)
+  const chapterPressed = await page.evaluate(() =>
+    document.querySelector('[aria-label="章节跳转：02 试车台点火"]')?.getAttribute('aria-pressed'),
+  )
+  const chapterCount = await page.locator('[data-testid="showreel-chapters"] button').count()
+  report.videos.showreelAfterJump = afterJump
+  // 定格留档：暂停 → 精确 seek 到 7.0 → 等 seeked + 新帧呈现 → 截图
+  // （无头 SwiftShader 播放中截图会出现 DOM 高亮与视频合成层不同步，定格后三者一致：00:07 / 02 场景 / 02 章节高亮）
+  const frozen = await page.evaluate(async () => {
+    const v = document.querySelector('[data-testid="gallery-film-video"]')
+    if (!v) return null
+    v.pause()
+    await new Promise((res) => {
+      const done = () => {
+        v.removeEventListener('seeked', done)
+        res()
+      }
+      v.addEventListener('seeked', done)
+      v.currentTime = 7.0
+    })
+    await new Promise((res) => {
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => res())
+      else setTimeout(res, 500)
+      setTimeout(res, 2500)
+    })
+    v.dispatchEvent(new Event('timeupdate'))
+    return { t: v.currentTime, paused: v.paused }
+  })
+  await sleep(1200)
+  report.videos.chapterFrozen = frozen
+  report.shots.chapter = await shot(page, '05-showreel-chapter')
+  record(
+    '合辑章节跳转 → 02 试车台点火（7 个章节按钮 / t≥6.5 s / 章节高亮）',
+    chapterCount === 7 && !!afterJump && afterJump.currentTime >= 6.5 && afterJump.currentTime < 10 && chapterPressed === 'true',
+    JSON.stringify({ t: afterJump?.currentTime, chapterPressed, chapterCount }),
+  )
+
   // 3. 切到 02 月面试车台点火
   await clickFilm(page, '月面试车台点火')
   await waitSrc(page, 'engine-nozzle.mp4')
@@ -230,6 +284,20 @@ try {
     '片目切换 → habitat-module.mp4（4.00 s）+ 当前展品角标',
     habOk && !!hab && hab.duration === 4 && hab.w === 1600 && hab.h === 900 && badgeCount === 1,
     JSON.stringify({ dur: hab?.duration, t: hab?.currentTime, badgeCount }),
+  )
+
+  // 4b. 底部「下一部」→ nav-beacon.mp4（单场景短片不显示章节条）
+  await page.locator('[aria-label="下一部短片"]').click()
+  await waitSrc(page, 'nav-beacon.mp4')
+  const navSceneOk = await waitCanPlay(page)
+  await sleep(600)
+  const navScene = await videoState(page)
+  const chapterStrip = await page.locator('[data-testid="showreel-chapters"]').count()
+  report.videos.nextNavBeacon = navScene
+  record(
+    '底部「下一部」→ nav-beacon.mp4（单场景无章节条）',
+    navSceneOk && !!navScene && navScene.duration === 4 && chapterStrip === 0,
+    JSON.stringify({ dur: navScene?.duration, chapterStrip }),
   )
 
   // 5. ESC 关闭，键盘归还

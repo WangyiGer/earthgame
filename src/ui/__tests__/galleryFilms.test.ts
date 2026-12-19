@@ -5,9 +5,11 @@ import { resolve } from 'node:path'
 import { GALLERY_ASSETS } from '../../three/gallery-assets'
 import {
   GALLERY_FILMS,
+  GALLERY_SHOWREEL_CHAPTERS,
   GALLERY_SHOWREEL_ID,
   findGalleryFilm,
   isGalleryFilmId,
+  showreelChapterAt,
 } from '../galleryFilms'
 
 describe('建模展示馆 · 场景短片放映厅片目（阶段 AA）', () => {
@@ -35,6 +37,38 @@ describe('建模展示馆 · 场景短片放映厅片目（阶段 AA）', () => 
     expect(findGalleryFilm('habitat-module').id).toBe('habitat-module')
     expect(findGalleryFilm('unknown').id).toBe(GALLERY_SHOWREEL_ID)
     expect(findGalleryFilm(undefined).id).toBe(GALLERY_SHOWREEL_ID)
+  })
+
+  it('合辑章节时间点（阶段 AB）：7 段单调递增，覆盖片头 / 5 场景 / 片尾，与展品顺序一致', () => {
+    expect(GALLERY_SHOWREEL_CHAPTERS).toHaveLength(7)
+    expect(GALLERY_SHOWREEL_CHAPTERS.map((c) => c.t)).toEqual([0, 3, 6.5, 10, 13.5, 17, 20.5])
+    const ts = GALLERY_SHOWREEL_CHAPTERS.map((c) => c.t)
+    for (let i = 1; i < ts.length; i++) expect(ts[i]).toBeGreaterThan(ts[i - 1])
+    expect(ts[ts.length - 1]).toBeLessThan(GALLERY_FILMS[0].durationSec)
+    expect(GALLERY_SHOWREEL_CHAPTERS[0].id).toBe('title')
+    expect(GALLERY_SHOWREEL_CHAPTERS[6].id).toBe('outro')
+    expect(GALLERY_SHOWREEL_CHAPTERS.slice(1, 6).map((c) => c.id)).toEqual(GALLERY_ASSETS.map((a) => a.id))
+    // 每个场景章节的跳转点都必须落在合辑中对应片目之后（单场景 4 s 片长 + xfade 0.5 s 递推）
+    GALLERY_SHOWREEL_CHAPTERS.slice(1, 6).forEach((c, i) => {
+      const film = GALLERY_FILMS.find((f) => f.id === c.id)
+      expect(film?.assetId).toBe(c.id)
+      expect(c.t).toBeGreaterThanOrEqual(2.5 + i * 3.5)
+    })
+  })
+
+  it('showreelChapterAt：按播放时间落到对应章节（含边界）', () => {
+    expect(showreelChapterAt(0)).toBe(0)
+    expect(showreelChapterAt(2.9)).toBe(0)
+    expect(showreelChapterAt(3.0)).toBe(1)
+    expect(showreelChapterAt(6.4)).toBe(1)
+    expect(showreelChapterAt(6.5)).toBe(2)
+    expect(showreelChapterAt(8.0)).toBe(2)
+    expect(showreelChapterAt(12.0)).toBe(3)
+    expect(showreelChapterAt(15.0)).toBe(4)
+    expect(showreelChapterAt(19.9)).toBe(5)
+    expect(showreelChapterAt(20.5)).toBe(6)
+    expect(showreelChapterAt(22.99)).toBe(6)
+    expect(showreelChapterAt(-1)).toBe(0)
   })
 
   it('每部片目的片源（public/showcase/motion/*.mp4）与海报（public/showcase/posters/*.jpg）镜像均存在', () => {

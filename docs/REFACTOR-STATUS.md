@@ -921,3 +921,15 @@
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 250 通过（新增 `galleryFilms.test.ts` 3 + `galleryFilmPlayer.test.tsx` 3；前者用 `/// <reference types="node" />` 访问 node:fs 校验 public 镜像存在）；`node scripts/visual/capture.mjs gallery` errors=0 / warnings=0；`npm run visual:baseline` 重写 16 张基线（gallery 顶栏多出新按钮），`npm run visual:diff` 16/16 通过。`package.json` 新增 `check:gallery-player` 脚本。
 - **范围**：改动 `src/ui/GalleryUI.tsx` + 新增 `src/ui/galleryFilms.ts` / `src/ui/GalleryFilmPlayer.tsx` / 2 个单测 / `scripts/visual/check-gallery-player.mjs` / `public/showcase/` 镜像 / `scripts/visual/baseline-hashes.json` / 文档；未添加任何 npm 依赖，未改 3D 场景与游戏逻辑。清理 `scripts/blender/__pycache__` 后提交推送。
 - **剩余差距**：每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；放映厅内尚无片目预览缩略图 / 章节跳转（当前只有海报 + 6 部片目切换）；桌面 exe 未重打（仍为 §307 版本，如需请另行 `tauri build`）。
+
+## 建模展示馆 · 阶段 AB：放映厅章节跳转 + 片目缩略图 + 上/下一部导航（2026-12-19）
+
+> 触发：阶段 AA 交付后用户「继续」。补齐阶段 AA「剩余差距」中放映厅内的交互项：合辑章节定位、片目视觉索引与顺序切换。
+
+- **合辑章节数据（`src/ui/galleryFilms.ts`）**：新增 `ShowreelChapter` 接口、`GALLERY_SHOWREEL_CHAPTERS`（7 章：片头 0 / 01 轨道港对接 3.0 / 02 试车台点火 6.5 / 03 采掘基地 10.0 / 04 常驻基地 13.5 / 05 夜航引导 17.0 / 片尾 20.5 s，与 `compose_showreel.py` 的 xfade offset 2.5/6.0/9.5/13.0/16.5/20.0 + 0.5 s 完全显示点严格对齐；各章含 `id / t / label / hint`）与 `showreelChapterAt(timeSec)`（遍历取最后一个 `t ≤ timeSec + 0.05` 的章节下标，带 0.05 s 容差）。
+- **播放器增强（`src/ui/GalleryFilmPlayer.tsx`）**：`videoRef` + `seekTo(sec)`（设 `currentTime` 后继续播放，元数据未就绪时静默忽略）；`chapterIdx` state 随 `onTimeUpdate` 用 `showreelChapterAt` 更新、`useEffect` 在 `film.id` 变化时归零；仅合辑渲染 `data-testid="showreel-chapters"` 章节条（7 个 `aria-label="章节跳转：<label>"` / `aria-pressed` / `title=hint` 的 `holo-btn`，当前章金色描边 + 发光）；右轨 6 个片目按钮左侧编号方块换成 64×36 海报缩略图（`<img src={f.poster} loading="lazy">` + 左上编号 / `▶` 角标 + 展品主色描边）；底栏左侧新增「‹ 上一部」「下一部 ›」（`aria-label="上一部短片" / "下一部短片"`，`go(±1)` 按 `GALLERY_FILMS` 循环调用 `onFilm`）。
+- **无头验收（`scripts/visual/check-gallery-player.mjs`，9 → 12 项全 PASS）**：新增 ① 片目轨 6 张缩略图全部 `complete && naturalWidth > 0`（1280 宽）；② 章节条 7 按钮、点「02 试车台点火」700 ms 后 `currentTime ≥ 6.5 s`（实测 6.85 s）且该按钮 `aria-pressed="true"`，新增截图 `05-showreel-chapter.jpg`；③ 底部「下一部」→ `nav-beacon.mp4`（4.00 s）且 `showreel-chapters` 数量 0。调试发现无头 SwiftShader 播放中截图会截到不同时刻的合成层（DOM 高亮停在旧章节、视频帧跑到后续场景），改为截图前 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s，定格图三者一致（画面 SCENE 02 月面试车台点火 / 00:07 / 章节 02 金色高亮）。
+- **单测**：`galleryFilms.test.ts` +2（章节时间点序列与 id 顺序、`showreelChapterAt` 12 个边界点）；`galleryFilmPlayer.test.tsx` +2（合辑 SSR：章节条 / 7 章节按钮 / 6 `<img>` / 13 个 `aria-pressed` / 上下一部按钮；单场景 SSR：无章节条、6 缩略图、6 个 `aria-pressed`）。全仓 25 文件 254 通过。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在 16 张基线预设截图内，未重捕基线）。
+- **范围**：改动 `src/ui/GalleryFilmPlayer.tsx`、`src/ui/galleryFilms.ts`、2 个单测、`scripts/visual/check-gallery-player.mjs`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 3D 场景、媒体文件与依赖。
+- **剩余差距**：每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；桌面 exe 未重打（仍为 §307 版本）。

@@ -142,3 +142,38 @@ export function isGalleryFilmId(id: string | null | undefined): id is string {
 export function findGalleryFilm(id: string | null | undefined): GalleryFilm {
   return GALLERY_FILMS.find((f) => f.id === id) ?? GALLERY_FILMS[0]
 }
+
+/**
+ * 合辑短片 showreel.mp4 章节时间点（与 compose_showreel.py 的 xfade 剪辑严格对齐）：
+ * 片头 0–3.0 s → 场景 01–05 各自完整显示起点 3.0 / 6.5 / 10.0 / 13.5 / 17.0 s → 片尾 20.5–23.0 s。
+ * （xfade offset 2.5 / 6.0 / 9.5 / 13.0 / 16.5 / 20.0，duration 0.5 s，故每个场景在 offset+0.5 s 完全到位）
+ */
+export interface ShowreelChapter {
+  /** 章节 id：'title' / 场景片目 id / 'outro' */
+  id: string
+  /** 起始时间（秒） */
+  t: number
+  /** 章节按钮短标签 */
+  label: string
+  /** 悬停提示 */
+  hint: string
+}
+
+export const GALLERY_SHOWREEL_CHAPTERS: ShowreelChapter[] = [
+  { id: 'title', t: 0, label: '片头', hint: '片头卡 · 0:00' },
+  { id: 'docking-collar', t: 3, label: '01 轨道港对接', hint: 'SCENE 01 · 0:03' },
+  { id: 'engine-nozzle', t: 6.5, label: '02 试车台点火', hint: 'SCENE 02 · 0:06.5' },
+  { id: 'he3-cryo-tank', t: 10, label: '03 采掘基地', hint: 'SCENE 03 · 0:10' },
+  { id: 'habitat-module', t: 13.5, label: '04 常驻基地', hint: 'SCENE 04 · 0:13.5' },
+  { id: 'nav-beacon', t: 17, label: '05 夜航引导', hint: 'SCENE 05 · 0:17' },
+  { id: 'outro', t: 20.5, label: '片尾', hint: '片尾卡 · 0:20.5' },
+]
+
+/** 当前播放时间落在哪个章节（返回章节下标；早于首章返回 0，超出末章返回末章） */
+export function showreelChapterAt(timeSec: number): number {
+  let hit = 0
+  for (let i = 0; i < GALLERY_SHOWREEL_CHAPTERS.length; i++) {
+    if (timeSec + 0.05 >= GALLERY_SHOWREEL_CHAPTERS[i].t) hit = i
+  }
+  return hit
+}

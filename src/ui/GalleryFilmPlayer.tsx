@@ -1,7 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { GALLERY_ASSETS } from '../three/gallery-assets'
-import { GALLERY_FILMS, GALLERY_SHOWREEL_ID, findGalleryFilm } from './galleryFilms'
+import {
+  GALLERY_FILMS,
+  GALLERY_SHOWREEL_CHAPTERS,
+  GALLERY_SHOWREEL_ID,
+  findGalleryFilm,
+  showreelChapterAt,
+} from './galleryFilms'
 
 interface GalleryFilmPlayerProps {
   open: boolean
@@ -31,6 +37,37 @@ export default function GalleryFilmPlayer({
   const film = findGalleryFilm(filmId)
   const exhibit = film.assetId ? GALLERY_ASSETS.find((a) => a.id === film.assetId) : null
   const idx = GALLERY_FILMS.findIndex((f) => f.id === film.id)
+  const isShowreel = film.id === GALLERY_SHOWREEL_ID
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  /** 合辑当前所处章节下标（仅 showreel 有效；片目切换时归零） */
+  const [chapterIdx, setChapterIdx] = useState(0)
+
+  useEffect(() => {
+    setChapterIdx(0)
+  }, [film.id])
+
+  /** 合辑章节跳转：设置 currentTime 并继续播放 */
+  const seekTo = (sec: number) => {
+    const v = videoRef.current
+    if (!v) return
+    try {
+      v.currentTime = sec
+    } catch {
+      /* 元数据未就绪时忽略，controls 仍可手动拖动 */
+    }
+    void v.play?.()?.catch(() => {})
+  }
+
+  const go = (dir: number) => {
+    const next = GALLERY_FILMS[(idx + dir + GALLERY_FILMS.length) % GALLERY_FILMS.length]
+    onFilm(next.id)
+  }
+
+  const onTimeUpdate = (e: SyntheticEvent<HTMLVideoElement>) => {
+    if (!isShowreel) return
+    const ci = showreelChapterAt(e.currentTarget.currentTime)
+    if (ci !== chapterIdx) setChapterIdx(ci)
+  }
 
   // ESC 关闭（仅在弹层打开时挂载监听；捕获阶段阻止 GalleryUI / 其它层再处理）
   useEffect(() => {
@@ -109,6 +146,7 @@ export default function GalleryFilmPlayer({
                 <div className="rounded overflow-hidden border border-accent/25 bg-black relative shadow-[0_0_36px_rgba(53,224,255,0.12)]">
                   <video
                     key={film.id}
+                    ref={videoRef}
                     data-testid="gallery-film-video"
                     src={film.src}
                     poster={film.poster}
@@ -116,6 +154,7 @@ export default function GalleryFilmPlayer({
                     autoPlay
                     playsInline
                     preload="metadata"
+                    onTimeUpdate={onTimeUpdate}
                     className="block w-full aspect-video bg-black"
                   />
                   {/* 合辑自带 Top-Left 章节胶囊，这里不再叠加角标避免遮挡；单场景短片才显示 */}
@@ -132,6 +171,33 @@ export default function GalleryFilmPlayer({
                     </div>
                   )}
                 </div>
+                {/* 合辑章节跳转（仅 showreel）：片头 / 5 场景 / 片尾 */}
+                {isShowreel && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="showreel-chapters">
+                    <span className="text-[10px] text-ink-faint tracking-[0.2em] mr-1">章节跳转</span>
+                    {GALLERY_SHOWREEL_CHAPTERS.map((c, ci) => {
+                      const active = ci === chapterIdx
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => seekTo(c.t)}
+                          title={c.hint}
+                          aria-label={`章节跳转：${c.label}`}
+                          aria-pressed={active}
+                          className={`holo-btn rounded px-2 py-1 text-[11px] tracking-wide ${active ? 'active' : ''}`}
+                          style={
+                            active
+                              ? { borderColor: film.accent, boxShadow: `0 0 10px ${film.accent}33` }
+                              : undefined
+                          }
+                        >
+                          {c.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
                 {/* 看点 + 规格 */}
                 <div className="mt-2.5 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2 md:gap-4 items-start">
                   <div className="text-[13px] leading-relaxed text-ink-dim">{film.desc}</div>
@@ -172,14 +238,21 @@ export default function GalleryFilmPlayer({
                         }
                       >
                         <span
-                          className="w-8 h-8 rounded shrink-0 flex items-center justify-center font-mono-num text-[12px] font-bold"
-                          style={{
-                            color: f.accent,
-                            border: `1px solid ${f.accent}55`,
-                            background: `${f.accent}14`,
-                          }}
+                          className="relative w-16 h-9 rounded overflow-hidden shrink-0 border"
+                          style={{ borderColor: `${f.accent}66` }}
                         >
-                          {f.id === GALLERY_SHOWREEL_ID ? '▶' : f.no}
+                          <img
+                            src={f.poster}
+                            alt=""
+                            loading="lazy"
+                            className="w-full h-full object-cover block"
+                          />
+                          <span
+                            className="absolute left-0 top-0 px-1 font-mono-num text-[9px] font-bold leading-[14px]"
+                            style={{ background: 'rgba(4,10,18,0.8)', color: f.accent }}
+                          >
+                            {f.id === GALLERY_SHOWREEL_ID ? '▶' : f.no}
+                          </span>
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-[12px] font-bold text-white leading-snug truncate">
@@ -210,6 +283,24 @@ export default function GalleryFilmPlayer({
 
             {/* 底部：片目进度条 + 管线说明 */}
             <div className="mt-3 pt-2.5 border-t border-accent/12 flex items-center gap-3">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => go(-1)}
+                  aria-label="上一部短片"
+                  className="holo-btn rounded px-2.5 py-1 text-[11px] tracking-wider"
+                >
+                  ‹ 上一部
+                </button>
+                <button
+                  type="button"
+                  onClick={() => go(1)}
+                  aria-label="下一部短片"
+                  className="holo-btn rounded px-2.5 py-1 text-[11px] tracking-wider"
+                >
+                  下一部 ›
+                </button>
+              </div>
               <div className="flex items-center gap-1.5 flex-1">
                 {GALLERY_FILMS.map((f) => (
                   <span
