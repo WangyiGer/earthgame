@@ -932,7 +932,7 @@
 - **单测**：`galleryFilms.test.ts` +2（章节时间点序列与 id 顺序、`showreelChapterAt` 12 个边界点）；`galleryFilmPlayer.test.tsx` +2（合辑 SSR：章节条 / 7 章节按钮 / 6 `<img>` / 13 个 `aria-pressed` / 上下一部按钮；单场景 SSR：无章节条、6 缩略图、6 个 `aria-pressed`）。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在 16 张基线预设截图内，未重捕基线）。
 - **范围**：改动 `src/ui/GalleryFilmPlayer.tsx`、`src/ui/galleryFilms.ts`、2 个单测、`scripts/visual/check-gallery-player.mjs`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 3D 场景、媒体文件与依赖。
-- **剩余差距**（截至阶段 AD）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AE）：贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 建模展示馆 · 阶段 AC：单场景多机位剪辑（5 场景 × 3 镜头硬切 + 分镜板，2026-12-19）
 
@@ -970,3 +970,28 @@
 - **播放器文案（`src/ui/galleryFilms.ts`）**：5 条 `desc` 补角色看点、合辑补「含 EVA 宇航员角色动画」。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`node scripts/visual/check-gallery-player.mjs` 12/12 PASS；`npm run visual:diff` 16/16 通过。
 - **范围**：改动 `scripts/blender/render_gallery_scenes.py`、`scripts/blender/compose_shots_board.py`（底栏文案）、`src/ui/galleryFilms.ts`、`docs/showcase/motion/*.mp4`（6）、`public/showcase/motion/*.mp4`（6）、`public/showcase/posters/*.jpg`（6）、`docs/showcase/scenes/shots-board.jpg`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`。未改 3D 游戏场景、静态场景图、组件结构、游戏逻辑与依赖。
+
+## 建模展示馆 · 阶段 AE：展品 GLB 接入月面基地实景（5 件前沿装备入世，2026-12-19）
+
+> 触发：阶段 AD 交付后用户「继续」。补齐「剩余差距」长期列第一的项：展示馆 5 件离线 Blender PBR 展品从「展台展品」变为**月面基地实景中的前沿装备**（可走到近前、有碰撞、有交互标签、吃月面光照与环境反射），并在展示馆面板反向标注实景落位。不改 `lunaBaseLayout.ts` 四区排布 / `validateLayout` 规则与 `BASE_MODELS` 22 件外部模型。
+
+- **新增 `src/three/LunaGalleryExhibits.tsx`（288 行）**：`GALLERY_EXHIBITS: GalleryExhibitSpec[]`（id / 展品名 / `/models/gallery/<file>.glb` / 落位 `[x,z]` / `targetSize` / `rotY` / `accent` / `padRadius` / `interactLabel` / 可选 `pulse` 或 `glow`）→ `<GalleryExhibit>` = `<ExhibitPad>` + 可选 `<pointLight>` + `<ModelWrapper>`；`LunaBaseExternal.tsx` 在 `<G9G10Assets />` 之后挂 `<LunaGalleryExhibits />`。
+- **落位表（避开四区既有模型、地标与运输车环线 r34/38；`check-spots` 实测基座范围地形起伏均 ≤0.48 m）**：
+
+| 展品 GLB | 坐标 `(x,z)` | 区域 | targetSize | 圆台 r | 主题色 | 特有表现 |
+| --- | --- | --- | --- | --- | --- | --- |
+| nav-beacon | `(13.5, 22.5)` | 起降区东南缘（出生点右后方约 8 m；距 g9 步行机 9.5 m / g10 救援艇 9.6 m） | 6.2 m | 2.3 m | `#ffb04a` | `G_BeaconLamp` emissiveIntensity 4→14 + 高 5.2 m 点光 2.2↔11.5 / 26 m，2.6 rad/s 正弦脉冲 |
+| docking-collar | `(27, 42)` | 发射场东侧（gantry 西南 8 m / g9 机械臂 7.2 m） | 5.2 m | 3.3 m | `#7fe9ff` | 平置对接环试验件 |
+| engine-nozzle | `(50, -10)` | 工业区西缘（enginePipes 东南 10.8 m / 灯柱 14 m） | 6.2 m | 3.7 m | `#ffb36b` | 钟形喷口试车件 |
+| he3-cryo-tank | `(44, -27)` | 工业区储罐带西侧（ind-tanks-a 西 4.6 m / 主管 z=-42 北 15 m） | 5.4 m | 3.1 m | `#8fe3ff` | 立式低温储罐 |
+| habitat-module | `(-13, -51)` | 生活区南缘（走廊 3 西 14.8 m / 主管南 8 m） | 11 m | 6.6 m | `#ff8a70` | `M_HabGlass` 自发光 `#ffcf9a` ×0.85，roughness≤0.18 |
+
+- **贴地圆台 `measurePad` / `<ExhibitPad>`**：圆心 + 16 点基座环 `walkGroundLuna` 采样，台面 = 最高点 + `EXHIBIT_PAD_LIFT` 0.18 m，裙边 = 最低点 − 0.9 m；40 段圆台底半径 ×1.06；台面外圈展品色环（宽封顶 0.52 m、Additive / opacity 0.42 / toneMapped false / 64 段）+ 内圈检修缝（0.34r–0.37r）；全部关闭 raycast。
+- **材质融合（`onReady`）**：先 `applyLunarRegolithDust(root, walkGroundLuna(x,z), min(6, max(1.8, targetSize×0.22)))`（信标灯芯 `G_BeaconLamp` 与 `M_HabGlass` 命中 skip 正则不克隆，保留自发光）→ 遍历置 `castShadow=receiveShadow=true`、`envMapIntensity=2.2`、`metalness=min(·,0.8)`（GLB 未写 metallicFactor 默认 1.0 → 月夜/背光面纯金属读不出轮廓）；不套 `applyFilmDesaturation`，保留展示馆彩涂。DEV 写 `window.__lunaExhibits = { ready, meshes, materials }`。
+- **ModelWrapper 参数**：`position=[x,z]` + `yOverride=pad.top`、`fit='max'`、`anchor='ground'`、`collision='circle'`、`assetId='exhibit-*'`、`interactLabel`，未改 `ModelWrapper` / `lunaBaseLayout` 本身。
+- **展示馆 ↔ 实景互链**：`src/three/gallery-assets.ts` `GalleryAsset` 增可选 `site?: string`（5 件各写实景落位）；`src/ui/GalleryUI.tsx` 底部说明面板在「工艺」后新增「实景 · …」行（有 `site` 才渲染，`gallery` 预设截图已含该行）。
+- **无头验收 `scripts/visual/check-luna-exhibits.mjs`（新增 278 行，5/5 PASS）**：系统 Edge headless + SwiftShader（不抢屏；自动起停 5190 dev server）：① 5 件全部 `onReady`（网格数 20 / 25 / 19 / 18 / 24）；② 15 个材质名全部命中；③ `enterWalk()` 进 WALK 后三钩子 `__walkTeleport / __playerSetView / __blockedProbe` 可用；④ 碰撞 5/5（中心 true、`(x+12,z+12)` 空地 false）；⑤ 控制台 0 error。截图 6 张在 `screenshots/luna-exhibits/`（不入 git）：`00-spawn.jpg`（HUD 出生点 221,837 B）、`01-nav-beacon.jpg`（79,718 B）、`02-docking-collar.jpg`（100,032 B）、`03-engine-nozzle.jpg`（85,972 B）、`04-he3-cryo-tank.jpg`（80,773 B）、`05-habitat-module.jpg`（89,179 B）。
+- **两轮目检修正**：初版金属件背光面过黑（`envMapIntensity 1.15`）→ 加尘化 + 2.2 + metalness 0.8；对接环 / 喷口机位改到向阳侧；居住舱机位由 9.2 m 拉到 13.7 m 全身入框；圆台环 0.09r 宽在 6.6 m 台上成大橙环 → 封顶 0.52 m、opacity 0.5→0.42。
+- **视觉基线**：重捕 `luna`（ok / errors=0 / warnings=0 / 74.7 s）与 `gallery`（ok / errors=0 / warnings=0 / 33.6 s）→ `npm run visual:baseline` 重写 16 张哈希 → `npm run visual:diff` 16/16 通过。
+- **门禁**：`npm run build` 0 错（7.33 s）；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`npm run check:gallery-player` 12/12 PASS；`node scripts/visual/check-luna-exhibits.mjs` 5/5 PASS；`npm run visual:diff` 16/16 通过。
+- **范围**：新增 `src/three/LunaGalleryExhibits.tsx`、`scripts/visual/check-luna-exhibits.mjs`；改动 `src/three/LunaBaseExternal.tsx`、`src/three/gallery-assets.ts`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`。未改四区布局规则、既有 22 件基地模型、游戏逻辑、媒体与依赖。

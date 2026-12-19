@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AD）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AE）：贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -316,4 +316,34 @@ python scripts/blender/compose_shots_board.py
 & 'C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe' scripts/blender/compose_motion_audio.py --mux
 python scripts/blender/compose_showreel.py
 python scripts/blender/compose_shots_board.py
+```
+
+## 展示馆展品入世 · 月面基地实景（阶段 AE · 2026-12-19）
+
+> 触发：阶段 AD 交付后用户「继续」。补齐「剩余差距」长期列第一的项：把建模展示馆 5 件离线 Blender PBR 展品（`public/models/gallery/*.glb`）以「前沿装备」身份接进**月面基地实景**——不再是只能在线框展台里看的展品，而是可走到近前、有碰撞、有交互标签、有月面灯光响应的实景建筑件。未改 `lunaBaseLayout.ts` 四区排布与 `validateLayout` 规则，未改 `BASE_MODELS` 22 件外部模型。
+
+- **新增 `src/three/LunaGalleryExhibits.tsx`（288 行）**：`GALLERY_EXHIBITS: GalleryExhibitSpec[]` 5 条落位 → `<ExhibitPad>` 贴地混凝土圆台 + `<ModelWrapper>` 归一化接入；接入点 `LunaBaseExternal.tsx`（`<G9G10Assets />` 之后挂 `<LunaGalleryExhibits />`，复用外层 Suspense）。每件展品走 `/models/gallery/<file>.glb` 原路径（不进 `/models/opt` 离线管线），**不套** `applyFilmDesaturation(0.72)` 灰阶去饱和 —— 保留展示馆彩色涂装（红色清漆居住舱 / 铜锁耳对接环 / 琥珀灯芯）。
+
+| 展品 GLB | 落位（世界 x, z） | 区域 | targetSize | 圆台半径 | 主题色 | 入世后特有表现 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `nav-beacon.glb` | `(13.5, 22.5)` | 起降区东南缘（出生点右后方约 8 m） | 6.2 m | 2.3 m | `#ffb04a` | 灯芯 `G_BeaconLamp` 自发光脉冲 4→14（2.6 rad/s）+ 高 5.2 m 处琥珀点光 2.2↔11.5 / 26 m，照亮近处月壤 |
+| `docking-collar.glb` | `(27, 42)` | 发射场东侧（龙门架南 8 m） | 5.2 m | 3.3 m | `#7fe9ff` | 平置对接环试验件，青蓝环带 |
+| `engine-nozzle.glb` | `(50, -10)` | 工业区西缘（发动机管道东 10.8 m） | 6.2 m | 3.7 m | `#ffb36b` | 钟形喷口试车件落台，琥珀环带 |
+| `he3-cryo-tank.glb` | `(44, -27)` | 工业区储罐带西侧（ind-tanks-a 西 4.6 m） | 5.4 m | 3.1 m | `#8fe3ff` | 立式低温储罐，冰蓝环带 |
+| `habitat-module.glb` | `(-13, -51)` | 生活区南缘（居住区与内建区之间） | 11 m | 6.6 m | `#ff8a70` | 红漆居住舱 + 三扇舷窗 `M_HabGlass` 自发光 `#ffcf9a` ×0.85（roughness≤0.18） |
+
+- **贴地圆台（`measurePad` / `<ExhibitPad>`）**：圆心 + 16 点基座环采样 `walkGroundLuna`；台面 = 采样最高点 + `EXHIBIT_PAD_LIFT` 0.18 m，裙边落到最低点以下 0.9 m（坡地不悬空、不被月壤吃掉）；40 段圆台（底半径 ×1.06）；台面外圈展品色警示环（`ringGeometry` 宽封顶 0.52 m、Additive / `toneMapped=false` / opacity 0.42）+ 内圈检修环缝（0.34r–0.37r）；全部 `raycast={() => null}` 不挡射线。
+- **月面融合与材质调校（`onReady`）**：先 `applyLunarRegolithDust(root, walkGroundLuna(x,z), min(6, max(1.8, targetSize×0.22)))`（与基地 22 件外部模型同一套月壤尘化；信标灯芯 / 居住舱玻璃命中 skip 正则保持原材质），再遍历网格 `castShadow = receiveShadow = true`、`envMapIntensity = 2.2`、`metalness` 封顶 0.8（GLB 未写 metallicFactor 时默认 1.0，纯金属在月夜 / 背光面只剩亮点读不出轮廓）；DEV 下写 `window.__lunaExhibits = { ready, meshes, materials }` 供无头脚本核对。
+- **接入 modelWrapper 的落位参数**：`position=[x,z]` + `yOverride=pad.top`、`fit='max'`、`anchor='ground'`、`collision='circle'`、`assetId='exhibit-<name>'`、`interactLabel`（如「夜航引导信标 · 起降场」），走近可读标签、圆形碰撞自动注册。
+- **展示馆 ↔ 实景互链**：`src/three/gallery-assets.ts` 的 `GalleryAsset` 新增可选 `site?: string`（5 件各写实景落位，如「月面起降场东南缘 · 夜航引导信标（出生点右后方 8 m）」）；`src/ui/GalleryUI.tsx` 底部展品说明面板新增「实景 · …」行（有 `site` 才渲染），玩家知道这件 GLB 在月面哪里能亲眼看到。
+- **无头验收脚本 `scripts/visual/check-luna-exhibits.mjs`**（新增，278 行；系统 Edge headless + SwiftShader，自动拉起 / 关闭 5190 dev server）：**5/5 PASS** —— ① 5 件展品全部 `onReady`（`window.__lunaExhibits.ready` 5 项，网格数 20 / 25 / 19 / 18 / 24 与原展品 GLB 一致）；② 15 个材质名全部命中（含 `G_BeaconLamp`、`M_HabGlass`）；③ `enterWalk()` 进 WALK 后 `__walkTeleport / __playerSetView / __blockedProbe` 三钩子可用；④ 圆形碰撞 5/5（各件中心 `__blockedProbe(x,z).registry === true`，`(x+12, z+12)` 空地 `false`）；⑤ 控制台 0 error。截图 6 张存 `screenshots/luna-exhibits/`（不入 git）：`00-spawn.jpg`（HUD 可见出生点）、`01-nav-beacon.jpg`（琥珀信标 + 暖光 + 背后 G9 步行机）、`02-docking-collar.jpg`（青蓝环带 + 远景火箭）、`03-engine-nozzle.jpg`、`04-he3-cryo-tank.jpg`、`05-habitat-module.jpg`（红舱三扇暖光舷窗 + 远景基地舱与地球）。机位迭代：对接环 / 喷口改到向阳侧，居住舱从 9.2 m 拉到 13.7 m 全身入框；圆台环从 0.09r 宽（6.6 m 台成粗橙环）改为封顶 0.52 m。
+- **视觉基线**：重捕 `luna`（`node scripts/visual/capture.mjs luna`：ok / errors=0 / warnings=0 / 74.7 s）与 `gallery`（新增「实景」行：ok / errors=0 / warnings=0 / 33.6 s）→ `npm run visual:baseline` 重写 16 张哈希 → `npm run visual:diff` **16/16 通过**（dHash 全 0，L/C/S 0.0%）。
+- **门禁**：`npm run build` 0 错（7.33 s）；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`npm run check:gallery-player` 12/12 PASS；`node scripts/visual/check-luna-exhibits.mjs` 5/5 PASS；`npm run visual:diff` 16/16 通过。
+- **范围**：新增 `src/three/LunaGalleryExhibits.tsx`、`scripts/visual/check-luna-exhibits.mjs`；改动 `src/three/LunaBaseExternal.tsx`、`src/three/gallery-assets.ts`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、docs 两份。未改四区布局规则、既有 22 件基地模型、游戏逻辑、媒体与依赖。
+- **复现命令**：
+
+```powershell
+node scripts/visual/check-luna-exhibits.mjs          # 5 件展品 onReady / 材质 / 碰撞 / 6 张截图
+node scripts/visual/capture.mjs luna gallery         # 重捕受影响的 2 张视觉基线
+npm run visual:baseline; npm run visual:diff         # 写回哈希并复核 16/16
 ```

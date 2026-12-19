@@ -16,6 +16,7 @@ import { lunaFarOn, lunaStaggerOn } from './luna/lunaFlags'
 import { publishLayoutDebug, LUNA_LANDMARKS } from './lunaBaseLayout'
 import { BaseModel, LOD_TIERS, LodController, LunaLodManager } from './lunaBaseLod'
 import { ARCHIVE_FAR_HIDE, BASE_MODELS, Corridor, CrewFigures, G9G10Assets, HexapodCargoVehicle, LightPole, LunaModulesCluster, MODULES_FAR_HIDE, MyScifiAssets, SHOW_STATIC_CREW, modelKey } from './lunaBaseProps'
+import LunaGalleryExhibits from './LunaGalleryExhibits'
 
 /**
  * 月壤堆脚（月尘沉积）：沿基地 22 件模型的占位矩形外缘，用 InstancedMesh 摆一圈压扁的月壤小丘，
@@ -211,6 +212,9 @@ export default function LunaBaseExternal() {
       <Suspense fallback={null}>
         <G9G10Assets />
       </Suspense>
+
+      {/* ================= 展示馆 5 件展品入世（阶段 AE，2026-12-19） ================= */}
+      <LunaGalleryExhibits />
 
       {/* ================= 自动化采矿与矿石储运区（2026-11-11） ================= */}
       <Suspense fallback={null}>

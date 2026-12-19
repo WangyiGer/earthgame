@@ -25,6 +25,8 @@ export interface GalleryAsset {
   desc: string
   /** 规划用途 */
   usage: string
+  /** 实景落位（阶段 AE：同一份 GLB 已接入月面基地，可直接走到近前查看） */
+  site?: string
   /** 材质 / 工艺要点 */
   craft: string
   /** 归一化最长边（展示单位） */
@@ -55,6 +57,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     enName: 'DOCKING COLLAR · D-A',
     desc: '空间站舱段通用对接环：64 段钛合金主环开内孔，外缘 8 只铜合金锁耳与 16 颗紧固螺栓逐件细倒角。',
     usage: '太空电梯轨道港 / 空间站扩展舱段的通用舱口接口。',
+    site: '月面发射场东侧 · 对接环试验件平台（龙门架南 8 m）',
     craft: '钛合金拉丝主环 + 铜合金锤纹锁耳 · 倒角 + 加权法线 + 512² PBR 贴图组',
     targetSize: 3.1,
     initialSpinY: 0.35,
@@ -73,6 +76,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     enName: 'MAIN ENGINE NOZZLE · MK-III',
     desc: '72 段旋转成型钟形喷管，壁厚 0.035；三道加强箍、12 颗喉部螺栓与双向耳轴，铸铁内壁配钛 / 铜外环。',
     usage: '地球发动机 / 月面重载火箭主推级喷管。',
+    site: '月面工业区西缘 · 主引擎喷口试车基座',
     craft: 'bmesh 旋转成型 + 智能 UV · 铸铁砂眼 / 钛拉丝 / 铜斑驳三材质贴图组',
     targetSize: 3.3,
     initialSpinY: 0.6,
@@ -91,6 +95,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     enName: 'HE-3 CRYO STORAGE TANK',
     desc: '立式低温储罐：铝合金罐体与上下球冠端盖，三道钛 / 铜箍带、三足支腿、顶部阀组手轮与双侧法兰管路。',
     usage: '月面氦-3 采掘基地的低温储存与加注单元。',
+    site: '月面工业区储罐带西侧 · 氦-3 低温储罐基座',
     craft: '铝轧制纹 / 钛拉丝 / 铜斑驳三材质贴图组 · 球冠端盖 + 环形箍带',
     targetSize: 3.5,
     initialSpinY: 0.4,
@@ -109,6 +114,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     enName: 'LUNAR HABITAT MODULE · H-1',
     desc: '横卧圆柱居住舱：四道结构肋与半球封头，顶部出入舱口带手轮，三扇镀膜舷窗，底部滑橇配四组支撑桁架。',
     usage: '月面基地第一批常驻人员居住单元。',
+    site: '月面生活区南缘 · 实验居住舱整备坪',
     craft: '红色清漆（clearcoat，橙皮纹 + 细划痕/掉漆）+ 钛 / 铜 / 镀膜玻璃贴图组',
     targetSize: 3.7,
     initialSpinY: -0.5,
@@ -127,6 +133,7 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
     enName: 'NAVIGATION BEACON TOWER',
     desc: '三足桁架信标塔：三环桅杆托起顶部灯笼，琥珀色灯芯自发光强度 7.0，四根铜质顶针收束塔冠。',
     usage: '月面起降场 / 港区航道的导航标识。',
+    site: '月面起降场东南缘 · 夜航引导信标（出生点右后方 8 m）',
     craft: '钛 / 铜双金属贴图组 + 自发光灯芯（KHR emissive_strength 7）',
     targetSize: 3.6,
     initialSpinY: 0.25,

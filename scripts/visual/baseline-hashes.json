@@ -87,9 +87,9 @@
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 23.51,
-        "contrast": 30.53,
-        "saturation": 34.01
+        "luma": 22.98,
+        "contrast": 30.05,
+        "saturation": 34.09
       }
     },
     "ignition-a": {
@@ -113,13 +113,13 @@
       }
     },
     "luna": {
-      "dhash": "91fa9ad9e9cdccf8",
+      "dhash": "997a9ad9e9cdccf8",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 49.99,
-        "contrast": 40.19,
-        "saturation": 40.39
+        "luma": 50.99,
+        "contrast": 40.28,
+        "saturation": 39.58
       }
     },
     "polar": {

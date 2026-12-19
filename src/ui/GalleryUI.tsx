@@ -198,6 +198,12 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
                 <span className="text-gold-2/80">工艺 · </span>
                 {asset.craft}
               </div>
+              {asset.site && (
+                <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">
+                  <span className="text-gold-2/80">实景 · </span>
+                  {asset.site}
+                </div>
+              )}
               <div className="text-xs text-ink-faint mt-0.5 font-mono-num tracking-wide">
                 {asset.tris.toLocaleString()} tris · {asset.verts.toLocaleString()} verts ·{' '}
                 {asset.materials} 材质 · {asset.maps} 贴图 · GLB {asset.kb} KB · QA 通过
