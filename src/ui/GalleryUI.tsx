@@ -11,6 +11,9 @@ import {
   GALLERY_LIGHTS,
   GALLERY_LIGHT_ORDER,
   GALLERY_SHAPER_AZ_DEFAULT,
+  GALLERY_SHAPER_ELEV_DEFAULT,
+  GALLERY_SHAPER_ELEV_MAX,
+  GALLERY_SHAPER_ELEV_MIN,
   GALLERY_SHAPER_META,
   GALLERY_SHAPER_ORDER,
   GALLERY_SHAPER_POWER_DEFAULT,
@@ -22,12 +25,14 @@ import {
   formatFov,
   formatKeyElev,
   formatLightAz,
+  formatShaperElev,
   formatShaperPower,
   formatShaperSummary,
   formatShaperTemp,
   nextGalleryLight,
   nextGalleryShaper,
   patchGalleryShaper,
+  shaperBaseElevation,
   stepDof,
   stepExposure,
   stepFov,
@@ -35,6 +40,7 @@ import {
   stepKeyElev,
   stepLightAz,
   stepShaperAz,
+  stepShaperElev,
   stepShaperPower,
   stepShaperTemp,
   type GalleryLightId,
@@ -90,7 +96,7 @@ interface GalleryUIProps {
   /** 阶段 AN：主光独立方位偏移（度，-180…180，默认 0 = 跟随方位环） */
   keyAz: number
   onKeyAz: (v: number) => void
-  /** 阶段 AQ：当前选中的造型灯（rim / warm / back）与其 3 盏灯单灯独立参数（方位 / 强度倍率 / 色温） */
+  /** 阶段 AQ / AR：当前选中的造型灯（rim / warm / back）与其 3 盏灯单灯独立参数（方位 / 仰角偏移 / 强度倍率 / 色温） */
   shaper: GalleryShaperId
   onShaper: (id: GalleryShaperId) => void
   shapers: GalleryShaperTweaks
@@ -178,7 +184,7 @@ export default function GalleryUI({
   }, [photo])
   const bars = photoBars(vp.w, vp.h, photoAspectRatio(photoAspect))
 
-  /** 阶段 AQ：当前选中造型灯的参数（方位 / 强度倍率 / 色温）与不可变更新函数 */
+  /** 阶段 AQ / AR：当前选中造型灯的参数（方位 / 仰角偏移 / 强度倍率 / 色温）与不可变更新函数 */
   const shaperTweak = shapers[shaper]
   const shaperMeta = GALLERY_SHAPER_META[shaper]
   const setShaperTweak = (patch: Partial<GalleryShaperTweak>) => onShapers(patchGalleryShaper(shapers, shaper, patch))
@@ -338,6 +344,7 @@ export default function GalleryUI({
      * 阶段 AQ：造型灯快捷键（常规态与拍照态共用，键位与既有键不冲突）——
      *   K 循环切换造型灯（轮廓 → 暖补 → 后轮廓）
      *   N / M 造型灯独立方位 −15° / +15°
+     *   Q / E 造型灯仰角偏移 −5°（压低）/ +5°（抬高，阶段 AR）
      *   U / I 造型灯强度倍率 −10% / +10%
      *   T / Y 造型灯色温 −500K（更暖）/ +500K（更冷）
      * 命中返回 true（调用方 preventDefault 并 return）。
@@ -351,6 +358,10 @@ export default function GalleryUI({
       const cur = shapers[shaper]
       if (k === 'n' || k === 'm') {
         onShapers(patchGalleryShaper(shapers, shaper, { az: stepShaperAz(cur.az, k === 'm' ? 1 : -1) }))
+        return true
+      }
+      if (k === 'q' || k === 'e') {
+        onShapers(patchGalleryShaper(shapers, shaper, { elev: stepShaperElev(cur.elev, k === 'e' ? 1 : -1) }))
         return true
       }
       if (k === 'u' || k === 'i') {
@@ -409,7 +420,7 @@ export default function GalleryUI({
           return
         }
         if (handleShaperKey(e.key)) {
-          // 阶段 AQ：拍照态也能调造型灯（K 切换 / N M 方位 / U I 强度 / T Y 色温），预览与导出 PNG 同源
+          // 阶段 AQ / AR：拍照态也能调造型灯（K 切换 / N M 方位 / Q E 仰角 / U I 强度 / T Y 色温），预览与导出 PNG 同源
           e.preventDefault()
         }
         return
@@ -478,7 +489,7 @@ export default function GalleryUI({
         return
       }
       if (handleShaperKey(e.key)) {
-        // 阶段 AQ：造型灯 —— K 切换 / N M 方位 / U I 强度 / T Y 色温
+        // 阶段 AQ / AR：造型灯 —— K 切换 / N M 方位 / Q E 仰角 / U I 强度 / T Y 色温
         e.preventDefault()
         return
       }
@@ -613,7 +624,7 @@ export default function GalleryUI({
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · Z X 视场 · C V 景深 · K 造型 · N M / U I / T Y
+                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · Z X 视场 · C V 景深 · K 造型 · N M / Q E / U I / T Y
               </span>
               <button
                 onClick={exportPhoto}
@@ -651,7 +662,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · Z X FOV · C V DOF · K SHAPE N M / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · Z X FOV · C V DOF · K SHAPE N M / Q E / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -1010,6 +1021,35 @@ export default function GalleryUI({
           </button>
           <span className="text-xs text-ink-faint tracking-wider ml-1">±180° · 单灯</span>
         </div>
+        {/* 阶段 AR：造型灯仰角偏移 —— 沿等半径球面抬升 / 压低当前造型灯（−15°…+50°，0° = 原灯位仰角） */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✧ 造型仰角</span>
+          <button
+            onClick={() => setShaperTweak({ elev: stepShaperElev(shaperTweak.elev, -1) })}
+            title={`「${shaperMeta.name}」仰角偏移 −5°（压低更贴地掠射；最低 ${GALLERY_SHAPER_ELEV_MIN}°；快捷键 Q）`}
+            data-testid="gallery-shaper-elev-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => setShaperTweak({ elev: GALLERY_SHAPER_ELEV_DEFAULT })}
+            title={`点击复位「${shaperMeta.name}」仰角到原灯位（0° = 实际仰角 ${shaperBaseElevation(shaper).toFixed(1)}°）`}
+            data-testid="gallery-shaper-elev-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatShaperElev(shaperTweak.elev)}
+          </button>
+          <button
+            onClick={() => setShaperTweak({ elev: stepShaperElev(shaperTweak.elev, 1) })}
+            title={`「${shaperMeta.name}」仰角偏移 +5°（抬高更接近顶光；最高 +${GALLERY_SHAPER_ELEV_MAX}°；快捷键 E）`}
+            data-testid="gallery-shaper-elev-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span className="text-xs text-ink-faint tracking-wider ml-1">−15°–+50°</span>
+        </div>
         {/* 阶段 AQ：造型灯强度倍率 —— 实际强度 = 预设强度 × 倍率（0–200%，步长 10%） */}
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✧ 造型强度</span>
@@ -1163,7 +1203,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · Z X 视场 · C V 景深 · K 造型 · N M 造型方位 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · Z X 视场 · C V 景深 · K 造型 · N M 造型方位 · Q E 造型仰角 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

@@ -852,7 +852,7 @@ function GalleryLightRig({
   keyElev?: number
   /** 阶段 AN：主光独立方位偏移（度，-180…180；0 = 跟随方位环，仅主光绕 Y 旋转） */
   keyAz?: number
-  /** 阶段 AQ：其余 3 盏造型灯（rim / warm / back）各自的独立方位 / 强度倍率 / 色温 */
+  /** 阶段 AQ / AR：其余 3 盏造型灯（rim / warm / back）各自的独立方位 / 仰角偏移 / 强度倍率 / 色温 */
   shapers?: GalleryShaperTweaks
   /** 阶段 AM：曝光补偿（EV，−2…+2；0 = 基准曝光 0.78） */
   exposure?: number
@@ -882,6 +882,8 @@ function GalleryLightRig({
   const keyAzCur = useRef(keyAz)
   /** 阶段 AQ：3 盏造型灯当前独立方位偏移（度），逐帧阻尼到各自 tweak.az */
   const shaperAzCur = useRef<Record<GalleryShaperId, number>>({ rim: 0, warm: 0, back: 0 })
+  /** 阶段 AR：3 盏造型灯当前仰角偏移（度），逐帧阻尼到各自 tweak.elev */
+  const shaperElevCur = useRef<Record<GalleryShaperId, number>>({ rim: 0, warm: 0, back: 0 })
   /** 阶段 AO：镜头当前视场角（度），逐帧阻尼到 fov */
   const fovCur = useRef(fov)
 
@@ -963,8 +965,11 @@ function GalleryLightRig({
     for (const [id, light] of shaperLights) {
       const azTargetDeg = shapers[id].az
       shaperAzCur.current[id] = snap ? azTargetDeg : THREE.MathUtils.damp(shaperAzCur.current[id], azTargetDeg, 8, dtAz)
+      // 阶段 AR：仰角偏移独立阻尼到 tweak.elev（0° = 阶段 AH 原灯位仰角；等半径球面抬升 / 压低）
+      const elevTargetDeg = shapers[id].elev
+      shaperElevCur.current[id] = snap ? elevTargetDeg : THREE.MathUtils.damp(shaperElevCur.current[id], elevTargetDeg, 8, dtAz)
       if (!light) continue
-      const [sx, sy, sz] = shaperLightPosition(id, shaperAzCur.current[id])
+      const [sx, sy, sz] = shaperLightPosition(id, shaperAzCur.current[id], shaperElevCur.current[id])
       light.position.set(sx, sy, sz)
     }
 
@@ -1083,7 +1088,7 @@ export default function ModelGallery({
   keyElev?: number
   /** 阶段 AN：主光独立方位偏移（度，-180…180，默认 0 = 跟随方位环） */
   keyAz?: number
-  /** 阶段 AQ：3 盏造型灯（rim / warm / back）各自独立方位 / 强度倍率 / 色温（默认 0° / 100% / 预设原色） */
+  /** 阶段 AQ / AR：3 盏造型灯（rim / warm / back）各自独立方位 / 仰角偏移 / 强度倍率 / 色温（默认 0° / 0° / 100% / 预设原色） */
   shapers?: GalleryShaperTweaks
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78） */
   exposure?: number
