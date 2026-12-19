@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   EffectComposer, Bloom, HueSaturation, Vignette, Scanline, Noise, ToneMapping, ChromaticAberration, N8AO, BrightnessContrast, DepthOfField,
 } from '@react-three/postprocessing'
-import { ToneMappingMode, type BloomEffect } from 'postprocessing'
+import { ToneMappingMode, type BloomEffect, type DepthOfFieldEffect } from 'postprocessing'
 import type { FxQuality } from '../game/types'
 import { useGame } from '../store/useStore'
 import { earthLights } from './earth/earthLights'
 import { SUN_POSITION } from './earth/EarthSun'
 import { FilmGradeEffect } from './effects/FilmGradeEffect'
+import { dofBokehScale, dofFocusRange } from './gallery-lights'
+import { galleryDofBridge, getGalleryDofEnabled, subscribeGalleryDof } from './gallery-dof'
 
 /**
  * 电影级后期特效（阶段⑩ · 用户指定「重工业氛围感」方向）
@@ -37,6 +39,52 @@ function FpsProbe({ onSample }: { onSample: (fps: number) => void }) {
   return null
 }
 
+/**
+ * 阶段 AP：展示馆景深虚化（DoF）—— 仅在 galleryDof > 0 时由展示馆 EffectComposer 挂载（默认关闭时渲染管线与阶段 AO 一致）。
+ * 焦平面 = 选中展品中心（GalleryDofDriver 每帧写入 galleryDofBridge.focusDistance）；强度 → bokehScale / focusRange 用纯函数换算。
+ * 通过 ref 命令式阻尼写 DepthOfFieldEffect（bokehScale / cocMaterial.focusDistance / focusRange），不重建 pass、不触发重渲染。
+ */
+function GalleryDepthOfField() {
+  const ref = useRef<DepthOfFieldEffect>(null)
+  const bokehCur = useRef(-1)
+  const rangeCur = useRef(-1)
+  // 验收 / 排障探针（仅 DEV）：读当前景深效果的实际 bokehScale 与 CoC 焦距 / 景深范围
+  useEffect(
+    () => () => {
+      if (import.meta.env.DEV) delete (window as unknown as { __galleryDofFx?: unknown }).__galleryDofFx
+    },
+    [],
+  )
+  useFrame((_, delta) => {
+    const fx = ref.current
+    if (!fx) return
+    const dt = Math.min(delta, 0.25)
+    const b = galleryDofBridge
+    const targetBokeh = dofBokehScale(b.dof)
+    const targetRange = dofFocusRange(b.dof)
+    if (bokehCur.current < 0 || rangeCur.current < 0) {
+      // 首帧直接落位：深链 ?dof=0.6 首帧即有效果，不从 0 渐变
+      bokehCur.current = targetBokeh
+      rangeCur.current = targetRange
+    } else {
+      bokehCur.current = THREE.MathUtils.damp(bokehCur.current, targetBokeh, 6, dt)
+      rangeCur.current = THREE.MathUtils.damp(rangeCur.current, targetRange, 6, dt)
+    }
+    fx.bokehScale = bokehCur.current
+    const coc = fx.cocMaterial
+    coc.focusDistance = b.focusDistance
+    coc.focusRange = rangeCur.current
+    if (import.meta.env.DEV) {
+      ;(window as unknown as { __galleryDofFx?: { bokehScale: number; focusDistance: number; focusRange: number } }).__galleryDofFx = {
+        bokehScale: Number(fx.bokehScale.toFixed(3)),
+        focusDistance: Number(coc.focusDistance.toFixed(3)),
+        focusRange: Number(coc.focusRange.toFixed(3)),
+      }
+    }
+  })
+  return <DepthOfField ref={ref} focusDistance={10} focusRange={3} bokehScale={0} resolutionScale={0.5} />
+}
+
 /** 太阳圆盘（体积光源）：远处亮盘，GodRays 从它发出 */
 const SUN_DISC_COLOR = new THREE.Color(3.2, 2.9, 2.2)
 function SunDisc({ onMesh, position }: { onMesh: (m: THREE.Mesh) => void; position: [number, number, number] }) {
@@ -57,6 +105,8 @@ export default function PostFX() {
   const view = useGame((s) => s.view)
   const planet = useGame((s) => s.planet)
   const gameState = useGame((s) => s.gameState)
+  /** 阶段 AP：展示馆景深开关（galleryDof > 0）——由 ModelGallery 的 driver 经 galleryDofBridge 通知 */
+  const dofOn = useSyncExternalStore(subscribeGalleryDof, getGalleryDofEnabled, getGalleryDofEnabled)
   /**
    * 升空段「减法」闸门（§254）：离塔之后画面全是速度与尾焰，AO/色差/扫描线/噪点
    * 这些静态氛围 pass 一律让位；BOARDING 留在台上仍要 AO，不并入。
@@ -206,10 +256,12 @@ export default function PostFX() {
 
   if (view === 'gallery') {
     // 建模展示馆：环形展台 + 体积光锥 + 自发光灯芯。N8AO 压出展台落地阴影，
-    // Bloom 抓光锥/灯芯/发光环；相机比建筑展示间远（~13.5m），不挂 5.65m 的景深。
+    // Bloom 抓光锥/灯芯/发光环；相机比建筑展示间远（~13.5m），默认不挂景深；
+    // 阶段 AP：用户开启「◐ 景深虚化」（dof > 0）时才挂 DepthOfField（焦平面 = 选中展品中心，强度换算见 gallery-lights）。
     return (
       <EffectComposer multisampling={4}>
         {!lowPerfEff && <N8AO halfRes aoRadius={1.8} intensity={2.0} distanceFalloff={0.85} />}
+        {dofOn && <GalleryDepthOfField />}
         <Bloom luminanceThreshold={0.86} luminanceSmoothing={0.28} intensity={1.0} mipmapBlur radius={0.76} />
         <BrightnessContrast brightness={-0.012} contrast={0.15} />
         {!lowPerfEff && <ChromaticAberration offset={caOffset} radialModulation modulationOffset={0.42} />}

@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AO）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19）+ 主光仰角（单灯独立高度 15°–80°，只移动主光 gal-key，阶段 AL，2026-12-19）+ 主光独立方位（主光在整组方位环之上再叠 ±180° 独立偏移，其余 3 盏造型灯不动，阶段 AN，2026-12-19），但其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）仍随方位环整组固定（无单灯独立方位 / 反光板俯仰 / 强度与色温独立调节、无展品级独立布光）；展示馆拍照模式 2.0 已支持 2.35:1 / 16:9 / 1:1 多画幅 + 三分构图线 + 水印开关与烧录（阶段 AJ/AK，2026-12-19）+ 曝光补偿（EV −2…+2 实时调渲染器 toneMappingExposure，预览与导出同源，阶段 AM，2026-12-19）+ 镜头视场角（FOV 24°–72° 实时调透视相机垂直视场并显示全画幅等效焦距，特写取景距离按目标 FOV 反推，阶段 AO，2026-12-19），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无景深 / 白平衡等其余相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AP）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19）+ 主光仰角（单灯独立高度 15°–80°，只移动主光 gal-key，阶段 AL，2026-12-19）+ 主光独立方位（主光在整组方位环之上再叠 ±180° 独立偏移，其余 3 盏造型灯不动，阶段 AN，2026-12-19），但其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）仍随方位环整组固定（无单灯独立方位 / 反光板俯仰 / 强度与色温独立调节、无展品级独立布光）；展示馆拍照模式 2.0 已支持 2.35:1 / 16:9 / 1:1 多画幅 + 三分构图线 + 水印开关与烧录（阶段 AJ/AK，2026-12-19）+ 曝光补偿（EV −2…+2 实时调渲染器 toneMappingExposure，预览与导出同源，阶段 AM，2026-12-19）+ 镜头视场角（FOV 24°–72° 实时调透视相机垂直视场并显示全画幅等效焦距，特写取景距离按目标 FOV 反推，阶段 AO，2026-12-19）+ 景深虚化 DoF（0–1 强度实时调 PostFX DepthOfFieldEffect 的 bokehScale / focusRange，焦平面自动对焦当前选中展品中心，阶段 AP，2026-12-19），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 白平衡等其余相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -672,6 +672,47 @@ npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 
 ```powershell
 node .tmp/gallery-fov-ao.mjs                                      # 11 项无头验收 + 5 张截图 + 导出 PNG（约 3.5–4 分钟：SwiftShader 慢帧）
+node .tmp/gallery-key-az-an.mjs                                   # 阶段 AN 回归（10 项）
+node .tmp/gallery-exposure-am.mjs                                 # 阶段 AM 回归（11 项）
+node .tmp/gallery-key-elev-al.mjs                                 # 阶段 AL 回归（10 项）
+node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs    # 阶段 AH / AI 回归（16 / 13 项）
+node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs    # 阶段 AJ / AK 回归（各 11 项）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 展示馆「景深虚化 · DoF（相机参数第三项）」（阶段 AP · 2026-12-19）
+
+> 触发：阶段 AO 交付后用户「继续」。延续 AM「相机参数」序列（第一项曝光补偿 → 第二项镜头视场 → 第三项景深）：**景深虚化（Depth of Field）**——在展示馆后期合成器 `PostFX.tsx` 里接入 `@react-three/postprocessing` 的 `DepthOfFieldEffect`（半分辨率 CoC + 散景模糊），强度 0–1、步长 0.1、默认 0（关闭时不挂载 DoF，渲染管线与阶段 AO 完全一致）。**焦平面自动对焦当前选中展品中心**：`GalleryFocusRig` 把选中展品包围盒中心高度 `cy` 写入 `centerRef`（并随切换展品更新），`GalleryDofDriver` 每帧把相机到 `[0, cy, 5.5]` 的世界距离写入运行时桥 `gallery-dof.ts` → `DepthOfFieldEffect.cocMaterial.focusDistance`。灯光面板新增第七行「◐ 景深虚化 −/值/＋ + 档位标签」（点数值复位 0.0），键盘 `C` 更浅 −0.1 / `V` 更强 +0.1（宽景 / 特写 / 拍照态均生效），深链 `?dof=0.6`；拍照水印第二行末尾在 FOV 之后追加 ` · DOF 0.6`（预览与导出烧录同源）。特写 + 长焦（FOV 24°–36°）时背景光斑最明显。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 强度（默认 0.0） | 档位标签 | bokehScale（散景放大） | focusRange（完全虚化距离） | 观感 | 快捷键 |
+| --- | --- | --- | --- | --- | --- |
+| 0.0（默认） | 关 | 0（不挂载 DoF） | — | 与阶段 AO 画面逐像素一致 | 点数值复位 |
+| 0.1 | 弱 | 1.04 | 9.35 m | 仅最远一排展品轻微化开 | `V` ×1 |
+| 0.3 | 弱 | 1.92 | 8.05 m | 远景柔化，主体与侧前展品锐利 | |
+| 0.5 | 中 | 2.8 | 6.75 m | 背景明显虚化 | `V` ×5 |
+| 0.6 | 中 | 3.24 | 6.1 m | 全景宽景推荐：主体锐利、其余 4 件化开 | `?dof=0.6` 深链 |
+| 0.7 | 中 | 3.68 | 5.45 m | | |
+| 0.8 | 强 | 4.12 | 4.8 m | 侧前展品也明显化开 | `V` ×8 |
+| 0.9 | 强 | 4.56 | 4.15 m | 特写推荐 | |
+| 1.0（上限） | 强 | 5.0 | 3.5 m | 焦外全部化开，仍保留 3.5 m 清晰区保证主体锐利 | `V` ×10 |
+
+- **`src/three/gallery-lights.ts`**：新增 `GALLERY_DOF_DEFAULT = 0` / `MIN = 0` / `MAX = 1` / `STEP = 0.1`、`normalizeDof()`（钳 [0, 1] + 1 位小数，非有限数回退 0）、`stepDof()`（±0.1 步进）、`formatDof()`（`0.0` … `1.0`）、`dofLabel()`（关 / 弱 0.1–0.3 / 中 0.4–0.7 / 强 0.8–1.0）、`dofBokehScale()`（0 关闭；`0.6 + 4.4 × 强度`，保留 2 位小数：0.1 → 1.04，0.5 → 2.8，1.0 → 5.0）、`dofFocusRange()`（`10 − 6.5 × 强度`：0.1 → 9.35 m，0.5 → 6.75 m，1.0 → 3.5 m）。调参记录：首版取 `0.6 + 5.4 × 强度` / `10 − 8.5 × 强度`（1.0 → 6.0 / 1.5 m），无头实测 dof=1.0 时焦平面主体（对接环及其底座，纵深约 ±1 m）也被糊掉（主体 Laplacian 能量仅保留 0.346）；改为上表映射后主体保留提升到 0.622，远景 / 侧前仍压到 0.10–0.12。
+- **`src/three/gallery-dof.ts`**（新文件，运行时桥）：`galleryDofBridge = { dof: 0, focusDistance: 10 }`（每帧可变目标）+ 模块级 enabled 状态与订阅（`getGalleryDofEnabled` / `setGalleryDofEnabled` / `subscribeGalleryDof`，仅状态变化时通知）——把 React state（App → ModelGallery）与后期合成器的挂载与否解耦。
+- **`src/three/PostFX.tsx`**：新增 `GalleryDepthOfField()`（`ref` 持 `DepthOfFieldEffect`，`useFrame` 以 λ=6 阻尼把 `bokehScale` / `cocMaterial.focusRange` 收敛到 `dofBokehScale(bridge.dof)` / `dofFocusRange(bridge.dof)`，`cocMaterial.focusDistance` 直接写 `bridge.focusDistance`；首帧 snap 落位；DEV 下写探针 `window.__galleryDofFx = { bokehScale, focusDistance, focusRange }`，卸载清除）→ `<DepthOfField focusDistance={10} focusRange={3} bokehScale={0} resolutionScale={0.5} />`。PostFX 顶层用 `useSyncExternalStore` 订阅 enabled；gallery 分支 composer 在 `<N8AO>` 之后、`<Bloom>` 之前按 `{dofOn && <GalleryDepthOfField />}` 条件挂载。
+- **`src/three/ModelGallery.tsx`**：`GalleryFocusRig` 新增 `centerRef` prop（全景 `wide` 态随选中展品切换把焦点中心刷新为 `[0, measure(id).cy, RING_RADIUS]`，特写态沿用展品中心）；新增 `GalleryDofDriver({ dof, centerRef })`：`useEffect` 同步 `setGalleryDofEnabled(dof > 0)`、卸载复位 false，`useFrame` 写 `galleryDofBridge.dof` 与 `focusDistance = camera.position.distanceTo(centerRef.current)`；`ModelGallery` 新增 `dof` prop（默认 `GALLERY_DOF_DEFAULT`）。
+- **`src/App.tsx`**：新增 `galleryDof` 状态（`?dof=` 深链，`Number.isFinite` 后 `normalizeDof` 钳制）；离馆不复位（与 lightAz / keyElev / exposure / keyAz / fov 同口径）；透传 `ModelGallery` / `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：灯光面板在「◎ 镜头视场」之后新增第七行「◐ 景深虚化」`gallery-dof-dec / value（w-[58px]）/ inc`（数值按钮点击复位 0.0）+ `gallery-dof-label`（关 / 弱 / 中 / 强）；键盘 `C` −0.1 / `V` +0.1（宽景 / 特写分支与**拍照态分支**均响应）；探针 `window.__galleryDof`；水印预览与 `exportPhoto` 烧录在 `· FOV` 之后追加 ` · DOF ${formatDof(dof)}`（既有 `展品 · 灯光 · AZ · ELEV · EV · KAZ · FOV` 顺序不变，兼容 AH–AO 回归正则的子串匹配）；特写顶栏英文提示补 `· C V DOF`，窄铭牌补 `C V 景深`，拍照控制条提示补 `C V 景深`；宽景顶栏保持单行不变。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 8 条（共 40 条）——DoF 常量 / `normalizeDof` 钳制 + 1 位小数 + 非有限回退 / `stepDof` 步进与边界 + NaN 起点 / `formatDof` + `dofLabel` 四档 / `dofBokehScale`（0.1 → 1.04，0.5 → 2.8，1.0 → 5）严格递增 / `dofFocusRange`（0.1 → 9.35，0.5 → 6.75，1.0 → 3.5）严格递减；运行时桥 2 条（默认关闭 + 订阅仅在状态变化时触发、`setGalleryDofEnabled(true/false)` 往返）。全套 `npm run test` 27 文件 **310 通过**。
+- **无头验收（`.tmp/gallery-dof-ap.mjs`，14/14 PASS，0 error；`screenshots/ap-dof/report.json`）**：宽景默认第七行控件齐全（1600×900 面板 top 104 / 高 184 / 宽 327，较 AO 的 160 高 +24）、`__galleryDof=0`、显示 `0.0` / 关、`__galleryDofFx` 未挂载 → 点「＋」×6 → `0.6` / 中，`__galleryDofFx = { bokehScale 3.217, focusDistance 10.425, focusRange 6.134 }`，`focusDistance` 与相机到对接环世界中心距离 10.425 m 完全一致 → 键盘 `V` ×2 → `0.8` / 强（4.076 / 4.865），`C` ×4 → `0.4` / 中（2.379 / 7.372）→ 点数值复位 → `0.0` / 关、`__galleryDofFx` 卸载 → `V` ×15 → 钳 `1.0` / 强（`bokehScale 4.998, focusRange 3.503`）→ **虚化量化**（画布像素 Laplacian 能量，dof 0 → 1.0）：远景氦-3 罐 19.849 → 2.314（0.117）、居住舱 29.485 → 2.55（0.086）均值 **0.102**；侧前信标塔 12.789 → 1.85（0.145）、主引擎喷口 14.604 → 1.421（0.097）均值 **0.121**；焦平面主体对接环 25.779 → 16.03，保留 **0.622** → 键盘 `C` ×12 → `0.0` / 关（卸载）→ 深链 `?view=gallery&asset=he3-cryo-tank&closeup=1&light=noir&lightAz=30&keyAz=120&keyElev=60&ev=-0.5&fov=30&dof=0.6`：探针 0.6 / 显示 `0.6` / 中，`__galleryDofFx = { 3.24, 9.605, 6.1 }`（与特写取景距离 9.605 m 一致，展品投影 [800, 450] 居中），`V` ×3 → `0.9` / 强（4.545 / 4.172）→ `P` 拍照：水印含 `HE-3 CRYO STORAGE TANK · NOIR · AZ +30° · ELEV 60° · EV -0.5 · KAZ +120° · FOV 30° · DOF 0.9`；拍照态 `C` ×4 → `0.5`（水印 `· DOF 0.5`，`__galleryDofFx = { 2.808, 9.605, 6.738 }`）；导出 `earthgame-gallery-he3-cryo-tank-noir-azp30.png` 1600×681、**767,384 B**（Pillow 平均亮度 25.35），`__galleryPhotoLast` 与文件一致；`ESC` 只退拍照（closeup=true / photo=false / dof=0.5 / fov=30 保持）→ 深链归一 / 容错：`?dof=5` → 钳 `1.0` / 强（5.0 / 3.5），`?dof=abc` → 回退 `0.0` / 关（未挂载）→ 离馆清理：`?view=gallery&dof=0.6`（bokeh 3.24）点「✦ NASA 资产」切走（view=nasa）后 `__galleryDof` / `__galleryDofFx` 探针均为 `undefined`、`__r3camera.fov = 50`。
+- **截图（`screenshots/ap-dof/`，1600×900 JPEG q86；导出 PNG 同目录，平均亮度 Pillow）**：`00-wide-dof0.jpg`（全景默认 · 关，24.72）、`01-wide-dof06.jpg`（全景 · 中 0.6，27.43）、`02-wide-dof10.jpg`（全景 · 强 1.0：主体锐利、其余 4 件化开，28.69）、`03-closeup-noir-fov30-dof06.jpg`（特写 · 冷峻 · FOV 30° · DoF 0.6，25.44）、`04-closeup-noir-fov30-dof09.jpg`（特写 · DoF 0.9，26.62）、`05-photo-dof05.jpg`（拍照 2.35:1 · 水印带 `FOV 30° · DOF 0.5`，21.10）、`export-he3-cryo-tank-dof05.png`（1600×681 导出成片，25.35）。
+- **回归 / 门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 310 通过**；`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0 → `visual:baseline` 重写 16 张 → `visual:diff` **16/16 通过**；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10、AM 11/11、AN 10/10、AO 11/11 全部 PASS（AH / AI / AN 与 luna-exhibits 在本轮首跑时出现慢帧计时抖动：点击 30 s 超时 / 自动环绕 2.6 s 只转 0.078 rad / 阻尼未收敛，单独复跑全部通过，非 AP 逻辑回归）。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/gallery-dof.ts`（新）、`src/three/PostFX.tsx`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-dof-ap.mjs                                      # 14 项无头验收 + 6 张截图 + 导出 PNG（约 4–5 分钟：SwiftShader 慢帧 + DoF 额外 pass）
+node .tmp/gallery-fov-ao.mjs                                      # 阶段 AO 回归（11 项）
 node .tmp/gallery-key-az-an.mjs                                   # 阶段 AN 回归（10 项）
 node .tmp/gallery-exposure-am.mjs                                 # 阶段 AM 回归（11 项）
 node .tmp/gallery-key-elev-al.mjs                                 # 阶段 AL 回归（10 项）

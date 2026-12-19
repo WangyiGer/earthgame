@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   GALLERY_BASE_EXPOSURE,
+  GALLERY_DOF_DEFAULT,
+  GALLERY_DOF_MAX,
+  GALLERY_DOF_MIN,
+  GALLERY_DOF_STEP,
   GALLERY_EXPOSURE_DEFAULT,
   GALLERY_EXPOSURE_MAX,
   GALLERY_EXPOSURE_MIN,
@@ -20,7 +24,11 @@ import {
   GALLERY_LIGHT_DEFAULT,
   GALLERY_LIGHT_ORDER,
   KEY_LIGHT_RADIUS,
+  dofBokehScale,
+  dofFocusRange,
+  dofLabel,
   exposureFactor,
+  formatDof,
   formatExposure,
   formatFocal35,
   formatFov,
@@ -32,16 +40,19 @@ import {
   keyLightAzPosition,
   keyLightLocalPosition,
   nextGalleryLight,
+  normalizeDof,
   normalizeExposure,
   normalizeFov,
   normalizeKeyElev,
   normalizeLightAz,
+  stepDof,
   stepExposure,
   stepFov,
   stepKeyAz,
   stepKeyElev,
   stepLightAz,
 } from '../../three/gallery-lights'
+import { galleryDofBridge, getGalleryDofEnabled, setGalleryDofEnabled, subscribeGalleryDof } from '../../three/gallery-dof'
 
 describe('galleryLights 灯光预设（阶段 AH）', () => {
   it('默认预设是影棚，展示顺序与字典键一致', () => {
@@ -476,5 +487,108 @@ describe('galleryLights 镜头视场角 FOV（阶段 AO）', () => {
     expect(formatFocal35(60)).toBe('≈21mm')
     expect(formatFocal35(72)).toBe('≈17mm')
     expect(formatFocal35(Number.NaN)).toBe('≈26mm')
+  })
+})
+
+describe('galleryLights 景深虚化 DoF（阶段 AP）', () => {
+  it('常量：默认 0（关闭），范围 0–1，步长 0.1（10 步走满）', () => {
+    expect(GALLERY_DOF_DEFAULT).toBe(0)
+    expect(GALLERY_DOF_MIN).toBe(0)
+    expect(GALLERY_DOF_MAX).toBe(1)
+    expect(GALLERY_DOF_STEP).toBe(0.1)
+    expect(GALLERY_DOF_DEFAULT).toBeGreaterThanOrEqual(GALLERY_DOF_MIN)
+    expect(GALLERY_DOF_DEFAULT).toBeLessThanOrEqual(GALLERY_DOF_MAX)
+    const steps = Math.round((GALLERY_DOF_MAX - GALLERY_DOF_MIN) / GALLERY_DOF_STEP)
+    expect(steps).toBe(10)
+    expect(GALLERY_DOF_MIN + steps * GALLERY_DOF_STEP).toBeCloseTo(GALLERY_DOF_MAX, 10)
+  })
+
+  it('normalizeDof：钳制到 [0, 1]、保留 1 位小数、非有限数回退 0', () => {
+    expect(normalizeDof(0)).toBe(0)
+    expect(normalizeDof(0.6)).toBe(0.6)
+    expect(normalizeDof(0.64)).toBe(0.6)
+    expect(normalizeDof(0.66)).toBe(0.7)
+    expect(normalizeDof(-0.5)).toBe(0)
+    expect(normalizeDof(1.9)).toBe(1)
+    expect(normalizeDof(Number.NaN)).toBe(0)
+    expect(normalizeDof(Number.POSITIVE_INFINITY)).toBe(0)
+  })
+
+  it('stepDof：±0.1 步进、0 / 1 边界钳制、无浮点尾数、NaN 起点回退默认后再步进', () => {
+    expect(stepDof(0, 1)).toBe(0.1)
+    expect(stepDof(0.1, 1)).toBe(0.2)
+    expect(stepDof(0.2, 1)).toBe(0.3)
+    expect(stepDof(0.3, -1)).toBe(0.2)
+    expect(stepDof(0, -1)).toBe(0)
+    expect(stepDof(1, 1)).toBe(1)
+    let up = 0
+    for (let i = 0; i < 10; i++) up = stepDof(up, 1)
+    expect(up).toBe(1)
+    let down = 1
+    for (let i = 0; i < 12; i++) down = stepDof(down, -1)
+    expect(down).toBe(0)
+    expect(stepDof(stepDof(0.5, 1), -1)).toBe(0.5)
+    expect(stepDof(Number.NaN, 1)).toBe(0.1)
+  })
+
+  it('formatDof / dofLabel：1 位小数数值 + 关 / 弱 / 中 / 强四档', () => {
+    expect(formatDof(0)).toBe('0.0')
+    expect(formatDof(0.6)).toBe('0.6')
+    expect(formatDof(1)).toBe('1.0')
+    expect(formatDof(1.5)).toBe('1.0')
+    expect(formatDof(Number.NaN)).toBe('0.0')
+    expect(dofLabel(0)).toBe('关')
+    expect(dofLabel(0.1)).toBe('弱')
+    expect(dofLabel(0.3)).toBe('弱')
+    expect(dofLabel(0.4)).toBe('中')
+    expect(dofLabel(0.7)).toBe('中')
+    expect(dofLabel(0.8)).toBe('强')
+    expect(dofLabel(1)).toBe('强')
+    expect(dofLabel(Number.NaN)).toBe('关')
+  })
+
+  it('dofBokehScale：0 关闭；0.6 + 4.4 × 强度（0.1 → 1.04，0.5 → 2.8，1.0 → 5）且随强度严格递增', () => {
+    expect(dofBokehScale(0)).toBe(0)
+    expect(dofBokehScale(Number.NaN)).toBe(0)
+    expect(dofBokehScale(0.1)).toBe(1.04)
+    expect(dofBokehScale(0.5)).toBe(2.8)
+    expect(dofBokehScale(1)).toBe(5)
+    expect(dofBokehScale(5)).toBe(5)
+    const list = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((d) => dofBokehScale(d))
+    for (let i = 1; i < list.length; i++) expect(list[i]).toBeGreaterThan(list[i - 1])
+  })
+
+  it('dofFocusRange：10 − 6.5 × 强度（0 → 10 m，0.1 → 9.35 m，0.5 → 6.75 m，1.0 → 3.5 m）且随强度严格递减', () => {
+    expect(dofFocusRange(0)).toBe(10)
+    expect(dofFocusRange(Number.NaN)).toBe(10)
+    expect(dofFocusRange(0.1)).toBe(9.35)
+    expect(dofFocusRange(0.5)).toBe(6.75)
+    expect(dofFocusRange(1)).toBe(3.5)
+    expect(dofFocusRange(5)).toBe(3.5)
+    const list = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((d) => dofFocusRange(d))
+    for (let i = 1; i < list.length; i++) expect(list[i]).toBeLessThan(list[i - 1])
+  })
+})
+
+describe('galleryDofBridge 运行时桥（阶段 AP）', () => {
+  it('默认关闭：enabled=false、目标强度 0、焦平面距离为正数（m）', () => {
+    expect(getGalleryDofEnabled()).toBe(false)
+    expect(galleryDofBridge.dof).toBe(0)
+    expect(galleryDofBridge.focusDistance).toBeGreaterThan(0)
+  })
+
+  it('setGalleryDofEnabled 只在状态变化时通知订阅者；取消订阅后不再收到', () => {
+    const calls: boolean[] = []
+    const unsub = subscribeGalleryDof(() => calls.push(getGalleryDofEnabled()))
+    setGalleryDofEnabled(true)
+    setGalleryDofEnabled(true)
+    setGalleryDofEnabled(false)
+    expect(calls).toEqual([true, false])
+    unsub()
+    setGalleryDofEnabled(true)
+    expect(calls).toEqual([true, false])
+    expect(getGalleryDofEnabled()).toBe(true)
+    setGalleryDofEnabled(false)
+    expect(getGalleryDofEnabled()).toBe(false)
   })
 })

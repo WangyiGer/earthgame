@@ -4,7 +4,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_EXPOSURE_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, galleryToneMappingExposure, keyLightAzPosition, type GalleryLightId } from './gallery-lights'
+import { GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, galleryToneMappingExposure, keyLightAzPosition, type GalleryLightId } from './gallery-lights'
+import { galleryDofBridge, setGalleryDofEnabled } from './gallery-dof'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
 import { getDetailNormalTexture } from './studio/studioTextures'
@@ -461,6 +462,7 @@ function GalleryFocusRig({
   assetId,
   autoOrbit = false,
   fov = GALLERY_FOV_DEFAULT,
+  centerRef,
 }: {
   active: boolean
   assetId: string
@@ -468,6 +470,8 @@ function GalleryFocusRig({
   autoOrbit?: boolean
   /** 阶段 AO：镜头视场角目标值（度）—— 取景距离按目标 FOV 反推，深链 closeup + fov 首帧不失准 */
   fov?: number
+  /** 阶段 AP：焦点中心（选中展品中心，世界坐标）—— 与 GalleryDofDriver 共享，用作景深焦平面 */
+  centerRef: { current: THREE.Vector3 }
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const scene = useThree((s) => s.scene)
@@ -481,7 +485,9 @@ function GalleryFocusRig({
   const fromPos = useRef(new THREE.Vector3())
   const fromLook = useRef(new THREE.Vector3(...GALLERY_LOOK_HOME))
   const curLook = useRef(new THREE.Vector3(...GALLERY_LOOK_HOME))
-  const center = useRef(new THREE.Vector3(0, 1.75, RING_RADIUS))
+  const center = centerRef
+  /** 阶段 AP：全景态已量过焦点中心高度的展品 id（切换展品后下一帧重测 center.y） */
+  const centerAsset = useRef<string | null>(null)
   const exhibitObj = useRef<THREE.Object3D | null>(null)
   const orbit = useRef({
     az: INSPECT_AZ,
@@ -543,6 +549,7 @@ function GalleryFocusRig({
   const beginFlyIn = (id: string, dur: number) => {
     const m = measure(id)
     center.current.set(0, m.cy, RING_RADIUS)
+    centerAsset.current = id
     exhibitObj.current = scene.getObjectByName(`gallery-exhibit-${id}`) ?? null
     resetOrbit(m.h, m.w)
     fromPos.current.copy(camera.position)
@@ -728,6 +735,12 @@ function GalleryFocusRig({
     }
     const ph = phase.current
     if (ph === 'wide') {
+      // 阶段 AP：全景下随展品切换更新焦点中心（y 取实测模型中心；环 Y 轴旋转只改 x/z，最终落位都在正前方 [0, cy, RING_RADIUS]）
+      if (centerAsset.current !== assetId) {
+        centerAsset.current = assetId
+        const m = measure(assetId)
+        center.current.set(0, m.cy, RING_RADIUS)
+      }
       curLook.current.copy(homeLook)
       return
     }
@@ -783,6 +796,29 @@ function GalleryFocusRig({
         camera.updateMatrixWorld(true)
       }
     }
+  })
+  return null
+}
+
+/**
+ * 阶段 AP：景深虚化驱动 —— 每帧把「目标强度」与「相机到焦平面（选中展品中心）的距离」写入 galleryDofBridge，
+ * 由 PostFX 的 GalleryDepthOfField 读取（走模块级运行时桥，不在 React 层逐帧传值，避免 60 fps 重渲染）。
+ * dof > 0 时通过 setGalleryDofEnabled(true) 让 PostFX 挂载 DepthOfField；离开展示馆（卸载）复位关闭。
+ */
+function GalleryDofDriver({ dof, centerRef }: { dof: number; centerRef: { current: THREE.Vector3 } }) {
+  const camera = useThree((s) => s.camera)
+  useEffect(() => {
+    setGalleryDofEnabled(dof > 0)
+  }, [dof])
+  useEffect(
+    () => () => {
+      setGalleryDofEnabled(false)
+    },
+    [],
+  )
+  useFrame(() => {
+    galleryDofBridge.dof = dof
+    galleryDofBridge.focusDistance = camera.position.distanceTo(centerRef.current)
   })
   return null
 }
@@ -1004,6 +1040,7 @@ export default function ModelGallery({
   keyAz = GALLERY_KEY_AZ_DEFAULT,
   exposure = GALLERY_EXPOSURE_DEFAULT,
   fov = GALLERY_FOV_DEFAULT,
+  dof = GALLERY_DOF_DEFAULT,
   photo = false,
 }: {
   assetId: string
@@ -1026,6 +1063,8 @@ export default function ModelGallery({
   exposure?: number
   /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72，默认 50 = SceneCanvas 默认相机） */
   fov?: number
+  /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；> 0 时 PostFX 挂载 DepthOfField，焦平面 = 选中展品中心） */
+  dof?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
   photo?: boolean
 }) {
@@ -1036,6 +1075,8 @@ export default function ModelGallery({
   const ringRef = useRef<THREE.Group>(null)
   const targetRot = useRef(-idx * STEP)
   const mountedRef = useRef(false)
+  /** 阶段 AP：焦点中心（选中展品中心；GalleryFocusRig 更新，GalleryDofDriver 每帧读取算焦平面距离） */
+  const focusCenter = useRef(new THREE.Vector3(0, 1.75, RING_RADIUS))
 
   // 首次挂载：按 URL 指定展品直接落位；之后目录切换取最近等效角（避免 4→0 时倒转 288°）。
   // 注意不能把 rotation 作为 JSX prop 传入——React 重渲染会用新数组把缓动中的 rotation.y 重置。
@@ -1069,8 +1110,11 @@ export default function ModelGallery({
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 
-      {/* 阶段 AG：特写巡检相机 rig（closeup=false 时不接管相机，由 OrbitControls 负责全景）；阶段 AO：取景距离按目标 FOV 反推 */}
-      <GalleryFocusRig active={closeup} assetId={assetId} autoOrbit={autoOrbit} fov={fov} />
+      {/* 阶段 AG：特写巡检相机 rig（closeup=false 时不接管相机，由 OrbitControls 负责全景）；阶段 AO：取景距离按目标 FOV 反推；阶段 AP：共享焦点中心 */}
+      <GalleryFocusRig active={closeup} assetId={assetId} autoOrbit={autoOrbit} fov={fov} centerRef={focusCenter} />
+
+      {/* 阶段 AP：景深虚化驱动（每帧写桥：目标强度 + 相机到焦平面距离；dof > 0 时让 PostFX 挂载 DepthOfField） */}
+      <GalleryDofDriver dof={dof} centerRef={focusCenter} />
 
       <GalleryHall />
 

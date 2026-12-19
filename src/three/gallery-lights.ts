@@ -293,3 +293,57 @@ export function formatFocal35(fovDeg: number): string {
   const half = (normalizeFov(fovDeg) * Math.PI) / 360
   return `≈${Math.round(12 / Math.tan(half))}mm`
 }
+
+/**
+ * 阶段 AP：景深虚化（Depth of Field，相机参数第三项）—— 展示馆后期合成器 DepthOfFieldEffect
+ * 强度 0–1、步长 0.1、默认 0（关闭；关闭时不挂载 DoF，画面与阶段 AO 逐像素一致）。
+ * 焦平面 = 当前选中展品中心（ModelGallery 的 driver 每帧把相机到焦点的世界距离写入 galleryDofBridge.focusDistance）。
+ * 强度 → 后期参数（纯函数，单测）：
+ *   · bokehScale：弥散圆散景放大倍数（0 → 0 关闭；0.1 → 1.04；0.5 →2.8；1.0 → 5.0）
+ *   · focusRange：焦平面到「完全虚化」的世界距离（m）：0.1 → 9.35 m；0.5 → 6.75 m；1.0 → 3.5 m
+ *     （越小景深越浅：离焦平面几米就彻底化开；1.0 时仍保留 3.5 m 清晰区，
+ *       保证全景下体积较大的选中展品（对接环 / 底座）主体锐利，只有背景与侧前展品化开）
+ */
+export const GALLERY_DOF_DEFAULT = 0
+export const GALLERY_DOF_MIN = 0
+export const GALLERY_DOF_MAX = 1
+export const GALLERY_DOF_STEP = 0.1
+
+/** 景深强度钳制到 [0, 1]，非有限数回退默认 0（关闭），保留 1 位小数 */
+export function normalizeDof(v: number): number {
+  if (!Number.isFinite(v)) return GALLERY_DOF_DEFAULT
+  const c = Math.min(GALLERY_DOF_MAX, Math.max(GALLERY_DOF_MIN, v))
+  return Math.round(c * 10) / 10
+}
+
+/** 单步调节景深强度（dir = ±1，步长 0.1，在 0 / 1 处钳制；0 = 关闭） */
+export function stepDof(cur: number, dir: number): number {
+  return normalizeDof(normalizeDof(cur) + dir * GALLERY_DOF_STEP)
+}
+
+/** UI 数值显示：0.0 … 1.0（1 位小数） */
+export function formatDof(v: number): string {
+  return normalizeDof(v).toFixed(1)
+}
+
+/** UI 辅助标签：关 / 弱（0.1–0.3）/ 中（0.4–0.7）/ 强（0.8–1.0） */
+export function dofLabel(v: number): string {
+  const n = normalizeDof(v)
+  if (n <= 0) return '关'
+  if (n <= 0.3) return '弱'
+  if (n <= 0.7) return '中'
+  return '强'
+}
+
+/** 景深强度 → DepthOfFieldEffect.bokehScale（0 关闭；0.6 + 4.4 × 强度，保留 2 位小数） */
+export function dofBokehScale(v: number): number {
+  const n = normalizeDof(v)
+  if (n <= 0) return 0
+  return Math.round((0.6 + n * 4.4) * 100) / 100
+}
+
+/** 景深强度 → 焦平面到完全虚化的世界距离（m）：10 − 6.5 × 强度（0.1 → 9.35；0.5 → 6.75；1.0 → 3.5） */
+export function dofFocusRange(v: number): number {
+  const n = normalizeDof(v)
+  return Math.round((10 - n * 6.5) * 100) / 100
+}

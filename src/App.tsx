@@ -29,11 +29,13 @@ import {
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import {
   GALLERY_EXPOSURE_DEFAULT,
+  GALLERY_DOF_DEFAULT,
   GALLERY_FOV_DEFAULT,
   GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHT_DEFAULT,
   isGalleryLightId,
+  normalizeDof,
   normalizeExposure,
   normalizeFov,
   normalizeKeyElev,
@@ -140,6 +142,8 @@ export default function App() {
   const [galleryKeyAz, setGalleryKeyAz] = useState(GALLERY_KEY_AZ_DEFAULT)
   /** 阶段 AO：镜头视场角（垂直 FOV，度，24–72，默认 50 = SceneCanvas 默认相机；?fov=30 深链） */
   const [galleryFov, setGalleryFov] = useState(GALLERY_FOV_DEFAULT)
+  /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；?dof=0.6 深链） */
+  const [galleryDof, setGalleryDof] = useState(GALLERY_DOF_DEFAULT)
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -196,6 +200,12 @@ export default function App() {
     if (nextFov !== null && nextFov.trim() !== '') {
       const fovNum = Number(nextFov)
       if (Number.isFinite(fovNum)) setGalleryFov(normalizeFov(fovNum))
+    }
+    // 阶段 AP：&dof=0.6 设定景深虚化强度（0–1，钳制；非有限数忽略）
+    const nextDof = params.get('dof')
+    if (nextDof !== null && nextDof.trim() !== '') {
+      const dofNum = Number(nextDof)
+      if (Number.isFinite(dofNum)) setGalleryDof(normalizeDof(dofNum))
     }
   }, [setView, setPlanet])
 
@@ -317,6 +327,7 @@ export default function App() {
                 keyAz={galleryKeyAz}
                 exposure={galleryExposure}
                 fov={galleryFov}
+                dof={galleryDof}
                 photo={galleryPhoto}
               />
             </Suspense>
@@ -346,6 +357,8 @@ export default function App() {
             onExposure={setGalleryExposure}
             fov={galleryFov}
             onFov={setGalleryFov}
+            dof={galleryDof}
+            onDof={setGalleryDof}
           />
         </>
       ) : view === 'nasa' ? (
