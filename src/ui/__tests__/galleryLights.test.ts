@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  GALLERY_BASE_EXPOSURE,
+  GALLERY_EXPOSURE_DEFAULT,
+  GALLERY_EXPOSURE_MAX,
+  GALLERY_EXPOSURE_MIN,
+  GALLERY_EXPOSURE_STEP,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_KEY_ELEV_MAX,
   GALLERY_KEY_ELEV_MIN,
@@ -9,13 +14,18 @@ import {
   GALLERY_LIGHT_DEFAULT,
   GALLERY_LIGHT_ORDER,
   KEY_LIGHT_RADIUS,
+  exposureFactor,
+  formatExposure,
   formatKeyElev,
   formatLightAz,
+  galleryToneMappingExposure,
   isGalleryLightId,
   keyLightLocalPosition,
   nextGalleryLight,
+  normalizeExposure,
   normalizeKeyElev,
   normalizeLightAz,
+  stepExposure,
   stepKeyElev,
   stepLightAz,
 } from '../../three/gallery-lights'
@@ -196,5 +206,89 @@ describe('galleryLights 主光仰角（阶段 AL）', () => {
     expect(h15).toBeGreaterThan(h80)
     expect(h15).toBeCloseTo(17.5 * Math.cos((15 * Math.PI) / 180), 4)
     expect(h80).toBeCloseTo(17.5 * Math.cos((80 * Math.PI) / 180), 4)
+  })
+})
+
+describe('galleryLights 曝光补偿（阶段 AM）', () => {
+  it('常量：默认 0 EV、范围 −2…+2 EV、步长 0.5 EV、基准曝光 0.78', () => {
+    expect(GALLERY_EXPOSURE_DEFAULT).toBe(0)
+    expect(GALLERY_EXPOSURE_MIN).toBe(-2)
+    expect(GALLERY_EXPOSURE_MAX).toBe(2)
+    expect(GALLERY_EXPOSURE_STEP).toBe(0.5)
+    expect(GALLERY_BASE_EXPOSURE).toBe(0.78)
+  })
+
+  it('normalizeExposure 钳制到 [−2, 2]、保留 2 位小数、非有限数回退 0', () => {
+    expect(normalizeExposure(0)).toBe(0)
+    expect(normalizeExposure(0.5)).toBe(0.5)
+    expect(normalizeExposure(-1.5)).toBe(-1.5)
+    expect(normalizeExposure(2)).toBe(2)
+    expect(normalizeExposure(-2)).toBe(-2)
+    expect(normalizeExposure(9)).toBe(2)
+    expect(normalizeExposure(-9)).toBe(-2)
+    expect(normalizeExposure(0.25)).toBe(0.25)
+    expect(normalizeExposure(1.456)).toBe(1.46)
+    expect(normalizeExposure(-1.234)).toBe(-1.23)
+    expect(normalizeExposure(2.456)).toBe(2)
+    expect(normalizeExposure(Number.NaN)).toBe(0)
+    expect(normalizeExposure(Number.POSITIVE_INFINITY)).toBe(0)
+    expect(normalizeExposure(Number.NEGATIVE_INFINITY)).toBe(0)
+  })
+
+  it('stepExposure 按 ±0.5 EV 步进并在 −2 / +2 处钳制', () => {
+    expect(stepExposure(0, 1)).toBe(0.5)
+    expect(stepExposure(0, -1)).toBe(-0.5)
+    expect(stepExposure(0.5, 1)).toBe(1)
+    expect(stepExposure(-1.5, -1)).toBe(-2)
+    expect(stepExposure(-1.8, -1)).toBe(-2)
+    expect(stepExposure(1.8, 1)).toBe(2)
+    expect(stepExposure(2, 1)).toBe(2)
+    expect(stepExposure(-2, -1)).toBe(-2)
+    // 两次反向步进回到原值
+    expect(stepExposure(stepExposure(0.5, 1), -1)).toBe(0.5)
+    expect(stepExposure(stepExposure(-1, -1), 1)).toBe(-1)
+  })
+
+  it('formatExposure：0 → 0.0，正数带 +，负数带 -，一位小数，越界先钳制', () => {
+    expect(formatExposure(0)).toBe('0.0')
+    expect(formatExposure(0.5)).toBe('+0.5')
+    expect(formatExposure(1.5)).toBe('+1.5')
+    expect(formatExposure(2)).toBe('+2.0')
+    expect(formatExposure(-0.5)).toBe('-0.5')
+    expect(formatExposure(-1)).toBe('-1.0')
+    expect(formatExposure(-2)).toBe('-2.0')
+    expect(formatExposure(9)).toBe('+2.0')
+    expect(formatExposure(-9)).toBe('-2.0')
+    expect(formatExposure(Number.NaN)).toBe('0.0')
+    // 极小负数四舍五入到 0 时归一为 0.0（不出现 -0.0）
+    expect(formatExposure(-0.04)).toBe('0.0')
+  })
+
+  it('exposureFactor = 2^EV：每 ±1 EV 亮度翻倍 / 减半', () => {
+    expect(exposureFactor(0)).toBe(1)
+    expect(exposureFactor(1)).toBe(2)
+    expect(exposureFactor(2)).toBe(4)
+    expect(exposureFactor(-1)).toBe(0.5)
+    expect(exposureFactor(-2)).toBe(0.25)
+    expect(exposureFactor(0.5)).toBeCloseTo(Math.SQRT2, 6)
+    expect(exposureFactor(1.5)).toBeCloseTo(2 * Math.SQRT2, 6)
+    expect(exposureFactor(-1.5)).toBeCloseTo(Math.SQRT2 / 4, 6)
+    // 越界先钳制
+    expect(exposureFactor(9)).toBe(4)
+    expect(exposureFactor(-9)).toBe(0.25)
+  })
+
+  it('galleryToneMappingExposure = 0.78 × 2^EV：0 → 0.78，±1 → 1.56 / 0.39，±2 → 3.12 / 0.195', () => {
+    expect(galleryToneMappingExposure(0)).toBeCloseTo(0.78, 6)
+    expect(galleryToneMappingExposure(1)).toBeCloseTo(1.56, 6)
+    expect(galleryToneMappingExposure(-1)).toBeCloseTo(0.39, 6)
+    expect(galleryToneMappingExposure(2)).toBeCloseTo(3.12, 6)
+    expect(galleryToneMappingExposure(-2)).toBeCloseTo(0.195, 6)
+    expect(galleryToneMappingExposure(0.5)).toBeCloseTo(0.78 * Math.SQRT2, 6)
+    expect(galleryToneMappingExposure(9)).toBeCloseTo(3.12, 6)
+    expect(galleryToneMappingExposure(-9)).toBeCloseTo(0.195, 6)
+    // 相对基准的倍率关系：+1 EV 恰好是 0 EV 的两倍
+    expect(galleryToneMappingExposure(1) / galleryToneMappingExposure(0)).toBeCloseTo(2, 6)
+    expect(galleryToneMappingExposure(-1) / galleryToneMappingExposure(0)).toBeCloseTo(0.5, 6)
   })
 })

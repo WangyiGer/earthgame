@@ -1162,3 +1162,28 @@
 - **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
 - **复现**：`node .tmp/gallery-key-elev-al.mjs`（10 项 + 6 张截图）→ `node .tmp/gallery-light-ah.mjs`（AH 16 项）→ `node .tmp/gallery-light-ai.mjs`（AI 13 项）→ `node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs`（AJ / AK 各 11 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
 - **剩余差距**（截至阶段 AL，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；展示馆灯光已支持 4 套预设 + 方位环 + 主光仰角（单灯独立高度，阶段 AL），但其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）仍随方位环整组固定（无单灯独立方位 / 反光板俯仰、无展品级独立布光）；拍照导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无焦距 / 景深 / 曝光等相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
+
+## 建模展示馆 · 阶段 AM：曝光补偿（EV −2…+2 实时调渲染器曝光）（2026-12-19）
+
+> 触发：阶段 AL 交付后用户「继续」。补齐「画面 / 拍照只能靠灯光强弱，不能直接调曝光」的缺口：**曝光补偿（EV）**——`gl.toneMappingExposure = 0.78 × 2^EV`（0.78 与 StudioEnvironment 展示间基准曝光对齐），范围 −2…+2 EV、步长 0.5 EV、默认 0.0 EV（阶段 AH–AL 默认画面不变）；灯光面板第四行「◉ 曝光补偿 −/值/＋」（点数值复位 0.0 EV），键盘 `-` / `=`（宽景 / 特写 / 拍照态均可实时调），深链 `?ev=1`；拍照水印第二行追加 `EV +1.0`（预览与导出烧录同源）。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| EV | 亮度倍率 2^EV | toneMappingExposure | 观感 | 快捷键 |
+| --- | --- | --- | --- | --- |
+| −2.0（下限） | ×0.25 | 0.195 | 极暗氛围 | `-` ×4 |
+| −1.0 | ×0.5 | 0.39 | 低调压暗 | |
+| 0.0（默认） | ×1 | 0.78 | 阶段 AH–AL 原画面 | 点数值复位 |
+| +1.0 | ×2 | 1.56 | 高调提亮 | |
+| +1.5 | ×2.83 | 2.206 | 亮拍 | |
+| +2.0（上限） | ×4 | 3.12 | 极亮高调 | `=` ×4 |
+
+- **`src/three/gallery-lights.ts`**：新增 `GALLERY_EXPOSURE_DEFAULT / MIN / MAX / STEP`、`GALLERY_BASE_EXPOSURE = 0.78`、`normalizeExposure()`（钳制 + 2 位小数，非有限数回退 0）、`stepExposure()`、`formatExposure()`（`0.0` / `+0.5` / `-1.0`）、`exposureFactor()`、`galleryToneMappingExposure()`。
+- **`src/three/ModelGallery.tsx`**：`GalleryLightRig` 新增 `exposure` prop，`useThree((s) => s.gl)` 取渲染器；`evCur` 以 `damp(…, 8, min(delta, 0.6))` 阻尼，逐帧写 `gl.toneMappingExposure = galleryToneMappingExposure(evCur.current)`，首帧 snap 落位（含 `?ev=` 深链）；离开 gallery 由 StudioEnvironment 卸载清理恢复原曝光。`ModelGallery` props 新增 `exposure`。
+- **`src/App.tsx`**：新增 `galleryExposure` 状态（`?ev=` 深链，`Number.isFinite` + `normalizeExposure`）；透传 `ModelGallery` / `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：面板第四行 `gallery-exposure-dec / value / inc` + 「−2…+2 EV」；键盘 `-` / `=`（拍照态分支同样响应）；探针 `__galleryExposure`；水印预览与烧录追加 `· EV xx`；特写顶栏 / 铭牌 / 拍照控制条提示补 `- = EV` / `- = 曝光`（宽景英文顶栏保持单行不变）。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 6 条（共 21 条）——曝光常量；`normalizeExposure`；`stepExposure`；`formatExposure`；`exposureFactor`；`galleryToneMappingExposure`。全套 `npm run test` **27 文件 291 通过**。
+- **无头验收（`.tmp/gallery-exposure-am.mjs`，11/11 PASS，0 error；`screenshots/am-exposure/report.json`）**：默认 0.0 EV / gl 0.78 → ＋×3 → +1.5 EV / gl **2.2062** → `-` ×5 → -1.0 EV / gl **0.39** → 复位 0.0 EV / gl 0.78 → 钳制 +2.0 EV / 3.12、−2.0 EV / 0.195 → 深链 `engine-nozzle / closeup / golden / lightAz=90 / keyElev=70 / ev=1`：探针 1 / `+1.0 EV` / gl 1.56，`gal-key` 仍为 [4.598, 16.445, -3.832]（与 AL 叠加成立）、特写 2.25 m / 投影 800,450 → 拍照水印 `… AZ +90° · ELEV 70° · EV +1.0`，导出 `earthgame-gallery-engine-nozzle-golden-azp90.png` 1600×681、974,525 B（Pillow 平均亮度 99.18）、`__galleryPhotoLast` 一致 → 拍照态 `-` → +0.5 EV / gl 1.1031 / 水印 `EV +0.5`，`=` → 回 +1.0 EV / 1.56 → `ESC` 只退拍照（closeup / ev / keyElev 保持）→ `?ev=99` 钳 +2.0 EV、`?ev=abc` 回退 0.0 EV。Pillow 平均亮度：默认 23.78 / +1.5 EV 42.10 / −1.0 EV 16.55 / −2.0 EV 11.90（单调变化）。
+- **截图（`screenshots/am-exposure/`）**：`00-wide-ev0.jpg`、`01-wide-ev-p1.5.jpg`、`02-wide-ev-m1.jpg`、`03-wide-ev-m2.jpg`、`04-closeup-golden-az90-elev70-ev1.jpg`、`05-photo-closeup-ev1.jpg`、`export-closeup-ev1.png`（1600×681）。
+- **回归 / 门禁**：`build` 0 错；`lint` 0 error（80 warning 既有）；`test` 27 文件 291 通过；`check:gallery-player` 12/12；`check-luna-exhibits.mjs` 5/5；`capture.mjs gallery` ok / errors=0 / warnings=0（27.0 s）→ `visual:baseline` 重写 16 张 → `visual:diff` 16/16；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10 全部 PASS。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现**：`node .tmp/gallery-exposure-am.mjs`（11 项 + 6 张截图 + 导出 PNG）→ `node .tmp/gallery-key-elev-al.mjs`（AL 10 项）→ `node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs`（AH 16 / AI 13 项）→ `node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs`（AJ / AK 各 11 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
+- **剩余差距**（截至阶段 AM，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；展示馆灯光已支持 4 套预设 + 方位环 + 主光仰角（单灯独立高度，阶段 AL），但其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）仍随方位环整组固定（无单灯独立方位 / 反光板俯仰、无展品级独立布光）；拍照已支持多画幅 + 三分线 + 水印 + 曝光补偿（阶段 AJ–AM），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无焦距 / 景深 / 白平衡等其余相机参数）；桌面 exe 未重打（仍为 §307 版本）。

@@ -179,3 +179,46 @@ export function keyLightLocalPosition(elevDeg: number): [number, number, number]
   const hr = KEY_LIGHT_RADIUS * Math.cos(th)
   return [hr * KEY_DIR_X, KEY_LIGHT_RADIUS * Math.sin(th), hr * KEY_DIR_Z]
 }
+
+/**
+ * 阶段 AM：曝光补偿（相机参数第一项，单位 EV：曝光值档）
+ * 展示馆渲染器直接出图（无后期合成器），曝光 = 基准 0.78（与 StudioEnvironment 的展示间专属曝光一致）× 2^EV：
+ *   · 0 EV = 0.78（阶段 AH–AL 默认画面）；每 ±1 EV 亮度翻倍 / 减半
+ *   · 范围 −2 … +2 EV，步长 0.5 EV（−2 EV = 0.195 极暗氛围；+2 EV = 3.12 高调亮拍）
+ * 实时作用于 WebGL 画布（tone mapping 曝光），拍照模式预览与导出的 PNG 同源生效。
+ */
+export const GALLERY_EXPOSURE_DEFAULT = 0
+export const GALLERY_EXPOSURE_MIN = -2
+export const GALLERY_EXPOSURE_MAX = 2
+export const GALLERY_EXPOSURE_STEP = 0.5
+/** 展示间基准曝光（与 StudioEnvironment.tsx 的 gl.toneMappingExposure = 0.78 对齐） */
+export const GALLERY_BASE_EXPOSURE = 0.78
+
+/** 曝光补偿钳制到 [−2, +2] EV，非有限数回退 0（保留 2 位小数，避免浮点误差累积） */
+export function normalizeExposure(ev: number): number {
+  if (!Number.isFinite(ev)) return GALLERY_EXPOSURE_DEFAULT
+  const c = Math.min(GALLERY_EXPOSURE_MAX, Math.max(GALLERY_EXPOSURE_MIN, ev))
+  return Math.round(c * 100) / 100
+}
+
+/** 单步曝光补偿（dir = ±1，步长 0.5 EV，在 −2 / +2 处钳制） */
+export function stepExposure(cur: number, dir: number): number {
+  return normalizeExposure(normalizeExposure(cur) + dir * GALLERY_EXPOSURE_STEP)
+}
+
+/** UI 显示（不带单位）：0.0 / +0.5 / -1.0（一位小数，正数带 +，四舍五入到 0 时归一为 0.0） */
+export function formatExposure(ev: number): string {
+  const r = Math.round(normalizeExposure(ev) * 10) / 10
+  if (r === 0) return '0.0'
+  return r > 0 ? `+${r.toFixed(1)}` : r.toFixed(1)
+}
+
+/** 亮度倍率 2^EV（+1 EV = ×2，−1 EV = ×0.5） */
+export function exposureFactor(ev: number): number {
+  return Math.pow(2, normalizeExposure(ev))
+}
+
+/** 最终渲染器曝光值：gl.toneMappingExposure = 0.78 × 2^EV（0 EV → 0.78，+1 → 1.56，−1 → 0.39） */
+export function galleryToneMappingExposure(ev: number): number {
+  return GALLERY_BASE_EXPOSURE * exposureFactor(ev)
+}

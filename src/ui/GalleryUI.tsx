@@ -3,12 +3,15 @@ import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
 import {
+  GALLERY_EXPOSURE_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHTS,
   GALLERY_LIGHT_ORDER,
+  formatExposure,
   formatKeyElev,
   formatLightAz,
   nextGalleryLight,
+  stepExposure,
   stepKeyElev,
   stepLightAz,
   type GalleryLightId,
@@ -58,6 +61,9 @@ interface GalleryUIProps {
   /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位） */
   keyElev: number
   onKeyElev: (v: number) => void
+  /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78） */
+  exposure: number
+  onExposure: (v: number) => void
 }
 
 /**
@@ -85,6 +91,8 @@ export default function GalleryUI({
   onPhotoAspect,
   keyElev,
   onKeyElev,
+  exposure,
+  onExposure,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -171,7 +179,7 @@ export default function GalleryUI({
       ctx.fillStyle = 'rgba(255,255,255,0.6)'
       ctx.font = `600 ${lay.line2Size}px Arial, 'Microsoft YaHei', sans-serif`
       ctx.fillText(
-        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)}`,
+        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)}`,
         rect.w - lay.padX,
         lay.line2Y,
       )
@@ -223,6 +231,7 @@ export default function GalleryUI({
       __galleryPhotoWatermark?: boolean
       __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number; aspect: GalleryPhotoAspect; watermark: boolean }
       __galleryKeyElev?: number
+      __galleryExposure?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -234,6 +243,7 @@ export default function GalleryUI({
     w.__galleryPhotoGrid = photoGrid
     w.__galleryPhotoWatermark = photoWatermark
     w.__galleryKeyElev = keyElev
+    w.__galleryExposure = exposure
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -246,8 +256,9 @@ export default function GalleryUI({
       delete w.__galleryPhotoWatermark
       delete w.__galleryPhotoLast
       delete w.__galleryKeyElev
+      delete w.__galleryExposure
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -279,6 +290,11 @@ export default function GalleryUI({
             e.preventDefault()
             onPhotoAspect(next)
           }
+        }
+        if (e.key === '-' || e.key === '=') {
+          // 阶段 AM：拍照态也能实时调曝光补偿（− / = ±0.5 EV），预览与导出 PNG 同源
+          e.preventDefault()
+          onExposure(stepExposure(exposure, e.key === '=' ? 1 : -1))
         }
         return
       }
@@ -321,6 +337,12 @@ export default function GalleryUI({
         onKeyElev(stepKeyElev(keyElev, e.key === '.' ? 1 : -1))
         return
       }
+      if (e.key === '-' || e.key === '=') {
+        // 阶段 AM：曝光补偿 −/＋ 0.5 EV（−2…+2 钳制）
+        e.preventDefault()
+        onExposure(stepExposure(exposure, e.key === '=' ? 1 : -1))
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -337,7 +359,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, exposure, onExposure])
 
   return (
     <>
@@ -407,7 +429,7 @@ export default function GalleryUI({
                   MOVE MOUNTAIN · BLENDER ATELIER
                 </div>
                 <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
-                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)} · ELEV {formatKeyElev(keyElev)}
+                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)} · ELEV {formatKeyElev(keyElev)} · EV {formatExposure(exposure)}
                 </div>
               </div>
             )}
@@ -452,7 +474,7 @@ export default function GalleryUI({
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                G 构图线 · W 水印 · 1/2/3 画幅
+                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光
               </span>
               <button
                 onClick={exportPhoto}
@@ -490,7 +512,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · [ ] DIR · , . ELEV · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · - = EV · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -679,6 +701,35 @@ export default function GalleryUI({
           </button>
           <span className="text-xs text-ink-faint tracking-wider ml-1">15°–80° · 单灯</span>
         </div>
+        {/* 阶段 AM：曝光补偿 —— 渲染器曝光 = 0.78 × 2^EV，实时作用于画布预览与导出 PNG */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">◉ 曝光补偿</span>
+          <button
+            onClick={() => onExposure(stepExposure(exposure, -1))}
+            title="曝光 −0.5 EV：更暗（每 −1 EV 亮度减半；快捷键 -）"
+            data-testid="gallery-exposure-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onExposure(GALLERY_EXPOSURE_DEFAULT)}
+            title="点击复位曝光到 0.0 EV（基准曝光 0.78 = 阶段 AH–AL 默认画面）"
+            data-testid="gallery-exposure-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[72px] text-center text-gold-2"
+          >
+            {formatExposure(exposure)} EV
+          </button>
+          <button
+            onClick={() => onExposure(stepExposure(exposure, 1))}
+            title="曝光 +0.5 EV：更亮（每 +1 EV 亮度翻倍；快捷键 =）"
+            data-testid="gallery-exposure-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span className="text-xs text-ink-faint tracking-wider ml-1">−2…+2 EV</span>
+        </div>
       </div>
 
       {/* 特写巡检取景框（阶段 AG）：四角括号 + 顶部模式徽标，只做视觉框定，不吃指针事件 */}
@@ -774,7 +825,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · - = 曝光 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button
