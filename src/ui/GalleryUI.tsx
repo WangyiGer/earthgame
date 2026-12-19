@@ -12,7 +12,16 @@ import {
 } from '../three/gallery-lights'
 import GalleryFilmPlayer from './GalleryFilmPlayer'
 import { GALLERY_SHOWREEL_ID, isGalleryFilmId } from './galleryFilms'
-import { GALLERY_PHOTO_ASPECT, photoCropRect, photoFileName } from './galleryPhoto'
+import {
+  GALLERY_PHOTO_ASPECT_LABELS,
+  GALLERY_PHOTO_ASPECT_ORDER,
+  photoAspectRatio,
+  photoBars,
+  photoCropRect,
+  photoFileName,
+  photoWatermarkLayout,
+  type GalleryPhotoAspect,
+} from './galleryPhoto'
 
 /** 读取 ?film= 深链参数（?view=gallery&film=showreel 或 &film=<展品id> 直接打开放映厅） */
 function readFilmParam(): string | null {
@@ -37,9 +46,12 @@ interface GalleryUIProps {
   onLightAz: (v: number) => void
   lightSweep: boolean
   onLightSweep: (v: boolean) => void
-  /** 阶段 AJ：拍照模式（隐藏全部 HUD，2.35:1 遮幅 + 导出 PNG；P 进入 / ESC 退出） */
+  /** 阶段 AJ：拍照模式（隐藏全部 HUD，遮幅 + 水印 + 导出 PNG；P 进入 / ESC 退出） */
   photo: boolean
   onPhoto: (v: boolean) => void
+  /** 阶段 AK：拍照画幅（2.35:1 / 16:9 / 1:1） */
+  photoAspect: GalleryPhotoAspect
+  onPhotoAspect: (a: GalleryPhotoAspect) => void
 }
 
 /**
@@ -63,6 +75,8 @@ export default function GalleryUI({
   onLightSweep,
   photo,
   onPhoto,
+  photoAspect,
+  onPhotoAspect,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -81,6 +95,22 @@ export default function GalleryUI({
     const p = readFilmParam()
     return isGalleryFilmId(p) ? p : GALLERY_SHOWREEL_ID
   })
+  /** 阶段 AK：拍照构图辅助（三分线，仅预览）与导出水印开关（开启时烧录进 PNG） */
+  const [photoGrid, setPhotoGrid] = useState(true)
+  const [photoWatermark, setPhotoWatermark] = useState(true)
+  /** 拍照遮幅按视口实时计算（与 photoCropRect 导出裁剪同源）；窗口尺寸变化时重算 */
+  const [vp, setVp] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1600,
+    h: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }))
+  useEffect(() => {
+    if (!photo) return
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight })
+    onResize()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [photo])
+  const bars = photoBars(vp.w, vp.h, photoAspectRatio(photoAspect))
 
   useEffect(() => {
     if (!auto || playerOpen) return
@@ -106,21 +136,39 @@ export default function GalleryUI({
   }
 
   /**
-   * 阶段 AJ 拍照导出：读取展示馆 WebGL 画布当前帧（SceneCanvas 为 gallery 恒开 preserveDrawingBuffer），
-   * 按 2.35:1 居中裁剪绘制到离屏 canvas → toBlob('image/png') → a[download] 触发下载。
-   * 导出图不含任何 HUD / 遮幅 / 水印（纯 3D 画面）。
+   * 阶段 AJ / AK 拍照导出：读取展示馆 WebGL 画布当前帧（SceneCanvas 为 gallery 恒开 preserveDrawingBuffer），
+   * 按当前画幅（2.35:1 / 16:9 / 1:1）居中裁剪绘制到离屏 canvas → toBlob('image/png') → a[download] 触发下载。
+   * 导出图不含任何 HUD / 遮幅 / 构图线；水印开关开启时把右下角水印烧录进导出图（与预览一致）。
    */
   const exportPhoto = () => {
     const source = document.querySelector('canvas')
     if (!source) return
-    const rect = photoCropRect(source.width, source.height, GALLERY_PHOTO_ASPECT)
+    const ratio = photoAspectRatio(photoAspect)
+    const rect = photoCropRect(source.width, source.height, ratio)
     const out = document.createElement('canvas')
     out.width = rect.w
     out.height = rect.h
     const ctx = out.getContext('2d')
     if (!ctx) return
     ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h)
-    const name = photoFileName(asset.id, lightPreset, lightAz)
+    if (photoWatermark) {
+      const lay = photoWatermarkLayout(rect.w, rect.h)
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'alphabetic'
+      ctx.shadowColor = 'rgba(0,0,0,0.85)'
+      ctx.shadowBlur = 6
+      ctx.fillStyle = 'rgba(255,255,255,0.86)'
+      ctx.font = `600 ${lay.line1Size}px Arial, 'Microsoft YaHei', sans-serif`
+      ctx.fillText('MOVE MOUNTAIN · BLENDER ATELIER', rect.w - lay.padX, lay.line1Y)
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'
+      ctx.font = `600 ${lay.line2Size}px Arial, 'Microsoft YaHei', sans-serif`
+      ctx.fillText(
+        `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)}`,
+        rect.w - lay.padX,
+        lay.line2Y,
+      )
+    }
+    const name = photoFileName(asset.id, lightPreset, lightAz, photoAspect)
     out.toBlob((blob) => {
       if (!blob) return
       const url = URL.createObjectURL(blob)
@@ -133,13 +181,27 @@ export default function GalleryUI({
       window.setTimeout(() => URL.revokeObjectURL(url), 4000)
       ;(
         window as unknown as {
-          __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number }
+          __galleryPhotoLast?: {
+            name: string
+            w: number
+            h: number
+            bytes: number
+            aspect: GalleryPhotoAspect
+            watermark: boolean
+          }
         }
-      ).__galleryPhotoLast = { name, w: rect.w, h: rect.h, bytes: blob.size }
+      ).__galleryPhotoLast = {
+        name,
+        w: rect.w,
+        h: rect.h,
+        bytes: blob.size,
+        aspect: photoAspect,
+        watermark: photoWatermark,
+      }
     }, 'image/png')
   }
 
-  // 调试 / 无头验收探针：只读标记当前是否处于特写巡检 / 拍照模式、当前灯光预设与自动环绕状态
+  // 调试 / 无头验收探针：只读标记当前是否处于特写巡检 / 拍照模式、灯光预设与拍照设置
   useEffect(() => {
     const w = window as unknown as {
       __galleryCloseup?: boolean
@@ -148,7 +210,10 @@ export default function GalleryUI({
       __galleryLightAz?: number
       __galleryLightSweep?: boolean
       __galleryPhoto?: boolean
-      __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number }
+      __galleryPhotoAspect?: GalleryPhotoAspect
+      __galleryPhotoGrid?: boolean
+      __galleryPhotoWatermark?: boolean
+      __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number; aspect: GalleryPhotoAspect; watermark: boolean }
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -156,6 +221,9 @@ export default function GalleryUI({
     w.__galleryLightAz = lightAz
     w.__galleryLightSweep = lightSweep
     w.__galleryPhoto = photo
+    w.__galleryPhotoAspect = photoAspect
+    w.__galleryPhotoGrid = photoGrid
+    w.__galleryPhotoWatermark = photoWatermark
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -163,9 +231,12 @@ export default function GalleryUI({
       delete w.__galleryLightAz
       delete w.__galleryLightSweep
       delete w.__galleryPhoto
+      delete w.__galleryPhotoAspect
+      delete w.__galleryPhotoGrid
+      delete w.__galleryPhotoWatermark
       delete w.__galleryPhotoLast
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -174,10 +245,29 @@ export default function GalleryUI({
     const onKey = (e: KeyboardEvent) => {
       if (playerOpen) return
       if (photo) {
-        // 拍照模式：只响应退出（ESC / P），其余快捷键停用，避免误切展品 / 灯光破坏构图
+        // 拍照模式：ESC / P 退出；G 三分构图线、W 水印、1/2/3 切画幅（2.35:1 / 16:9 / 1:1）
+        // 其余快捷键停用，避免误切展品 / 灯光破坏构图
         if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
           e.preventDefault()
           onPhoto(false)
+          return
+        }
+        if (e.key === 'g' || e.key === 'G') {
+          e.preventDefault()
+          setPhotoGrid((v) => !v)
+          return
+        }
+        if (e.key === 'w' || e.key === 'W') {
+          e.preventDefault()
+          setPhotoWatermark((v) => !v)
+          return
+        }
+        if (e.key >= '1' && e.key <= '3') {
+          const next = GALLERY_PHOTO_ASPECT_ORDER[Number(e.key) - 1]
+          if (next) {
+            e.preventDefault()
+            onPhotoAspect(next)
+          }
         }
         return
       }
@@ -230,53 +320,129 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz])
 
   return (
     <>
       {photo ? (
         <>
-          {/* 阶段 AJ：拍照模式 —— 隐藏全部 HUD，只留 2.35:1 电影遮幅 + 水印 + 底部导出条 */}
+          {/* 阶段 AK：拍照模式 2.0 —— 隐藏全部 HUD；按画幅实时计算四边遮幅（与导出同源）+ 三分构图线 + 水印 + 底部控制条 */}
           <div data-testid="gallery-photo-frame" className="pointer-events-none absolute inset-0 z-30">
             <div
               data-testid="gallery-photo-bar-top"
               className="absolute top-0 left-0 right-0 bg-black"
-              style={{ height: 'calc((100vh - 100vw / 2.35) / 2)' }}
+              style={{ height: bars.top }}
             />
             <div
               data-testid="gallery-photo-bar-bottom"
               className="absolute bottom-0 left-0 right-0 bg-black"
-              style={{ height: 'calc((100vh - 100vw / 2.35) / 2)' }}
+              style={{ height: bars.bottom }}
             />
             <div
-              data-testid="gallery-photo-watermark"
-              className="absolute right-7 text-right"
-              style={{ bottom: 'calc((100vh - 100vw / 2.35) / 2 + 14px)' }}
-            >
+              data-testid="gallery-photo-bar-left"
+              className="absolute left-0 top-0 bottom-0 bg-black"
+              style={{ width: bars.left }}
+            />
+            <div
+              data-testid="gallery-photo-bar-right"
+              className="absolute right-0 top-0 bottom-0 bg-black"
+              style={{ width: bars.right }}
+            />
+            {photoGrid && (
               <div
-                className="text-[11px] tracking-[0.42em] text-white/85"
-                style={{ textShadow: '0 0 10px rgba(0,0,0,0.9)' }}
+                data-testid="gallery-photo-grid"
+                className="absolute"
+                style={{ left: bars.crop.x, top: bars.crop.y, width: bars.crop.w, height: bars.crop.h }}
               >
-                MOVE MOUNTAIN · BLENDER ATELIER
+                <span
+                  data-testid="gallery-photo-grid-v1"
+                  className="absolute top-0 bottom-0 w-px bg-white/25"
+                  style={{ left: '33.3333%' }}
+                />
+                <span
+                  data-testid="gallery-photo-grid-v2"
+                  className="absolute top-0 bottom-0 w-px bg-white/25"
+                  style={{ left: '66.6667%' }}
+                />
+                <span
+                  data-testid="gallery-photo-grid-h1"
+                  className="absolute left-0 right-0 h-px bg-white/25"
+                  style={{ top: '33.3333%' }}
+                />
+                <span
+                  data-testid="gallery-photo-grid-h2"
+                  className="absolute left-0 right-0 h-px bg-white/25"
+                  style={{ top: '66.6667%' }}
+                />
               </div>
-              <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
-                {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)}
+            )}
+            {photoWatermark && (
+              <div
+                data-testid="gallery-photo-watermark"
+                className="absolute text-right"
+                style={{ right: bars.right + 28, bottom: bars.bottom + 14 }}
+              >
+                <div
+                  className="text-[11px] tracking-[0.42em] text-white/85"
+                  style={{ textShadow: '0 0 10px rgba(0,0,0,0.9)' }}
+                >
+                  MOVE MOUNTAIN · BLENDER ATELIER
+                </div>
+                <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
+                  {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)}
+                </div>
               </div>
-            </div>
+            )}
           </div>
           <div className="absolute bottom-0 left-0 right-0 z-40 flex justify-center pb-3">
-            <div className="holo-panel holo-panel-gold px-4 py-2 flex items-center gap-3">
+            <div className="holo-panel holo-panel-gold px-4 py-2 flex items-center gap-2.5">
               <span className="text-xs tracking-[0.24em] text-gold-2 whitespace-nowrap">◉ 拍照模式 · PHOTO</span>
+              {GALLERY_PHOTO_ASPECT_ORDER.map((a, i) => {
+                const on = photoAspect === a
+                return (
+                  <button
+                    key={a}
+                    onClick={() => onPhotoAspect(a)}
+                    title={`画幅 ${GALLERY_PHOTO_ASPECT_LABELS[a]}（快捷键 ${i + 1}）—— 预览遮幅与导出裁剪同源`}
+                    data-testid={`gallery-photo-aspect-${a}`}
+                    data-active={on ? 'true' : 'false'}
+                    aria-pressed={on}
+                    className={`holo-btn rounded px-2.5 py-1.5 text-xs whitespace-nowrap ${on ? 'holo-btn-gold text-gold-2' : ''}`}
+                  >
+                    {GALLERY_PHOTO_ASPECT_LABELS[a]}
+                  </button>
+                )
+              })}
+              <button
+                onClick={() => setPhotoGrid((v) => !v)}
+                title="三分构图辅助线（仅预览，不会进入导出图；快捷键 G）"
+                data-testid="gallery-photo-grid-toggle"
+                data-active={photoGrid ? 'true' : 'false'}
+                aria-pressed={photoGrid}
+                className={`holo-btn rounded px-2.5 py-1.5 text-xs whitespace-nowrap ${photoGrid ? 'holo-btn-gold text-gold-2' : ''}`}
+              >
+                ⊞ 三分线
+              </button>
+              <button
+                onClick={() => setPhotoWatermark((v) => !v)}
+                title="水印开关：开启时预览右下角显示水印并烧录进导出的 PNG；关闭则导出纯画面（快捷键 W）"
+                data-testid="gallery-photo-watermark-toggle"
+                data-active={photoWatermark ? 'true' : 'false'}
+                aria-pressed={photoWatermark}
+                className={`holo-btn rounded px-2.5 py-1.5 text-xs whitespace-nowrap ${photoWatermark ? 'holo-btn-gold text-gold-2' : ''}`}
+              >
+                ◈ 水印 {photoWatermark ? '开' : '关'}
+              </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                拖动旋转 · 滚轮 / 双指缩放 · 导出为 2.35:1 无界面 PNG
+                G 构图线 · W 水印 · 1/2/3 画幅
               </span>
               <button
                 onClick={exportPhoto}
-                title="把当前画面按 2.35:1 居中裁剪导出为 PNG（不含任何界面元素），下载到本机"
+                title={`把当前画面按 ${GALLERY_PHOTO_ASPECT_LABELS[photoAspect]} 居中裁剪导出为 PNG（不含任何 HUD / 遮幅 / 构图线），下载到本机`}
                 data-testid="gallery-photo-export"
                 className="holo-btn holo-btn-gold rounded px-3 py-1.5 text-xs whitespace-nowrap"
               >
-                ⬇ 导出 PNG · 2.35:1
+                ⬇ 导出 PNG · {GALLERY_PHOTO_ASPECT_LABELS[photoAspect]}
               </button>
               <button
                 onClick={() => togglePhoto(false)}
@@ -326,7 +492,7 @@ export default function GalleryUI({
             <>
               <button
                 onClick={() => togglePhoto(true)}
-                title="拍照模式：隐藏全部界面，显示 2.35:1 电影遮幅，可导出无界面 PNG（快捷键 P）"
+                title="拍照模式：隐藏全部界面，按画幅显示遮幅 + 三分构图线，可导出无界面 PNG（快捷键 P）"
                 data-testid="gallery-photo-toggle"
                 className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
               >
@@ -345,7 +511,7 @@ export default function GalleryUI({
             <>
               <button
                 onClick={() => togglePhoto(true)}
-                title="拍照模式：隐藏全部界面，显示 2.35:1 电影遮幅，可导出无界面 PNG（快捷键 P）"
+                title="拍照模式：隐藏全部界面，按画幅显示遮幅 + 三分构图线，可导出无界面 PNG（快捷键 P）"
                 data-testid="gallery-photo-toggle"
                 className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
               >

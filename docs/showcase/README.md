@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AJ）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19），但仍是整组转动（无单灯独立位置 / 高度 / 反光板俯仰、无展品级独立布光）；展示馆已有拍照模式 2.35:1 遮幅 + 无界面 PNG 导出（阶段 AJ，2026-12-19：`P` / 顶栏按钮 / `?photo=1`，1600×681 裁剪导出），但导出为画布分辨率单张 PNG（无 4K 超采样 / 无水印开关 / 无三分构图辅助线 / 无多张连拍）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AK）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆灯光已支持 4 套预设 + 布光方位环（灯组绕 Y 轴 ±15°/步 + 自动旋光，阶段 AI，2026-12-19），但仍是整组转动（无单灯独立位置 / 高度 / 反光板俯仰、无展品级独立布光）；展示馆拍照模式 2.0 已支持 2.35:1 / 16:9 / 1:1 多画幅 + 三分构图线 + 水印开关与烧录（阶段 AJ/AK，2026-12-19），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 无焦距 / 景深 / 曝光等相机参数控制）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -509,6 +509,34 @@ npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 
 ```powershell
 node .tmp/gallery-photo-aj.mjs                                     # 11 项无头验收 + 4 张截图 + 导出 PNG（约 2.5–3 分钟：SwiftShader 慢帧）
+node .tmp/gallery-light-ai.mjs                                     # 阶段 AI 回归（13 项）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 展示馆「拍照模式 2.0 · 多画幅 + 三分构图线 + 水印开关 / 烧录」（阶段 AK · 2026-12-19）
+
+> 触发：阶段 AJ 交付后用户「继续」。补齐 AJ「剩余差距」里的拍照三项（无水印开关 / 无三分构图辅助线 / 仅 2.35:1 单画幅）：拍照模式升级为 **多画幅 + 构图辅助 + 水印可烧录**——3 种画幅 `2.35:1`（默认）/ `16:9` / `1:1`（芯片或键盘 `1/2/3`，深链 `?photoAspect=square`），预览遮幅四边按画幅实时计算且与导出裁剪**同一裁剪矩形**（`photoBars` ↔ `photoCropRect`，看到的就是导出的）；三分构图线（`G` 开关，仅预览不入图）；水印开关（`W` 开关，开启时预览显示并**烧录进导出图**右下角，关闭导出纯画面）；导出文件名按画幅加后缀（`16:9 → -wide`、`1:1 → -square`，2.35:1 保持原名）。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 画幅 | 比例 | 1600×900 视口遮幅（CSS px） | 导出尺寸 | 文件名后缀 | 快捷键 |
+| --- | --- | --- | --- | --- | --- |
+| cinema（默认） | 2.35:1 | 上 110 / 下 109 / 左右 0 | 1600×681 | 无 | `1` |
+| wide | 16:9 | 四边全 0（全幅） | 1600×900 | `-wide` | `2` |
+| square | 1:1 | 左右各 350 / 上下 0 | 900×900 | `-square` | `3` |
+
+- **`src/ui/galleryPhoto.ts`**：新增 `GalleryPhotoAspect`、`GALLERY_PHOTO_ASPECTS`（cinema 2.35 / wide 16/9 / square 1）、`GALLERY_PHOTO_ASPECT_ORDER`、`GALLERY_PHOTO_ASPECT_LABELS`、`GALLERY_PHOTO_ASPECT_DEFAULT = 'cinema'`、`isGalleryPhotoAspect()`、`photoAspectRatio()`、`photoBars(w, h, aspect)`（由 `photoCropRect` 反推四边遮幅 + crop 矩形）、`photoWatermarkLayout(w, h)`（按输出宽度等比缩放水印字号 / 边距：1600 宽 → 主行 14 px / 副行 10 px / padX 45）；`photoFileName(..., aspect = 'cinema')` 增加 `-wide` / `-square` 后缀。
+- **`src/App.tsx`**：新增 `galleryPhotoAspect` 状态（`?photoAspect=wide|square` 深链，`isGalleryPhotoAspect` 校验）；离开 gallery 视图复位为 `cinema`；传入 `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：拍照层改四边遮幅（`gallery-photo-bar-top/bottom/left/right`，视口 resize 监听 + `photoBars` 实时计算）+ 三分构图线（`gallery-photo-grid` 容器定位到 crop 矩形，`v1/v2/h1/h2` 四条 1/3 线，`photoGrid` 默认 true）+ 水印（`photoWatermark` 默认 true，定位 `right: bars.right + 28 / bottom: bars.bottom + 14`）；底部控制条新增 3 枚画幅芯片（`gallery-photo-aspect-cinema|wide|square`，选中态 `holo-btn-gold` 不用 active class）、`gallery-photo-grid-toggle`（⊞ 三分线）、`gallery-photo-watermark-toggle`（◈ 水印 开/关）、导出按钮文案随画幅变化、快捷键提示；拍照态键盘：`ESC/P` 退出、`G` 三分线、`W` 水印、`1/2/3` 画幅；`exportPhoto()` 按当前画幅裁剪，水印开时 `photoWatermarkLayout` 排版并用 2D canvas 把 `MOVE MOUNTAIN · BLENDER ATELIER` + `展品英文名 · 灯光英文名 · AZ 角度` 烧录进右下角（带阴影），`__galleryPhotoLast` 增 `aspect / watermark`；探针 `__galleryPhotoAspect / __galleryPhotoGrid / __galleryPhotoWatermark`。
+- **单测**：`src/ui/__tests__/galleryPhoto.test.ts` 追加 9 条（共 16 条）——画幅表 / 标签 / 默认；`isGalleryPhotoAspect`；`photoAspectRatio` 与未知值回退；`photoBars` 1600×900 cinema（110/109/0/0，crop 1600×681）；wide 全幅 + square 左右 350（crop 900×900）；竖屏 900×1600 裁 16:9（上下各 547，crop 900×506）；文件名后缀（cinema 无 / wide / square）；`photoWatermarkLayout` 1600×681 / 1600×900 / 900×900 精确值；极小尺寸兜底。
+- **无头验收（`.tmp/gallery-photo-ak.mjs`，11/11 PASS，0 error；`screenshots/ak-photo2/report.json`）**：进入拍照默认 cinema + 两开关开 + 3 芯片（cinema `holo-btn-gold`）→ 遮幅 110/109/0/0、三分线容器 `{0,110,1600,681}` 4 条线、水印文案 → `G` 关三分线（容器消失 / 探针 false）→ 恢复 → `W` 关水印（水印消失 / 按钮「关」）→ 恢复 → 点 1:1：左右黑边各 350 / 上下 0、三分线 `{350,0,900,900}`、水印 right=1222、导出文案「1:1」→ 键盘 `2` → 16:9 四边遮幅全 0、三分线 `{0,0,1600,900}`、水印 right=1572 → 键盘 `1` 回 cinema；`ESC` 退出后 `P` 再进入画幅 / 开关保持 → 深链 `?asset=engine-nozzle&closeup=1&light=golden&lightAz=120&photo=1&photoAspect=square`（左右 350 / 特写居中 2.25 m / 投影 800,450）→ 导出水印版 `earthgame-gallery-engine-nozzle-golden-azp120-square.png`：IHDR 900×900、838,509 B，`__galleryPhotoLast.aspect=square / watermark=true` 与文件一致 → 关水印再导出：同名、900×900、**824,781 B**（差 13,728 B，水印烧录生效）、`watermark=false`。Pillow 独立校验：两份导出在图内（400..900, 790..900）区域有 3,201 个像素差 > 24（水印文字笔画；其余差异来自场景星点微动）。
+- **截图（`screenshots/ak-photo2/`，1600×900 JPEG q86；导出 PNG 同目录）**：`00-photo-cinema-grid.jpg`（2.35:1 遮幅 + 三分线 + 水印 + 新控制条）、`01-photo-square-grid.jpg`（1:1 左右 350 px 黑边）、`02-photo-wide-aspect.jpg`（16:9 全幅无遮幅）、`03-photo-closeup-square-golden.jpg`（方图特写主引擎喷口 · 暖金 · 120°）、`export-square-watermark.png`（900×900 带烧录水印成片）、`export-square-clean.png`（900×900 关水印纯画面）。
+- **回归 / 门禁**：`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0（26.7 s）→ `visual:baseline` 重写 16 张 → `visual:diff` **16/16 通过**；阶段 AJ 无头脚本 `.tmp/gallery-photo-aj.mjs` 复跑 **11/11 PASS**；阶段 AI 无头脚本 `.tmp/gallery-light-ai.mjs` 复跑 **13/13 PASS**；`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 279 通过**。
+- **范围**：改动 `src/ui/galleryPhoto.ts`、`src/ui/__tests__/galleryPhoto.test.ts`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-photo-ak.mjs                                     # 11 项无头验收 + 4 张截图 + 2 份导出 PNG（约 2.5–3 分钟：SwiftShader 慢帧）
+node .tmp/gallery-photo-aj.mjs                                     # 阶段 AJ 回归（11 项）
 node .tmp/gallery-light-ai.mjs                                     # 阶段 AI 回归（13 项）
 node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
 npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs

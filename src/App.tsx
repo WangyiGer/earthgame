@@ -21,6 +21,11 @@ import EndingPanel from './ui/EndingPanel'
 import ShowroomUI from './ui/ShowroomUI'
 import NasaShowroomUI from './ui/NasaShowroomUI'
 import GalleryUI from './ui/GalleryUI'
+import {
+  GALLERY_PHOTO_ASPECT_DEFAULT,
+  isGalleryPhotoAspect,
+  type GalleryPhotoAspect,
+} from './ui/galleryPhoto'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import {
   GALLERY_LIGHT_DEFAULT,
@@ -118,6 +123,8 @@ export default function App() {
   const [galleryLightSweep, setGalleryLightSweep] = useState(false)
   /** 阶段 AJ：拍照模式（隐藏全部 HUD，只留 2.35:1 电影遮幅 + 水印，可导出无界面 PNG；?photo=1 深链） */
   const [galleryPhoto, setGalleryPhoto] = useState(false)
+  /** 阶段 AK：拍照画幅（2.35:1 / 16:9 / 1:1；?photoAspect=square 深链） */
+  const [galleryPhotoAspect, setGalleryPhotoAspect] = useState<GalleryPhotoAspect>(GALLERY_PHOTO_ASPECT_DEFAULT)
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -148,6 +155,9 @@ export default function App() {
     }
     // 阶段 AJ：&photo=1 直接进入拍照模式（常与 asset / closeup / light / lightAz 组合深链出图）
     if (params.get('photo') === '1') setGalleryPhoto(true)
+    // 阶段 AK：&photoAspect=wide|square 指定拍照画幅（未知值忽略，回退 2.35:1）
+    const nextPhotoAspect = params.get('photoAspect')
+    if (isGalleryPhotoAspect(nextPhotoAspect)) setGalleryPhotoAspect(nextPhotoAspect)
   }, [setView, setPlanet])
 
   // 离开展示馆视图时复位特写巡检（下次进馆回到全景机位）。
@@ -159,6 +169,7 @@ export default function App() {
       setGalleryAutoOrbit(false)
       setGalleryLightSweep(false)
       setGalleryPhoto(false)
+      setGalleryPhotoAspect(GALLERY_PHOTO_ASPECT_DEFAULT)
     }
     prevViewRef.current = view
   }, [view])
@@ -282,6 +293,8 @@ export default function App() {
             onLightSweep={setGalleryLightSweep}
             photo={galleryPhoto}
             onPhoto={setGalleryPhoto}
+            photoAspect={galleryPhotoAspect}
+            onPhotoAspect={setGalleryPhotoAspect}
           />
         </>
       ) : view === 'nasa' ? (

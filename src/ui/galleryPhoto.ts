@@ -37,9 +37,89 @@ export function photoCropRect(width: number, height: number, aspect: number = GA
   return { x: Math.round((W - cw) / 2), y: Math.round((H - ch) / 2), w: cw, h: ch }
 }
 
-/** 导出文件名：earthgame-gallery-<assetId>-<light>-az<角度>.png（正角 p / 负角 m / 0 原样） */
-export function photoFileName(assetId: string, lightId: string, lightAz: number): string {
+/** 导出文件名：earthgame-gallery-<assetId>-<light>-az<角度>[-wide|-square].png（正角 p / 负角 m / 0 原样；2.35:1 无后缀） */
+export function photoFileName(
+  assetId: string,
+  lightId: string,
+  lightAz: number,
+  aspect: GalleryPhotoAspect = 'cinema',
+): string {
   const az = Math.round(lightAz)
   const tag = az === 0 ? '0' : az > 0 ? `p${az}` : `m${Math.abs(az)}`
-  return `earthgame-gallery-${assetId}-${lightId}-az${tag}.png`
+  const suffix = aspect === 'wide' ? '-wide' : aspect === 'square' ? '-square' : ''
+  return `earthgame-gallery-${assetId}-${lightId}-az${tag}${suffix}.png`
+}
+
+/* ===================== 阶段 AK：多画幅 / 遮幅 / 水印排版 ===================== */
+
+/** 可用画幅：cinema = 2.35:1 变形宽银幕（默认）/ wide = 16:9 / square = 1:1 */
+export type GalleryPhotoAspect = 'cinema' | 'wide' | 'square'
+
+export const GALLERY_PHOTO_ASPECTS: Record<GalleryPhotoAspect, number> = {
+  cinema: GALLERY_PHOTO_ASPECT,
+  wide: 16 / 9,
+  square: 1,
+}
+
+export const GALLERY_PHOTO_ASPECT_ORDER: GalleryPhotoAspect[] = ['cinema', 'wide', 'square']
+export const GALLERY_PHOTO_ASPECT_LABELS: Record<GalleryPhotoAspect, string> = {
+  cinema: '2.35:1',
+  wide: '16:9',
+  square: '1:1',
+}
+export const GALLERY_PHOTO_ASPECT_DEFAULT: GalleryPhotoAspect = 'cinema'
+
+export function isGalleryPhotoAspect(v: unknown): v is GalleryPhotoAspect {
+  return v === 'cinema' || v === 'wide' || v === 'square'
+}
+
+/** 画幅 → 宽高比（未知值回退 2.35:1） */
+export function photoAspectRatio(aspect: GalleryPhotoAspect): number {
+  return GALLERY_PHOTO_ASPECTS[aspect] ?? GALLERY_PHOTO_ASPECT
+}
+
+export interface PhotoBars {
+  top: number
+  bottom: number
+  left: number
+  right: number
+  crop: PhotoCropRect
+}
+
+/**
+ * 预览遮幅四边像素宽高：与 photoCropRect 同一裁剪矩形（取整像素）反推，
+ * 保证「预览看到的取景框 = 导出的 PNG 范围」；16:9 视口裁 16:9 时四边均为 0。
+ */
+export function photoBars(width: number, height: number, aspect: number = GALLERY_PHOTO_ASPECT): PhotoBars {
+  const W = Math.max(1, Math.round(width))
+  const H = Math.max(1, Math.round(height))
+  const crop = photoCropRect(W, H, aspect)
+  return {
+    top: crop.y,
+    left: crop.x,
+    right: Math.max(0, W - crop.x - crop.w),
+    bottom: Math.max(0, H - crop.y - crop.h),
+    crop,
+  }
+}
+
+export interface PhotoWatermarkLayout {
+  padX: number
+  line1Y: number
+  line2Y: number
+  line1Size: number
+  line2Size: number
+}
+
+/** 导出水印（burn-in）排版：按输出宽度等比缩放字号与边距（1600 宽 → 主行 14 px / 副行 10 px） */
+export function photoWatermarkLayout(w: number, h: number): PhotoWatermarkLayout {
+  const W = Math.max(1, Math.round(w))
+  const H = Math.max(1, Math.round(h))
+  const padX = Math.round(W * 0.028)
+  const line1Size = Math.max(11, Math.round(W * 0.00875))
+  const line2Size = Math.max(9, Math.round(W * 0.00625))
+  const bottomPad = Math.round(H * 0.05)
+  const line2Y = H - bottomPad
+  const line1Y = line2Y - Math.round(line1Size * 1.45)
+  return { padX, line1Y, line2Y, line1Size, line2Size }
 }
