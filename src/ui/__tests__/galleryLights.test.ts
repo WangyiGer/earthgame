@@ -68,6 +68,17 @@ import {
   GALLERY_WB_MAX,
   GALLERY_WB_MIN,
   GALLERY_WB_STEP,
+  GALLERY_CONTACT_DEFAULT,
+  GALLERY_CONTACT_MAX,
+  GALLERY_CONTACT_MIN,
+  GALLERY_CONTACT_SHADOW_MAPSIZE,
+  GALLERY_CONTACT_SHADOW_RADIUS,
+  GALLERY_CONTACT_STEP,
+  GALLERY_SHADOW_RADIUS_BASE,
+  GALLERY_SHADOW_SOFT_DEFAULT,
+  GALLERY_SHADOW_SOFT_MAX,
+  GALLERY_SHADOW_SOFT_MIN,
+  GALLERY_SHADOW_SOFT_STEP,
   KEY_LIGHT_RADIUS,
   accentAzimuthPosition,
   accentConeIntensity,
@@ -92,6 +103,9 @@ import {
   formatFov,
   formatKeyElev,
   formatLightAz,
+  formatShadowContact,
+  formatShadowSoft,
+  formatShadowSummary,
   formatShaperDist,
   formatShaperElev,
   formatShaperPower,
@@ -100,6 +114,7 @@ import {
   formatGalleryWb,
   formatWbTag,
   fovToFocal35,
+  galleryShadowRadius,
   galleryToneMappingExposure,
   isDefaultShaperTweak,
   isGalleryLightId,
@@ -120,6 +135,8 @@ import {
   normalizeGalleryWb,
   normalizeKeyElev,
   normalizeLightAz,
+  normalizeShadowContact,
+  normalizeShadowSoft,
   normalizeShaperDist,
   normalizeShaperElev,
   normalizeShaperPower,
@@ -132,6 +149,9 @@ import {
   shaperEffectiveIntensity,
   shaperLightPosition,
   shaperRadius,
+  shadowContactIntensity,
+  shadowContactLabel,
+  shadowSoftLabel,
   stepAccentAz,
   stepAccentPower,
   stepAccentTemp,
@@ -142,6 +162,8 @@ import {
   stepKeyElev,
   stepLightAz,
   stepGalleryWb,
+  stepShadowContact,
+  stepShadowSoft,
   stepShaperAz,
   stepShaperDist,
   stepShaperElev,
@@ -1643,5 +1665,159 @@ describe('galleryLights 展品聚光 · 独立色温 + 独立方位（阶段 AV�
     for (const p of [0, 10, 50, 100, 150, 200, 999, -10]) {
       expect(formatAccentSummary(p, 0, 0)).toBe(formatAccentTag(p))
     }
+  })
+})
+
+describe('galleryLights 主光阴影 · 柔化（软阴影）+ 接触硬化（阶段 AW）', () => {
+  it('默认常量：柔化 100%（= PCF radius 1.00）/ 0–800 步长 25；接触 0%（关）/ 0–100 步长 10；顶光接触阴影 radius 2 / Cube 1024²', () => {
+    expect(GALLERY_SHADOW_SOFT_DEFAULT).toBe(100)
+    expect(GALLERY_SHADOW_SOFT_MIN).toBe(0)
+    expect(GALLERY_SHADOW_SOFT_MAX).toBe(800)
+    expect(GALLERY_SHADOW_SOFT_STEP).toBe(25)
+    expect(GALLERY_SHADOW_RADIUS_BASE).toBe(1)
+    expect(GALLERY_CONTACT_DEFAULT).toBe(0)
+    expect(GALLERY_CONTACT_MIN).toBe(0)
+    expect(GALLERY_CONTACT_MAX).toBe(100)
+    expect(GALLERY_CONTACT_STEP).toBe(10)
+    expect(GALLERY_CONTACT_SHADOW_RADIUS).toBe(2)
+    expect(GALLERY_CONTACT_SHADOW_MAPSIZE).toBe(1024)
+  })
+
+  it('normalizeShadowSoft：非有限 → 100；钳制 [0, 800] 并按 25 取整（四舍五入）', () => {
+    expect(normalizeShadowSoft(100)).toBe(100)
+    expect(normalizeShadowSoft(0)).toBe(0)
+    expect(normalizeShadowSoft(-50)).toBe(0)
+    expect(normalizeShadowSoft(9999)).toBe(800)
+    expect(normalizeShadowSoft(Number.NaN)).toBe(100)
+    expect(normalizeShadowSoft(Number.POSITIVE_INFINITY)).toBe(100)
+    // 按 25 取整
+    expect(normalizeShadowSoft(12)).toBe(0)
+    expect(normalizeShadowSoft(13)).toBe(25)
+    expect(normalizeShadowSoft(60)).toBe(50)
+    expect(normalizeShadowSoft(70)).toBe(75)
+    expect(normalizeShadowSoft(112)).toBe(100)
+    expect(normalizeShadowSoft(113)).toBe(125)
+    expect(normalizeShadowSoft(790)).toBe(800)
+    // 结果恒在 [0, 800] 且为 25 的倍数
+    for (const v of [-999, -1, 3, 37, 111, 233, 499, 777, 1234]) {
+      const n = normalizeShadowSoft(v)
+      expect(n).toBeGreaterThanOrEqual(0)
+      expect(n).toBeLessThanOrEqual(800)
+      expect(n % 25).toBe(0)
+    }
+  })
+
+  it('stepShadowSoft：dir > 0 更柔 +25% / dir < 0 更硬 −25% / dir = 0 仅归一；0% 与 800% 处钳制', () => {
+    expect(stepShadowSoft(100, 1)).toBe(125)
+    expect(stepShadowSoft(100, -1)).toBe(75)
+    expect(stepShadowSoft(775, 1)).toBe(800)
+    expect(stepShadowSoft(800, 1)).toBe(800)
+    expect(stepShadowSoft(25, -1)).toBe(0)
+    expect(stepShadowSoft(0, -1)).toBe(0)
+    expect(stepShadowSoft(160, 0)).toBe(150)
+    expect(stepShadowSoft(Number.NaN, 1)).toBe(125)
+    expect(stepShadowSoft(Number.NaN, -1)).toBe(75)
+  })
+
+  it('formatShadowSoft / shadowSoftLabel：100% 默认 / 0% 硬边 / 中间偏硬 / 以上柔和', () => {
+    expect(formatShadowSoft(100)).toBe('100%')
+    expect(formatShadowSoft(0)).toBe('0%')
+    expect(formatShadowSoft(800)).toBe('800%')
+    expect(formatShadowSoft(9999)).toBe('800%')
+    expect(formatShadowSoft(Number.NaN)).toBe('100%')
+    expect(shadowSoftLabel(0)).toBe('硬边')
+    expect(shadowSoftLabel(25)).toBe('偏硬')
+    expect(shadowSoftLabel(75)).toBe('偏硬')
+    expect(shadowSoftLabel(100)).toBe('默认')
+    expect(shadowSoftLabel(125)).toBe('柔和')
+    expect(shadowSoftLabel(800)).toBe('柔和')
+    expect(shadowSoftLabel(Number.NaN)).toBe('默认')
+  })
+
+  it('galleryShadowRadius：radius = 1 × soft / 100（2 位小数）；0 → 0，100 → 1（three 默认），400 → 4，800 → 8', () => {
+    expect(galleryShadowRadius(0)).toBe(0)
+    expect(galleryShadowRadius(25)).toBe(0.25)
+    expect(galleryShadowRadius(50)).toBe(0.5)
+    expect(galleryShadowRadius(75)).toBe(0.75)
+    expect(galleryShadowRadius(100)).toBe(1)
+    expect(galleryShadowRadius(125)).toBe(1.25)
+    expect(galleryShadowRadius(400)).toBe(4)
+    expect(galleryShadowRadius(800)).toBe(8)
+    // 越界 / 非法先归一再换算
+    expect(galleryShadowRadius(-100)).toBe(0)
+    expect(galleryShadowRadius(99999)).toBe(8)
+    expect(galleryShadowRadius(Number.NaN)).toBe(1)
+    // 默认值即 three DirectionalLightShadow.radius 默认 1（阶段 AV 逐位一致）
+    expect(galleryShadowRadius(GALLERY_SHADOW_SOFT_DEFAULT)).toBe(GALLERY_SHADOW_RADIUS_BASE)
+  })
+
+  it('normalizeShadowContact / stepShadowContact：0–100 步长 10，非有限 → 0；0% / 100% 钳制', () => {
+    expect(normalizeShadowContact(0)).toBe(0)
+    expect(normalizeShadowContact(60)).toBe(60)
+    expect(normalizeShadowContact(-10)).toBe(0)
+    expect(normalizeShadowContact(999)).toBe(100)
+    expect(normalizeShadowContact(Number.NaN)).toBe(0)
+    expect(normalizeShadowContact(Number.POSITIVE_INFINITY)).toBe(0)
+    expect(normalizeShadowContact(14)).toBe(10)
+    expect(normalizeShadowContact(15)).toBe(20)
+    expect(normalizeShadowContact(44)).toBe(40)
+    expect(normalizeShadowContact(45)).toBe(50)
+    expect(stepShadowContact(0, 1)).toBe(10)
+    expect(stepShadowContact(100, 1)).toBe(100)
+    expect(stepShadowContact(0, -1)).toBe(0)
+    expect(stepShadowContact(50, -1)).toBe(40)
+    expect(stepShadowContact(35, 0)).toBe(40)
+    expect(stepShadowContact(Number.NaN, 1)).toBe(10)
+    for (const v of [-5, 3, 26, 74, 105, 555]) {
+      const n = normalizeShadowContact(v)
+      expect(n % 10).toBe(0)
+      expect(n).toBeGreaterThanOrEqual(0)
+      expect(n).toBeLessThanOrEqual(100)
+    }
+  })
+
+  it('formatShadowContact / shadowContactLabel / shadowContactIntensity：0% 关，10–40 轻，50–80 中，90–100 强；强度 = contact / 100', () => {
+    expect(formatShadowContact(0)).toBe('0%')
+    expect(formatShadowContact(60)).toBe('60%')
+    expect(formatShadowContact(999)).toBe('100%')
+    expect(formatShadowContact(Number.NaN)).toBe('0%')
+    expect(shadowContactLabel(0)).toBe('关')
+    expect(shadowContactLabel(10)).toBe('轻')
+    expect(shadowContactLabel(40)).toBe('轻')
+    expect(shadowContactLabel(50)).toBe('中')
+    expect(shadowContactLabel(80)).toBe('中')
+    expect(shadowContactLabel(90)).toBe('强')
+    expect(shadowContactLabel(100)).toBe('强')
+    expect(shadowContactLabel(Number.NaN)).toBe('关')
+    expect(shadowContactIntensity(0)).toBe(0)
+    expect(shadowContactIntensity(10)).toBe(0.1)
+    expect(shadowContactIntensity(30)).toBe(0.3)
+    expect(shadowContactIntensity(60)).toBe(0.6)
+    expect(shadowContactIntensity(100)).toBe(1)
+    expect(shadowContactIntensity(999)).toBe(1)
+    expect(shadowContactIntensity(-20)).toBe(0)
+    expect(shadowContactIntensity(Number.NaN)).toBe(0)
+    // 45 取整到 50 → 0.5
+    expect(shadowContactIntensity(45)).toBe(0.5)
+  })
+
+  it('formatShadowSummary：两项全默认空串；柔化非 100% 追加 ` · SHADOW n%`，接触非 0% 追加 ` · CONTACT n%`', () => {
+    expect(formatShadowSummary(100, 0)).toBe('')
+    expect(formatShadowSummary(Number.NaN, Number.NaN)).toBe('')
+    expect(formatShadowSummary(100, Number.NaN)).toBe('')
+    // 单项
+    expect(formatShadowSummary(0, 0)).toBe(' · SHADOW 0%')
+    expect(formatShadowSummary(400, 0)).toBe(' · SHADOW 400%')
+    expect(formatShadowSummary(800, 0)).toBe(' · SHADOW 800%')
+    expect(formatShadowSummary(100, 60)).toBe(' · CONTACT 60%')
+    expect(formatShadowSummary(100, 100)).toBe(' · CONTACT 100%')
+    // 组合：柔化在前、接触在后
+    expect(formatShadowSummary(400, 60)).toBe(' · SHADOW 400% · CONTACT 60%')
+    expect(formatShadowSummary(800, 100)).toBe(' · SHADOW 800% · CONTACT 100%')
+    // 越界先归一再拼接
+    expect(formatShadowSummary(9999, 999)).toBe(' · SHADOW 800% · CONTACT 100%')
+    expect(formatShadowSummary(-10, -10)).toBe(' · SHADOW 0%')
+    // 默认值组合保持空串（阶段 AV 水印逐字一致）
+    expect(formatShadowSummary(GALLERY_SHADOW_SOFT_DEFAULT, GALLERY_CONTACT_DEFAULT)).toBe('')
   })
 })

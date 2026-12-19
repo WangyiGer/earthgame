@@ -31,12 +31,14 @@ import {
   GALLERY_ACCENT_AZ_DEFAULT,
   GALLERY_ACCENT_DEFAULT,
   GALLERY_ACCENT_TEMP_DEFAULT,
+  GALLERY_CONTACT_DEFAULT,
   GALLERY_EXPOSURE_DEFAULT,
   GALLERY_DOF_DEFAULT,
   GALLERY_FOV_DEFAULT,
   GALLERY_KEY_AZ_DEFAULT,
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHT_DEFAULT,
+  GALLERY_SHADOW_SOFT_DEFAULT,
   GALLERY_WB_DEFAULT,
   defaultGalleryShapers,
   isGalleryLightId,
@@ -50,6 +52,8 @@ import {
   normalizeGalleryWb,
   normalizeKeyElev,
   normalizeLightAz,
+  normalizeShadowContact,
+  normalizeShadowSoft,
   normalizeShaperDist,
   normalizeShaperElev,
   normalizeShaperPower,
@@ -170,6 +174,10 @@ export default function App() {
   const [galleryAccentTemp, setGalleryAccentTemp] = useState(GALLERY_ACCENT_TEMP_DEFAULT)
   /** 阶段 AV：展品聚光独立方位（度，±180° 步长 15°，默认 0 = 阶段 AU 灯位 [0, 6.4, 0.8]；?accentAz=45 深链） */
   const [galleryAccentAz, setGalleryAccentAz] = useState(GALLERY_ACCENT_AZ_DEFAULT)
+  /** 阶段 AW：主光阴影柔化（%，0–800 步长 25，默认 100 = PCF radius 1.00 = three 默认；?shadowSoft=400 深链） */
+  const [galleryShadowSoft, setGalleryShadowSoft] = useState(GALLERY_SHADOW_SOFT_DEFAULT)
+  /** 阶段 AW：接触硬化（%，0–100 步长 10，默认 0 = 关 = gal-top 不投影；?shadowContact=60 深链） */
+  const [galleryShadowContact, setGalleryShadowContact] = useState(GALLERY_CONTACT_DEFAULT)
   /** 阶段 AQ：3 盏造型灯（rim / warm / back）单灯独立参数（方位 / 强度倍率 / 色温；默认 0° / 100% / 预设原色） */
   const [galleryShapers, setGalleryShapers] = useState<GalleryShaperTweaks>(() => defaultGalleryShapers())
   /** 阶段 AQ：当前选中的造型灯（面板 4 行控件与键盘 K/N M/U I/T Y 都作用于它；?shaper=warm 深链） */
@@ -260,6 +268,18 @@ export default function App() {
     if (nextAccentAz !== null && nextAccentAz.trim() !== '') {
       const accentAzNum = Number(nextAccentAz)
       if (Number.isFinite(accentAzNum)) setGalleryAccentAz(normalizeAccentAz(accentAzNum))
+    }
+    // 阶段 AW：&shadowSoft=400 设定主光阴影柔化（%，钳制到 0–800 并按 25 取整；非有限数忽略，默认 100%）
+    const nextShadowSoft = params.get('shadowSoft')
+    if (nextShadowSoft !== null && nextShadowSoft.trim() !== '') {
+      const shadowSoftNum = Number(nextShadowSoft)
+      if (Number.isFinite(shadowSoftNum)) setGalleryShadowSoft(normalizeShadowSoft(shadowSoftNum))
+    }
+    // 阶段 AW：&shadowContact=60 设定接触硬化（%，钳制到 0–100 并按 10 取整；非有限数忽略，默认 0%）
+    const nextShadowContact = params.get('shadowContact')
+    if (nextShadowContact !== null && nextShadowContact.trim() !== '') {
+      const shadowContactNum = Number(nextShadowContact)
+      if (Number.isFinite(shadowContactNum)) setGalleryShadowContact(normalizeShadowContact(shadowContactNum))
     }
     // 阶段 AQ：&shaper=warm 选中造型灯（rim / warm / back；未知值忽略，保持默认 rim）；
     // &shaperAz=30 &shaperPower=120 &shaperTemp=6500 设定「当前选中造型灯」的独立方位 / 强度倍率 / 色温；
@@ -425,6 +445,8 @@ export default function App() {
                 accent={galleryAccent}
                 accentTemp={galleryAccentTemp}
                 accentAz={galleryAccentAz}
+                shadowSoft={galleryShadowSoft}
+                shadowContact={galleryShadowContact}
                 photo={galleryPhoto}
               />
             </Suspense>
@@ -468,6 +490,10 @@ export default function App() {
             onAccentTemp={setGalleryAccentTemp}
             accentAz={galleryAccentAz}
             onAccentAz={setGalleryAccentAz}
+            shadowSoft={galleryShadowSoft}
+            onShadowSoft={setGalleryShadowSoft}
+            shadowContact={galleryShadowContact}
+            onShadowContact={setGalleryShadowContact}
           />
         </>
       ) : view === 'nasa' ? (

@@ -952,3 +952,126 @@ export function formatAccentSummary(pct: number, az: number, temp: number): stri
   if (a !== 0) s += ` AZ${formatLightAz(a)}`
   return s
 }
+
+/* ================================================================
+ * 阶段 AW：主光阴影 · 柔化（软阴影） + 接触硬化（接触阴影）
+ * ------------------------------------------------------------------
+ * 展示馆的投影来自主光 gal-key（directionalLight，Canvas shadows="percentage" → PCF 软阴影，
+ * shadow map 2048² 覆盖 ±9 m 阴影相机）。阶段 AW 给阴影加两项独立、即时生效的控制，
+ * 默认值 = 阶段 AV 阴影状态（逐位一致，不重编译材质 / 不重建 shadow map）：
+ *   · 阴影柔化 soft（%）：0–800，步长 25，默认 100。
+ *     PCF 采样半径 shadow.radius = 1 × soft / 100（0 → 0.00 硬边；100 → 1.00 = three 默认；
+ *     400 → 4.00；800 → 8.00）。radius 以阴影贴图 texel 为单位（2048² / 18 m → 1 texel ≈ 8.8 mm，
+ *     800% ≈ ±7 cm 半影）。WebGLLights 每帧读取 shadow.radius → shadowRadius uniform，无阻尼直写。
+ *   · 接触硬化 contact（%）：0–100，步长 10，默认 0（关）。
+ *     近似 PCSS「接触处硬、远处软」：把顶部点光 gal-top（[0, 8.5, 0]，6 盏全局灯之一）当作第二投影源，
+ *     contact > 0 时开启 castShadow（Cube 阴影 1024²、PCF radius 2、bias −0.002 / normalBias 0.03），
+ *     阴影浓度 shadow.intensity = contact / 100（0 → 关；100 → 1 全浓）。
+ *     顶光自上方投影 → 展品把手 / 支腿 / 底座贴地处出现清晰的接触暗部（近接触处硬），
+ *     与主光柔化后的软阴影叠加即「软阴影 + 接触硬化」。
+ *     注意：contact = 0 时 gal-top.castShadow = false（不分配 Cube 阴影、材质不编译点光阴影分支），
+ *     阶段 AV 的默认像素结果逐位一致。
+ * ================================================================ */
+/** 阶段 AW：阴影柔化默认倍率（100% = PCF radius 1.00 = three 默认 = 阶段 AV 观感） */
+export const GALLERY_SHADOW_SOFT_DEFAULT = 100
+export const GALLERY_SHADOW_SOFT_MIN = 0
+export const GALLERY_SHADOW_SOFT_MAX = 800
+export const GALLERY_SHADOW_SOFT_STEP = 25
+/** 100% 时主光 PCF 采样半径（= THREE.DirectionalLightShadow.radius 默认 1） */
+export const GALLERY_SHADOW_RADIUS_BASE = 1
+/** 阶段 AW：接触硬化默认 0%（关 = gal-top 不投影 = 阶段 AV 逐位一致） */
+export const GALLERY_CONTACT_DEFAULT = 0
+export const GALLERY_CONTACT_MIN = 0
+export const GALLERY_CONTACT_MAX = 100
+export const GALLERY_CONTACT_STEP = 10
+/** 接触硬化开启时顶光 gal-top 的 PCF 半径（texel）与 Cube 阴影贴图每面边长 */
+export const GALLERY_CONTACT_SHADOW_RADIUS = 2
+export const GALLERY_CONTACT_SHADOW_MAPSIZE = 1024
+
+/** 阴影柔化归一：非有限 → 100；钳制 [0, 800] 后按 25 取整，再钳一次保证边界 */
+export function normalizeShadowSoft(pct: number): number {
+  if (!Number.isFinite(pct)) return GALLERY_SHADOW_SOFT_DEFAULT
+  const c = Math.min(GALLERY_SHADOW_SOFT_MAX, Math.max(GALLERY_SHADOW_SOFT_MIN, pct))
+  return Math.min(
+    GALLERY_SHADOW_SOFT_MAX,
+    Math.max(GALLERY_SHADOW_SOFT_MIN, Math.round(c / GALLERY_SHADOW_SOFT_STEP) * GALLERY_SHADOW_SOFT_STEP),
+  )
+}
+
+/** 阴影柔化步进：dir > 0 更柔 +25% / dir < 0 更硬 −25% / dir = 0 仅归一；在 0% / 800% 处钳制 */
+export function stepShadowSoft(cur: number, dir: number): number {
+  const base = normalizeShadowSoft(cur)
+  const d = dir > 0 ? 1 : dir < 0 ? -1 : 0
+  return normalizeShadowSoft(base + d * GALLERY_SHADOW_SOFT_STEP)
+}
+
+/** 显示格式：`100%` / `25%` / `0%` */
+export function formatShadowSoft(pct: number): string {
+  return `${normalizeShadowSoft(pct)}%`
+}
+
+/** 阴影档位标签：0 = 硬边 / 25–75 = 偏硬 / 100 = 默认 / 125–800 = 柔和 */
+export function shadowSoftLabel(pct: number): string {
+  const n = normalizeShadowSoft(pct)
+  if (n === GALLERY_SHADOW_SOFT_MIN) return '硬边'
+  if (n < GALLERY_SHADOW_SOFT_DEFAULT) return '偏硬'
+  if (n === GALLERY_SHADOW_SOFT_DEFAULT) return '默认'
+  return '柔和'
+}
+
+/** 主光 PCF 采样半径 = 1 × soft / 100（保留 2 位小数；0 → 0，25 → 0.25，100 → 1，400 → 4，800 → 8） */
+export function galleryShadowRadius(pct: number): number {
+  const n = normalizeShadowSoft(pct)
+  return Math.round(((GALLERY_SHADOW_RADIUS_BASE * n) / 100) * 100) / 100
+}
+
+/** 接触硬化归一：非有限 → 0；钳制 [0, 100] 后按 10 取整，再钳一次保证边界 */
+export function normalizeShadowContact(pct: number): number {
+  if (!Number.isFinite(pct)) return GALLERY_CONTACT_DEFAULT
+  const c = Math.min(GALLERY_CONTACT_MAX, Math.max(GALLERY_CONTACT_MIN, pct))
+  return Math.min(
+    GALLERY_CONTACT_MAX,
+    Math.max(GALLERY_CONTACT_MIN, Math.round(c / GALLERY_CONTACT_STEP) * GALLERY_CONTACT_STEP),
+  )
+}
+
+/** 接触硬化步进：dir > 0 更浓 +10% / dir < 0 更淡 −10% / dir = 0 仅归一；在 0% / 100% 处钳制 */
+export function stepShadowContact(cur: number, dir: number): number {
+  const base = normalizeShadowContact(cur)
+  const d = dir > 0 ? 1 : dir < 0 ? -1 : 0
+  return normalizeShadowContact(base + d * GALLERY_CONTACT_STEP)
+}
+
+/** 显示格式：`0%` / `60%` / `100%` */
+export function formatShadowContact(pct: number): string {
+  return `${normalizeShadowContact(pct)}%`
+}
+
+/** 接触硬化档位标签：0 = 关 / 10–40 = 轻 / 50–80 = 中 / 90–100 = 强 */
+export function shadowContactLabel(pct: number): string {
+  const n = normalizeShadowContact(pct)
+  if (n === GALLERY_CONTACT_MIN) return '关'
+  if (n <= 40) return '轻'
+  if (n <= 80) return '中'
+  return '强'
+}
+
+/** 顶光接触阴影浓度 = contact / 100（保留 2 位小数；0 → 0，30 → 0.3，100 → 1）→ 写入 gal-top.shadow.intensity */
+export function shadowContactIntensity(pct: number): number {
+  const n = normalizeShadowContact(pct)
+  return Math.round((n / 100) * 100) / 100
+}
+
+/**
+ * 拍照水印阴影后缀（阶段 AW）：两项全默认（100% / 0%）返回空串；
+ * 否则柔化非 100% 追加 ` · SHADOW <pct>%`，接触非 0% 追加 ` · CONTACT <pct>%`。
+ * 例：100/0 → ''；400/0 → ` · SHADOW 400%`；100/60 → ` · CONTACT 60%`；400/60 → ` · SHADOW 400% · CONTACT 60%`
+ */
+export function formatShadowSummary(soft: number, contact: number): string {
+  const s = normalizeShadowSoft(soft)
+  const c = normalizeShadowContact(contact)
+  let out = ''
+  if (s !== GALLERY_SHADOW_SOFT_DEFAULT) out += ` · SHADOW ${s}%`
+  if (c !== GALLERY_CONTACT_DEFAULT) out += ` · CONTACT ${c}%`
+  return out
+}

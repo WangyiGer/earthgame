@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_ACCENT_AZ_DEFAULT, GALLERY_ACCENT_DEFAULT, GALLERY_ACCENT_TEMP_DEFAULT, GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, GALLERY_WB_DEFAULT, accentAzimuthPosition, accentConeIntensity, accentEffectiveColor, accentPointIntensity, applyWhiteBalance, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
+import { GALLERY_ACCENT_AZ_DEFAULT, GALLERY_ACCENT_DEFAULT, GALLERY_ACCENT_TEMP_DEFAULT, GALLERY_CONTACT_DEFAULT, GALLERY_CONTACT_SHADOW_MAPSIZE, GALLERY_CONTACT_SHADOW_RADIUS, GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, GALLERY_SHADOW_SOFT_DEFAULT, GALLERY_WB_DEFAULT, accentAzimuthPosition, accentConeIntensity, accentEffectiveColor, accentPointIntensity, applyWhiteBalance, defaultGalleryShapers, galleryShadowRadius, galleryToneMappingExposure, keyLightAzPosition, normalizeShadowContact, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, shadowContactIntensity, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
 import { galleryDofBridge, setGalleryDofEnabled } from './gallery-dof'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
@@ -876,6 +876,8 @@ function GalleryLightRig({
   exposure = GALLERY_EXPOSURE_DEFAULT,
   fov = GALLERY_FOV_DEFAULT,
   wb = GALLERY_WB_DEFAULT,
+  shadowSoft = GALLERY_SHADOW_SOFT_DEFAULT,
+  shadowContact = GALLERY_CONTACT_DEFAULT,
 }: {
   preset: GalleryLightId
   /** 阶段 AI：灯组绕 Y 轴旋转角度（度，0 = 阶段 AH 的原灯位） */
@@ -894,6 +896,10 @@ function GalleryLightRig({
   fov?: number
   /** 阶段 AT：全局白平衡（K，2500–10000 步长 500；6500 = 中性不改色）—— 6 盏灯整体色温偏移 */
   wb?: number
+  /** 阶段 AW：主光阴影柔化（%，0–800 步长 25；100 = PCF radius 1.00 = three 默认 = 阶段 AV 观感） */
+  shadowSoft?: number
+  /** 阶段 AW：接触硬化（%，0–100 步长 10；0 = gal-top 不投影 = 阶段 AV 逐位一致；> 0 顶光投影 + shadow.intensity = pct/100） */
+  shadowContact?: number
 }) {
   const scene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
@@ -1025,6 +1031,13 @@ function GalleryLightRig({
       camera.fov = fovCur.current
       camera.updateProjectionMatrix()
     }
+
+    // 阶段 AW：主光阴影柔化 —— PCF 采样半径 radius = 1 × soft / 100（0 → 硬边；100 → 1.00 = three 默认；800 → 8.00）；
+    // WebGLLights 每帧读取 shadow.radius → shadowRadius uniform，无阻尼直写（不重建 shadow map、不重编译材质）
+    if (key.current) key.current.shadow.radius = galleryShadowRadius(shadowSoft)
+    // 阶段 AW：接触硬化 —— 顶光 gal-top 作为第二投影源：contact > 0 时 castShadow（JSX 上绑定），
+    // 阴影浓度 shadow.intensity = contact / 100 每帧直写（0 → 关；100 → 1 全浓）；contact = 0 时 castShadow=false（阶段 AV 逐位一致）
+    if (top.current) top.current.shadow.intensity = shadowContactIntensity(shadowContact)
   })
 
   // 初始 JSX 属性取默认预设；首帧 useFrame 会直接对齐到当前 preset（含 ?light= 深链）
@@ -1035,7 +1048,7 @@ function GalleryLightRig({
       <StudioEnvironment intensity={p0.env} />
 
       <ambientLight ref={ambient} name="gal-ambient" intensity={p0.ambient.intensity} color={p0.ambient.color} />
-      {/* 顶部青蓝环境点光（位于 Y 轴上，不随方位环旋转） */}
+      {/* 顶部青蓝环境点光（位于 Y 轴上，不随方位环旋转）；阶段 AW：兼作接触硬化第二投影源 —— contact > 0 才 castShadow（Cube 1024²、PCF radius 2、bias −0.002 / normalBias 0.03），contact = 0 不分配阴影（阶段 AV 逐位一致） */}
       <pointLight
         ref={top}
         name="gal-top"
@@ -1044,6 +1057,14 @@ function GalleryLightRig({
         distance={22}
         decay={2}
         color={p0.top.color}
+        castShadow={normalizeShadowContact(shadowContact) > 0}
+        shadow-mapSize-width={GALLERY_CONTACT_SHADOW_MAPSIZE}
+        shadow-mapSize-height={GALLERY_CONTACT_SHADOW_MAPSIZE}
+        shadow-camera-near={0.5}
+        shadow-camera-far={22}
+        shadow-radius={GALLERY_CONTACT_SHADOW_RADIUS}
+        shadow-bias={-0.002}
+        shadow-normalBias={0.03}
       />
       {/* 阶段 AI：布光方位环 —— 主光 / 轮廓光 / 正面暖补光 / 右后轮廓 4 盏灯整体绕场地 Y 轴旋转（模拟转动反光板） */}
       <group ref={rigRef}>
@@ -1116,6 +1137,8 @@ export default function ModelGallery({
   accent = GALLERY_ACCENT_DEFAULT,
   accentTemp = GALLERY_ACCENT_TEMP_DEFAULT,
   accentAz = GALLERY_ACCENT_AZ_DEFAULT,
+  shadowSoft = GALLERY_SHADOW_SOFT_DEFAULT,
+  shadowContact = GALLERY_CONTACT_DEFAULT,
   photo = false,
 }: {
   assetId: string
@@ -1148,6 +1171,10 @@ export default function ModelGallery({
   accentTemp?: number
   /** 阶段 AV：展品聚光独立方位（度，0 = 阶段 AU 灯位 [0, 6.4, 0.8]；绕展品本地 Y 轴 ±180° 步长 15°） */
   accentAz?: number
+  /** 阶段 AW：主光阴影柔化（%，0–800 步长 25，默认 100 = PCF radius 1.00 = three 默认；映射主光 gal-key.shadow.radius = pct / 100） */
+  shadowSoft?: number
+  /** 阶段 AW：接触硬化（%，0–100 步长 10，默认 0 = 关；> 0 时顶光 gal-top 开启 Cube 接触阴影，shadow.intensity = pct / 100） */
+  shadowContact?: number
   /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；> 0 时 PostFX 挂载 DepthOfField，焦平面 = 选中展品中心） */
   dof?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
@@ -1190,8 +1217,8 @@ export default function ModelGallery({
 
   return (
     <>
-      {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光；阶段 AT：全局白平衡 */}
-      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} shapers={shapers} exposure={exposure} fov={fov} wb={wb} />
+      {/* 阶段 AH：6 盏灯 + IBL 由灯光预设驱动（影棚 / 暖金 / 冷峻 / 月面，平滑过渡）；阶段 AI：方位环 + 自动旋光；阶段 AT：全局白平衡；阶段 AW：主光阴影柔化 + 顶光接触硬化 */}
+      <GalleryLightRig preset={lightPreset} azimuth={lightAz} sweep={lightSweep} keyElev={keyElev} keyAz={keyAz} shapers={shapers} exposure={exposure} fov={fov} wb={wb} shadowSoft={shadowSoft} shadowContact={shadowContact} />
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 

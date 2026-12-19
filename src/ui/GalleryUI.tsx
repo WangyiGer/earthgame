@@ -10,6 +10,9 @@ import {
   GALLERY_ACCENT_TEMP_DEFAULT,
   GALLERY_ACCENT_TEMP_MAX,
   GALLERY_ACCENT_TEMP_MIN,
+  GALLERY_CONTACT_DEFAULT,
+  GALLERY_CONTACT_MAX,
+  GALLERY_CONTACT_MIN,
   GALLERY_DOF_DEFAULT,
   GALLERY_EXPOSURE_DEFAULT,
   GALLERY_FOV_DEFAULT,
@@ -17,6 +20,9 @@ import {
   GALLERY_KEY_ELEV_DEFAULT,
   GALLERY_LIGHTS,
   GALLERY_LIGHT_ORDER,
+  GALLERY_SHADOW_SOFT_DEFAULT,
+  GALLERY_SHADOW_SOFT_MAX,
+  GALLERY_SHADOW_SOFT_MIN,
   GALLERY_SHAPER_AZ_DEFAULT,
   GALLERY_SHAPER_DIST_DEFAULT,
   GALLERY_SHAPER_DIST_MAX,
@@ -49,12 +55,17 @@ import {
   formatShaperPower,
   formatShaperSummary,
   formatShaperTemp,
+  formatShadowContact,
+  formatShadowSoft,
+  formatShadowSummary,
   formatWbTag,
   nextGalleryLight,
   nextGalleryShaper,
   patchGalleryShaper,
   shaperBaseElevation,
   shaperRadius,
+  shadowContactLabel,
+  shadowSoftLabel,
   stepAccentAz,
   stepAccentPower,
   stepAccentTemp,
@@ -65,6 +76,8 @@ import {
   stepKeyAz,
   stepKeyElev,
   stepLightAz,
+  stepShadowContact,
+  stepShadowSoft,
   stepShaperAz,
   stepShaperDist,
   stepShaperElev,
@@ -150,6 +163,12 @@ interface GalleryUIProps {
   /** 阶段 AV：展品聚光独立方位（度，±180° 步长 15°，默认 0 = 阶段 AU 灯位 [0, 6.4, 0.8]；近距点光绕展品本地 Y 轴旋转） */
   accentAz: number
   onAccentAz: (v: number) => void
+  /** 阶段 AW：主光阴影柔化（%，0–800 步长 25，默认 100 = PCF radius 1.00 = three 默认；映射主光 gal-key.shadow.radius） */
+  shadowSoft: number
+  onShadowSoft: (v: number) => void
+  /** 阶段 AW：接触硬化（%，0–100 步长 10，默认 0 = 关；> 0 时顶光 gal-top 开启 Cube 接触阴影，shadow.intensity = pct / 100） */
+  shadowContact: number
+  onShadowContact: (v: number) => void
 }
 
 /**
@@ -197,6 +216,10 @@ export default function GalleryUI({
   onAccentTemp,
   accentAz,
   onAccentAz,
+  shadowSoft,
+  onShadowSoft,
+  shadowContact,
+  onShadowContact,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -237,9 +260,9 @@ export default function GalleryUI({
   const shaperMeta = GALLERY_SHAPER_META[shaper]
   const setShaperTweak = (patch: Partial<GalleryShaperTweak>) => onShapers(patchGalleryShaper(shapers, shaper, patch))
 
-  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K`；阶段 AU 聚光非 100% 时末尾追加 ` · ACCENT 150%`；阶段 AV 再由 formatAccentSummary 追加 ` 4500K`（聚光色温）与 ` AZ+30°`（聚光方位） */
+  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K`；阶段 AU 聚光非 100% 时末尾追加 ` · ACCENT 150%`；阶段 AV 再由 formatAccentSummary 追加 ` 4500K`（聚光色温）与 ` AZ+30°`（聚光方位）；阶段 AW 末尾由 formatShadowSummary 追加 ` · SHADOW 400%`（柔化非 100%）与 ` · CONTACT 60%`（接触非 0%），两项默认全为空串 */
   const watermarkLine2 =
-    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}${formatAccentSummary(accent, accentAz, accentTemp)}`
+    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}${formatAccentSummary(accent, accentAz, accentTemp)}${formatShadowSummary(shadowSoft, shadowContact)}`
 
   useEffect(() => {
     if (!auto || playerOpen) return
@@ -350,6 +373,8 @@ export default function GalleryUI({
       __galleryAccent?: number
       __galleryAccentTemp?: number
       __galleryAccentAz?: number
+      __galleryShadowSoft?: number
+      __galleryShadowContact?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -371,6 +396,8 @@ export default function GalleryUI({
     w.__galleryAccent = accent
     w.__galleryAccentTemp = accentTemp
     w.__galleryAccentAz = accentAz
+    w.__galleryShadowSoft = shadowSoft
+    w.__galleryShadowContact = shadowContact
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -393,8 +420,10 @@ export default function GalleryUI({
       delete w.__galleryAccent
       delete w.__galleryAccentTemp
       delete w.__galleryAccentAz
+      delete w.__galleryShadowSoft
+      delete w.__galleryShadowContact
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb, accent, accentTemp, accentAz])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb, accent, accentTemp, accentAz, shadowSoft, shadowContact])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -473,6 +502,22 @@ export default function GalleryUI({
       }
       return false
     }
+    /**
+     * 阶段 AW：阴影柔化 / 接触硬化快捷键（常规态与拍照态共用；字母 a / o 此前未被占用，大写 ⇧A / ⇧O 亦不与既有大写组合冲突）——
+     *   a 更硬 −25% / o 更柔 +25%（阴影柔化 0–800%，100% = PCF radius 1.00 = three 默认）
+     *   ⇧A / ⇧O（大写）：接触硬化 −10% / +10%（0% = 关 = gal-top 不投影，100% = 全浓）
+     */
+    const handleShadowKey = (key: string): boolean => {
+      if (key === 'A' || key === 'O') {
+        onShadowContact(stepShadowContact(shadowContact, key === 'O' ? 1 : -1))
+        return true
+      }
+      if (key === 'a' || key === 'o') {
+        onShadowSoft(stepShadowSoft(shadowSoft, key === 'o' ? 1 : -1))
+        return true
+      }
+      return false
+    }
     const onKey = (e: KeyboardEvent) => {
       if (playerOpen) return
       if (photo) {
@@ -520,6 +565,11 @@ export default function GalleryUI({
         }
         if (handleAccentKey(e.key)) {
           // 阶段 AU / AV：拍照态也能调展品聚光（h/j 强度、⇧H/⇧J 方位、⇧R/⇧B 色温），预览与导出 PNG 同源；须排在造型灯 / 白平衡之前
+          e.preventDefault()
+          return
+        }
+        if (handleShadowKey(e.key)) {
+          // 阶段 AW：拍照态也能调阴影（a 更硬 / o 更柔 ±25%、⇧A/⇧O 接触硬化 ±10%），预览与导出 PNG 同源
           e.preventDefault()
           return
         }
@@ -602,6 +652,11 @@ export default function GalleryUI({
         e.preventDefault()
         return
       }
+      if (handleShadowKey(e.key)) {
+        // 阶段 AW：阴影 —— a/o 柔化（−25% 更硬 / +25% 更柔，0–800%）、⇧A/⇧O 接触硬化（−10% / +10%，0–100%）
+        e.preventDefault()
+        return
+      }
       if (handleShaperKey(e.key)) {
         // 阶段 AQ / AR / AS：造型灯 —— K 切换 / N M 方位 / Q E 仰角 / S D 距离 / U I 强度 / T Y 色温
         e.preventDefault()
@@ -628,7 +683,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb, accent, onAccent, accentTemp, onAccentTemp, accentAz, onAccentAz])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb, accent, onAccent, accentTemp, onAccentTemp, accentAz, onAccentAz, shadowSoft, onShadowSoft, shadowContact, onShadowContact])
 
   return (
     <>
@@ -692,12 +747,12 @@ export default function GalleryUI({
                 style={{ right: bars.right + 28, bottom: Math.max(bars.bottom + 14, 70) }}
               >
                 <div
-                  className="text-[11px] tracking-[0.42em] text-white/85"
+                  className="text-xs tracking-[0.42em] text-white/85"
                   style={{ textShadow: '0 0 10px rgba(0,0,0,0.9)' }}
                 >
                   MOVE MOUNTAIN · BLENDER ATELIER
                 </div>
-                <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
+                <div className="text-xs tracking-[0.3em] text-white/55 mt-0.5">
                   {watermarkLine2}
                 </div>
               </div>
@@ -743,7 +798,7 @@ export default function GalleryUI({
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · K 造型 · N M / Q E / S D / U I / T Y
+                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · A O 柔化 · ⇧A ⇧O 接触 · K 造型 · N M / Q E / S D / U I / T Y
               </span>
               <button
                 onClick={exportPhoto}
@@ -781,7 +836,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · R B WB · Z X FOV · C V DOF · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · R B WB · Z X FOV · C V DOF · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · A O SHADOW · ⇧A ⇧O CONTACT · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -791,7 +846,7 @@ export default function GalleryUI({
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · R B WB · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · P PHOTO
+                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · R B WB · H J ACCENT · ⇧H ⇧J AZ · ⇧R ⇧B TEMP · A O SHADOW · ⇧A ⇧O CONTACT · P PHOTO
               </div>
             </>
           )}
@@ -1220,6 +1275,76 @@ export default function GalleryUI({
           </button>
           <span className="text-xs text-ink-faint tracking-wider ml-1">±180°</span>
         </div>
+        {/* 阶段 AW：阴影柔化 —— 主光 gal-key 的 PCF 阴影采样半径 radius = 1 × soft / 100（0% 硬边；100% = 1.00 three 默认；800% = 8.00 极软）；只写 uniform（shadow.radius），不重建 shadow map、不重编译材质 */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✦ 阴影柔化</span>
+          <button
+            onClick={() => onShadowSoft(stepShadowSoft(shadowSoft, -1))}
+            title={`阴影柔化 −25%（半影更窄更硬；${GALLERY_SHADOW_SOFT_MIN}% = 硬边止；快捷键 a）；只改主光 gal-key 的 PCF 采样半径 radius = soft / 100`}
+            data-testid="gallery-shadow-soft-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onShadowSoft(GALLERY_SHADOW_SOFT_DEFAULT)}
+            title="点击复位阴影柔化到 100%（= PCF radius 1.00 = three 默认 = 阶段 AV 观感）"
+            data-testid="gallery-shadow-soft-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatShadowSoft(shadowSoft)}
+          </button>
+          <button
+            onClick={() => onShadowSoft(stepShadowSoft(shadowSoft, 1))}
+            title={`阴影柔化 +25%（半影更宽更软；${GALLERY_SHADOW_SOFT_MAX}% 止；快捷键 o）；1 radius ≈ 1 shadow texel ≈ 8.8 mm（2048² / 18 m）`}
+            data-testid="gallery-shadow-soft-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span
+            className="text-xs text-ink-faint tracking-wider ml-1"
+            data-testid="gallery-shadow-soft-label"
+            title="阴影档位：硬边（0%）/ 偏硬（25–75%）/ 默认（100%）/ 柔和（125–800%）；作用于主光 gal-key 的投影（展台 / 展品落在亮面处的半影最明显，特写里看展品自阴影）"
+          >
+            {shadowSoftLabel(shadowSoft)}
+          </span>
+        </div>
+        {/* 阶段 AW：接触硬化 —— 顶光 gal-top（[0, 8.5, 0]）作为第二投影源：contact > 0 时 castShadow（Cube 1024²、PCF radius 2），shadow.intensity = contact / 100；贴地硬接触暗部 + 主光软阴影 = 接触硬化近似 */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✦ 接触硬化</span>
+          <button
+            onClick={() => onShadowContact(stepShadowContact(shadowContact, -1))}
+            title={`接触硬化 −10%（顶光接触阴影更淡；${GALLERY_CONTACT_MIN}% = 关；快捷键 ⇧A）`}
+            data-testid="gallery-shadow-contact-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onShadowContact(GALLERY_CONTACT_DEFAULT)}
+            title="点击关闭接触硬化（0% = gal-top 不投影，与阶段 AV 逐位一致）"
+            data-testid="gallery-shadow-contact-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatShadowContact(shadowContact)}
+          </button>
+          <button
+            onClick={() => onShadowContact(stepShadowContact(shadowContact, 1))}
+            title={`接触硬化 +10%（顶光 gal-top 投影更浓：把手 / 支腿 / 底座贴地处出现清晰的接触暗部；${GALLERY_CONTACT_MAX}% 全浓；快捷键 ⇧O）`}
+            data-testid="gallery-shadow-contact-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span
+            className="text-xs text-ink-faint tracking-wider ml-1"
+            data-testid="gallery-shadow-contact-label"
+            title="接触阴影浓度：关（0%）/ 轻（10–40%）/ 中（50–80%）/ 强（90–100%）；顶光越强（影棚 / 冷峻）接触暗部越明显，月面预设最弱"
+          >
+            {shadowContactLabel(shadowContact)}
+          </span>
+        </div>
         {/* 阶段 AQ：造型灯单灯选择 —— 其余 3 盏造型灯（轮廓 rim / 暖补 warm / 后轮廓 back）各自独立方位 / 强度 / 色温（快捷键 K 循环） */}
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✧ 造型灯</span>
@@ -1481,7 +1606,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · A O 柔化 · ⇧A ⇧O 接触 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button
