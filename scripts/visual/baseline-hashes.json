@@ -83,13 +83,13 @@
       }
     },
     "gallery": {
-      "dhash": "1753534bd4307070",
+      "dhash": "1753534bd4307030",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 22.98,
-        "contrast": 30.05,
-        "saturation": 34.09
+        "luma": 22.67,
+        "contrast": 30.01,
+        "saturation": 34.13
       }
     },
     "ignition-a": {
@@ -113,13 +113,13 @@
       }
     },
     "luna": {
-      "dhash": "997a9ad9e9cdccf8",
+      "dhash": "11ba9ad8ebcd4cf8",
       "width": 1600,
       "height": 900,
       "stats": {
-        "luma": 50.99,
-        "contrast": 40.28,
-        "saturation": 39.58
+        "luma": 45.44,
+        "contrast": 39.64,
+        "saturation": 40.49
       }
     },
     "polar": {

@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AE）：贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AF）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -346,4 +346,44 @@ python scripts/blender/compose_shots_board.py
 node scripts/visual/check-luna-exhibits.mjs          # 5 件展品 onReady / 材质 / 碰撞 / 6 张截图
 node scripts/visual/capture.mjs luna gallery         # 重捕受影响的 2 张视觉基线
 npm run visual:baseline; npm run visual:diff         # 写回哈希并复核 16/16
+```
+
+## 展品贴图烘焙升级 · 1024² + 顶点遮罩（阶段 AF · 2026-12-19）
+
+> 触发：阶段 AE 交付后用户「继续」。补齐「剩余差距」第一条：展品贴图从「512² 程序化单层细节」升级为 **1024² 平铺 PBR + 逐顶点几何烘焙 AO / 凸棱磨损 / 凹缝积垢**（写入 glTF `COLOR_0`，乘 `baseColor`），无 Cycles、纯 Blender 内 numpy + BVH 光线采样。
+
+- **管线改动（`scripts/blender/patch_gallery_textures.py`）**：
+  - `SIZE 512 → 1024`（albedo / ORM / normal 三张全 1024²，仍各向同性可平铺；ORM 仍 `R=1 / G=Roughness / B=Metallic`）。
+  - 新增 `bake_vertex_masks()`：只取带材质的展品网格（排除 `CollarBore` 切刀等无材质辅助件，也不做遮挡体），合并世界空间三角形建 `BVHTree` → 逐顶点：
+    - **AO**：绕法线余弦加权半球 20 条射线（Malley 分层 + 每顶点相位旋转），射线距离 `diag×0.065`（夹取 0.05–0.22 m，实测 0.125–0.191 m），命中按 `1−0.45·dist/ao_dist` 加权；`ao_m = 0.66 + 0.34·ao^0.9`。
+    - **曲率**：邻接边 `ridge = mean(dot(n_v, (p_v−p_nb)/|…|))`（正=凸棱 / 负=凹缝）；midpoly 顶点曲率是离散簇，取 `p82–p97` 顶段（绝对曲率 `<0.11` 的圆顶 / 球冠不磨，簇间差 `<0.03` 退化为二值选取），再乘 `exposure = clip((ao−0.30)/0.55)^0.8`（只磨露在外面的棱）。
+    - **磨损**：`wear = wear_mask · exposure · (0.35+0.65·世界坐标高频噪声)`；**积垢**：`凹缝 0.7 + 低 AO 口袋（1−smoothstep(0.38,0.74,ao)）×0.55` × 中频噪声，暖褐 `[0.74,0.67,0.58]` 偏暗。
+    - **合成**：`mul = FLAT(0.92)·ao_m + wear·wear_gain(风格 0.09–0.13)`，再乘积垢通道系数（titanium 0.50 / aluminum 0.44 / copper 0.50 / iron 0.90 / paint 0.80）；albedo 按 `1/FLAT = 1.087` 预补偿（平坦面净亮度 = 1.0，磨损棱回到 1.0 即相对提亮）；**玻璃 `M_HabGlass` 与自发光灯芯 `G_BeaconLamp` 为中性 `(1,1,1)` 不调制**。
+    - 写入 FLOAT_COLOR 点域属性 `Col`（设为 active color），`TEXMETA::` 追加 `bake` 统计（verts / ao_dist / 每对象 ao_min/ao_mean/ridge_p97/wear_cov/cav_cov）。
+  - **导出（`scripts/blender/texture_gallery_assets.py`）**：`export_asset --preset web` 追加 `--set export_vertex_color=ACTIVE`，把 `Col` 写成 GLB 的 `COLOR_0`（normalized USHORT VEC4）；report 追加 `bake` 字段。
+
+| 展品 | 顶点 | 烘焙 meanAO | 磨损覆盖(>0.3) | 积垢覆盖(>0.3) | COLOR_0 图元 | map 数 | GLB（阶段 W→AF） | 实测字节 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| docking-collar | 2,504 | 0.786 | 20.6% | 13.0% | 25/25 | 6 | 132.7 → **199.7 KB** | 204,448 |
+| engine-nozzle | 5,704 | 0.708 | 11.3% | 24.6% | 19/19 | 9 | 224.7 → **356.2 KB** | 364,796 |
+| he3-cryo-tank | 5,236 | 0.714 | 13.5% | 22.2% | 18/18 | 9 | 191.9 → **291.6 KB** | 298,620 |
+| habitat-module | 6,380 | 0.682 | 10.7% | 23.2% | 24/24 | 11 | 222.2 → **342.3 KB** | 350,536 |
+| nav-beacon | 3,222 | 0.714 | 13.7% | 23.7% | 20/20 | 9 | 141.3 → **220.3 KB** | 225,604 |
+
+  合计 23,046 顶点 / 106 图元全部带 `COLOR_0`；5 件 GLB 912.8 → 1,410.2 KB（+54.5%，total 1,444,004 B）。**贴图 / 法线 / 扩展不变**：`EXT_meshopt_compression`、`EXT_texture_webp`、`KHR_texture_transform`，habitat 仍有 `KHR_materials_clearcoat`，nav 仍有 `KHR_materials_emissive_strength`。
+
+- **两轮参数标定（日志 `.tmp/blender-gallery/tex-*.log`）**：首轮 AO 距离 0.18×diag（0.54 m）导致细杆 / 围笼内全黑（`BeaconMast mean 0.08`）、曲率阈值 0.055 使 58–90% 顶点带磨损 → 改为局部接触尺度 0.065×diag、AO 下限 0.66、凸棱取 `p82–p97` 顶段 + 曝光调制；终版每件 `wear_cov 10.7–20.6%`、`cav_cov 13.0–24.6%`，`BeaconMast` 等围笼内件保留「越深处越暗」的接触阴影但不再压成黑块。
+- **运行时接入**：`THREE.GLTFLoader` 见 `COLOR_0` 自动 `vertexColors = true`（`MeshStandardMaterial` 乘 `baseColor`；金属 F0 一并受作用）；`ModelGallery` 与 `LunaGalleryExhibits` 的材质克隆 / `onReady` / `applyLunarRegolithDust` 均保留该标志，**无 src 运行时逻辑改动**（仅元数据更新）。
+- **元数据与界面（`src/three/gallery-assets.ts`）**：`kb` 更新为实测值（199.7 / 356.2 / 291.6 / 342.3 / 220.3），`maps` 更新（habitat 12 → 11），`craft` 文案补「1024² 贴图组 + 顶点烘焙 AO/凸棱磨损（或曲率磨损 / 凹缝积垢）」；文件头注释同步阶段 AF 口径。展示馆底部铭牌随元数据自动显示新 KB / 贴图数（如「3 材质 · 9 贴图 · GLB 356.2 KB · QA 通过」）。
+- **无头验收**：`node scripts/visual/check-luna-exhibits.mjs` **5/5 PASS**（5 件 onReady、网格数 20/25/19/18/24、15 材质名齐全、WALK 三钩子、碰撞 5/5、0 error；6 张 `screenshots/luna-exhibits/*.jpg` 已重生成）；`npm run check:gallery-player` **12/12 PASS**；另用无头 Edge 抓 4 张展示馆 3D 近景（`screenshots/af-closeup/{engine-nozzle,habitat-module,nav-beacon,docking-collar}.jpg`，0 error）目检：红色清漆 / 铝罐 / 钛铜金属在 1024² 贴图 + 顶点 AO 下反光梯度与接缝阴影自然，无过曝或压黑。
+- **视觉基线**：`node scripts/visual/capture.mjs luna gallery`（luna 57.3 s / gallery 28.5 s，errors=0 / warnings=0）→ `npm run visual:baseline` 重写 16 张哈希 → `npm run visual:diff` **16/16 通过**。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`check:gallery-player` 12/12；`check-luna-exhibits` 5/5；`visual:diff` 16/16。
+- **范围**：改动 `scripts/blender/patch_gallery_textures.py`、`scripts/blender/texture_gallery_assets.py`、`public/models/gallery/*.glb`（5）、`src/three/gallery-assets.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`。未改 3D 场景逻辑、布局、媒体、依赖；`docs/showcase/` 既有静帧 / 短片未重渲（下次重渲将使用新贴图）。
+- **复现命令**：
+
+```powershell
+python scripts/blender/texture_gallery_assets.py                    # 全量重建 5 件（约 41.5 s）：1024² 贴图 + 顶点遮罩 + COLOR_0 导出
+python .tmp/glb-color-check.py public/models/gallery/*.glb          # 核对每图元 COLOR_0 与 baseColor 贴图
+node scripts/visual/check-luna-exhibits.mjs                         # 月面实景 5 件展品 5/5
+node scripts/visual/capture.mjs luna gallery; npm run visual:baseline; npm run visual:diff
 ```

@@ -1,10 +1,12 @@
-"""建模展示馆展品 · 阶段 W：贴图级 PBR 重建（宿主脚本）
+"""建模展示馆展品 · 阶段 W + AF：贴图级 PBR 重建（宿主脚本）
 
 流程（逐资产）：
   1. 原始 GLB 备份到 .tmp/blender-gallery/backup/（只备份一次，不覆盖已有备份）
   2. Blender 无头运行 patch_gallery_textures.py：为 <id>_mat.blend 每个 Principled 材质
-     生成可平铺贴图（albedo / ORM / Normal）并重接节点 → <id>_tex.blend
-  3. 用 blender-skills 的 export_asset（preset=web：WEBP 内嵌 + meshopt）重新导出 GLB 覆盖
+     生成 1024² 可平铺贴图（albedo / ORM / Normal）并重接节点；同时烘焙顶点级
+     AO / 曲率 / 磨损 / 积垢 遮罩到 FLOAT_COLOR 属性 Col（glTF COLOR_0）→ <id>_tex.blend
+  3. 用 blender-skills 的 export_asset（preset=web：WEBP 内嵌 + meshopt，追加
+     --set export_vertex_color=ACTIVE 写出 COLOR_0）重新导出 GLB 覆盖
      public/models/gallery/<id>.glb
   4. 打印每个 GLB 的 summary 与实测大小；汇总写 .tmp/blender-gallery/work/gallery-texture-report.json
 
@@ -91,18 +93,21 @@ def main(argv):
         if extra:
             print('[%s] skip non-spec meshes: %s' % (aid, ', '.join(extra)))
         res = B.run(['--blend', str(tex_blend), '--tool', 'export_asset', '--',
-                     '--objects', *objs, '--preset', 'web', '--out', glb], aid)
+                     '--objects', *objs, '--preset', 'web', '--out', glb,
+                     '--set', 'export_vertex_color=ACTIVE'], aid)
         files = res.get('files') or []
         if not (res.get('ok') and files and files[0].get('ok')):
             raise RuntimeError('export failed for %s: %s' % (aid, json.dumps(res, ensure_ascii=False)[:800]))
         size = os.path.getsize(glb)
         summary = files[0].get('summary')
+        bake = meta.get('bake') or {}
         report[aid] = {
             'glb': os.path.relpath(glb, ROOT).replace('\\', '/'),
             'bytes': size,
             'kb': round(size / 1024.0, 1),
             'summary': summary,
             'materials': [p['material'] + ':' + p['style'] for p in meta['patched']],
+            'bake': {k: v for k, v in bake.items() if k != 'per'},
         }
         print('[%s] %.1f KB  summary=%s' % (aid, size / 1024.0, json.dumps(summary, ensure_ascii=False)))
     with open(REPORT, 'w', encoding='utf-8') as f:
