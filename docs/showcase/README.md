@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AF）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AG）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；展品 GLB 已接入月面基地实景（阶段 AE，2026-12-19：5 处混凝土基座 + 圆形碰撞 + 走近交互标签 + 月壤尘化 / 脉动信标 / 发光舷窗）；展示馆已有「特写巡检」3/4 近景相机（阶段 AG，2026-12-19），但仅支持桌面鼠标拖拽 / 滚轮（无触屏双指手势、无灯光 / 反光板切换）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -386,4 +386,42 @@ python scripts/blender/texture_gallery_assets.py                    # 全量重�
 python .tmp/glb-color-check.py public/models/gallery/*.glb          # 核对每图元 COLOR_0 与 baseColor 贴图
 node scripts/visual/check-luna-exhibits.mjs                         # 月面实景 5 件展品 5/5
 node scripts/visual/capture.mjs luna gallery; npm run visual:baseline; npm run visual:diff
+```
+
+## 展示馆「特写巡检」模式 · 3/4 近景相机（阶段 AG · 2026-12-19）
+
+> 触发：阶段 AF 交付后用户「继续」。补齐「让 1024² 贴图与顶点烘焙 AO / 磨损真正看得见」的前端交互：展示馆新增 **◎ 特写巡检**（顶栏按钮 / `F`；`ESC` 退出；深链 `?view=gallery&closeup=1`）——相机从全景机位平滑飞近当前选中展品（3/4 前侧近景），可拖拽绕展品轨道旋转、滚轮拉近 / 拉远；特写态收起右侧目录与底部大说明卡（历史上遮挡正前方展品下部），改用底部一条窄铭牌 + 四角取景框，让模型本体完整入画。
+
+| 展品 | 实测模型高 h / 中心 y | 特写距离 | 投影中心（1600×900） | 取景主导方向 |
+| --- | --- | --- | --- | --- |
+| docking-collar | 0.92 m / 1.08 | 2.34 m | (800, 450) | 水平（扁平宽环，宽 3.1 m；夹取下限 2.25 m） |
+| engine-nozzle | 0.78 m / 1.01 | 2.26 m | (793, 449) | 水平（宽钟形喷口，宽 3.3 m） |
+| he3-cryo-tank | 3.50 m / 2.37 | 5.53 m | (798, 450) | 竖直（立式储罐） |
+| habitat-module | 2.25 m / 1.74 | 3.55 m | (795, 449) | 竖直（横卧居住舱） |
+| nav-beacon | 3.60 m / 2.42 | 5.69 m | (797, 450) | 竖直（立式信标塔） |
+
+取景公式：`d = max( h / (2·FILL·tan(vFov/2)), w / (2·FILL·tan(hFov/2)) )`，`FILL = 0.68`、`vFov = 50°`、`hFov = 2·atan(tan(vFov/2)·aspect)`，距离夹取 `[2.25, 7.0]`；`h` 与中心 y 取自 `gallery-model-<id>` 组的 `Box3`（不含展台 / 标签），`w = max(size.x, size.z)`。
+
+- **`src/three/ModelGallery.tsx`**：
+  - 新增 `GalleryFocusRig`（`active=closeup`、`assetId`）：四阶段 `wide → enter → inspect → exit`。常量 `INSPECT_AZ=0.48`（右偏 27.5°）`INSPECT_EL=0.24`（俯 13.8°）`INSPECT_FILL=0.68`、`INSPECT_MIN/MAX_DIST=1.75/8`、进入 1.05 s / 切换 0.8 s / 退出 0.9 s（真实时间 + easeInOutCubic）。
+  - `inspect` 阶段由球坐标阻尼（`lambda 10 / 10 / 8`）驱动相机；**目标点 = 展台组 `getWorldPosition` 实时世界坐标**——环形展台把新选中展品转到正前方时镜头跟着展品走；拖拽 `tAz -= dx·0.0055`、`tEl = clamp(tEl + dy·0.0042, −0.08, 1.12)`，滚轮 `tDist *= exp(dy·0.0016)`。
+  - 进入 / 切换的量测延迟到下一帧 `useFrame`（等 `GalleryModel` 归一化的 layout effect 跑完再量 `Box3`）；特写中切换展品（1–5 / ← →）会重新量测并飞入；退出回到 `GALLERY_CAM_HOME=[0,4.9,15.2]` / `GALLERY_LOOK_HOME=[0,2.1,0]`，清 OrbitControls 残留阻尼后交还 `enabled`。
+  - 特写期间**不修改 OrbitControls 的 `target`**（始终是全景点 [0,2.1,0]，避免与 React 下发 props 冲突），近景轨道完全由 rig 驱动相机；进入 / 过渡期间 `controls.enabled=false`（`SceneCanvas` 的 `orbitEnabled={!closeup}` + 命令式双重保险）。
+  - `Exhibit`：模型包裹组命名 `gallery-model-<id>`；新增 `hideTag`——特写时隐藏选中展品的悬浮 NameTag sprite（近景下 sprite 放大顶出画面；其余展品标签保留作空间参照）。
+- **`src/three/SceneCanvas.tsx`**：`SceneCanvasProps` 新增 `orbitEnabled?: boolean`（默认 true）与 `orbitDefault?: boolean`（默认 false）；非 mapStyle 的 `OrbitControls` 传 `makeDefault={orbitDefault}`、`enabled={orbitEnabled && !cinematicCamera && orbitControlsEnabled}`（仅展示馆传 `orbitDefault`）。
+- **`src/three/gallery-assets.ts`**：导出 `GALLERY_CAM_HOME` / `GALLERY_LOOK_HOME`，`App.tsx` 与 `GalleryFocusRig` 共用单一来源。
+- **`src/App.tsx`**：新增 `galleryCloseup` 状态；深链 `?closeup=1`；离开 gallery 视图时复位（`prevViewRef` 守卫，避免首帧 view 默认值冲掉深链）；gallery 分支 `SceneCanvas` 传 `cameraPosition={GALLERY_CAM_HOME} target={GALLERY_LOOK_HOME} orbitEnabled={!galleryCloseup} orbitDefault`，`ModelGallery` 传 `closeup`，`GalleryUI` 传 `closeup/onCloseup`。
+- **`src/ui/GalleryUI.tsx`**：顶栏新增「◎ 特写巡检」`data-testid="gallery-closeup-toggle"`，特写态改为「✕ 退出特写 · ESC」`gallery-closeup-exit`；快捷键 `F` 切换 / `ESC` 退出 / 1–5 与 ← → 切换展品仍有效；特写态隐藏右侧目录与底部大信息卡，改为底部窄铭牌 `gallery-closeup-pill`（展品名 / EN / tris / verts / 材质 / 贴图 / GLB KB / 1024² PBR + 顶点烘焙 AO / 磨损 / 操作提示 / 上一个 / 下一个）+ 四角取景框与顶部 `INSPECTION VIEW · 3/4 CLOSE-UP` 徽标 `gallery-closeup-frame`；进入特写自动停掉自动巡展；只读探针 `window.__galleryCloseup`。
+- **无头验收（`.tmp/gallery-closeup-ag.mjs`，12/12 PASS，0 error；`screenshots/ag-closeup/report.json`）**：全景按钮存在 → 点击飞入 docking-collar（2.34 m / 投影 800,450）→ 按 2–5 依次重对准 engine-nozzle（2.26 m / 793,449）、he3-cryo-tank（5.53 m / 798,450）、habitat-module（3.55 m / 795,449）、nav-beacon（5.69 m / 797,450）→ 拖拽 `Δ=3.48 m`（[1.12,1.55,7.44] → [−2.09,0.84,6.29]）仍居中 → 滚轮 2.25 → 1.76 m → ESC 退出回 `[0,4.9,15.2]`、目录 / 顶栏恢复 → 全景 OrbitControls 拖拽 `Δ=13.38` → 深链 `?view=gallery&asset=he3-cryo-tank&closeup=1` 直接落位特写（5.52 m / 800,450）。注：无头 SwiftShader 帧率极低，展台环缓动按帧（delta 上限 0.05 s）推进，脚本轮询「展品组转到正前方 ±0.14 m」再截图，而非固定秒数等待（真机 60 fps 约 1 s 内到位）。
+- **截图（`screenshots/ag-closeup/`，1600×900 JPEG q86，`report.json` 同目录）**：`00-wide-with-button.jpg`（178.5 KB）、`01-docking-collar.jpg`（156.3 KB）、`02-engine-nozzle.jpg`（166.4 KB）、`03-he3-cryo-tank.jpg`（154.1 KB）、`04-habitat-module.jpg`（153.9 KB）、`05-nav-beacon.jpg`（157.5 KB）、`06-engine-drag-orbit.jpg`（135.7 KB）、`07-engine-zoom-in.jpg`（151.9 KB）、`08-back-wide.jpg`（174.8 KB）。
+- **视觉基线**：`node scripts/visual/capture.mjs gallery`（ok / errors=0 / warnings=0 / 27.3 s；顶栏多出「◎ 特写巡检」按钮）→ `npm run visual:baseline` 重写 16 张 → `npm run visual:diff` **16/16 通过**（dHash 全 0，L/C/S 0.0%）。
+- **回归**：`npm run check:gallery-player` **12/12 PASS**；`node scripts/visual/check-luna-exhibits.mjs` **5/5 PASS**（GLB / 月面实景未改动）。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过。
+- **范围**：改动 `src/three/ModelGallery.tsx`、`src/three/SceneCanvas.tsx`、`src/three/gallery-assets.ts`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-closeup-ag.mjs                                   # 12 项特写巡检无头验收 + 9 张截图（约 4–5 分钟：SwiftShader 慢帧）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 ```

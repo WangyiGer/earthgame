@@ -340,6 +340,16 @@ interface SceneCanvasProps {
   mapStyle?: boolean
   /** 远裁剪面；月面外圈地形 2.4km + 天球地球 4.8km，需要 6000 */
   far?: number
+  /**
+   * 非 mapStyle 的 OrbitControls 是否允许接收输入（默认 true）。
+   * 阶段 AG：建模展示馆「特写巡检」期间由 GalleryFocusRig 接管相机，传 false 让 OrbitControls 停手。
+   */
+  orbitEnabled?: boolean
+  /**
+   * 非 mapStyle 的 OrbitControls 是否注册为 R3F 默认 controls（makeDefault，默认 false）。
+   * 阶段 AG：展示馆需要从渲染树内拿到 OrbitControls 实例（退出特写后同步 target / 清理阻尼再交还）。
+   */
+  orbitDefault?: boolean
   children: ReactNode
 }
 
@@ -464,7 +474,7 @@ function OrbitCameraRoot({ enabled }: { enabled: boolean }) {
   return null
 }
 
-export default function SceneCanvas({ cameraPosition, target, minDistance, maxDistance, mapStyle = false, far = 1200, children }: SceneCanvasProps) {
+export default function SceneCanvas({ cameraPosition, target, minDistance, maxDistance, mapStyle = false, far = 1200, orbitEnabled = true, orbitDefault = false, children }: SceneCanvasProps) {
   const playerMode = useGame((s) => s.playerMode)
   const planet = useGame((s) => s.planet)
   const view = useGame((s) => s.view)
@@ -612,7 +622,8 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
             </>
           ) : (
             <OrbitControls
-              enabled={!cinematicCamera && orbitControlsEnabled}
+              makeDefault={orbitDefault}
+              enabled={orbitEnabled && !cinematicCamera && orbitControlsEnabled}
               target={target}
               enablePan={false}
               enableDamping

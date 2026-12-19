@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { GALLERY_ASSETS, type GalleryAsset } from './gallery-assets'
+import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
 import { getDetailNormalTexture } from './studio/studioTextures'
@@ -207,11 +207,14 @@ function Exhibit({
   index,
   selected,
   onSelect,
+  hideTag = false,
 }: {
   asset: GalleryAsset
   index: number
   selected: boolean
   onSelect: () => void
+  /** 阶段 AG：特写巡检时隐藏选中展品的悬浮名称标签（近景下 sprite 会放大到顶出画面，且 UI 已有展品名） */
+  hideTag?: boolean
 }) {
   const angle = index * STEP
   const x = Math.sin(angle) * RING_RADIUS
@@ -290,8 +293,8 @@ function Exhibit({
         />
       </mesh>
 
-      {/* 展品本体：底部坐落在台面 y=PLINTH_TOP */}
-      <group position={[0, PLINTH_TOP, 0]}>
+      {/* 展品本体：底部坐落在台面 y=PLINTH_TOP；命名供特写巡检量取包围盒（不含展台与名称标签） */}
+      <group position={[0, PLINTH_TOP, 0]} name={`gallery-model-${asset.id}`}>
         <GalleryModel asset={asset} spin={selected} onMeasure={onMeasure} />
       </group>
 
@@ -303,10 +306,12 @@ function Exhibit({
         </>
       )}
 
-      {/* 名称标签 */}
-      <group position={[0, tagY, 0]}>
-        <NameTag name={asset.name} enName={asset.enName} color={asset.color} active={selected} />
-      </group>
+      {/* 名称标签（特写巡检时隐藏选中展品自己的标签：近景下 sprite 放大顶出画面，UI 铭牌已有名称） */}
+      {!hideTag && (
+        <group position={[0, tagY, 0]}>
+          <NameTag name={asset.name} enName={asset.enName} color={asset.color} active={selected} />
+        </group>
+      )}
     </group>
   )
 }
@@ -407,12 +412,307 @@ function GalleryHall() {
   )
 }
 
+/* ==========================================================================
+ * 阶段 AG · 展示馆「特写巡检」相机 rig
+ * --------------------------------------------------------------------------
+ * 让 1024² PBR 贴图组与顶点烘焙 AO / 凸棱磨损 / 凹缝积垢能被近距离检查：
+ *   · 进入：相机从全景机位平滑飞向选中展品的 3/4 前侧近景（距离按实测模型
+ *     高度反推，模型占画面高度约 72%），OrbitControls 让位（enabled=false）；
+ *   · 巡检中：自带绕展品轨道（拖拽旋转 + 滚轮缩放），目标点取展台的实时世界
+ *     坐标 —— 环形展台还在把新选中的展品转到正前方时，镜头会跟着展品走；
+ *   · 切换展品（1–5 / ← →）：实测新展品高度并重新飞入；
+ *   · 退出：平滑回到全景机位，清理 OrbitControls 残留阻尼后交还控制权。
+ * 不改 OrbitControls 的 target（始终是全景点 [0,2.1,0]），避免与 React 下发的
+ * props 打架 —— 特写轨道完全由本 rig 用球坐标驱动相机。
+ * ========================================================================== */
+
+/** 拿到 OrbitControls 实例后实际用到的字段（drei makeDefault 注入到 useThree.controls） */
+interface GalleryOrbitControlsLike {
+  enabled: boolean
+  target: THREE.Vector3
+  enableDamping: boolean
+  update: () => void
+}
+
+/** 特写默认机位：向右前方偏 27.5°、俯 13.8°（3/4 视角能同时看到顶面与正面） */
+const INSPECT_AZ = 0.48
+const INSPECT_EL = 0.24
+/** 展品最大边（宽或高）占对应画面方向的比例（其余留给展台 / 光晕 / 呼吸空间） */
+const INSPECT_FILL = 0.68
+const INSPECT_MIN_DIST = 1.75
+const INSPECT_MAX_DIST = 8
+const INSPECT_ENTER_S = 1.05
+const INSPECT_EXIT_S = 0.9
+/** 特写中切换展品：重新飞入稍快一些 */
+const INSPECT_SWITCH_S = 0.8
+
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+
+type GalleryCamPhase = 'wide' | 'enter' | 'inspect' | 'exit'
+
+function GalleryFocusRig({ active, assetId }: { active: boolean; assetId: string }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const scene = useThree((s) => s.scene)
+  const gl = useThree((s) => s.gl)
+  const controls = useThree((s) => s.controls) as GalleryOrbitControlsLike | null
+
+  const phase = useRef<GalleryCamPhase>('wide')
+  const phaseAt = useRef(0)
+  const duration = useRef(INSPECT_ENTER_S)
+  const prevAsset = useRef(assetId)
+  const fromPos = useRef(new THREE.Vector3())
+  const fromLook = useRef(new THREE.Vector3(...GALLERY_LOOK_HOME))
+  const curLook = useRef(new THREE.Vector3(...GALLERY_LOOK_HOME))
+  const center = useRef(new THREE.Vector3(0, 1.75, RING_RADIUS))
+  const exhibitObj = useRef<THREE.Object3D | null>(null)
+  const orbit = useRef({
+    az: INSPECT_AZ,
+    el: INSPECT_EL,
+    dist: 4.2,
+    tAz: INSPECT_AZ,
+    tEl: INSPECT_EL,
+    tDist: 4.2,
+  })
+  const drag = useRef<{ x: number; y: number } | null>(null)
+  /** 待执行的飞入（延迟到下一帧量取：首次挂载时子组件 GalleryModel 的归一化 layout effect 尚未运行） */
+  const pending = useRef<{ id: string; dur: number } | null>(null)
+
+  /** 量取展品（不含展台 / 标签）：高度、水平最大径与中心 y 不受展台环 Y 轴旋转影响 */
+  const measure = (id: string) => {
+    const fallbackTs = GALLERY_ASSETS.find((a) => a.id === id)?.targetSize ?? 3.4
+    const obj = scene.getObjectByName(`gallery-model-${id}`)
+    if (obj) {
+      const box = new THREE.Box3().setFromObject(obj)
+      const size = box.getSize(new THREE.Vector3())
+      const c = box.getCenter(new THREE.Vector3())
+      if (Number.isFinite(size.y) && size.y > 0.2) {
+        return { h: size.y, cy: c.y, w: Math.max(size.x, size.z) }
+      }
+    }
+    return { h: fallbackTs * 0.86, cy: PLINTH_TOP + fallbackTs * 0.43, w: fallbackTs }
+  }
+
+  /**
+   * 按实测模型尺寸与当前相机 fov 反推取景距离：竖直方向按高度、水平方向按最大径
+   * （横卧 / 扁平展品如主引擎喷口、对接环以宽度为准；立式储罐 / 信标塔以高度为准），
+   * 取两者较大值，保证最大边约占画面 68%。
+   */
+  const fitDistance = (h: number, w: number) => {
+    const halfFov = THREE.MathUtils.degToRad((camera.fov || 50) / 2)
+    const tanV = Math.tan(halfFov)
+    const tanH = tanV * (camera.aspect || 16 / 9)
+    const dV = h / (2 * INSPECT_FILL * tanV)
+    const dH = w / (2 * INSPECT_FILL * tanH)
+    return THREE.MathUtils.clamp(Math.max(dV, dH), INSPECT_MIN_DIST + 0.5, INSPECT_MAX_DIST - 1)
+  }
+
+  const resetOrbit = (h: number, w: number) => {
+    const dist = fitDistance(h, w)
+    orbit.current = {
+      az: INSPECT_AZ,
+      el: INSPECT_EL,
+      dist,
+      tAz: INSPECT_AZ,
+      tEl: INSPECT_EL,
+      tDist: dist,
+    }
+  }
+
+  /** 开始（或重新开始）飞入：记录当前位姿 → 量测目标展品 → 进入 enter 阶段 */
+  const beginFlyIn = (id: string, dur: number) => {
+    const m = measure(id)
+    center.current.set(0, m.cy, RING_RADIUS)
+    exhibitObj.current = scene.getObjectByName(`gallery-exhibit-${id}`) ?? null
+    resetOrbit(m.h, m.w)
+    fromPos.current.copy(camera.position)
+    fromLook.current.copy(curLook.current)
+    phase.current = 'enter'
+    phaseAt.current = performance.now()
+    duration.current = dur
+  }
+
+  // 进入 / 切换展品 / 退出：全部由 props 驱动（closeup 状态与展品 id）
+  useLayoutEffect(() => {
+    const switched = prevAsset.current !== assetId
+    prevAsset.current = assetId
+    if (active) {
+      if (controls) controls.enabled = false
+      if (phase.current === 'inspect' || phase.current === 'enter') {
+        // 特写中切换展品：重新量测并飞入（从当前特写位姿出发）
+        if (switched) pending.current = { id: assetId, dur: INSPECT_SWITCH_S }
+      } else {
+        // 从全景（或退出途中）进入特写；量测推迟到下一帧 useFrame 执行
+        pending.current = { id: assetId, dur: INSPECT_ENTER_S }
+        gl.domElement.style.cursor = 'grab'
+      }
+    } else if (phase.current === 'enter' || phase.current === 'inspect') {
+      pending.current = null
+      fromPos.current.copy(camera.position)
+      fromLook.current.copy(curLook.current)
+      phase.current = 'exit'
+      phaseAt.current = performance.now()
+      drag.current = null
+      gl.domElement.style.cursor = ''
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, assetId, controls])
+
+  // 巡检中的拖拽旋转 + 滚轮缩放（OrbitControls 此时已停手，canvas 的指针事件归本 rig）
+  useEffect(() => {
+    if (!active) return
+    const dom = gl.domElement
+    const onWheel = (e: WheelEvent) => {
+      if (phase.current !== 'inspect') return
+      e.preventDefault()
+      e.stopPropagation()
+      const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY
+      const o = orbit.current
+      o.tDist = THREE.MathUtils.clamp(o.tDist * Math.exp(dy * 0.0016), INSPECT_MIN_DIST, INSPECT_MAX_DIST)
+    }
+    const onDown = (e: PointerEvent) => {
+      if (phase.current !== 'inspect' || e.button !== 0) return
+      drag.current = { x: e.clientX, y: e.clientY }
+      dom.style.cursor = 'grabbing'
+    }
+    const onMove = (e: PointerEvent) => {
+      const d = drag.current
+      if (!d || phase.current !== 'inspect') return
+      const dx = e.clientX - d.x
+      const dy = e.clientY - d.y
+      d.x = e.clientX
+      d.y = e.clientY
+      const o = orbit.current
+      o.tAz -= dx * 0.0055
+      // 向下拖 = 抬高机位俯视展品顶面，向上拖 = 压低机位平视 / 略仰视
+      o.tEl = THREE.MathUtils.clamp(o.tEl + dy * 0.0042, -0.08, 1.12)
+    }
+    const onUp = () => {
+      if (!drag.current) return
+      drag.current = null
+      if (phase.current === 'inspect') dom.style.cursor = 'grab'
+    }
+    dom.addEventListener('wheel', onWheel, { passive: false })
+    dom.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      dom.removeEventListener('wheel', onWheel)
+      dom.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      drag.current = null
+      dom.style.cursor = ''
+    }
+  }, [active, gl])
+
+  // 卸载（离开展示馆视图）时复位光标
+  useEffect(() => {
+    return () => {
+      gl.domElement.style.cursor = ''
+    }
+  }, [gl])
+
+  const tmpA = useMemo(() => new THREE.Vector3(), [])
+  const tmpB = useMemo(() => new THREE.Vector3(), [])
+  const homePos = useMemo(() => new THREE.Vector3(...GALLERY_CAM_HOME), [])
+  const homeLook = useMemo(() => new THREE.Vector3(...GALLERY_LOOK_HOME), [])
+
+  /** 目标点：展台组实时世界坐标（环旋转时镜头跟着展品走），y 用实测中心 */
+  const liveCenter = () => {
+    const c = center.current
+    if (exhibitObj.current) {
+      exhibitObj.current.getWorldPosition(tmpA)
+      c.x = tmpA.x
+      c.z = tmpA.z
+    }
+    return c
+  }
+  const orbitPos = (c: THREE.Vector3, o: typeof orbit.current, out: THREE.Vector3) => {
+    const ce = Math.cos(o.el)
+    out.set(
+      c.x + Math.sin(o.az) * ce * o.dist,
+      c.y + Math.sin(o.el) * o.dist,
+      c.z + Math.cos(o.az) * ce * o.dist,
+    )
+    return out
+  }
+
+  useFrame((_, delta) => {
+    if (pending.current) {
+      const { id, dur } = pending.current
+      pending.current = null
+      beginFlyIn(id, dur)
+    }
+    const dt = Math.min(delta, 0.05)
+    const ph = phase.current
+    if (ph === 'wide') {
+      curLook.current.copy(homeLook)
+      return
+    }
+    // 特写及其进出过渡期间，OrbitControls 一律停手
+    if (controls && controls.enabled) controls.enabled = false
+    if (ph === 'enter') {
+      const t = Math.min(1, (performance.now() - phaseAt.current) / 1000 / duration.current)
+      const e = easeInOutCubic(t)
+      const c = liveCenter()
+      const dest = orbitPos(c, orbit.current, tmpB)
+      camera.position.lerpVectors(fromPos.current, dest, e)
+      curLook.current.lerpVectors(fromLook.current, c, e)
+      camera.lookAt(curLook.current)
+      camera.updateMatrixWorld(true)
+      if (t >= 1) phase.current = 'inspect'
+      return
+    }
+    if (ph === 'inspect') {
+      const o = orbit.current
+      o.az = THREE.MathUtils.damp(o.az, o.tAz, 10, dt)
+      o.el = THREE.MathUtils.damp(o.el, o.tEl, 10, dt)
+      o.dist = THREE.MathUtils.damp(o.dist, o.tDist, 8, dt)
+      const c = liveCenter()
+      orbitPos(c, o, camera.position)
+      curLook.current.copy(c)
+      camera.lookAt(c)
+      camera.updateMatrixWorld(true)
+      return
+    }
+    if (ph === 'exit') {
+      const t = Math.min(1, (performance.now() - phaseAt.current) / 1000 / INSPECT_EXIT_S)
+      const e = easeInOutCubic(t)
+      camera.position.lerpVectors(fromPos.current, homePos, e)
+      curLook.current.lerpVectors(fromLook.current, homeLook, e)
+      camera.lookAt(curLook.current)
+      camera.updateMatrixWorld(true)
+      if (t >= 1) {
+        camera.position.copy(homePos)
+        curLook.current.copy(homeLook)
+        camera.lookAt(homeLook)
+        phase.current = 'wide'
+        if (controls) {
+          // 清掉 OrbitControls 内部可能残留的阻尼增量，再把控制权交还
+          controls.enableDamping = false
+          controls.target.set(homeLook.x, homeLook.y, homeLook.z)
+          controls.update()
+          controls.enableDamping = true
+          controls.enabled = true
+        }
+        camera.updateMatrixWorld(true)
+      }
+    }
+  })
+  return null
+}
+
 export default function ModelGallery({
   assetId,
   onChange,
+  closeup = false,
 }: {
   assetId: string
   onChange?: (id: string) => void
+  /** 阶段 AG：特写巡检模式（相机飞入选中展品，拖拽绕展品旋转 / 滚轮缩放） */
+  closeup?: boolean
 }) {
   const idx = Math.max(
     0,
@@ -479,6 +779,9 @@ export default function ModelGallery({
 
       <Stars radius={150} depth={70} count={1600} factor={1.1} saturation={0} fade speed={0.25} />
 
+      {/* 阶段 AG：特写巡检相机 rig（closeup=false 时不接管相机，由 OrbitControls 负责全景） */}
+      <GalleryFocusRig active={closeup} assetId={assetId} />
+
       <GalleryHall />
 
       {/* 环形展台阵列：整体缓动旋转，把选中展品送到正前方 (+Z) */}
@@ -489,6 +792,7 @@ export default function ModelGallery({
             asset={asset}
             index={i}
             selected={i === idx}
+            hideTag={closeup && i === idx}
             onSelect={() => onChange?.(asset.id)}
           />
         ))}

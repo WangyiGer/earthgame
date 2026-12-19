@@ -14,13 +14,18 @@ function readFilmParam(): string | null {
 interface GalleryUIProps {
   assetId: string
   onChange: (id: string) => void
+  /** 阶段 AG：特写巡检模式（隐藏目录 / 大信息卡，只留顶部状态条与底部窄铭牌） */
+  closeup: boolean
+  onCloseup: (v: boolean) => void
 }
 
 /**
  * 建模展示馆 UI：右侧展品目录 + 底部工艺说明 + 上/下一个（支持 ← → 方向键）
  * 风格与 NASA 展示间（NasaShowroomUI）同源：三段式 framer-motion 入场 + holo 面板。
+ * 阶段 AG：新增「◎ 特写巡检」（F 键 / ESC 退出）—— 相机飞近当前展品，
+ * 拖拽绕展品旋转 / 滚轮缩放；特写态收起遮挡画面的面板，改用底部一条窄铭牌。
  */
-export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
+export default function GalleryUI({ assetId, onChange, closeup, onCloseup }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
   const n = GALLERY_ASSETS.length
@@ -47,11 +52,42 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
     return () => window.clearTimeout(timer)
   }, [auto, idx, n, onChange, playerOpen])
 
-  // 键盘：← → 切换展品，1–5 直达指定展品（本组件仅在 gallery 视图挂载，不会干扰其它视图）
+  /** 进入特写时停掉自动巡展（每 4.5 s 换展品会打断近距离检查） */
+  const toggleCloseup = (v: boolean) => {
+    if (v) setAuto(false)
+    onCloseup(v)
+  }
+
+  // 调试 / 无头验收探针：只读标记当前是否处于特写巡检
+  useEffect(() => {
+    ;(window as unknown as { __galleryCloseup?: boolean }).__galleryCloseup = closeup
+    return () => {
+      delete (window as unknown as { __galleryCloseup?: boolean }).__galleryCloseup
+    }
+  }, [closeup])
+
+  // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写
+  // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
   // 放映厅打开时让出键盘焦点（只保留放映厅自己的 ESC 关闭）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (playerOpen) return
+      if (e.key === 'Escape') {
+        if (closeup) {
+          e.preventDefault()
+          onCloseup(false)
+        }
+        return
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault()
+        if (closeup) onCloseup(false)
+        else {
+          setAuto(false)
+          onCloseup(true)
+        }
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -68,7 +104,7 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen])
+  }, [idx, n, onChange, playerOpen, closeup, onCloseup])
 
   return (
     <>
@@ -80,52 +116,107 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
         className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-4 pt-3"
       >
         <div className="holo-panel holo-corner scanlines px-4 py-2">
-          <div className="holo-title">BLENDER ATELIER · 建模展示馆</div>
-          <div className="text-[13px] font-bold tracking-[0.2em] text-white mt-0.5">
-            手工硬表面建模 · Blender 5.3 无头管线
-          </div>
-          <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-            CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM
-          </div>
+          {closeup ? (
+            <>
+              <div className="holo-title text-accent">◉ 特写巡检 · CLOSE-UP INSPECTION</div>
+              <div className="text-[13px] font-bold tracking-[0.2em] text-white mt-0.5">
+                {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
+              </div>
+              <div className="text-xs text-ink-muted tracking-widest mt-0.5">
+                DRAG TO ORBIT · SCROLL TO ZOOM · KEYS 1–5 SWITCH · F / ESC EXIT
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="holo-title">BLENDER ATELIER · 建模展示馆</div>
+              <div className="text-[13px] font-bold tracking-[0.2em] text-white mt-0.5">
+                手工硬表面建模 · Blender 5.3 无头管线
+              </div>
+              <div className="text-xs text-ink-muted tracking-widest mt-0.5">
+                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP
+              </div>
+            </>
+          )}
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={() => setPlayerOpen(true)}
-            title="放映厅：场景合辑 + 5 条单场景短片（含配乐 / 音效）"
-            data-testid="gallery-open-player"
-            className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.2em]"
-          >
-            ▶ 场景短片
-          </button>
-          <button
-            onClick={() => setAuto((v) => !v)}
-            title="每 4.5 秒自动轮到下一件展品"
-            className={`holo-btn rounded px-4 py-2 text-xs tracking-[0.2em] ${auto ? 'active text-gold-2' : ''}`}
-          >
-            {auto ? '⏸ 停止巡展' : '▶ 自动巡展'}
-          </button>
-          <button
-            onClick={() => setView('showroom')}
-            className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
-          >
-            ◈ 建筑展示间
-          </button>
-          <button
-            onClick={() => setView('nasa')}
-            className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
-          >
-            ✦ NASA 资产
-          </button>
-          <button
-            onClick={() => setView('game')}
-            className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.3em]"
-          >
-            ← 返回游戏
-          </button>
+          {closeup ? (
+            <button
+              onClick={() => toggleCloseup(false)}
+              title="退出特写巡检，相机平滑回到全景机位（ESC / F）"
+              data-testid="gallery-closeup-exit"
+              className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.2em]"
+            >
+              ✕ 退出特写 · ESC
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={() => toggleCloseup(true)}
+                title="特写巡检：相机飞近当前展品，拖拽绕展品旋转 / 滚轮缩放（快捷键 F）"
+                data-testid="gallery-closeup-toggle"
+                className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
+              >
+                ◎ 特写巡检
+              </button>
+              <button
+                onClick={() => {
+                  toggleCloseup(false)
+                  setPlayerOpen(true)
+                }}
+                title="放映厅：场景合辑 + 5 条单场景短片（含配乐 / 音效）"
+                data-testid="gallery-open-player"
+                className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.2em]"
+              >
+                ▶ 场景短片
+              </button>
+              <button
+                onClick={() => setAuto((v) => !v)}
+                title="每 4.5 秒自动轮到下一件展品"
+                className={`holo-btn rounded px-4 py-2 text-xs tracking-[0.2em] ${auto ? 'active text-gold-2' : ''}`}
+              >
+                {auto ? '⏸ 停止巡展' : '▶ 自动巡展'}
+              </button>
+              <button
+                onClick={() => setView('showroom')}
+                className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
+              >
+                ◈ 建筑展示间
+              </button>
+              <button
+                onClick={() => setView('nasa')}
+                className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
+              >
+                ✦ NASA 资产
+              </button>
+              <button
+                onClick={() => setView('game')}
+                className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.3em]"
+              >
+                ← 返回游戏
+              </button>
+            </>
+          )}
         </div>
       </motion.div>
 
-      {/* 右侧：展品目录 */}
+      {/* 特写巡检取景框（阶段 AG）：四角括号 + 顶部模式徽标，只做视觉框定，不吃指针事件 */}
+      {closeup && (
+        <div data-testid="gallery-closeup-frame" className="pointer-events-none absolute inset-0 z-10">
+          <span className="absolute left-5 top-[96px] h-9 w-9 border-l-2 border-t-2 border-accent/45" />
+          <span className="absolute right-5 top-[96px] h-9 w-9 border-r-2 border-t-2 border-accent/45" />
+          <span className="absolute left-5 bottom-24 h-9 w-9 border-l-2 border-b-2 border-accent/45" />
+          <span className="absolute right-5 bottom-24 h-9 w-9 border-r-2 border-b-2 border-accent/45" />
+          <div
+            className="absolute top-[96px] left-1/2 -translate-x-1/2 holo-panel holo-corner px-3 py-1 text-xs tracking-[0.3em] text-accent"
+            style={{ textShadow: '0 0 8px rgba(53,224,255,0.55)' }}
+          >
+            INSPECTION VIEW · 3/4 CLOSE-UP
+          </div>
+        </div>
+      )}
+
+      {/* 右侧：展品目录（特写巡检时收起，给近景让出画面） */}
+      {!closeup && (
       <motion.div
         initial={{ x: 60, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
@@ -171,8 +262,45 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
           建模 gallery_model.py → 倒角/PBR → 贴图 texture_gallery_assets.py → qa_check → GLB
         </div>
       </motion.div>
+      )}
 
-      {/* 底部：展品说明 + 上/下一个 */}
+      {/* 底部：全景态 = 展品说明 + 上/下一个；特写巡检 = 一条窄铭牌（不遮挡正前方展品） */}
+      {closeup ? (
+        <motion.div
+          key="closeup-pill"
+          initial={{ y: 26, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 0.35, delay: 0.12 }}
+          className="absolute bottom-0 left-0 right-0 z-20 px-4 pb-3 flex justify-center"
+        >
+          <div
+            data-testid="gallery-closeup-pill"
+            className="holo-panel holo-panel-gold px-4 py-2 flex items-center gap-4"
+          >
+            <button onClick={() => step(-1)} className="holo-btn holo-btn-gold rounded px-3 py-1.5 text-xs">
+              ‹ 上一个
+            </button>
+            <div className="text-center">
+              <div className="text-[13px] font-bold tracking-[0.18em] text-white">
+                {asset.name}
+                <span className="ml-2 text-xs font-normal tracking-[0.2em]" style={{ color: asset.color }}>
+                  {asset.enName}
+                </span>
+              </div>
+              <div className="text-xs text-ink-faint font-mono-num mt-0.5 tracking-wide">
+                {asset.tris.toLocaleString()} tris · {asset.verts.toLocaleString()} verts · {asset.materials} 材质 ·{' '}
+                {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
+              </div>
+              <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
+                拖动旋转 · 滚轮缩放 · ← → / 1–5 切换展品 · F / ESC 退出特写
+              </div>
+            </div>
+            <button onClick={() => step(1)} className="holo-btn holo-btn-gold rounded px-3 py-1.5 text-xs">
+              下一个 ›
+            </button>
+          </div>
+        </motion.div>
+      ) : (
       <motion.div
         initial={{ y: 50, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -215,6 +343,7 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
           </div>
         </div>
       </motion.div>
+      )}
 
       {/* 场景短片放映厅（阶段 AA） */}
       <GalleryFilmPlayer

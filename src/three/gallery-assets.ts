@@ -149,3 +149,10 @@ export const GALLERY_ASSETS: GalleryAsset[] = [
 ]
 
 export const GALLERY_TOTAL_TRIS = GALLERY_ASSETS.reduce((n, a) => n + a.tris, 0)
+
+/**
+ * 展示馆全景默认机位（阶段 AG）：App.tsx 的 SceneCanvas 与 GalleryFocusRig 共用同一组常量，
+ * 特写巡检「退出」时相机回到这里，再把控制权交还 OrbitControls。
+ */
+export const GALLERY_CAM_HOME: [number, number, number] = [0, 4.9, 15.2]
+export const GALLERY_LOOK_HOME: [number, number, number] = [0, 2.1, 0]

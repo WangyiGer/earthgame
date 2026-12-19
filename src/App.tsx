@@ -21,6 +21,7 @@ import EndingPanel from './ui/EndingPanel'
 import ShowroomUI from './ui/ShowroomUI'
 import NasaShowroomUI from './ui/NasaShowroomUI'
 import GalleryUI from './ui/GalleryUI'
+import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import PolarOutpostUI from './ui/PolarOutpostUI'
 import PortViewUI from './ui/PortViewUI'
 import ElevatorRideButton from './ui/ElevatorRideButton'
@@ -100,6 +101,8 @@ export default function App() {
   const [showDefId, setShowDefId] = useState('earth_engine')
   const [nasaAssetId, setNasaAssetId] = useState('iss-full')
   const [galleryAssetId, setGalleryAssetId] = useState('docking-collar')
+  /** 阶段 AG：展示馆「特写巡检」模式（相机飞入选中展品，拖拽旋转 / 滚轮缩放；F / ESC 切换） */
+  const [galleryCloseup, setGalleryCloseup] = useState(false)
   const [showExploded, setShowExploded] = useState(false)
   const [showPartCount, setShowPartCount] = useState(0)
 
@@ -115,10 +118,19 @@ export default function App() {
     }
     const nextModel = params.get('model')
     if (nextModel) setShowDefId(nextModel)
-    // 建模展示馆：?view=gallery&asset=<展品id> 直达指定展品
+    // 建模展示馆：?view=gallery&asset=<展品id> 直达指定展品；&closeup=1 直接进入特写巡检（阶段 AG）
     const nextAsset = params.get('asset')
     if (nextAsset) setGalleryAssetId(nextAsset)
+    if (params.get('closeup') === '1') setGalleryCloseup(true)
   }, [setView, setPlanet])
+
+  // 离开展示馆视图时复位特写巡检（下次进馆回到全景机位）。
+  // 用「上一次 view」守卫：首帧 view 可能仍是默认值，不能把 ?closeup=1 深链刚置上的状态冲掉。
+  const prevViewRef = useRef(view)
+  useEffect(() => {
+    if (prevViewRef.current === 'gallery' && view !== 'gallery') setGalleryCloseup(false)
+    prevViewRef.current = view
+  }, [view])
 
   // P1-12 进局空窗：标题屏空闲期预热月面/地球场景 chunk。
   // 用 idle 回调（降级 setTimeout）异步 import，模块顶层的 useGLTF.preload() 随之提前开火；
@@ -198,10 +210,24 @@ export default function App() {
       <ResourceFloaters />
       {view === 'gallery' ? (
         <>
-          <SceneCanvas cameraPosition={[0, 4.9, 15.2]} target={[0, 2.1, 0]} minDistance={7} maxDistance={32}>
-            <Suspense fallback={<SceneFallback />}><ModelGallery assetId={galleryAssetId} onChange={setGalleryAssetId} /></Suspense>
+          <SceneCanvas
+            cameraPosition={GALLERY_CAM_HOME}
+            target={GALLERY_LOOK_HOME}
+            minDistance={7}
+            maxDistance={32}
+            orbitEnabled={!galleryCloseup}
+            orbitDefault
+          >
+            <Suspense fallback={<SceneFallback />}>
+              <ModelGallery assetId={galleryAssetId} onChange={setGalleryAssetId} closeup={galleryCloseup} />
+            </Suspense>
           </SceneCanvas>
-          <GalleryUI assetId={galleryAssetId} onChange={setGalleryAssetId} />
+          <GalleryUI
+            assetId={galleryAssetId}
+            onChange={setGalleryAssetId}
+            closeup={galleryCloseup}
+            onCloseup={setGalleryCloseup}
+          />
         </>
       ) : view === 'nasa' ? (
         <>
