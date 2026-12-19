@@ -497,6 +497,11 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
    */
   const captureMode =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('capture')
+  /**
+   * 阶段 AJ：建模展示馆「拍照模式」需要随时把当前 WebGL 帧导出为 PNG（canvas.toBlob）。
+   * 因此 gallery 视图恒开 preserveDrawingBuffer（仅此视图；其余场景仍只在 ?capture 出图会话开启）。
+   */
+  const preserveDrawingBuffer = captureMode || view === 'gallery'
   // A2 画质分档：dpr 上限随档位走（high 1.5 / medium·auto 1.25 / low 1.0）
   const fxQuality = useGame((s) => s.fxQuality)
   const dprBase: [number, number] =
@@ -517,7 +522,7 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
         frameloop={view === 'game' && !started ? 'never' : 'always'}
         dpr={dpr}
         shadows="percentage"
-        gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: captureMode }}
+        gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer }}
         onCreated={({ gl, camera, scene }) => {
           gl.toneMappingExposure = 1.18
           gl.info.autoReset = false

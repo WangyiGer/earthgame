@@ -1095,3 +1095,26 @@
 - **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
 - **复现**：`node .tmp/gallery-light-ai.mjs`（13 项 + 5 张截图）→ `node .tmp/gallery-light-ah.mjs`（AH 回归 16 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
 - **剩余差距**（截至阶段 AI，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；布光方位环仍是整组转动（无单灯独立位置 / 高度 / 反光板俯仰、无展品级独立布光）；桌面 exe 未重打（仍为 §307 版本）。
+
+## 建模展示馆 · 阶段 AJ：拍照模式（2.35:1 遮幅 + 水印 + 无界面 PNG 导出）（2026-12-19）
+
+> 触发：阶段 AI 交付后用户「继续」。补齐展示馆「只能在线看 / 截屏必带 HUD」的缺口：新增 **拍照模式**——一键隐藏全部 HUD 与展品悬浮名称标签，只留 2.35:1 变形宽银幕上下黑边 + 右下角水印（`MOVE MOUNTAIN · BLENDER ATELIER` + 展品英文名 / 灯光预设 / 布光方位角），点「⬇ 导出 PNG · 2.35:1」把展示馆 WebGL 画布当前帧按 2.35:1 居中裁剪（离屏 canvas）→ `toBlob('image/png')` → 下载**不含任何界面元素**的 PNG（1600×900 画布 → 1600×681）。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 能力 | 入口 | 行为 |
+| --- | --- | --- |
+| 拍照模式 | 顶栏「◎ 拍照模式」（宽景 / 特写）、`P` 键、深链 `?photo=1`（可与 `asset / closeup / light / lightAz` 叠加） | 隐藏顶栏 / 灯光面板 / 目录 / 铭牌 / 取景框 / 3D `NameTag`；显示遮幅 + 水印 + 导出条；拖拽 / 滚轮 / 双指缩放仍可构图；进入时停巡展 / 关放映厅 |
+| 退出 | `ESC` / `P` / 底部「✕ 退出拍照 · ESC」 | 拍照态 `ESC` 只退出拍照（不退出特写）；恢复进入前状态；离开 gallery 视图自动复位 |
+| 导出 PNG | 「⬇ 导出 PNG · 2.35:1」 | `photoCropRect(...)` 居中裁剪 → 离屏 canvas → `toBlob('image/png')` → 下载 `earthgame-gallery-<展品id>-<灯光预设>-az<角度>.png`（正角 `p` / 负角 `m`）；探针 `__galleryPhotoLast = { name, w, h, bytes }` |
+
+- **`src/ui/galleryPhoto.ts`**（新增，纯函数）：`GALLERY_PHOTO_ASPECT = 2.35`、`photoCropRect(width, height, aspect)`（更宽画布高度占满左右裁，更窄画布宽度占满上下裁，像素取整且 ≥1×1）、`photoFileName(assetId, lightId, lightAz)`。
+- **`src/three/SceneCanvas.tsx`**：`preserveDrawingBuffer = captureMode || view === 'gallery'`（仅展示馆视图恒开画布缓冲保留；其余场景仍只在 `?capture` 出图会话开启），保证 `canvas.toBlob()` 随时可读当前帧。
+- **`src/three/ModelGallery.tsx`**：新增 `photo?: boolean` prop，拍照模式下所有展品 `NameTag`（CanvasTexture sprite，会进 WebGL 帧）一并隐藏，导出图为纯场景。
+- **`src/App.tsx`**：新增 `galleryPhoto` 状态（`?photo=1` 深链）；离开 gallery 视图复位；`photo` 透传 `ModelGallery` / `GalleryUI`。
+- **`src/ui/GalleryUI.tsx`**：顶栏新增「◎ 拍照模式」（`gallery-photo-toggle`）；拍照态渲染遮幅（`gallery-photo-bar-top/bottom`，`calc((100vh - 100vw / 2.35) / 2)`，1600×900 实测 109.56 px）+ 水印（`gallery-photo-watermark`）+ 底部导出条（`gallery-photo-export` / `gallery-photo-exit`）；`exportPhoto()` 读 `document.querySelector('canvas')` → 离屏裁剪 → `toBlob` → `a[download]`；键盘 `P` 进入、拍照态只响应 `ESC / P` 退出；探针 `__galleryPhoto` / `__galleryPhotoLast`；提示文案补 `P PHOTO` / `P 拍照`。
+- **单测**：`src/ui/__tests__/galleryPhoto.test.ts` 7 条——比例常量；1600×900 → `{x:0,y:110,w:1600,h:681}` 且比例误差 < 0.005；900×1600 → `{x:0,y:609,w:900,h:383}`；3200×800 → `{x:660,y:0,w:1880,h:800}`；2350×1000 不裁剪；1×1 / 0×−4 / aspect 0 兜底；文件名正 / 负 / 0 / 四舍五入。
+- **无头验收（`.tmp/gallery-photo-aj.mjs`，11/11 PASS，0 error；`screenshots/aj-photo/report.json`）**：宽景按钮 / 默认 `__galleryPhoto=false` → 点击：HUD 全隐藏、遮幅高 109.56 px（top=0 / bottom=900）、水印 `MOVE MOUNTAIN · BLENDER ATELIER` + `DOCKING COLLAR · D-A · STUDIO · AZ 0°` → `ESC` 恢复 HUD、`P` 进入 / 再按 `P` 退出 → `F` 进特写（2.357 m / 投影 800,450）后点拍照：`photo=true` 且 `closeup=true`、铭牌 / 取景框 / 顶栏全隐藏、仍居中 → `ESC` 只退拍照（`closeup=true`、铭牌恢复）→ 深链 `engine-nozzle / golden / lightAz=120 / closeup / photo`（2.25 m / 800,450，水印 `MAIN ENGINE NOZZLE · MK-III · GOLDEN · AZ +120°`）→ 拍照态拖拽 3.164 m 仍居中 → 点「⬇ 导出 PNG · 2.35:1」真实下载 `earthgame-gallery-engine-nozzle-golden-azp120.png`：PNG 魔数正确、IHDR **1600×681**、**910,765 B**（> 80 KB），与 `__galleryPhotoLast` 一致。注：首轮导出图（加隐藏 3D 名称标签前）左上残留「月面居住舱」悬浮标签 → `ModelGallery` 加 `photo` prop 隐藏 `NameTag` 后复跑 11/11。
+- **截图（`screenshots/aj-photo/`，1600×900 JPEG q86；导出 PNG 同目录）**：`00-photo-wide-studio.jpg`、`01-photo-closeup-collar.jpg`、`02-photo-closeup-golden-az120.jpg`、`03-photo-closeup-dragged.jpg`、`export-engine-nozzle-golden.png`（1600×681 导出成片）。
+- **回归 / 门禁**：`check:gallery-player` 12/12 PASS；`check-luna-exhibits.mjs` 5/5 PASS；`capture.mjs gallery` ok / errors=0 / warnings=0（27.0 s）→ `visual:baseline` 重写 16 张 → `visual:diff` 16/16；阶段 AI 无头脚本 `.tmp/gallery-light-ai.mjs` 复跑 13/13 PASS；`build` 0 错；`lint` 0 error（80 warning 既有）；`test` 27 文件 270 通过。
+- **范围**：新增 `src/ui/galleryPhoto.ts`、`src/ui/__tests__/galleryPhoto.test.ts`；改动 `src/three/SceneCanvas.tsx`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现**：`node .tmp/gallery-photo-aj.mjs`（11 项 + 4 张截图 + 导出 PNG）→ `node .tmp/gallery-light-ai.mjs`（AI 回归 13 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
+- **剩余差距**（截至阶段 AJ，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；布光方位环仍是整组转动（无单灯独立位置 / 高度 / 反光板俯仰、无展品级独立布光）；拍照导出为画布分辨率单张 PNG（无 4K 超采样 / 无水印开关 / 无三分构图辅助线 / 无多张连拍）；桌面 exe 未重打（仍为 §307 版本）。

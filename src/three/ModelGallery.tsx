@@ -941,6 +941,7 @@ export default function ModelGallery({
   autoOrbit = false,
   lightAz = 0,
   lightSweep = false,
+  photo = false,
 }: {
   assetId: string
   onChange?: (id: string) => void
@@ -954,6 +955,8 @@ export default function ModelGallery({
   lightAz?: number
   /** 阶段 AI：自动旋光（灯组持续绕 Y 轴旋转） */
   lightSweep?: boolean
+  /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
+  photo?: boolean
 }) {
   const idx = Math.max(
     0,
@@ -1008,7 +1011,7 @@ export default function ModelGallery({
             asset={asset}
             index={i}
             selected={i === idx}
-            hideTag={closeup && i === idx}
+            hideTag={photo || (closeup && i === idx)}
             onSelect={() => onChange?.(asset.id)}
           />
         ))}

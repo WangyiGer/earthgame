@@ -12,6 +12,7 @@ import {
 } from '../three/gallery-lights'
 import GalleryFilmPlayer from './GalleryFilmPlayer'
 import { GALLERY_SHOWREEL_ID, isGalleryFilmId } from './galleryFilms'
+import { GALLERY_PHOTO_ASPECT, photoCropRect, photoFileName } from './galleryPhoto'
 
 /** 读取 ?film= 深链参数（?view=gallery&film=showreel 或 &film=<展品id> 直接打开放映厅） */
 function readFilmParam(): string | null {
@@ -36,6 +37,9 @@ interface GalleryUIProps {
   onLightAz: (v: number) => void
   lightSweep: boolean
   onLightSweep: (v: boolean) => void
+  /** 阶段 AJ：拍照模式（隐藏全部 HUD，2.35:1 遮幅 + 导出 PNG；P 进入 / ESC 退出） */
+  photo: boolean
+  onPhoto: (v: boolean) => void
 }
 
 /**
@@ -57,6 +61,8 @@ export default function GalleryUI({
   onLightAz,
   lightSweep,
   onLightSweep,
+  photo,
+  onPhoto,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -90,7 +96,50 @@ export default function GalleryUI({
     onCloseup(v)
   }
 
-  // 调试 / 无头验收探针：只读标记当前是否处于特写巡检、当前灯光预设与自动环绕状态
+  /** 阶段 AJ：进入拍照模式时停自动巡展 / 关放映厅；退出不改动特写与灯光状态 */
+  const togglePhoto = (v: boolean) => {
+    if (v) {
+      setAuto(false)
+      setPlayerOpen(false)
+    }
+    onPhoto(v)
+  }
+
+  /**
+   * 阶段 AJ 拍照导出：读取展示馆 WebGL 画布当前帧（SceneCanvas 为 gallery 恒开 preserveDrawingBuffer），
+   * 按 2.35:1 居中裁剪绘制到离屏 canvas → toBlob('image/png') → a[download] 触发下载。
+   * 导出图不含任何 HUD / 遮幅 / 水印（纯 3D 画面）。
+   */
+  const exportPhoto = () => {
+    const source = document.querySelector('canvas')
+    if (!source) return
+    const rect = photoCropRect(source.width, source.height, GALLERY_PHOTO_ASPECT)
+    const out = document.createElement('canvas')
+    out.width = rect.w
+    out.height = rect.h
+    const ctx = out.getContext('2d')
+    if (!ctx) return
+    ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h)
+    const name = photoFileName(asset.id, lightPreset, lightAz)
+    out.toBlob((blob) => {
+      if (!blob) return
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+      ;(
+        window as unknown as {
+          __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number }
+        }
+      ).__galleryPhotoLast = { name, w: rect.w, h: rect.h, bytes: blob.size }
+    }, 'image/png')
+  }
+
+  // 调试 / 无头验收探针：只读标记当前是否处于特写巡检 / 拍照模式、当前灯光预设与自动环绕状态
   useEffect(() => {
     const w = window as unknown as {
       __galleryCloseup?: boolean
@@ -98,27 +147,47 @@ export default function GalleryUI({
       __galleryAutoOrbit?: boolean
       __galleryLightAz?: number
       __galleryLightSweep?: boolean
+      __galleryPhoto?: boolean
+      __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number }
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
     w.__galleryAutoOrbit = autoOrbit
     w.__galleryLightAz = lightAz
     w.__galleryLightSweep = lightSweep
+    w.__galleryPhoto = photo
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
       delete w.__galleryAutoOrbit
       delete w.__galleryLightAz
       delete w.__galleryLightSweep
+      delete w.__galleryPhoto
+      delete w.__galleryPhotoLast
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo])
 
-  // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写
+  // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
   // 放映厅打开时让出键盘焦点（只保留放映厅自己的 ESC 关闭）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (playerOpen) return
+      if (photo) {
+        // 拍照模式：只响应退出（ESC / P），其余快捷键停用，避免误切展品 / 灯光破坏构图
+        if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+          e.preventDefault()
+          onPhoto(false)
+        }
+        return
+      }
+      if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault()
+        setAuto(false)
+        setPlayerOpen(false)
+        onPhoto(true)
+        return
+      }
       if (e.key === 'Escape') {
         if (closeup) {
           e.preventDefault()
@@ -161,10 +230,67 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz])
 
   return (
     <>
+      {photo ? (
+        <>
+          {/* 阶段 AJ：拍照模式 —— 隐藏全部 HUD，只留 2.35:1 电影遮幅 + 水印 + 底部导出条 */}
+          <div data-testid="gallery-photo-frame" className="pointer-events-none absolute inset-0 z-30">
+            <div
+              data-testid="gallery-photo-bar-top"
+              className="absolute top-0 left-0 right-0 bg-black"
+              style={{ height: 'calc((100vh - 100vw / 2.35) / 2)' }}
+            />
+            <div
+              data-testid="gallery-photo-bar-bottom"
+              className="absolute bottom-0 left-0 right-0 bg-black"
+              style={{ height: 'calc((100vh - 100vw / 2.35) / 2)' }}
+            />
+            <div
+              data-testid="gallery-photo-watermark"
+              className="absolute right-7 text-right"
+              style={{ bottom: 'calc((100vh - 100vw / 2.35) / 2 + 14px)' }}
+            >
+              <div
+                className="text-[11px] tracking-[0.42em] text-white/85"
+                style={{ textShadow: '0 0 10px rgba(0,0,0,0.9)' }}
+              >
+                MOVE MOUNTAIN · BLENDER ATELIER
+              </div>
+              <div className="text-[10px] tracking-[0.3em] text-white/55 mt-0.5">
+                {asset.enName} · {GALLERY_LIGHTS[lightPreset].enName} · AZ {formatLightAz(lightAz)}
+              </div>
+            </div>
+          </div>
+          <div className="absolute bottom-0 left-0 right-0 z-40 flex justify-center pb-3">
+            <div className="holo-panel holo-panel-gold px-4 py-2 flex items-center gap-3">
+              <span className="text-xs tracking-[0.24em] text-gold-2 whitespace-nowrap">◉ 拍照模式 · PHOTO</span>
+              <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
+                拖动旋转 · 滚轮 / 双指缩放 · 导出为 2.35:1 无界面 PNG
+              </span>
+              <button
+                onClick={exportPhoto}
+                title="把当前画面按 2.35:1 居中裁剪导出为 PNG（不含任何界面元素），下载到本机"
+                data-testid="gallery-photo-export"
+                className="holo-btn holo-btn-gold rounded px-3 py-1.5 text-xs whitespace-nowrap"
+              >
+                ⬇ 导出 PNG · 2.35:1
+              </button>
+              <button
+                onClick={() => togglePhoto(false)}
+                title="退出拍照模式，恢复展示馆界面（ESC / P）"
+                data-testid="gallery-photo-exit"
+                className="holo-btn rounded px-3 py-1.5 text-xs whitespace-nowrap"
+              >
+                ✕ 退出拍照 · ESC
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
       {/* 顶栏：标题 + 返回 / 切换其它展示空间 */}
       <motion.div
         initial={{ y: -40, opacity: 0 }}
@@ -180,7 +306,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · [ ] LIGHT DIR · L LIGHT · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL TO ZOOM · DOUBLE-CLICK RESET · [ ] LIGHT DIR · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -190,23 +316,41 @@ export default function GalleryUI({
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR
+                CLICK EXHIBIT / KEYS 1–5 · DRAG TO ORBIT · SCROLL TO ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · P PHOTO
               </div>
             </>
           )}
         </div>
         <div className="flex gap-2">
           {closeup ? (
-            <button
-              onClick={() => toggleCloseup(false)}
-              title="退出特写巡检，相机平滑回到全景机位（ESC / F）"
-              data-testid="gallery-closeup-exit"
-              className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.2em]"
-            >
-              ✕ 退出特写 · ESC
-            </button>
+            <>
+              <button
+                onClick={() => togglePhoto(true)}
+                title="拍照模式：隐藏全部界面，显示 2.35:1 电影遮幅，可导出无界面 PNG（快捷键 P）"
+                data-testid="gallery-photo-toggle"
+                className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
+              >
+                ◎ 拍照模式
+              </button>
+              <button
+                onClick={() => toggleCloseup(false)}
+                title="退出特写巡检，相机平滑回到全景机位（ESC / F）"
+                data-testid="gallery-closeup-exit"
+                className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.2em]"
+              >
+                ✕ 退出特写 · ESC
+              </button>
+            </>
           ) : (
             <>
+              <button
+                onClick={() => togglePhoto(true)}
+                title="拍照模式：隐藏全部界面，显示 2.35:1 电影遮幅，可导出无界面 PNG（快捷键 P）"
+                data-testid="gallery-photo-toggle"
+                className="holo-btn rounded px-4 py-2 text-xs tracking-[0.2em]"
+              >
+                ◎ 拍照模式
+              </button>
               <button
                 onClick={() => toggleCloseup(true)}
                 title="特写巡检：相机飞近当前展品，拖拽绕展品旋转 / 滚轮缩放（快捷键 F）"
@@ -417,7 +561,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button
@@ -478,6 +622,9 @@ export default function GalleryUI({
           </div>
         </div>
       </motion.div>
+      )}
+
+      </>
       )}
 
       {/* 场景短片放映厅（阶段 AA） */}
