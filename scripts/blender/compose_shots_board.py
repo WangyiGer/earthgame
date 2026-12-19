@@ -208,7 +208,7 @@ def main():
     # ---------------------------------------------------------------- 底栏
     fy = H - 42
     d.line([(margin, fy - 10), (W - margin, fy - 10)], fill=(90, 110, 130, 90), width=1)
-    d.text((margin, fy), 'STAGE AC · 多机位硬切（1.5 s / 3.0 s） · 分镜帧抽取自 docs/showcase/motion/*.mp4 · '
+    d.text((margin, fy), 'STAGE AD · 多机位硬切（1.5 s / 3.0 s）+ EVA 宇航员角色动画 · 分镜帧抽取自 docs/showcase/motion/*.mp4 · '
                          '每场景 3 台相机（同一时间线标记硬切） · 合成：Pillow + FFmpeg',
            font=CS.font(CS.F_REG, 17), fill=(138, 156, 174, 235))
     right_txt = 'EARTHGAME  ·  MODEL GALLERY  ·  2026.12'

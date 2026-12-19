@@ -932,7 +932,7 @@
 - **单测**：`galleryFilms.test.ts` +2（章节时间点序列与 id 顺序、`showreelChapterAt` 12 个边界点）；`galleryFilmPlayer.test.tsx` +2（合辑 SSR：章节条 / 7 章节按钮 / 6 `<img>` / 13 个 `aria-pressed` / 上下一部按钮；单场景 SSR：无章节条、6 缩略图、6 个 `aria-pressed`）。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在 16 张基线预设截图内，未重捕基线）。
 - **范围**：改动 `src/ui/GalleryFilmPlayer.tsx`、`src/ui/galleryFilms.ts`、2 个单测、`scripts/visual/check-gallery-player.mjs`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 3D 场景、媒体文件与依赖。
-- **剩余差距**（截至阶段 AC）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片为纯场景镜头，无角色 / 宇航员动画；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AD）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 建模展示馆 · 阶段 AC：单场景多机位剪辑（5 场景 × 3 镜头硬切 + 分镜板，2026-12-19）
 
@@ -957,3 +957,16 @@
 - **验收脚本调整（`scripts/visual/check-gallery-player.mjs`）**：媒体体积阈值 40 KB → 20 KB（暗场 nav-beacon 海报 32 KB，仍足以排除空文件 / 404 占位）；12 项全 PASS，`screenshots/gallery-player/*.jpg` 与 `report.json` 已用多机位版重生成（05 定格 t=7.0 s 为 showreel 场景 02 的 wide 镜头 + 章节 02 金色高亮一致）。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`node scripts/visual/check-gallery-player.mjs` 12/12 PASS；`npm run visual:diff` 16/16 通过。
 - **范围**：改动 `scripts/blender/render_gallery_scenes.py`、`scripts/visual/check-gallery-player.mjs`、`src/ui/galleryFilms.ts`、`docs/showcase/motion/*.mp4`（6）、`public/showcase/motion/*.mp4`（6）、`public/showcase/posters/*.jpg`（6）、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；新增 `scripts/blender/compose_shots_board.py`、`docs/showcase/scenes/shots-board.jpg`。未改 3D 场景、游戏逻辑与依赖，未改阶段 AB 的组件结构。
+
+## 建模展示馆 · 阶段 AD：EVA 宇航员角色动画（5 场景 10 名宇航员 · 6 种姿态，2026-12-19）
+
+> 触发：阶段 AC 交付后用户「继续」。补齐阶段 AC「剩余差距」里唯一影视项：为 5 条 4 s 多机位短片加入 EVA 宇航员（建模 + 姿态 / 行走 / 引导 / 作业 / 零重力漂浮动画），重渲短片、混音、重建合辑 / 海报 / 分镜板；静态场景图 `docs/showcase/scenes/*.jpg` 保持阶段 AC 版本不动。
+
+- **角色建模（`scripts/blender/render_gallery_scenes.py` 新增 `astro_materials()` / `build_astronaut()` / `anim_astronaut()` / `add_tether()` / `yaw_to()`）**：程序化 EVA 宇航员（脚底 z=0、面向 +Y、高约 1.95 m），空物体枢轴层级 `root → torso(z 0.98) → head(1.585) / shoulder(±0.37,1.47) → elbow(±0.37,1.13)`、`root → hip(±0.17,0.92) → knee(±0.17,0.50)`，父级用 `matrix_parent_inverse = T(-parent_loc)` 保留世界变换；白舱外服 / 阴影灰关节 / 深色手套靴 / 银环 / 金色面罩 / 胸前 DCM + 青琥珀状态灯 / 头盔灯 / 生命背包 PLSS（双 O2 瓶 + 天线 + 顶灯）/ red·blue 识别带；12 个共享 `M_Ast*` 材质；发光指挥棒 `M_AstBaton` emission 25.0 + 每根 30 W 琥珀点光；场景 01 加 28 点二次贝塞尔安全系绳。
+- **姿态动画（每 4 帧打关键帧）**：`walk`（路径位移 + 地面 z 取 `th(x,y)` + 髋 / 膝 / 肩 / 肘摆动 + 躯干前倾与反向扭转 + 双频起伏）、`stand`（重心微晃 + 头部扫视）、`point`（单臂前伸指向）、`work`（前倾 0.36 + 双臂交替作业）、`guide`（双手举棒反相挥动 + 躯干扭转）、`float`（零重力缓漂 + 四肢舒展）。
+- **角色与站位（10 名，15 张 `--shots-preview` 预览两轮修正）**：01 `Ast01EVA` float @ `(1.6,-1.35,0.52)` + 系绳（wide 右下 / medium 主体 / close 框外）；02 观测组 3 人（Lead point `(-5.55,0.55)` red、Tech stand `(-6.35,1.35)` blue、Wing stand `(4.3,-2.8)` blue，均只在 wide）；03 Walker walk `(-4.6,-2.15)→(-3.9,-1.45)` red + Insp work `(-2.6,0.65)` blue（wide 前景走 + medium 左侧作业全身）；04 Walker walk `(-4.8,-2.3)→(-3.8,-1.6)` red + Cargo work `(-1.9,-1.5)` blue（wide 前景走 + medium 蓝带近景；舱后方案 `(2.2,1.2)` 被红舱遮挡已否决）；05 Marshal guide `(-4.0,-0.7)` red 双棒 + Rim stand `(5.2,-1.4)` blue（wide 左前引导 + 右后观察；原 `(-3.05,-1.35)` 在 medium 左缘露棒，网格搜索左移并出 medium 框；指挥棒 emission 46 → 25 防泛白）。
+- **重渲与后处理**：全量渲染约 35 分钟（`.tmp/showcase/motion-ad/render.log`，--samples 40 --frames 96 --fps 24）→ 复制覆盖 `docs/showcase/motion/<id>.mp4` → Blender Python `compose_motion_audio.py --mux`（峰值 0.665–0.734，RMS -16.0 / engine -16.6 dBFS）→ 镜像 `public/showcase/motion/` → `compose_showreel.py` 重建 23.00 s 合辑（8,548,596 B）→ ffmpeg 重抽 6 张海报到 `public/showcase/posters/`（57 / 58 / 52 / 51 / 55 / 34 KB）→ `compose_shots_board.py` 重建分镜板（2400×2152 / 1,055,762 B，底栏文案 STAGE AD + EVA 宇航员角色动画，副本 `screenshots/motion-shots/shots-board.jpg`）。
+- **最终探针**：5 条单场景均 4.00 s / H.264 1600×900 24 fps / AAC 48 kHz 立体声；体积 1,805,777 / 1,706,830 / 1,670,185 / 1,913,690 / 1,478,511 B；合辑 23.00 s / 8,548,596 B；docs 与 public 6 条 sha256 全一致。抽帧核对：docking t=0.9 / 2.1 s（漂浮姿态变化 + 金面罩 + 系绳）、engine t=0.7 s（3 人齐在 wide）、he3 t=0.8 / 2.2 s（行走迈步 + 管道旁作业）、habitat t=2.2 s（蓝带作业员左前近景）、nav t=0.55 / 1.35 s（指挥棒挥动 + 右后观察员）。
+- **播放器文案（`src/ui/galleryFilms.ts`）**：5 条 `desc` 补角色看点、合辑补「含 EVA 宇航员角色动画」。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`node scripts/visual/check-gallery-player.mjs` 12/12 PASS；`npm run visual:diff` 16/16 通过。
+- **范围**：改动 `scripts/blender/render_gallery_scenes.py`、`scripts/blender/compose_shots_board.py`（底栏文案）、`src/ui/galleryFilms.ts`、`docs/showcase/motion/*.mp4`（6）、`public/showcase/motion/*.mp4`（6）、`public/showcase/posters/*.jpg`（6）、`docs/showcase/scenes/shots-board.jpg`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`。未改 3D 游戏场景、静态场景图、组件结构、游戏逻辑与依赖。

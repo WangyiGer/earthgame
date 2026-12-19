@@ -249,7 +249,7 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 - **无头验收**：`scripts/visual/check-gallery-player.mjs` 由 9 项增至 12 项（全 PASS）：片目轨 6 张缩略图全部 `naturalWidth>0`（1280 宽）；章节条 7 个按钮、点「02 试车台点火」后 `currentTime ≥ 6.5 s` 且该按钮 `aria-pressed="true"`；底部「下一部」→ `nav-beacon.mp4`（4.00 s）且单场景片目不显示章节条。新增截图 `screenshots/gallery-player/05-showreel-chapter.jpg`（定格 00:07：画面 SCENE 02 / 时间 0:07 / 02 章节金色高亮三者一致）。踩坑：无头 SwiftShader 在播放中截图会出现 DOM 高亮与视频合成层不同步（曾截到旧高亮 + 后续场景帧），脚本在截图前先 `pause()` → 精确 `currentTime = 7.0` → 等 `seeked` + `requestVideoFrameCallback` → 派发 `timeupdate` → 等 1.2 s 再截图。
 - **单测**：`galleryFilms.test.ts` 新增章节数据测试（7 章时间点 `[0, 3, 6.5, 10, 13.5, 17, 20.5]` 单调递增、首尾 `title`/`outro`、中间 5 章 id 与 `GALLERY_ASSETS` 顺序一致且时间 ≥ 2.5 + i×3.5；`showreelChapterAt` 边界 0 / 2.9 / 3.0 / 6.4 / 6.5 / 8 / 12 / 15 / 19.9 / 20.5 / 22.99 / -1）；`galleryFilmPlayer.test.tsx` 新增合辑（7 章节按钮 + 6 缩略图 + 13 个 `aria-pressed` + 上/下一部）与单场景（无章节条、6 缩略图、6 个 `aria-pressed`）两条 SSR 测试。全仓 25 文件 254 通过。
 - **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run visual:diff` 16/16 通过（弹层不在基线 16 张预设内，无需重捕）。
-- **剩余差距**（截至阶段 AC）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片为纯场景镜头，无角色 / 宇航员动画；桌面 exe 未重打（仍为 §307 版本）。
+- **剩余差距**（截至阶段 AD）：展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；短片已有 EVA 宇航员角色动画（阶段 AD，2026-12-19），但角色为程序化刚体分段（无蒙皮骨骼 / 布料解算）；桌面 exe 未重打（仍为 §307 版本）。
 
 ## 单场景多机位剪辑（阶段 AC · docs/showcase/motion + 分镜板）
 
@@ -280,6 +280,39 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python scripts/blender/render_gallery_scenes.py -- --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon --out .tmp/showcase/motion-preview --frames 96 --fps 24 --samples 40 --shots-preview
 # 全量多机位重渲 → 混音 → 合辑 → 分镜板
 & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python scripts/blender/render_gallery_scenes.py -- --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon --out .tmp/showcase/motion --frames 96 --fps 24 --samples 40
+& 'C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe' scripts/blender/compose_motion_audio.py --mux
+python scripts/blender/compose_showreel.py
+python scripts/blender/compose_shots_board.py
+```
+
+## EVA 宇航员角色动画（阶段 AD · docs/showcase/motion + 分镜板）
+
+> 触发：阶段 AC 交付后用户「继续」。补齐阶段 AC「剩余差距」里唯一影视项：为 5 条 4 s 多机位短片加入 EVA 宇航员角色（建模 + 6 种姿态动画），随后重渲、混音、重建合辑 / 海报 / 分镜板；静态场景图 `docs/showcase/scenes/*.jpg` 保持阶段 AC 版本不动。
+
+- **角色建模（`scripts/blender/render_gallery_scenes.py` 新增 `astro_materials()` / `build_astronaut()` / `anim_astronaut()` / `add_tether()` / `yaw_to()`）**：程序化 EVA 舱外宇航员，局部坐标脚底 z=0、面向 +Y、总高约 1.95 m；层级 `root → torso(腰枢轴 z 0.98) → head(颈 z 1.585) / shoulder(±0.37,1.47) → elbow(±0.37,1.13)`、`root → hip(±0.17,0.92) → knee(±0.17,0.50)`，全部为空物体枢轴 + `matrix_parent_inverse = T(-parent_loc)` 保持世界变换。外观：白舱外服（rough 0.52 + coat 0.12）/ 阴影灰关节 / 深色手套靴 / 银色腕环颈环 / 金色面罩（metallic 1, rough 0.07）/ 胸前控制盒 DCM + 青 / 琥珀状态灯 / 头盔灯 / 生命背包 PLSS（双银 O2 瓶 + 天线 + 顶端琥珀灯）/ 红或蓝识别臂带与腿带（指挥官 red / 工程师 blue）。全场景共享 12 个 `M_Ast*` 材质（按 `bpy.data.materials` 名称缓存）。
+- **姿态动画（`anim_astronaut(rig, mode, frames, step=4, path, z_fn, phase, cycles)`，每 4 帧写关键帧）**：`walk` 沿路径线性位移 + 地面 z 取 `th(x,y)`（髋 ±0.40 rad 摆 + 膝 `0.10 + 0.62·max(0,cos(φ−0.3))^1.4` + 肩反向摆 ±0.36 + 躯干前倾 / 反向扭转 + 双频起伏）、`stand` 重心微晃 + 头部左右观察、`point` 单臂前伸 1.62 rad 指向前上方、`work` 躯干前倾 0.36 + 双臂交替作业、`guide` 双手举发光指挥棒（肩 rx 1.74 / ry ±0.30∓0.24·sin φ 反相挥动）、`float` 零重力缓漂（root 位移 ±0.03/±0.02/±0.05 + pitch/roll/yaw 微摆 + 四肢舒展）。发光指挥棒 = 琥珀 emission（`M_AstBaton` 25.0，`anim_emit` 0.82–1.22 脉动）+ 每根 30 W 琥珀点光随肘运动。
+- **场景站位（经 15 张 `--shots-preview` 预览两轮修正；避开特写机位与遮挡）**：
+
+| 场景 | 角色 / 姿态 / 站位 | 镜头可见性 |
+| --- | --- | --- |
+| 01 轨道港对接 | `Ast01EVA` 零重力 `float` @ `(1.6,-1.35,0.52)` yaw 0.55（面向舱体左前）· 配 28 点二次贝塞尔安全系绳 `(1.75,-1.60,1.82)→(1.35,-0.92,0.95)` 下垂 `(-0.32,-0.28,-0.30)` | wide 右下舱侧可见；medium 主体（面罩金反光 + 双臂触舱 + 系绳）；close 框外 |
+| 02 月面试车台点火 | `Ast02Lead` `point` @ `(-5.55,0.55)` red；`Ast02Tech` `stand` @ `(-6.35,1.35)` blue；`Ast02Wing` `stand` @ `(4.3,-2.8)` blue（均面向火箭） | 3 人只在 wide 出现（左后塔基观测组 2 人 + 右侧 1 人）；medium / close 框外 |
+| 03 月面采掘基地 | `Ast03Walker` `walk` `(-4.6,-2.15)→(-3.9,-1.45)` red 2 周期；`Ast03Insp` `work` @ `(-2.6,0.65)` blue 面向主罐 | wide 左前走 + 管道旁作业；medium 左侧巡检员全身（面罩 / 双手作业可见）；close 框外 |
+| 04 月面常驻基地 | `Ast04Walker` `walk` `(-4.8,-2.3)→(-3.8,-1.6)` red；`Ast04Cargo` `work` @ `(-1.9,-1.5)` blue 面向货箱 / 穹顶 | wide 左侧前景行走 + 货区作业员；medium 蓝臂带作业员左前近景（背对镜头，红舱在右）；close 框外。曾试 `(2.2,1.2)` 舱后 → 被红色舱体遮挡仅露头盔手臂，已否决改到货区 |
+| 05 起降场夜航引导 | `Ast05Marshal` `guide` @ `(-4.0,-0.7)` red + 双指挥棒（面朝坪心 `(2.9,2.4)`）；`Ast05Rim` `stand` @ `(5.2,-1.4)` blue 朝坪心 | wide 左前引导员（双棒挥动 + 地面琥珀点光）+ 右后坪缘观察员；medium / close 框外。原 `(-3.05,-1.35)` 在 medium 左缘仅露手套 + 两根发光棒 → 网格搜索后左移到 `(-4.0,-0.7)`（wide x 0.08–0.22 / feetY 0.044 / medium 全出框）。`M_AstBaton` 强度 46 → 25 避免 AgX 高光泛白 |
+
+- **全量重渲（约 35 分钟，日志 `.tmp/showcase/motion-ad/render.log`）**：`--anim <5 ids> --out .tmp/showcase/motion-ad --frames 96 --fps 24 --samples 40`（无音轨）。单场景耗时 docking ~3:40、engine ~14:45、he3 ~4:40、habitat ~5:05、nav ~7:05。
+- **后处理链**：5 条无音轨原片复制覆盖 `docs/showcase/motion/<id>.mp4` → Blender Python `compose_motion_audio.py --mux` 混回阶段 Z 专属音轨（`-c:v copy`，4.00 s；RMS docking/he3/habitat/nav -16.0 dBFS、engine -16.6 dBFS，峰值 0.665–0.734）→ 复制 `public/showcase/motion/` → 系统 python `compose_showreel.py` 重建 23.00 s 合辑（`showreel.mp4` 8,548,596 B = 8.35 MB，旧 8,037,074 B）→ ffmpeg 重抽 6 张海报到 `public/showcase/posters/`（showreel t=1.4 s 57 KB；5 条单场景 t=2.2 s：58 / 52 / 51 / 55 / 34 KB；`scale=1280:720:flags=lanczos -q:v 4`）→ `compose_shots_board.py` 重建分镜板（底栏文案改 `STAGE AD · 多机位硬切（1.5 s / 3.0 s）+ EVA 宇航员角色动画 …`）。
+- **最终探针**：5 条单场景均 4.00 s / H.264 1600×900 24 fps / AAC 48 kHz 立体声；体积 1,805,777 / 1,706,830 / 1,670,185 / 1,913,690 / 1,478,511 B（1.81 / 1.71 / 1.67 / 1.91 / 1.48 MB）；合辑 23.00 s / 8,548,596 B；`docs/showcase/motion/` 与 `public/showcase/motion/` 6 条 sha256 完全一致；分镜板 `docs/showcase/scenes/shots-board.jpg` 2400×2152 / 1,055,762 B（副本 `screenshots/motion-shots/shots-board.jpg`）。
+- **播放器文案（`src/ui/galleryFilms.ts`）**：5 条单场景 `desc` 补角色看点（EVA 零重力漂浮 + 安全系绳 / 试车观测组 3 人 / 巡检员 + 搬运员 / 搬运员 + 货区作业员 / 引导员双发光指挥棒 + 坪缘观察员）；合辑 `desc` 补「含 EVA 宇航员角色动画」。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 254 通过；`node scripts/visual/check-gallery-player.mjs` 12/12 PASS（媒体体积 8348K / 56K / 1763K / 57K / 1667K / 50K / 1631K / 50K / 1869K / 54K / 1444K / 33K）；`npm run visual:diff` 16/16 通过。
+- **复现命令**：
+
+```powershell
+# 15 镜预览（含宇航员，输出 .tmp/showcase/astro/preview/）
+& 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python scripts/blender/render_gallery_scenes.py -- --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon --out .tmp/showcase/astro/preview --frames 96 --fps 24 --samples 40 --shots-preview
+# 全量多机位重渲 → 混音 → 合辑 → 分镜板（海报见上）
+& 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' -b --python scripts/blender/render_gallery_scenes.py -- --anim docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon --out .tmp/showcase/motion-ad --frames 96 --fps 24 --samples 40
 & 'C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe' scripts/blender/compose_motion_audio.py --mux
 python scripts/blender/compose_showreel.py
 python scripts/blender/compose_shots_board.py

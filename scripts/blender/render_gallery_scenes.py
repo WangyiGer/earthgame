@@ -679,6 +679,330 @@ def place_glb(glb_path, loc, rot=(0, 0, 0), target_max=None, scale=None):
     return root, size * s
 
 
+# ============================================================ stage AD: EVA crew
+def yaw_to(src, dst):
+    """角色局部 +Y（面向）从 src 指向 dst 所需的 Z 旋转角。"""
+    return math.atan2(dst[1] - src[1], dst[0] - src[0]) - math.pi / 2.0
+
+
+def astro_materials():
+    """EVA 舱外服共享材质（按 bpy.data 缓存，每场景 reset 后自动重建）。"""
+    defs = [
+        ('M_AstSuit', lambda: mat_basic('M_AstSuit', (0.80, 0.82, 0.86), metallic=0.05, rough=0.52, coat=0.12)),
+        ('M_AstShade', lambda: mat_basic('M_AstShade', (0.50, 0.53, 0.58), metallic=0.2, rough=0.55)),
+        ('M_AstDark', lambda: mat_basic('M_AstDark', (0.06, 0.065, 0.075), metallic=0.35, rough=0.45)),
+        ('M_AstSilver', lambda: mat_basic('M_AstSilver', (0.62, 0.64, 0.68), metallic=0.92, rough=0.28)),
+        ('M_AstVisor', lambda: mat_basic('M_AstVisor', (0.86, 0.60, 0.20), metallic=1.0, rough=0.07, coat=0.5)),
+        ('M_AstRed', lambda: mat_basic('M_AstRed', (0.62, 0.07, 0.05), metallic=0.1, rough=0.45, coat=0.2)),
+        ('M_AstBlue', lambda: mat_basic('M_AstBlue', (0.05, 0.18, 0.55), metallic=0.1, rough=0.45, coat=0.2)),
+        ('M_AstCyan', lambda: mat_emission('M_AstCyan', (0.25, 0.85, 1.0), 9.0)),
+        ('M_AstAmber', lambda: mat_emission('M_AstAmber', (1.0, 0.5, 0.12), 12.0)),
+        ('M_AstLamp', lambda: mat_emission('M_AstLamp', (0.95, 0.97, 1.0), 20.0)),
+        ('M_AstBaton', lambda: mat_emission('M_AstBaton', (1.0, 0.50, 0.10), 25.0)),
+        ('M_AstTether', lambda: mat_basic('M_AstTether', (0.78, 0.52, 0.08), rough=0.6, coat=0.1)),
+    ]
+    out = {}
+    for name, maker in defs:
+        m = bpy.data.materials.get(name)
+        out[name] = m if m else maker()
+    return {
+        'suit': out['M_AstSuit'], 'shade': out['M_AstShade'], 'dark': out['M_AstDark'],
+        'silver': out['M_AstSilver'], 'visor': out['M_AstVisor'], 'red': out['M_AstRed'],
+        'blue': out['M_AstBlue'], 'cyan': out['M_AstCyan'], 'amber': out['M_AstAmber'],
+        'lamp': out['M_AstLamp'], 'baton': out['M_AstBaton'], 'tether': out['M_AstTether'],
+    }
+
+
+def add_tether(name, p0, p1, sag=(0.0, 0.0, -0.3), mat=None, radius=0.016, n=28):
+    """二次贝塞尔曲线安全绳（POLY 采样 + bevel_depth）。"""
+    p0 = Vector(p0)
+    p1 = Vector(p1)
+    ctrl = (p0 + p1) * 0.5 + Vector(sag)
+    pts = []
+    for i in range(n + 1):
+        t = i / float(n)
+        pts.append(p0.lerp(ctrl, t).lerp(ctrl.lerp(p1, t), t))
+    cu = bpy.data.curves.new(name, 'CURVE')
+    cu.dimensions = '3D'
+    cu.bevel_depth = radius
+    cu.bevel_resolution = 2
+    sp = cu.splines.new('POLY')
+    sp.points.add(len(pts) - 1)
+    for i, p in enumerate(pts):
+        sp.points[i].co = (p.x, p.y, p.z, 1.0)
+    ob = bpy.data.objects.new(name, cu)
+    bpy.context.scene.collection.objects.link(ob)
+    if mat:
+        cu.materials.append(mat)
+    return ob
+
+
+def _parent_keep(obj, parent, parent_loc):
+    """把 obj 挂到 parent（空物体，初始无旋转）下并保持当前世界位置；parent_loc 为 parent 的局部世界坐标。"""
+    obj.parent = parent
+    obj.matrix_parent_inverse = Matrix.Translation(-Vector(parent_loc))
+    return obj
+
+
+def build_astronaut(name, loc, yaw=0.0, accent='red', scale=1.0, batons=False, mats=None):
+    """阶段 AD：程序化 EVA 宇航员（白舱外服 / 金色面罩 / 生命背包 / 胸控盒状态灯 / 头盔灯 / 可选发光指挥棒）。
+
+    局部坐标：脚底 z=0，面向 +Y，总高约 1.95 m；层级 root → torso(腰枢轴) → head / shoulder → elbow，
+    root → hip → knee；返回 rig 字典供 anim_astronaut() 写关键帧。
+    """
+    mats = mats or astro_materials()
+    acc = mats['red'] if accent == 'red' else mats['blue']
+    sc = bpy.context.scene
+    N = name + '_'
+
+    root = bpy.data.objects.new(N + 'Root', None)
+    sc.collection.objects.link(root)
+    root.empty_display_size = 0.25
+
+    def empty(nm, p, parent, parent_loc):
+        e = bpy.data.objects.new(nm, None)
+        sc.collection.objects.link(e)
+        e.empty_display_size = 0.08
+        e.location = Vector(p)
+        _parent_keep(e, parent, parent_loc)
+        return e
+
+    def adopt(o, parent, parent_loc):
+        return _parent_keep(o, parent, parent_loc)
+
+    # ---------------- 躯干（腰枢轴 T，可前倾 / 扭转）
+    T = Vector((0.0, 0.0, 0.98))
+    torso = bpy.data.objects.new(N + 'TorsoPivot', None)
+    sc.collection.objects.link(torso)
+    torso.empty_display_size = 0.1
+    torso.parent = root
+    torso.location = T
+    adopt(add_box(N + 'Chest', (0, 0, 1.27), (0.56, 0.34, 0.56), mats['suit'], bevel=0.09), torso, T)
+    adopt(add_box(N + 'Waist', (0, 0, 0.955), (0.44, 0.30, 0.18), mats['shade'], bevel=0.05), torso, T)
+    adopt(add_box(N + 'DCM', (0, 0.185, 1.335), (0.28, 0.09, 0.17), mats['dark'], bevel=0.02), torso, T)
+    adopt(add_sphere(N + 'LedC', 0.022, (0.075, 0.238, 1.36), mats['cyan'], segs=12, rings=8), torso, T)
+    adopt(add_sphere(N + 'LedA', 0.022, (-0.02, 0.238, 1.36), mats['amber'], segs=12, rings=8), torso, T)
+    for i, sx in enumerate((-0.20, 0.20)):
+        adopt(add_cyl(N + 'Hose%d' % i, 0.028, 0.14, (sx, 0.165, 1.20), mats['silver'],
+                      rot=(0.35, 0, 0), verts=16), torso, T)
+    adopt(add_box(N + 'StripeL', (0.24, 0.172, 1.44), (0.10, 0.02, 0.15), acc), torso, T)
+    adopt(add_box(N + 'StripeR', (-0.24, 0.172, 1.44), (0.10, 0.02, 0.15), acc), torso, T)
+    # 生命保障背包 PLSS
+    adopt(add_box(N + 'PLSS', (0, -0.29, 1.30), (0.52, 0.30, 0.72), mats['suit'], bevel=0.07), torso, T)
+    for i, sx in enumerate((-0.14, 0.14)):
+        adopt(add_cyl(N + 'O2Tank%d' % i, 0.075, 0.26, (sx, -0.29, 1.72), mats['silver'],
+                      verts=24, bevel=0.02), torso, T)
+    adopt(add_cyl(N + 'Antenna', 0.012, 0.38, (0.21, -0.32, 1.88), mats['dark'], verts=10), torso, T)
+    adopt(add_sphere(N + 'AntennaTip', 0.026, (0.21, -0.32, 2.08), mats['amber'], segs=12, rings=8), torso, T)
+    adopt(add_box(N + 'PackStripe', (0, -0.445, 1.46), (0.54, 0.02, 0.10), acc), torso, T)
+    adopt(add_box(N + 'PackVent', (0, -0.445, 1.14), (0.34, 0.03, 0.14), mats['dark']), torso, T)
+
+    # ---------------- 头部（颈枢轴 H）
+    H = Vector((0.0, 0.0, 1.585))
+    head = empty(N + 'HeadPivot', H, torso, T)
+    adopt(add_torus(N + 'NeckRing', 0.17, 0.032, (0, 0, 1.585), mats['silver'], mseg=32, nseg=10), head, H)
+    adopt(add_sphere(N + 'Helmet', 0.215, (0, 0.015, 1.735), mats['suit'], scale=(1.0, 1.04, 1.0),
+                     segs=40, rings=24), head, H)
+    adopt(add_sphere(N + 'Visor', 0.175, (0, 0.12, 1.74), mats['visor'], scale=(0.94, 0.78, 0.82),
+                     segs=40, rings=24), head, H)
+    adopt(add_cyl(N + 'LampBody', 0.035, 0.07, (0.15, 0.13, 1.87), mats['silver'],
+                  rot=(math.radians(55), 0, 0.35), verts=16), head, H)
+    adopt(add_sphere(N + 'LampGlow', 0.028, (0.168, 0.168, 1.858), mats['lamp'], segs=12, rings=8), head, H)
+
+    # ---------------- 手臂（肩枢轴 S → 肘枢轴 E）
+    sh, el = {}, {}
+    for side, sfx in ((1, 'L'), (-1, 'R')):
+        S = Vector((side * 0.37, 0.0, 1.47))
+        shp = empty(N + 'Shoulder' + sfx, S, torso, T)
+        sh[side] = shp
+        adopt(add_sphere(N + 'ShoulderCap' + sfx, 0.125, S, mats['suit'], scale=(1, 0.95, 0.95),
+                         segs=24, rings=16), shp, S)
+        adopt(add_cyl(N + 'UpperArm' + sfx, 0.085, 0.34, (side * 0.37, 0, 1.30), mats['suit'], verts=24), shp, S)
+        adopt(add_cyl(N + 'ArmBand' + sfx, 0.091, 0.06, (side * 0.37, 0, 1.385), acc, verts=24), shp, S)
+        E = Vector((side * 0.37, 0.0, 1.13))
+        elp = empty(N + 'Elbow' + sfx, E, shp, S)
+        el[side] = elp
+        adopt(add_sphere(N + 'ElbowCap' + sfx, 0.09, E, mats['shade'], segs=20, rings=12), elp, E)
+        adopt(add_cyl(N + 'ForeArm' + sfx, 0.075, 0.32, (side * 0.37, 0, 0.97), mats['suit'], verts=24), elp, E)
+        adopt(add_torus(N + 'Wrist' + sfx, 0.078, 0.016, (side * 0.37, 0, 0.83), mats['silver'],
+                        mseg=20, nseg=8), elp, E)
+        adopt(add_sphere(N + 'Glove' + sfx, 0.092, (side * 0.37, 0.012, 0.755), mats['dark'],
+                         scale=(0.95, 1.15, 1.05), segs=20, rings=12), elp, E)
+        if batons:
+            adopt(add_cyl(N + 'BatonHandle' + sfx, 0.034, 0.14, (side * 0.37, 0.03, 0.70), mats['dark'],
+                          verts=16), elp, E)
+            adopt(add_cyl(N + 'Baton' + sfx, 0.026, 0.52, (side * 0.37, 0.03, 0.44), mats['baton'],
+                          verts=16), elp, E)
+            lt = add_point(sc, N + 'BatonGlow' + sfx, (side * 0.37, 0.06, 0.52), 30, (1.0, 0.5, 0.15), radius=0.1)
+            adopt(lt, elp, E)
+
+    # ---------------- 腿（髋枢轴 Hp → 膝枢轴 Kn）
+    hip, knee = {}, {}
+    for side, sfx in ((1, 'L'), (-1, 'R')):
+        Hp = Vector((side * 0.17, 0.0, 0.92))
+        hp = bpy.data.objects.new(N + 'Hip' + sfx, None)
+        sc.collection.objects.link(hp)
+        hp.empty_display_size = 0.08
+        hp.parent = root
+        hp.location = Hp
+        hip[side] = hp
+        adopt(add_sphere(N + 'HipCap' + sfx, 0.13, Hp, mats['shade'], segs=20, rings=12), hp, Hp)
+        adopt(add_cyl(N + 'Thigh' + sfx, 0.115, 0.42, (side * 0.17, 0, 0.71), mats['suit'], verts=24), hp, Hp)
+        adopt(add_cyl(N + 'LegBand' + sfx, 0.121, 0.07, (side * 0.17, 0, 0.78), acc, verts=24), hp, Hp)
+        Kn = Vector((side * 0.17, 0.0, 0.50))
+        knp = empty(N + 'Knee' + sfx, Kn, hp, Hp)
+        knee[side] = knp
+        adopt(add_sphere(N + 'KneeCap' + sfx, 0.11, Kn, mats['shade'], segs=20, rings=12), knp, Kn)
+        adopt(add_box(N + 'KneePad' + sfx, (side * 0.17, 0.095, 0.50), (0.16, 0.07, 0.14), mats['suit'],
+                      bevel=0.03), knp, Kn)
+        adopt(add_cyl(N + 'Shin' + sfx, 0.10, 0.40, (side * 0.17, 0, 0.30), mats['suit'], verts=24), knp, Kn)
+        adopt(add_box(N + 'Boot' + sfx, (side * 0.17, 0.06, 0.095), (0.20, 0.34, 0.15), mats['dark'],
+                      bevel=0.035), knp, Kn)
+        adopt(add_box(N + 'Sole' + sfx, (side * 0.17, 0.06, 0.02), (0.21, 0.35, 0.03), mats['shade']), knp, Kn)
+
+    root.location = Vector(loc)
+    root.rotation_euler = Euler((0.0, 0.0, yaw), 'XYZ')
+    if scale != 1.0:
+        root.scale = (scale, scale, scale)
+    return {'name': name, 'root': root, 'torso': torso, 'head': head, 'sh': sh, 'el': el,
+            'hip': hip, 'knee': knee, 'loc': Vector(loc), 'yaw': yaw, 'scale': scale}
+
+
+def _key_euler(obj, frame, rx=0.0, ry=0.0, rz=0.0):
+    obj.rotation_euler = Euler((rx, ry, rz), 'XYZ')
+    obj.keyframe_insert('rotation_euler', frame=frame)
+
+
+def anim_astronaut(rig, mode='stand', frames=None, step=4, path=None, z_fn=None,
+                   phase=0.0, cycles=1.0):
+    """阶段 AD：角色动画（每 4 帧采样打关键帧）。
+
+    mode:
+      walk  —— path=[(x,y,z),(x,y,z)] 沿路径行走（髋 / 膝 / 肩 / 肘摆动 + 身体起伏 + 躯干反向扭转）
+      stand —— 站立待机（重心微晃、头部左右观察）
+      point —— 单臂前伸指向目标（+X 侧手臂，带强调微动）
+      work  —— 躯干前倾、双臂交替作业（检查阀门 / 搬箱 / 操作面板）
+      guide —— 双手举发光指挥棒左右挥动引导（着陆引导员）
+      float —— 零重力漂浮（缓慢漂移 + 四肢舒展微动，用于轨道场景）
+    """
+    frames = frames or MOTION['frames']
+    root, torso, head = rig['root'], rig['torso'], rig['head']
+    sh, el, hip, knee = rig['sh'], rig['el'], rig['hip'], rig['knee']
+    base = Vector(rig['loc'])
+    base_yaw = rig['yaw']
+    p0 = Vector(path[0]) if path else base
+    p1 = Vector(path[1]) if path else base
+    yaw_move = base_yaw
+    if path:
+        d = p1 - p0
+        if abs(d.x) + abs(d.y) > 1e-6:
+            yaw_move = math.atan2(d.y, d.x) - math.pi / 2.0
+
+    def ground(x, y, z0):
+        return z_fn(x, y) if z_fn else z0
+
+    for f in range(1, frames + 1, step):
+        t = (f - 1) / float(frames - 1)
+        ph = 2.0 * math.pi * (cycles * t + phase)
+        rx_t, ry_t, rz_t = 0.03, 0.0, 0.0
+        hd = [0.0, 0.0, 0.0]
+        shr = {1: [0.10, -0.18, 0.0], -1: [0.10, 0.18, 0.0]}
+        elr = {1: [0.32, 0.0, 0.0], -1: [0.32, 0.0, 0.0]}
+        hpr = {1: [0.02, -0.06, 0.0], -1: [0.02, 0.06, 0.0]}
+        knr = {1: [0.06, 0.0, 0.0], -1: [0.06, 0.0, 0.0]}
+        root_xyz = base.copy()
+        root_eul = [0.0, 0.0, base_yaw]
+
+        if mode == 'walk':
+            pos = p0.lerp(p1, t)
+            z = ground(pos.x, pos.y, base.z)
+            sw = math.sin(ph)
+            root_xyz = Vector((pos.x, pos.y, z + 0.018 * math.cos(2.0 * ph) + 0.008))
+            root_eul = [0.055, 0.0, yaw_move]
+            rx_t, rz_t = 0.06, 0.07 * sw
+            hd = [-0.03, 0.0, -0.05 * sw]
+            for side in (1, -1):
+                hp_ph = ph if side == 1 else ph + math.pi
+                hpr[side] = [0.02 + 0.40 * math.sin(hp_ph), -side * 0.03, 0.0]
+                knr[side] = [0.10 + 0.62 * max(0.0, math.cos(hp_ph - 0.3)) ** 1.4, 0.0, 0.0]
+                shr[side] = [0.16 - 0.36 * math.sin(hp_ph), -side * 0.13, 0.0]
+                elr[side] = [0.42 + 0.14 * math.sin(hp_ph + 0.8), 0.0, 0.0]
+        elif mode == 'point':
+            root_xyz = Vector((base.x, base.y, ground(base.x, base.y, base.z)))
+            root_eul = [0.0, 0.0, base_yaw + 0.02 * math.sin(ph)]
+            rx_t, rz_t = -0.05, -0.12
+            hd = [0.06 + 0.02 * math.sin(ph), 0.0, -0.05]
+            shr[1] = [1.62 + 0.07 * math.sin(2.0 * ph), -0.10, 0.0]
+            elr[1] = [0.05 + 0.04 * math.sin(2.0 * ph), 0.0, 0.0]
+            shr[-1] = [0.10 + 0.03 * math.sin(ph), 0.22, 0.0]
+            elr[-1] = [0.42 + 0.05 * math.sin(ph), 0.0, 0.0]
+            for side in (1, -1):
+                hpr[side] = [0.03, -side * 0.08, 0.0]
+                knr[side] = [0.08, 0.0, 0.0]
+        elif mode == 'work':
+            root_xyz = Vector((base.x, base.y, ground(base.x, base.y, base.z)))
+            root_eul = [0.0, 0.0, base_yaw + 0.015 * math.sin(ph)]
+            rx_t = 0.36 + 0.03 * math.sin(2.0 * ph)
+            hd = [-0.24 + 0.04 * math.sin(2.0 * ph), 0.0, 0.05 * math.sin(ph)]
+            for side in (1, -1):
+                p = ph + (0.0 if side == 1 else math.pi)
+                shr[side] = [0.92 + 0.12 * math.sin(2.0 * p), -side * 0.16, 0.0]
+                elr[side] = [0.62 + 0.22 * math.sin(2.0 * p + 0.5), 0.0, 0.0]
+                hpr[side] = [0.10, -side * 0.10, 0.0]
+                knr[side] = [0.18 + 0.02 * math.sin(2.0 * ph), 0.0, 0.0]
+        elif mode == 'guide':
+            root_xyz = Vector((base.x, base.y, ground(base.x, base.y, base.z) + 0.008 * (0.5 - 0.5 * math.cos(2.0 * ph))))
+            root_eul = [0.0, 0.0, base_yaw + 0.05 * math.sin(ph)]
+            rx_t, ry_t, rz_t = -0.04, 0.03 * math.sin(ph), 0.10 * math.sin(ph)
+            hd = [0.04 + 0.02 * math.sin(2.0 * ph), 0.0, -0.05 * math.sin(ph)]
+            shr[1] = [1.74 + 0.08 * math.sin(2.0 * ph), -0.30 - 0.24 * math.sin(ph), 0.0]
+            shr[-1] = [1.74 - 0.08 * math.sin(2.0 * ph), 0.30 - 0.24 * math.sin(ph), 0.0]
+            elr[1] = [0.12 + 0.06 * math.sin(2.0 * ph), 0.0, 0.0]
+            elr[-1] = [0.12 - 0.06 * math.sin(2.0 * ph), 0.0, 0.0]
+            for side in (1, -1):
+                hpr[side] = [0.03, -side * 0.14, 0.0]
+                knr[side] = [0.10, 0.0, 0.0]
+        elif mode == 'float':
+            root_xyz = Vector((base.x + 0.03 * math.sin(ph * 0.5),
+                               base.y + 0.02 * math.sin(ph * 0.5 + 1.0),
+                               base.z + 0.05 * math.sin(ph)))
+            root_eul = [0.06 * math.sin(ph * 0.5 + 0.4), 0.04 * math.sin(ph * 0.5),
+                        base_yaw + 0.10 * math.sin(ph * 0.5)]
+            rx_t = 0.22 + 0.04 * math.sin(ph * 0.5)
+            hd = [-0.08 + 0.05 * math.sin(ph * 0.5), 0.0, 0.18 * math.sin(ph * 0.5 + 0.3)]
+            shr[1] = [1.02 + 0.14 * math.sin(ph + 0.3), -0.30 - 0.05 * math.sin(ph), 0.0]
+            elr[1] = [0.72 + 0.16 * math.sin(ph + 0.8), 0.0, 0.0]
+            shr[-1] = [0.68 + 0.12 * math.sin(ph + 1.8), 0.36 + 0.05 * math.sin(ph), 0.0]
+            elr[-1] = [0.56 + 0.14 * math.sin(ph + 2.2), 0.0, 0.0]
+            hpr[1] = [0.30 + 0.06 * math.sin(ph + 0.5), -0.12, 0.0]
+            knr[1] = [0.46 + 0.10 * math.sin(ph + 1.0), 0.0, 0.0]
+            hpr[-1] = [-0.05 + 0.06 * math.sin(ph + 2.0), 0.14, 0.0]
+            knr[-1] = [0.28 + 0.08 * math.sin(ph + 2.4), 0.0, 0.0]
+        else:  # stand
+            root_xyz = Vector((base.x + 0.008 * math.sin(ph * 0.6), base.y + 0.006 * math.sin(ph * 0.4 + 1.0),
+                               ground(base.x, base.y, base.z)))
+            root_eul = [0.0, 0.0, base_yaw + 0.04 * math.sin(ph * 0.55)]
+            rx_t = 0.025 + 0.012 * math.sin(ph)
+            hd = [-0.02 + 0.03 * math.sin(ph * 0.8), 0.0, 0.30 * math.sin(ph * 0.7 + 0.5)]
+            for side in (1, -1):
+                shr[side][0] = 0.14 + 0.05 * math.sin(ph + 0.6 * side)
+                elr[side][0] = 0.36 + 0.07 * math.sin(ph * 1.3 + side)
+                hpr[side] = [0.03, -side * 0.07, 0.0]
+                knr[side] = [0.07 + 0.02 * math.sin(ph), 0.0, 0.0]
+
+        root.location = root_xyz
+        root.rotation_euler = Euler((root_eul[0], root_eul[1], root_eul[2]), 'XYZ')
+        root.keyframe_insert('location', frame=f)
+        root.keyframe_insert('rotation_euler', frame=f)
+        _key_euler(torso, f, rx_t, ry_t, rz_t)
+        _key_euler(head, f, hd[0], hd[1], hd[2])
+        for side in (1, -1):
+            _key_euler(sh[side], f, shr[side][0], shr[side][1], shr[side][2])
+            _key_euler(el[side], f, elr[side][0], elr[side][1], elr[side][2])
+            _key_euler(hip[side], f, hpr[side][0], hpr[side][1], hpr[side][2])
+            _key_euler(knee[side], f, knr[side][0], knr[side][1], knr[side][2])
+
+
 # ============================================================ terrain / earth
 def make_terrain(name, radius=260, rings=140, segs=176, seed=1.0, amp=1.0, craters=(), flat=(9.0, 24.0)):
     def h_raw(x, y):
@@ -938,6 +1262,11 @@ def build_orbital_dock(out_path, samples):
                 (96, (-1.2, -4.2, 1.9), (-0.45, 0.0, 1.32)),
             ]),
         ])
+        # 阶段 AD：EVA 宇航员舱外作业（零重力漂浮 + 安全绳系留于舱体）
+        eva = build_astronaut('Ast01EVA', (1.6, -1.35, 0.52), yaw=0.55, accent='red')
+        anim_astronaut(eva, 'float', cycles=0.6)
+        add_tether('Ast01Tether', (1.75, -1.60, 1.82), (1.35, -0.92, 0.95),
+                   sag=(-0.32, -0.28, -0.30), mat=astro_materials()['tether'])
         # 对接端口青灯呼吸、红/绿航标灯快闪、暖窗微亮
         anim_emit('M_CyanEmit', 9.0, lo=0.82, hi=1.32, cycles=2.0)
         anim_emit('M_RedEmit', 22.0, lo=0.15, hi=1.25, cycles=4.0, blink=True)
@@ -1134,6 +1463,17 @@ def build_engine_hotfire(out_path, samples):
                 (96, (0.9, -4.0, 1.72), (0.0, 0.0, 2.38)),
             ]),
         ])
+        # 阶段 AD：试车观测组（左后塔基 2 人：指挥 + 记录；右侧 1 人）
+        ms = astro_materials()
+        a0 = (-5.55, 0.55)
+        a1 = (-6.35, 1.35)
+        a2 = (4.3, -2.8)
+        c1 = build_astronaut('Ast02Lead', (a0[0], a0[1], th(a0[0], a0[1])), yaw=yaw_to(a0, (0.0, 0.0)), accent='red', mats=ms)
+        c2 = build_astronaut('Ast02Tech', (a1[0], a1[1], th(a1[0], a1[1])), yaw=yaw_to(a1, (0.0, 0.0)), accent='blue', mats=ms)
+        c3 = build_astronaut('Ast02Wing', (a2[0], a2[1], th(a2[0], a2[1])), yaw=yaw_to(a2, (0.0, 0.0)), accent='blue', mats=ms)
+        anim_astronaut(c1, 'point', cycles=1.0)
+        anim_astronaut(c2, 'stand', cycles=1.0, phase=0.25)
+        anim_astronaut(c3, 'stand', cycles=1.0, phase=0.55)
         # 尾焰 / 点光高频抖动
         anim_pulse_mat(vol_outer, lo=0.92, hi=1.1, cycles=3.0, phase=0.1)
         anim_flicker_mat(vol_core, base=1.0, amp=0.16, seed=0.7, speed=1.15)
@@ -1243,6 +1583,15 @@ def build_he3_base(out_path, samples):
                 (96, (-0.9, -4.5, 2.9), (0.0, 0.0, 2.46)),
             ]),
         ])
+        # 阶段 AD：巡检员（罐旁作业）+ 左侧行走
+        ms = astro_materials()
+        w0 = (-4.6, -2.15)
+        w1 = (-3.9, -1.45)
+        ins = (-2.6, 0.65)
+        a3w = build_astronaut('Ast03Walker', (w0[0], w0[1], th(w0[0], w0[1])), yaw=yaw_to(w0, w1), accent='red', mats=ms)
+        a3i = build_astronaut('Ast03Insp', (ins[0], ins[1], th(ins[0], ins[1])), yaw=yaw_to(ins, (0.0, 0.0)), accent='blue', mats=ms)
+        anim_astronaut(a3w, 'walk', path=[(w0[0], w0[1], th(w0[0], w0[1])), (w1[0], w1[1], th(w1[0], w1[1]))], z_fn=th, cycles=2.0)
+        anim_astronaut(a3i, 'work', cycles=1.5)
         # 基座青环呼吸、泛光灯微幅闪烁
         anim_emit('M_CyanEmit', 9.0, lo=0.8, hi=1.32, cycles=1.8)
         anim_emit('M_WarmLamp', 26.0, lo=0.94, hi=1.07, cycles=2.0)
@@ -1358,6 +1707,15 @@ def build_habitat_base(out_path, samples):
                 (96, (2.4, -3.8, 2.0), (0.25, 0.1, 1.36)),
             ]),
         ])
+        # 阶段 AD：左侧搬运/巡检行走 + 舱后太阳能阵作业
+        ms = astro_materials()
+        w0 = (-4.8, -2.3)
+        w1 = (-3.8, -1.6)
+        chk = (-1.9, -1.5)
+        a4w = build_astronaut('Ast04Walker', (w0[0], w0[1], th(w0[0], w0[1])), yaw=yaw_to(w0, w1), accent='red', mats=ms)
+        a4c = build_astronaut('Ast04Cargo', (chk[0], chk[1], th(chk[0], chk[1])), yaw=yaw_to(chk, (-2.6, -1.0)), accent='blue', mats=ms)
+        anim_astronaut(a4w, 'walk', path=[(w0[0], w0[1], th(w0[0], w0[1])), (w1[0], w1[1], th(w1[0], w1[1]))], z_fn=th, cycles=2.0)
+        anim_astronaut(a4c, 'work', cycles=1.2)
         # 舷窗暖光微呼吸、基座青环脉动、天线顶红灯快闪
         anim_emit('M_WarmWindow', 14.0, lo=0.86, hi=1.18, cycles=1.5)
         anim_emit('M_CyanEmit', 8.0, lo=0.82, hi=1.26, cycles=2.0, phase=0.25)
@@ -1486,6 +1844,17 @@ def build_beacon_field(out_path, samples):
                 (96, (-3.3, -5.0, 2.65), (-1.35, -1.0, 3.22)),
             ]),
         ])
+        # 阶段 AD：夜航引导员（双发光指挥棒）+ 坪缘观察员
+        ms = astro_materials()
+        g0 = (-4.0, -0.7)
+        g1 = (5.2, -1.4)
+        pad_c = (2.9, 2.4)
+        a5g = build_astronaut('Ast05Marshal', (g0[0], g0[1], th(g0[0], g0[1])), yaw=yaw_to(g0, pad_c),
+                              accent='red', batons=True, mats=ms)
+        a5w = build_astronaut('Ast05Rim', (g1[0], g1[1], th(g1[0], g1[1])), yaw=yaw_to(g1, pad_c), accent='blue', mats=ms)
+        anim_astronaut(a5g, 'guide', cycles=1.25)
+        anim_astronaut(a5w, 'stand', cycles=1.0, phase=0.4)
+        anim_emit('M_AstBaton', 25.0, lo=0.82, hi=1.22, cycles=3.0)
         # 光柱呼吸脉动 + 信标点光同步
         anim_pulse_mat(beam_m, lo=0.62, hi=1.32, cycles=1.75, phase=0.05)
         anim_light('BeaconLight', 1600, amp=0.34, cycles=1.75)
