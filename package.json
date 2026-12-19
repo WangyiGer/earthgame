@@ -18,6 +18,7 @@
     "capture": "node scripts/visual/capture.mjs",
     "visual:diff": "node scripts/visual/diff.mjs",
     "visual:baseline": "node scripts/visual/diff.mjs --update",
+    "check:gallery-player": "node scripts/visual/check-gallery-player.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

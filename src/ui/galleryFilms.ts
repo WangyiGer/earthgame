@@ -1,0 +1,144 @@
+import { GALLERY_ASSETS } from '../three/gallery-assets'
+
+/**
+ * 建模展示馆 · 场景短片放映厅片目（阶段 AA）
+ * ==================================================================
+ * 片源为 `public/showcase/motion/*.mp4`（与 `docs/showcase/motion/*.mp4` 同源镜像，
+ * 由 scripts/blender/render_gallery_scenes.py + compose_showreel_audio.py /
+ * compose_motion_audio.py / compose_showreel.py 管线产出），
+ * 海报为 `public/showcase/posters/*.jpg`（各片 t≈1.5–2.0 s 抽帧 1280×720）。
+ *
+ * 6 部片目：合辑 showreel（23 s，片头 / 片尾卡 + 章节字幕 + 6 处 0.5 s 交叉转场）
+ * + 5 个场景各 4 s 单镜头（地球自转 / 云层漂移 / 景深跟焦 + 专属音轨）。
+ */
+
+export const GALLERY_SHOWREEL_ID = 'showreel'
+
+export interface GalleryFilm {
+  /** 片目 id：'showreel' 或展品 id */
+  id: string
+  /** 关联展品 id（合辑为 null） */
+  assetId: string | null
+  /** 片目编号（'00' 合辑 / '01'–'05' 场景） */
+  no: string
+  /** 中文片名 */
+  title: string
+  /** 英文代号 */
+  enTitle: string
+  /** 一句话看点 */
+  desc: string
+  /** 片源（public 下绝对路径） */
+  src: string
+  /** 海报（public 下绝对路径） */
+  poster: string
+  /** 时长短标签（'23.0 s' / '4.0 s'） */
+  duration: string
+  /** 时长（秒） */
+  durationSec: number
+  /** 片目主色（与展品主色 / 金色一致） */
+  accent: string
+  /** 规格徽标（逐条展示） */
+  meta: string[]
+}
+
+interface SceneFilmSeed {
+  /** 展品 id（= 片目 id = 文件名） */
+  id: string
+  /** 场景编号（与场景展示卡 SCENE 0N 一致） */
+  no: string
+  /** 中文场景名 */
+  title: string
+  /** 英文场景代号 */
+  enTitle: string
+  /** 镜头与声音看点 */
+  desc: string
+}
+
+const SCENE_FILM_SEEDS: SceneFilmSeed[] = [
+  {
+    id: 'docking-collar',
+    no: '01',
+    title: '轨道港对接',
+    enTitle: 'ORBITAL DOCKING PORT',
+    desc: '缓慢横移绕飞；对接端口青灯呼吸、航标灯快闪；地球自转 + 云层漂移；遥测提示音与对接气动。',
+  },
+  {
+    id: 'engine-nozzle',
+    no: '02',
+    title: '月面试车台点火',
+    enTitle: 'LUNAR TEST STAND IGNITION',
+    desc: '缓慢推近 + 微升机位；真体积湍流尾焰外焰 3 次脉动；点火轰鸣（92→30 Hz 下扫）与持续低频咆哮。',
+  },
+  {
+    id: 'he3-cryo-tank',
+    no: '03',
+    title: '月面采掘基地',
+    enTitle: 'LUNAR MINING OUTPOST',
+    desc: '缓慢推近主罐；基座青环呼吸、泛光灯微闪；58 / 52 Hz 交替的工业低频律动与低温排放嘶声。',
+  },
+  {
+    id: 'habitat-module',
+    no: '04',
+    title: '月面常驻基地',
+    enTitle: 'LUNAR OUTPOST · HABITAT & DOME',
+    desc: '缓慢推近居住舱；舷窗暖光微呼吸、天线红灯快闪；地球自转 + 景深跟焦；温暖钟琴旋律。',
+  },
+  {
+    id: 'nav-beacon',
+    no: '05',
+    title: '起降场夜航引导',
+    enTitle: 'LANDING FIELD NIGHT GUIDE',
+    desc: '缓慢横移推近；湍流光柱 1.75 次呼吸脉动；声呐信标 ping × 3（带双回波）+ 张力 riser 上扫。',
+  },
+]
+
+const SHOWREEL_FILM: GalleryFilm = {
+  id: GALLERY_SHOWREEL_ID,
+  assetId: null,
+  no: '00',
+  title: '场景合辑 · SHOWREEL',
+  enTitle: 'SCENE SHOWREEL · 23.00 s',
+  desc: '片头卡 + 5 个场景 + 片尾卡，6 处 0.5 s 交叉转场；每场景叠加章节字幕层，原创程序化配乐与场景同步音效。',
+  src: '/showcase/motion/showreel.mp4',
+  poster: '/showcase/posters/showreel.jpg',
+  duration: '23.0 s',
+  durationSec: 23,
+  accent: '#ffd9a0',
+  meta: [
+    '1600×900 · 24 fps · 23.00 s · H.264 + AAC 192k 立体声',
+    '片头卡 + 5 场景章节字幕 + 片尾卡 · 6 处 0.5 s 交叉转场',
+    'D 小调太空和声（Dm→B♭maj7→F→C→Dm→Dsus2）· 点火轰鸣 / 声呐信标 / 转场 whoosh',
+  ],
+}
+
+const SCENE_FILMS: GalleryFilm[] = SCENE_FILM_SEEDS.map((seed) => {
+  const asset = GALLERY_ASSETS.find((a) => a.id === seed.id)
+  const accent = asset?.color ?? '#7fe9ff'
+  return {
+    id: seed.id,
+    assetId: seed.id,
+    no: seed.no,
+    title: seed.title,
+    enTitle: `${seed.enTitle} · ${seed.no} / 05`,
+    desc: seed.desc,
+    src: `/showcase/motion/${seed.id}.mp4`,
+    poster: `/showcase/posters/${seed.id}.jpg`,
+    duration: '4.0 s',
+    durationSec: 4,
+    accent,
+    meta: [
+      '1600×900 · 24 fps · 4.00 s · H.264 + AAC 192k 立体声',
+      `场景展示 SCENE ${seed.no} / 05 · 地球自转 + 云层漂移 + 景深跟焦`,
+    ],
+  }
+})
+
+export const GALLERY_FILMS: GalleryFilm[] = [SHOWREEL_FILM, ...SCENE_FILMS]
+
+export function isGalleryFilmId(id: string | null | undefined): id is string {
+  return !!id && GALLERY_FILMS.some((f) => f.id === id)
+}
+
+export function findGalleryFilm(id: string | null | undefined): GalleryFilm {
+  return GALLERY_FILMS.find((f) => f.id === id) ?? GALLERY_FILMS[0]
+}

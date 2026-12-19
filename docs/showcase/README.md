@@ -218,3 +218,22 @@ boom / pulse / sonar / 卷积混响 / 倾斜 EQ 已抽为模块级共享函数�
 & "C:\Program Files\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe" scripts/blender/compose_motion_audio.py --mux
 # 只处理指定场景：--mux --only docking-collar,engine-nozzle
 ```
+
+## 展示馆内嵌放映厅（阶段 AA · `?view=gallery`）
+
+建模展示馆页面内直接观影：顶栏新增金色入口「▶ 场景短片」，打开「SCENE FILMS · 场景短片放映厅」弹层——左侧大播放器 + 右侧片目轨（6 部：合辑 `showreel` + 5 场景带声短片），`ESC` / 点击遮罩 / 「✕ 关闭」退出；弹层打开时 `← →` 与 `1–9` 快捷键让给播放器，关闭后归还展品切换。支持深链 `?view=gallery&film=showreel` 或 `&film=<展品id>` 直接打开并选中对应片目。
+
+- **运行时镜像**：游戏读取 `public/showcase/motion/{showreel,docking-collar,engine-nozzle,he3-cryo-tank,habitat-module,nav-beacon}.mp4`（与 `docs/showcase/motion/` 同源镜像，合计约 16.6 MB）与 `public/showcase/posters/<id>.jpg`（6 张 1280×720 抽帧海报：showreel t=1.4 s，engine-nozzle t=1.5 s，其余 t=2.0 s，合计约 0.32 MB）。短片或配乐重渲后同步复制两份即可。
+- **数据与组件**：`src/ui/galleryFilms.ts`（`GALLERY_FILMS` 片目元数据：id / 关联展品 / 编号 / 标题 / 英文代号 / 看点 / 片源 / 海报 / 时长 / 主色 / 规格徽标；`isGalleryFilmId`、`findGalleryFilm` 未知 id 回退合辑）；`src/ui/GalleryFilmPlayer.tsx`（framer-motion 弹层：dialog 语义、`<video controls autoPlay playsInline poster>`、右轨 6 个 `aria-pressed` 片目按钮 + 当前展品角标、进度条、管线署名行）；`GalleryUI.tsx` 顶栏入口 + `?film=` 深链 + 快捷键隔离。全 Tailwind / `holo-*` 工具类，无新增依赖。
+- **无头验收脚本**：`scripts/visual/check-gallery-player.mjs`（`npm run check:gallery-player`，无头系统 Edge + SwiftShader，自动拉起 / 关闭 5190 dev server），9 项检查全过：
+  1. 顶栏「▶ 场景短片」入口存在（截图 `screenshots/gallery-player/01-closed.jpg`）
+  2. 弹层 dialog 语义（role=dialog / aria-modal / aria-label=场景短片放映厅）
+  3. 合辑 showreel 可解码播放：`duration=23`、`1600×900`、`currentTime` 推进、未暂停（截图 `02-showreel.jpg`）
+  4. 片目切换 → `engine-nozzle.mp4`：`duration=4`、`1600×900`、可解码（截图 `03-engine.jpg`）
+  5. 片目切换 → `habitat-module.mp4`：`duration=4` + 「当前展品」角标恰好 1 个（截图 `04-habitat.jpg`）
+  6. `ESC` 关闭后 `← →` 仍可切换展品（键盘焦点归还）
+  7. 6 条 mp4 + 6 张海报经 dev server 全部 HTTP 200 且体积正常（showreel 6,958 KB、单场景 1,432–1,836 KB、海报 43–63 KB）
+  8. 深链 `?view=gallery&film=nav-beacon` 直达并选中 nav-beacon.mp4
+  9. 控制台 0 error（favicon 404 / PointerLock 无头噪声除外）
+- **单测**：`src/ui/__tests__/galleryFilms.test.ts`（6 部片目与 `GALLERY_ASSETS` 一一对应、id 唯一、回退逻辑、public 片源 / 海报镜像存在）+ `galleryFilmPlayer.test.tsx`（SSR：关闭态空渲染、打开态 dialog 语义 / video 源与海报 / 6 个片目按钮 / 未知 id 回退），全仓 `npm run test` 25 文件 250 通过。
+- **视觉基线**：顶栏新增按钮后重捕 `gallery` 预设（`node scripts/visual/capture.mjs gallery`：errors=0、warnings=0、27.6 s），`npm run visual:baseline` 重写 16 张基线哈希，`npm run visual:diff` 16/16 通过。

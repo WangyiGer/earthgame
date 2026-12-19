@@ -908,3 +908,16 @@
 - **合辑兼容性**：`compose_showreel.py` 只用各短片 `[i:v]` 视频流并追加独立 23 s 配乐；用带音轨短片重跑 `compose_showreel.py` 验证通过（7,125,058 B、23.00 s、视频 2278 kbps + 音频 AAC 193 kbps 不变）。
 - **范围**：本轮只改 `scripts/blender/`（音频脚本）、`docs/showcase/motion/` 5 条短片与展示馆文档，未改 `src/` 运行时代码。清理 `__pycache__` 后提交推送。
 - **剩余差距**：每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；展示馆 UI 尚无内嵌视频播放器（短片目前只在 docs/ 与交付卡片中播放）。
+
+## 建模展示馆 · 阶段 AA：展示馆内嵌「场景短片放映厅」（合辑 + 5 条带声短片，2026-12-19）
+
+> 触发：阶段 Z 交付后用户「继续」。补齐阶段 Z「剩余差距」里唯一的前端项：在 `?view=gallery` 页面内直接放映 6 部短片，不再需要翻 docs 目录。
+
+- **运行时媒体镜像（`public/showcase/`）**：`public/showcase/motion/` 放 6 条 mp4（`docs/showcase/motion/` 同源副本：showreel 7,125,058 B + 5 条单场景 1,465,994–1,879,651 B，合计约 16.6 MB）；`public/showcase/posters/` 放 6 张 1280×720 抽帧海报（showreel t=1.4 s、engine-nozzle t=1.5 s、其余 t=2.0 s，43–63 KB，合计约 0.32 MB）。
+- **新增 `src/ui/galleryFilms.ts`**：`GALLERY_FILMS`（6 部片目：`showreel` 23 s + 5 个场景各 4 s，字段 id / assetId / no / title / enTitle / desc / src / poster / duration / durationSec / accent / meta），场景片目顺序与 `GALLERY_ASSETS` 一一对应、主色取展品色；`isGalleryFilmId`、`findGalleryFilm`（未知 id 回退合辑）。
+- **新增 `src/ui/GalleryFilmPlayer.tsx`**：影院式弹层（`fixed inset-0 z-40` 遮罩 + `holo-panel holo-corner scanlines` 容器 + framer-motion 淡入 / 缩放进出场，`w-[min(1240px,96vw)]`）；左列 `<video controls autoPlay playsInline preload="metadata" poster>`（`key=film.id` 切换重挂载）+ 看点和规格行；右列 304px 片目轨（6 个 `aria-pressed` 按钮：编号徽标 / 片名 / 时长 / 对应展品名 / 当前展品角标）；底部 6 段进度条 + 管线署名；`dialog` / `aria-modal` / `aria-label="场景短片放映厅"`，`ESC`（捕获阶段）或点遮罩 / 关闭按钮退出；合辑自带左上章节胶囊，因此只给单场景短片叠加 `SCENE 0N · 4.0 s` 角标避免遮挡。
+- **`src/ui/GalleryUI.tsx`**：顶栏最左新增金色按钮「▶ 场景短片」（`data-testid="gallery-open-player"`）；状态 `playerOpen` / `filmId` 支持深链 `?view=gallery&film=showreel` 或 `&film=<展品id>` 直接打开；弹层打开时 `← →` / `1–9` 快捷键与自动巡展定时器暂停，关闭后归还；`<GalleryFilmPlayer>` 挂在 GalleryUI 末尾。
+- **无头验收（新增 `scripts/visual/check-gallery-player.mjs`，`npm run check:gallery-player`）**：无头系统 Edge + SwiftShader、自动拉起 / 关闭 dev server，输出 `screenshots/gallery-player/{01-closed,02-showreel,03-engine,04-habitat}.jpg` 与 `report.json`。9/9 项 PASS：入口存在；dialog 语义；showreel `duration=23` / 1600×900 / `currentTime` 推进 / 未暂停；engine-nozzle `duration=4`；habitat-module `duration=4` + 当前展品角标 1 个；ESC 关闭后 `← →` 切展品生效（01 对接环组件 → 02 主引擎喷口）；6 mp4 + 6 海报全 200（6958 / 1652 / 1836 / 1432 / 1647 / 1538 KB）；深链 `?film=nav-beacon` 直达；控制台 0 error。首跑时深链步骤因两页并行 + `waitForFunction` 默认 rAF 轮询在后台页被节流超时，改为 `polling: 250` 且先关第一页后稳定通过。
+- **门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` 25 文件 250 通过（新增 `galleryFilms.test.ts` 3 + `galleryFilmPlayer.test.tsx` 3；前者用 `/// <reference types="node" />` 访问 node:fs 校验 public 镜像存在）；`node scripts/visual/capture.mjs gallery` errors=0 / warnings=0；`npm run visual:baseline` 重写 16 张基线（gallery 顶栏多出新按钮），`npm run visual:diff` 16/16 通过。`package.json` 新增 `check:gallery-player` 脚本。
+- **范围**：改动 `src/ui/GalleryUI.tsx` + 新增 `src/ui/galleryFilms.ts` / `src/ui/GalleryFilmPlayer.tsx` / 2 个单测 / `scripts/visual/check-gallery-player.mjs` / `public/showcase/` 镜像 / `scripts/visual/baseline-hashes.json` / 文档；未添加任何 npm 依赖，未改 3D 场景与游戏逻辑。清理 `scripts/blender/__pycache__` 后提交推送。
+- **剩余差距**：每个场景仍是单一机位缓动（未做同场景多机位切换 / 特写中景景别变化）；展品 GLB 尚未替换进游戏内实际建筑（阶段 Q/R 遗留）；贴图为程序化 512² 单层细节，非高模烘焙 AO / 曲率 / 磨损遮罩；放映厅内尚无片目预览缩略图 / 章节跳转（当前只有海报 + 6 部片目切换）；桌面 exe 未重打（仍为 §307 版本，如需请另行 `tauri build`）。

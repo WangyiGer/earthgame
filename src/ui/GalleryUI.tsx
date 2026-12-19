@@ -2,6 +2,14 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
+import GalleryFilmPlayer from './GalleryFilmPlayer'
+import { GALLERY_SHOWREEL_ID, isGalleryFilmId } from './galleryFilms'
+
+/** 读取 ?film= 深链参数（?view=gallery&film=showreel 或 &film=<展品id> 直接打开放映厅） */
+function readFilmParam(): string | null {
+  if (typeof window === 'undefined') return null
+  return new URLSearchParams(window.location.search).get('film')
+}
 
 interface GalleryUIProps {
   assetId: string
@@ -24,18 +32,26 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
   const step = (dir: number) => onChange(GALLERY_ASSETS[(idx + dir + n) % n].id)
   /** 自动巡展：每 4.5 s 轮到下一件（点目录 / 点展台 / 按方向键仍可随时接管） */
   const [auto, setAuto] = useState(false)
+  /** 场景短片放映厅（阶段 AA）：顶栏按钮或 ?film= 深链打开；默认播合辑 showreel */
+  const [playerOpen, setPlayerOpen] = useState(() => !!readFilmParam())
+  const [filmId, setFilmId] = useState(() => {
+    const p = readFilmParam()
+    return isGalleryFilmId(p) ? p : GALLERY_SHOWREEL_ID
+  })
 
   useEffect(() => {
-    if (!auto) return
+    if (!auto || playerOpen) return
     const timer = window.setTimeout(() => {
       onChange(GALLERY_ASSETS[(idx + 1) % n].id)
     }, 4500)
     return () => window.clearTimeout(timer)
-  }, [auto, idx, n, onChange])
+  }, [auto, idx, n, onChange, playerOpen])
 
   // 键盘：← → 切换展品，1–5 直达指定展品（本组件仅在 gallery 视图挂载，不会干扰其它视图）
+  // 放映厅打开时让出键盘焦点（只保留放映厅自己的 ESC 关闭）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (playerOpen) return
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -52,7 +68,7 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange])
+  }, [idx, n, onChange, playerOpen])
 
   return (
     <>
@@ -73,6 +89,14 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
           </div>
         </div>
         <div className="flex gap-2">
+          <button
+            onClick={() => setPlayerOpen(true)}
+            title="放映厅：场景合辑 + 5 条单场景短片（含配乐 / 音效）"
+            data-testid="gallery-open-player"
+            className="holo-btn holo-btn-gold rounded px-4 py-2 text-xs tracking-[0.2em]"
+          >
+            ▶ 场景短片
+          </button>
           <button
             onClick={() => setAuto((v) => !v)}
             title="每 4.5 秒自动轮到下一件展品"
@@ -185,6 +209,15 @@ export default function GalleryUI({ assetId, onChange }: GalleryUIProps) {
           </div>
         </div>
       </motion.div>
+
+      {/* 场景短片放映厅（阶段 AA） */}
+      <GalleryFilmPlayer
+        open={playerOpen}
+        filmId={filmId}
+        onFilm={setFilmId}
+        onClose={() => setPlayerOpen(false)}
+        currentAssetId={asset.id}
+      />
     </>
   )
 }
