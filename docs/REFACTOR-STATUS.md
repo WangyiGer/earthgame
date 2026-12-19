@@ -1272,7 +1272,7 @@
 - **回归 / 门禁**：`npm run build` 0 错；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 310 通过**；`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0 → `visual:baseline` 重写 16 张 → `visual:diff` **16/16 通过**；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10、AM 11/11、AN 10/10、AO 11/11 全部 PASS（AH / AI / AN 与 luna-exhibits 在本轮首跑时出现慢帧计时抖动：点击 30 s 超时 / 自动环绕 2.6 s 只转 0.078 rad / 阻尼未收敛，单独复跑全部通过；AH 脚本的「自动环绕」「双击复位」两处固定延时改为最长 9 s 的收敛轮询，非 AP 逻辑回归）。
 - **范围**：改动 `src/three/gallery-lights.ts`、`src/three/gallery-dof.ts`（新）、`src/three/PostFX.tsx`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
 - **复现**：`node .tmp/gallery-dof-ap.mjs`（14 项 + 6 张截图 + 导出 PNG）→ `node .tmp/gallery-fov-ao.mjs`（AO 11 项）→ `node .tmp/gallery-key-az-an.mjs`（AN 10 项）→ `node .tmp/gallery-exposure-am.mjs`（AM 11 项）→ `node .tmp/gallery-key-elev-al.mjs`（AL 10 项）→ `node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs`（AH 16 / AI 13 项）→ `node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs`（AJ / AK 各 11 项）→ `node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff` → `npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs`。
-- **剩余差距**（截至阶段 AT，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；展示馆灯光已支持 4 套预设 + 方位环 + 主光仰角（阶段 AL）+ 主光独立方位（±180°，阶段 AN）+ 其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）单灯独立方位（±180°）/ 强度倍率（0–200%）/ 色温（预设或 2500–10000K 步长 500K）（阶段 AQ）+ 单灯仰角偏移（相对原灯位仰角 −15°…+50° 步长 5°、等半径球面、实际仰角钳 5°–80°，阶段 AR）+ 单灯灯位距离倍率（50%–150% 步长 10%，100% = 原灯位半径，沿当前方向收近 / 推远，与仰角 / 方位正交合成，阶段 AS，2026-12-20）+ 全局白平衡（6 盏灯整体色温偏移 2500–10000K 步长 500K，6500K 中性不改色，作用全部 6 盏灯，深链 `?wb=`，阶段 AT，2026-12-20），但仍无展品级独立布光、无阴影软硬度控制；拍照已支持多画幅 + 三分线 + 水印 + 曝光补偿 + 镜头视场 FOV + 景深虚化 DoF（阶段 AJ–AP），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 其余相机参数）；桌面 exe 未重打（仍为 §307 版本）；阶段 AF 新贴图/顶点色未用于重渲静态场景图与短片；GLB 未做 LOD。
+- **剩余差距**（截至阶段 AU，同 README）：顶点级烘焙遮罩为逐顶点（COLOR_0，无独立 2K 图集 UV 烘焙 AO / 曲率贴图，极限特写仍有空间）；短片宇航员为刚体分段（无蒙皮骨骼 / 布料解算）；展示馆灯光已支持 4 套预设 + 方位环 + 主光仰角（阶段 AL）+ 主光独立方位（±180°，阶段 AN）+ 其余 3 盏造型灯（轮廓 / 暖补 / 后轮廓）单灯独立方位（±180°）/ 强度倍率（0–200%）/ 色温（预设或 2500–10000K 步长 500K）（阶段 AQ）+ 单灯仰角偏移（相对原灯位仰角 −15°…+50° 步长 5°、等半径球面、实际仰角钳 5°–80°，阶段 AR）+ 单灯灯位距离倍率（50%–150% 步长 10%，100% = 原灯位半径，沿当前方向收近 / 推远，与仰角 / 方位正交合成，阶段 AS，2026-12-20）+ 全局白平衡（6 盏灯整体色温偏移 2500–10000K 步长 500K，6500K 中性不改色，作用全部 6 盏灯，深链 `?wb=`，阶段 AT，2026-12-20；阶段 AU 起同时染色第 7 盏灯 gal-accent）+ 展品聚光（选中展品专属顶光光锥 + 近距暖白点光 gal-accent，强度倍率 0–200% 步长 10%，默认 100%，键盘 H/J，深链 `?accent=`，阶段 AU，2026-12-20），但仍无展品级独立色温 / 独立方位、无阴影软硬度控制；拍照已支持多画幅 + 三分线 + 水印 + 曝光补偿 + 镜头视场 FOV + 景深虚化 DoF（阶段 AJ–AP），但导出仍为画布分辨率单张 PNG（无 4K 超采样 / 无连拍 / 其余相机参数）；桌面 exe 未重打（仍为 §307 版本）；阶段 AF 新贴图/顶点色未用于重渲静态场景图与短片；GLB 未做 LOD。
 
 ## 建模展示馆 · 阶段 AQ：其余 3 盏造型灯单灯独立控制（方位 ±180° / 强度倍率 0–200% / 色温 预设或 2500–10000K）（2026-12-19）
 
@@ -1434,6 +1434,89 @@ node .tmp/gallery-shaper-dist-as.mjs                          # 阶段 AS 回归
 node .tmp/gallery-shaper-elev-ar.mjs                          # 阶段 AR 回归（15 项）
 node .tmp/gallery-shaper-aq.mjs                               # 阶段 AQ 回归（15 项）
 node .tmp/gallery-dof-ap.mjs                                  # 阶段 AP 回归（14 项；面板高断言已同步为 360）
+node .tmp/gallery-fov-ao.mjs; node .tmp/gallery-key-az-an.mjs # 阶段 AO / AN 回归（11 / 10 项）
+node .tmp/gallery-exposure-am.mjs; node .tmp/gallery-key-elev-al.mjs  # 阶段 AM / AL 回归（11 / 10 项）
+node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs       # 阶段 AH / AI 回归（16 / 13 项）
+node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs       # 阶段 AJ / AK 回归（各 11 项）
+node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
+```
+
+## 建模展示馆 · 阶段 AU：展品聚光 · 选中展品专属顶光光锥 + 近距暖白点光（0%–200%，步长 10%）（2026-12-20）
+
+> 触发：阶段 AT 交付后用户「继续」。补齐阶段 AT「剩余差距」里的「无展品级独立布光」：给**当前选中展品**加一组专属聚光——顶光**光锥**（复用 `LightCone`，本地 `[0, 8.6, 0]`、高 8.0、底半径 2.05，颜色取展品主题色 `asset.color`）+ 近距**暖白点光** `gal-accent`（本地 `[0, 6.4, 0.8]`、`distance 9.5`、`decay 2`、色 `#fff3da`），挂在展品本地坐标系内随选中展品移动，场景同一时刻只有 1 个 `gal-accent`。阶段 AU 把两者统一为一个**聚光强度倍率 %**：范围 **0%–200%**、步长 **10%**、默认 **100%**（= 阶段 AT 原强度逐位一致）——`0%` 关（点光强度 0、光锥不可见，仅剩 6 盏全局灯），`50%` 弱 → `100%` 标准 → `150%–200%` 强；聚光无阻尼、点按即时生效。点光强度 = `18 × pct/100`、光锥不透明度基准 = `0.15 × pct/100`；点光颜色同样经全局白平衡 `applyWhiteBalance('#fff3da', wb)` 染色（成为白平衡作用下的**第 7 盏灯**）。面板新增「✦ 展品聚光」行（`−` / 值 / `＋`，点数值复位 100%，右侧档位标签 关 / 弱 / 标准 / 强），键盘 `H` 减弱 −10% / `J` 增强 +10%（宽景 / 特写 / 拍照态均生效），深链 `?accent=150`；拍照水印第二行末尾仅当聚光 ≠ 100% 时追加 ` · ACCENT 150%`（100% 不追加，阶段 AT 及之前水印与全部历史回归子串不变）。不改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+
+| 聚光倍率 | 点光强度 `gal-accent`（= 18 × pct/100） | 光锥不透明度基准（= 0.15 × pct/100） | 档位 |
+| --- | --- | --- | --- |
+| 0%（下限） | 0（关） | 0（不可见） | 关 |
+| 10% | 1.8 | 0.015 | 弱 |
+| 20% | 3.6 | 0.03 | 弱 |
+| 30% | 5.4 | 0.045 | 弱 |
+| 40% | 7.2 | 0.06 | 弱 |
+| 50% | 9 | 0.075 | 弱 |
+| 60% | 10.8 | 0.09 | 弱 |
+| 70% | 12.6 | 0.105 | 标准 |
+| 80% | 14.4 | 0.12 | 标准 |
+| 90% | 16.2 | 0.135 | 标准 |
+| **100%（默认）** | **18** | **0.15** | **标准** |
+| 110% | 19.8 | 0.165 | 标准 |
+| 120% | 21.6 | 0.18 | 标准 |
+| 130% | 23.4 | 0.195 | 标准 |
+| 140% | 25.2 | 0.21 | 标准 |
+| 150% | 27 | 0.225 | 强 |
+| 160% | 28.8 | 0.24 | 强 |
+| 170% | 30.6 | 0.255 | 强 |
+| 180% | 32.4 | 0.27 | 强 |
+| 190% | 34.2 | 0.285 | 强 |
+| 200%（上限） | 36 | 0.3 | 强 |
+
+> 光锥面不透明度实测带 `LightCone` 的呼吸调制（约为传入基准的 0.76–1.0 倍，100% 默认首帧实测 0.147、200% 实测 0.2319–0.2925、0% 实测 0）；无头验收以 `[0.76, 1.0] × 基准` 区间与 `opacity ≤ 0.0001` 判关。
+
+| 选中展品（id） | 光锥色（= 展品主题色 `asset.color`） | 点光 `gal-accent` 本地坐标 | 100% 基准强度 / 光锥不透明度 |
+| --- | --- | --- | --- |
+| 对接环组件 `docking-collar` | `#7fe9ff` | `[0, 6.4, 0.8]`（世界 `[0, 6.4, 6.3]`，环形半径 5.5） | 18 / 0.15 |
+| 主引擎喷口 `engine-nozzle` | `#ffb36b` | 随展品绕 Y 步进 −72°（世界 ≈ `[−0.761, 6.4, 5.747]`） | 18 / 0.15 |
+| 氦-3 低温储罐 `he3-cryo-tank` | `#8fe3ff` | 世界 ≈ `[−0.470, 6.4, 4.853]` | 18 / 0.15 |
+| 月面居住舱 `habitat-module` | `#ff8a70` | 随展品绕 Y 步进 | 18 / 0.15 |
+| 导航信标塔 `nav-beacon` | `#ffb04a` | 随展品绕 Y 步进 | 18 / 0.15 |
+
+| 全局白平衡 | `gal-accent` 染色（`#fff3da` 基线） |
+| --- | --- |
+| 2500K（下限） | `#ffe05a` |
+| 3000K | `#ffe481` |
+| 4000K | `#ffeaac` |
+| 4500K | `#ffedba` |
+| 5000K | `#ffefc4` |
+| **6500K（默认）** | **`#fff3da`**（恒等） |
+| 7500K | `#f8f2f0` |
+| 8000K | `#f4f3f6` |
+| 10000K（上限） | `#ecf4ff` |
+
+| 键位 / 入口 | 语义 | 说明 |
+| --- | --- | --- |
+| 面板「✦ 展品聚光」 | `gallery-accent-dec`（−10%）/ `gallery-accent-value`（显示 `100%` / `150%` / `0%`，点数值复位 100%）/ `gallery-accent-inc`（＋10%）+ `gallery-accent-label`（`关` / `弱` / `标准` / `强`） | 位于「◐ 景深虚化」之后、「✧ 造型灯」chips 之前；面板 1600×900 `{top 104, h 384, w 329}`（AT 时 360 高，+24） |
+| 键盘 `H` / `J` | `H` 减弱 −10% / `J` 增强 +10%（钳 [0, 200]） | 经 `handleAccentKey`：宽景 / 特写 / 拍照态均生效（在 `handleWbKey` 之后处理） |
+| 深链 `?accent=` | 有限数 → `normalizeAccentPower`（取整到 10 并钳 [0, 200]）；空串 / 非数忽略（非数 → 100）；999 → 200%、−5 → 0%、abc → 100% | 与 `?wb=` 同块解析 |
+| 水印 / 探针 | 仅 `accent ≠ 100` 时水印第二行末尾追加 ` · ACCENT ${n}%`（`… · WB 4500K · ACCENT 150%`）；`window.__galleryAccent` | 100% 时水印与 AT 完全一致 |
+
+- **`src/three/gallery-lights.ts`**：末尾追加「阶段 AU」段——常量 `GALLERY_ACCENT_DEFAULT = 100`、`GALLERY_ACCENT_MIN = 0`、`GALLERY_ACCENT_MAX = 200`、`GALLERY_ACCENT_STEP = 10`、`GALLERY_ACCENT_POINT_BASE = 18`、`GALLERY_ACCENT_CONE_BASE = 0.15`。函数：`normalizeAccentPower(pct)`（非有限 → 100，钳 [0, 200] 后按 10 取整再钳）、`stepAccentPower(cur, dir)`（±10 钳制）、`formatAccentPower(pct)`（`100%`）、`accentPowerLabel(pct)`（0 关 / 10–60 弱 / 70–140 标准 / 150–200 强）、`accentPointIntensity(pct)`（3 位小数：0 / 9 / 18 / 19.8 / 27 / 36）、`accentConeIntensity(pct)`（4 位小数：0 / 0.075 / 0.15 / 0.165 / 0.225 / 0.3）、`formatAccentTag(pct)`（100 → `''`，否则 ` · ACCENT 150%`）。
+- **`src/three/ModelGallery.tsx`**：新增组件 `ExhibitAccent({ power, wb, color })` → `<LightCone position={[0, 8.6, 0]} height={8.0} radius={2.05} color={color} intensity={accentConeIntensity(power)} />` + `<pointLight name="gal-accent" position={[0, 6.4, 0.8]} intensity={accentPointIntensity(power)} distance={9.5} decay={2} color={applyWhiteBalance('#fff3da', wb)} />`；`Exhibit` 新增 `accentPower = GALLERY_ACCENT_DEFAULT` / `accentWb = GALLERY_WB_DEFAULT` props，选中块为 `{selected && <ExhibitAccent power={accentPower} wb={accentWb} color={asset.color} />}`；`ModelGallery` 新增 `accent = GALLERY_ACCENT_DEFAULT` prop 并传 `<Exhibit … accentPower={accent} accentWb={wb} />`。白平衡现在同时作用于第 7 盏灯 `gal-accent`。
+- **`src/App.tsx`**：import `GALLERY_ACCENT_DEFAULT`、`normalizeAccentPower`；state `galleryAccent`（默认 `GALLERY_ACCENT_DEFAULT`）；深链 `?accent=` 解析（`trim() !== '' && Number.isFinite` → `normalizeAccentPower`，放在 `?wb=` 解析之后）；`<ModelGallery … accent={galleryAccent} />`、`<GalleryUI … accent={galleryAccent} onAccent={setGalleryAccent} />`。
+- **`src/ui/GalleryUI.tsx`**：imports 增加 `GALLERY_ACCENT_DEFAULT / _MAX / _MIN`、`accentPowerLabel`、`formatAccentPower`、`formatAccentTag`、`stepAccentPower`；props 增加 `accent / onAccent`；`watermarkLine2` 末尾追加 `${formatWbTag(wb)}${formatAccentTag(accent)}`；探针 `__galleryAccent`（依赖数组含 `accent`）；`handleAccentKey(key)`（`h` → `stepAccentPower(accent, -1)`、`j` → `stepAccentPower(accent, 1)`）接入拍照态与常规态两处键盘处理；灯光面板在「◐ 景深虚化」行之后、「✧ 造型灯」chips 之前插入「✦ 展品聚光」行；提示语 4 处：拍照控制条 `… C V 景深 · H J 聚光 · K 造型 · N M / Q E / S D / U I / T Y`、特写顶栏 `… C V DOF · H J ACCENT · K SHAPE N M / …`、宽景顶栏 `… R B WB · H J ACCENT · P PHOTO`、窄铭牌 `… C V 景深 · H J 聚光 · K 造型 · …`。
+- **单测**：`src/ui/__tests__/galleryLights.test.ts` 追加 `describe('galleryLights 展品聚光（阶段 AU）')` 6 条（77 → **83 通过**）——常量；`normalizeAccentPower`（非有限 / 越界 / 取整）；`stepAccentPower`（±10 与两端钳制）；`formatAccentPower` + `accentPowerLabel`（0/50/100/150/200）；`accentPointIntensity` + `accentConeIntensity`（0/50/100/110/150/200 → 0·9·18·19.8·27·36 与 0·0.075·0.15·0.165·0.225·0.3）；`formatAccentTag`（100 空串、150 → ` · ACCENT 150%`、0 → ` · ACCENT 0%`）；`applyWhiteBalance('#fff3da', …)`（6500 恒等 / 4500 `#ffedba` / 2500 `#ffe05a` / 4000 `#ffeaac` / 10000 `#ecf4ff`）。全套 `npm run test` 27 文件 **353 通过**。
+- **无头验收（`.tmp/gallery-accent-au.mjs`，14/14 PASS，0 error；`screenshots/au-accent/report.json`）**：全景默认（面板 `{top 104, h 384, w 329}`，聚光行 4 个控件齐全，显示 `100%` / `标准`，探针 `__galleryAccent = 100`；`gal-accent` 唯一 PointLight @ `[0, 6.4, 6.3]`、i=18、`#fff3da`、distance 9.5 / decay 2；docking-collar 顶光光锥色 `#7fe9ff`、半径 2.05 / 高 8；6 盏全局灯 = studio 原色且强度 / 灯位与 AT 回归一致）→ 点 `−`×5 → 50% / 弱，i=9、色仍 `#fff3da`、位置不变，光锥 ∈ [0.76, 1.0]×0.075 → 键盘 `J`×10 → 150% / 强（i=27、光锥 ∈ [0.76, 1.0]×0.225），再 `H`×3 → 120% / 标准（i=21.6、光锥 ∈ [0.76, 1.0]×0.18）→ 点值复位 → 100% / 标准（i=18、光锥 ∈ [0.76, 1.0]×0.15）→ 上限钳制 `＋`×10 → 200%（再 ＋×2 仍 200%；显示 200% / 强；i=36、色 `#fff3da`；光锥 ∈ [0.76, 1.0]×0.3）→ 下限钳制 `−`×20 → 0%（再 −×2 仍 0%；显示 0% / 关；i=0、色仍 `#fff3da`、位置不变；光锥 opacity=0），点值复位 → 100% / i=18 → 切换展品（`→` / ArrowRight）→ accent 保持 150%，`gal-accent` 跟随新展品 engine-nozzle（世界 ≈ `[−0.761, 6.4, 5.747]`，±0.12；i=27、色 `#fff3da`），新展品顶光光锥色 `#ffb36b`，旧展品 docking-collar 不再有光锥、场景仍只有 1 个 `gal-accent` → 深链特写 `?view=gallery&asset=he3-cryo-tank&closeup=1&light=noir&lightAz=30&wb=4500&shaper=warm&shaperTemp=6500&shaperPower=120&accent=150&capture=1&nolock=1`：`accent = 150` / 显示 `150%` / `强`；`gal-accent` i=27、色 = `#fff3da` 经 4500K 白平衡 → `#ffedba`、位置 ≈ `[−0.470, 6.4, 4.853]`（±0.1）；光锥色 `#8fe3ff`；`gal-warm` 仍 `#fff7d5`；特写居中，顶栏提示含 `H J ACCENT`、铭牌含 `H J 聚光` → `P` 拍照：水印含 `· WARM 0° 120% 6500K · WB 4500K · ACCENT 150%`、控制条提示含 `H J 聚光` 与 `N M / Q E / S D / U I / T Y`；拍照态 `H` → 140%（i=25.2、水印 `· ACCENT 140%`、面板不渲染 accentText=null），`J` → 150% 复原（i=27、水印 `· ACCENT 150%`），导出 `earthgame-gallery-he3-cryo-tank-noir-azp30.png` 1600×681、**753,028 B**（> 100 KB）= `__galleryPhotoLast` → `ESC` 只退拍照（closeup=true / photo=false / accent=150 / 显示 150% / `gal-accent` i=27 仍 `#ffedba`、光锥仍 ∈ [0.76, 1.0]×0.225）→ 深链归一：`?accent=999` → 200% / 强 / i=36 / 光锥 ∈ [0.76, 1.0]×0.3；`?accent=-5` → 0% / 关 / i=0 / 光锥 opacity=0 → 深链容错：`?accent=abc` → 回退 100% / 标准 / i=18 / 光锥 ∈ [0.76, 1.0]×0.15 → 离馆清理：gallery（accent=150）点「✦ NASA 资产」切走后 `__galleryAccent` 为 `undefined`、相机 FOV 保持 50°（±0.2）、场景无 `gal-accent` 残留。
+- **截图（`screenshots/au-accent/`，1600×900 JPEG q86；导出 PNG 同目录；平均亮度 / R/B 通道比 Pillow）**：`00-wide-default.jpg`（全景默认 · 100% 标准 · 对接环组件，223,554 B，luma 26.03，R/B 0.667）、`01-wide-accent50.jpg`（50% 弱，223,660 B，25.07，0.699）、`02-wide-accent200.jpg`（200% 上限 · 强，225,905 B，27.63，0.633）、`03-wide-accent0.jpg`（0% 关 · 仅 6 盏全局灯，222,572 B，24.33，0.728）、`04-closeup-noir-wb4500-accent150.jpg`（特写巡检 · 冷峻 · 暖补 6500K 120% · 白平衡 4500K · 聚光 150%，211,304 B，32.33，0.639）、`05-photo-noir-accent150.jpg`（拍照 2.35:1 · 水印带 `… WB 4500K · ACCENT 150%`，132,761 B，25.70，0.697）、`export-he3-cryo-tank-noir-azp30.png`（1600×681 导出成片，753,028 B，32.74，0.677）。
+- **回归 / 门禁**：`npm run build` 0 错（`tsc -b && vite build`）；`npm run lint` 0 error（80 warning 既有）；`npm run test` **27 文件 353 通过**；`npm run check:gallery-player` **12/12 PASS**；`check-luna-exhibits.mjs` **5/5 PASS**；`capture.mjs gallery` ok / errors=0 / warnings=0 → `visual:baseline` 重写 16 张（gallery 基线随面板新增展品聚光行刷新：dHash `1393534bd4307030` → `1393134bd4307030`、luma 24.93 → 25.03、contrast 29.8 → 29.78、saturation 39.11 → 39.3）→ `visual:diff` **16/16 通过**；阶段 AH 16/16、AI 13/13、AJ 11/11、AK 11/11、AL 10/10、AM 11/11、AN 10/10、AO 11/11、AP 14/14、AQ 15/15、AR 15/15、AS 15/15、AT 14/14、AU 14/14 全部 PASS（AP 脚本的面板高断言已同步为 384、AQ 放宽到 404、AR 384、AS 394、AT 398；AU 无头首跑 13/14、次跑 12/14 的两处 FAIL 经核对均为脚本等待 / 容差问题、非功能缺陷：无头 SwiftShader 帧率低导致环形组阻尼收敛慢，已改 `waitAccentPos` 轮询 + 容差 0.12；切走 NASA 视图后旧展示馆子树约 2 s 才从场景移除，已改轮询等待 `gal-accent` 清零；修正后第 3 轮与门禁链内一次均 **14/14 PASS**）。22 步门禁链（`.tmp/run-au-gates.ps1`，03:03:45 → 03:46:25 约 43 分钟）全部 exit=0。
+- **范围**：改动 `src/three/gallery-lights.ts`、`src/three/ModelGallery.tsx`、`src/App.tsx`、`src/ui/GalleryUI.tsx`、`src/ui/__tests__/galleryLights.test.ts`、`scripts/visual/baseline-hashes.json`、`docs/showcase/README.md`、`docs/REFACTOR-STATUS.md`；未改 GLB / 贴图 / 月面实景 / 游戏逻辑 / 依赖。
+- **复现命令**：
+
+```powershell
+node .tmp/gallery-accent-au.mjs                               # 14 项无头验收 + 6 张截图 + 导出 PNG（约 4 分钟：SwiftShader 慢帧）
+node .tmp/gallery-wb-at.mjs                                   # 阶段 AT 回归（14 项；面板高断言已同步为 <= 398）
+node .tmp/gallery-shaper-dist-as.mjs                          # 阶段 AS 回归（15 项；面板高断言已同步为 <= 394）
+node .tmp/gallery-shaper-elev-ar.mjs                          # 阶段 AR 回归（15 项；面板高断言已同步为 <= 384）
+node .tmp/gallery-shaper-aq.mjs                               # 阶段 AQ 回归（15 项；面板高断言已同步为 <= 404）
+node .tmp/gallery-dof-ap.mjs                                  # 阶段 AP 回归（14 项；面板高断言已同步为 === 384）
 node .tmp/gallery-fov-ao.mjs; node .tmp/gallery-key-az-an.mjs # 阶段 AO / AN 回归（11 / 10 项）
 node .tmp/gallery-exposure-am.mjs; node .tmp/gallery-key-elev-al.mjs  # 阶段 AM / AL 回归（11 / 10 项）
 node .tmp/gallery-light-ah.mjs; node .tmp/gallery-light-ai.mjs       # 阶段 AH / AI 回归（16 / 13 项）

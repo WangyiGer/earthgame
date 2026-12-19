@@ -781,3 +781,71 @@ export function formatWbTag(kelvin: number): string {
   const n = normalizeGalleryWb(kelvin)
   return n === GALLERY_WB_DEFAULT ? '' : ` · WB ${n}K`
 }
+
+/* ================================================================
+ * 阶段 AU：展品聚光（选中展品专属顶光光锥 + 近距暖白点光 · 强度倍率）
+ * ------------------------------------------------------------------
+ * 展示馆里每件被选中的展品自带一组「展品级独立布光」（挂在展品本地坐标系，随选中展品移动）：
+ *   · 顶光光锥 LightCone（位置 [0, 8.6, 0]、高 8.0、底半径 2.05，100% 时 color 面不透明度 0.15）
+ *   · 近距暖白点光 gal-accent（本地 [0, 6.4, 0.8]、distance 9.5、decay 2、100% 时强度 18、色 #fff3da）
+ * 阶段 AU 把这两者统一成「聚光强度倍率 %」（0–200%，步长 10%，默认 100% = 阶段 AT 原强度，逐位一致）：
+ *   · 点光强度 = 18 × pct / 100（0 → 关；50 → 9；100 → 18；150 → 27；200 → 36）
+ *   · 光锥不透明度 = 0.15 × pct / 100（0 → 关；50 → 0.075；100 → 0.15；150 → 0.225；200 → 0.3）
+ * 0% 即关闭该展品的聚光（点光强度 0、光锥不可见），仅剩 6 盏全局灯照明；
+ * 点光颜色同样经全局白平衡染色（applyWhiteBalance('#fff3da', wb)，6500K 恒等）。
+ * ================================================================ */
+/** 阶段 AU：展品聚光默认倍率（100% = 阶段 AT 原强度） */
+export const GALLERY_ACCENT_DEFAULT = 100
+export const GALLERY_ACCENT_MIN = 0
+export const GALLERY_ACCENT_MAX = 200
+export const GALLERY_ACCENT_STEP = 10
+/** 100% 时的近距聚光点光强度 */
+export const GALLERY_ACCENT_POINT_BASE = 18
+/** 100% 时的顶光光锥不透明度 */
+export const GALLERY_ACCENT_CONE_BASE = 0.15
+
+/** 聚光倍率归一：非有限 → 100；钳制 [0, 200] 后按 10 取整，再钳一次保证边界 */
+export function normalizeAccentPower(pct: number): number {
+  if (!Number.isFinite(pct)) return GALLERY_ACCENT_DEFAULT
+  const c = Math.min(GALLERY_ACCENT_MAX, Math.max(GALLERY_ACCENT_MIN, pct))
+  return Math.min(GALLERY_ACCENT_MAX, Math.max(GALLERY_ACCENT_MIN, Math.round(c / GALLERY_ACCENT_STEP) * GALLERY_ACCENT_STEP))
+}
+
+/** 步进：dir > 0 增强 +10%，dir < 0 减弱 −10%，dir = 0 仅归一；在 0% / 200% 处钳制 */
+export function stepAccentPower(cur: number, dir: number): number {
+  const base = normalizeAccentPower(cur)
+  const d = dir > 0 ? 1 : dir < 0 ? -1 : 0
+  return normalizeAccentPower(base + d * GALLERY_ACCENT_STEP)
+}
+
+/** 显示格式：`100%` / `60%` / `0%` */
+export function formatAccentPower(pct: number): string {
+  return `${normalizeAccentPower(pct)}%`
+}
+
+/** 聚光档位标签：0 = 关 / 10–60 = 弱 / 70–140 = 标准 / 150–200 = 强 */
+export function accentPowerLabel(pct: number): string {
+  const n = normalizeAccentPower(pct)
+  if (n === 0) return '关'
+  if (n <= 60) return '弱'
+  if (n <= 140) return '标准'
+  return '强'
+}
+
+/** 近距聚光点光实际强度 = 18 × pct / 100（保留 3 位小数；100% → 18，110% → 19.8，150% → 27，200% → 36） */
+export function accentPointIntensity(pct: number): number {
+  const n = normalizeAccentPower(pct)
+  return Math.round(((GALLERY_ACCENT_POINT_BASE * n) / 100) * 1000) / 1000
+}
+
+/** 顶光光锥不透明度 = 0.15 × pct / 100（保留 4 位小数；100% → 0.15，110% → 0.165，150% → 0.225，200% → 0.3） */
+export function accentConeIntensity(pct: number): number {
+  const n = normalizeAccentPower(pct)
+  return Math.round(((GALLERY_ACCENT_CONE_BASE * n) / 100) * 10000) / 10000
+}
+
+/** 拍照水印后缀：聚光非 100% 时追加 ` · ACCENT 150%`，100% 返回空串（保持阶段 AT 及之前的水印原样） */
+export function formatAccentTag(pct: number): string {
+  const n = normalizeAccentPower(pct)
+  return n === GALLERY_ACCENT_DEFAULT ? '' : ` · ACCENT ${n}%`
+}

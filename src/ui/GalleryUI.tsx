@@ -3,6 +3,9 @@ import { motion } from 'framer-motion'
 import { useGame } from '../store/useStore'
 import { GALLERY_ASSETS, GALLERY_TOTAL_TRIS } from '../three/gallery-assets'
 import {
+  GALLERY_ACCENT_DEFAULT,
+  GALLERY_ACCENT_MAX,
+  GALLERY_ACCENT_MIN,
   GALLERY_DOF_DEFAULT,
   GALLERY_EXPOSURE_DEFAULT,
   GALLERY_FOV_DEFAULT,
@@ -24,7 +27,10 @@ import {
   GALLERY_WB_DEFAULT,
   GALLERY_WB_MAX,
   GALLERY_WB_MIN,
+  accentPowerLabel,
   dofLabel,
+  formatAccentPower,
+  formatAccentTag,
   formatDof,
   formatExposure,
   formatFocal35,
@@ -43,6 +49,7 @@ import {
   patchGalleryShaper,
   shaperBaseElevation,
   shaperRadius,
+  stepAccentPower,
   stepDof,
   stepExposure,
   stepFov,
@@ -126,6 +133,9 @@ interface GalleryUIProps {
   /** 阶段 AT：全局白平衡（K，2500–10000 步长 500，默认 6500 = 中性不改色） */
   wb: number
   onWb: (v: number) => void
+  /** 阶段 AU：展品聚光强度倍率（%，0–200 步长 10，默认 100 = 阶段 AT 原强度；作用于选中展品的顶光光锥 + 近距点光） */
+  accent: number
+  onAccent: (v: number) => void
 }
 
 /**
@@ -167,6 +177,8 @@ export default function GalleryUI({
   onDof,
   wb,
   onWb,
+  accent,
+  onAccent,
 }: GalleryUIProps) {
   const setView = useGame((s) => s.setView)
 
@@ -207,9 +219,9 @@ export default function GalleryUI({
   const shaperMeta = GALLERY_SHAPER_META[shaper]
   const setShaperTweak = (patch: Partial<GalleryShaperTweak>) => onShapers(patchGalleryShaper(shapers, shaper, patch))
 
-  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K` */
+  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K`；阶段 AU 聚光非 100% 时末尾追加 ` · ACCENT 150%` */
   const watermarkLine2 =
-    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}`
+    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}${formatAccentTag(accent)}`
 
   useEffect(() => {
     if (!auto || playerOpen) return
@@ -317,6 +329,7 @@ export default function GalleryUI({
       __galleryShaper?: GalleryShaperId
       __galleryShapers?: GalleryShaperTweaks
       __galleryWb?: number
+      __galleryAccent?: number
     }
     w.__galleryCloseup = closeup
     w.__galleryLight = lightPreset
@@ -335,6 +348,7 @@ export default function GalleryUI({
     w.__galleryShaper = shaper
     w.__galleryShapers = shapers
     w.__galleryWb = wb
+    w.__galleryAccent = accent
     return () => {
       delete w.__galleryCloseup
       delete w.__galleryLight
@@ -354,8 +368,9 @@ export default function GalleryUI({
       delete w.__galleryShaper
       delete w.__galleryShapers
       delete w.__galleryWb
+      delete w.__galleryAccent
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb, accent])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -412,6 +427,18 @@ export default function GalleryUI({
       }
       return false
     }
+    /**
+     * 阶段 AU：展品聚光快捷键（常规态与拍照态共用）——
+     *   H 减弱 −10%（点光与顶光光锥一起变暗，0% = 关闭）/ J 增强 +10%（200% 止）
+     */
+    const handleAccentKey = (key: string): boolean => {
+      const k = key.toLowerCase()
+      if (k === 'h' || k === 'j') {
+        onAccent(stepAccentPower(accent, k === 'j' ? 1 : -1))
+        return true
+      }
+      return false
+    }
     const onKey = (e: KeyboardEvent) => {
       if (playerOpen) return
       if (photo) {
@@ -464,6 +491,11 @@ export default function GalleryUI({
         }
         if (handleWbKey(e.key)) {
           // 阶段 AT：拍照态也能调全局白平衡（R 更暖 −500K / B 更冷 +500K），预览与导出 PNG 同源
+          e.preventDefault()
+          return
+        }
+        if (handleAccentKey(e.key)) {
+          // 阶段 AU：拍照态也能调展品聚光（H −10% / J +10%，0–200%），预览与导出 PNG 同源
           e.preventDefault()
         }
         return
@@ -541,6 +573,11 @@ export default function GalleryUI({
         e.preventDefault()
         return
       }
+      if (handleAccentKey(e.key)) {
+        // 阶段 AU：展品聚光 —— H 减弱（−10%）/ J 增强（+10%），0–200% 钳制
+        e.preventDefault()
+        return
+      }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         const dir = e.key === 'ArrowRight' ? 1 : -1
@@ -557,7 +594,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb, accent, onAccent])
 
   return (
     <>
@@ -672,7 +709,7 @@ export default function GalleryUI({
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
               <span className="text-xs text-ink-faint tracking-wider whitespace-nowrap hidden xl:inline">
-                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · K 造型 · N M / Q E / S D / U I / T Y
+                G 构图线 · W 水印 · 1/2/3 画幅 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · K 造型 · N M / Q E / S D / U I / T Y
               </span>
               <button
                 onClick={exportPhoto}
@@ -710,7 +747,7 @@ export default function GalleryUI({
                 {asset.name} · <span style={{ color: asset.color }}>{asset.enName}</span>
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · R B WB · Z X FOV · C V DOF · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
+                DRAG / PINCH TO ORBIT · SCROLL ZOOM · DBL-CLICK RESET · [ ] DIR · , . ELEV · ; ' KAZ · - = EV · R B WB · Z X FOV · C V DOF · H J ACCENT · K SHAPE N M / Q E / S D / U I / T Y · L LIGHT · P PHOTO · F / ESC EXIT
               </div>
             </>
           ) : (
@@ -720,7 +757,7 @@ export default function GalleryUI({
                 手工硬表面建模 · Blender 5.3 无头管线
               </div>
               <div className="text-xs text-ink-muted tracking-widest mt-0.5">
-                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · R B WB · P PHOTO
+                CLICK / 1–5 · DRAG TO ORBIT · SCROLL ZOOM · F CLOSE-UP · L LIGHT · [ ] DIR · , . ELEV · R B WB · H J ACCENT · P PHOTO
               </div>
             </>
           )}
@@ -1054,6 +1091,41 @@ export default function GalleryUI({
             {dofLabel(dof)}
           </span>
         </div>
+        {/* 阶段 AU：展品聚光 —— 选中展品专属顶光光锥 + 近距暖白点光（gal-accent）的强度倍率（0–200% 步长 10%，100% = 阶段 AT 原强度；0% = 关） */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✦ 展品聚光</span>
+          <button
+            onClick={() => onAccent(stepAccentPower(accent, -1))}
+            title={`展品聚光 −10%：选中展品的顶光光锥与近距点光一起变暗（${GALLERY_ACCENT_MIN}% = 关闭；快捷键 H）`}
+            data-testid="gallery-accent-dec"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            −
+          </button>
+          <button
+            onClick={() => onAccent(GALLERY_ACCENT_DEFAULT)}
+            title="点击复位展品聚光到 100%（阶段 AT 原强度：点光 18 / 光锥 0.15）"
+            data-testid="gallery-accent-value"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none font-mono-num w-[58px] text-center text-gold-2"
+          >
+            {formatAccentPower(accent)}
+          </button>
+          <button
+            onClick={() => onAccent(stepAccentPower(accent, 1))}
+            title={`展品聚光 +10%：选中展品更突出（点光 / 光锥同步增强；${GALLERY_ACCENT_MAX}% 止；快捷键 J）`}
+            data-testid="gallery-accent-inc"
+            className="holo-btn rounded px-2 py-0.5 text-xs leading-none"
+          >
+            ＋
+          </button>
+          <span
+            className="text-xs text-ink-faint tracking-wider ml-1"
+            data-testid="gallery-accent-label"
+            title={`聚光档位：关（0%）/ 弱（10–60%）/ 标准（70–140%）/ 强（150–200%）；作用于选中展品的顶光光锥 + 近距点光 gal-accent（点光色同受白平衡染色），随选中展品移动`}
+          >
+            {accentPowerLabel(accent)}
+          </span>
+        </div>
         {/* 阶段 AQ：造型灯单灯选择 —— 其余 3 盏造型灯（轮廓 rim / 暖补 warm / 后轮廓 back）各自独立方位 / 强度 / 色温（快捷键 K 循环） */}
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-ink-muted tracking-[0.22em] mr-1">✧ 造型灯</span>
@@ -1315,7 +1387,7 @@ export default function GalleryUI({
                 {asset.maps} 贴图 · GLB {asset.kb} KB · 1024² PBR + 顶点烘焙 AO / 磨损
               </div>
               <div className="text-xs text-ink-muted mt-0.5 tracking-wider">
-                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
+                拖动旋转 · 滚轮 / 双指缩放 · 双指扭动旋转 · 双击复位 · L 灯光 · [ ] 方位 · , . 仰角 · ; ' 主光方位 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · K 造型 · N M 造型方位 · Q E 造型仰角 · S D 造型距离 · U I 强度 · T Y 色温 · P 拍照 · ← → / 1–5 切换 · F / ESC 退出
               </div>
             </div>
             <button

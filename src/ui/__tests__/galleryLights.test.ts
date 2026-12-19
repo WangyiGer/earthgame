@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  GALLERY_ACCENT_CONE_BASE,
+  GALLERY_ACCENT_DEFAULT,
+  GALLERY_ACCENT_MAX,
+  GALLERY_ACCENT_MIN,
+  GALLERY_ACCENT_POINT_BASE,
+  GALLERY_ACCENT_STEP,
   GALLERY_BASE_EXPOSURE,
   GALLERY_DOF_DEFAULT,
   GALLERY_DOF_MAX,
@@ -52,6 +58,9 @@ import {
   GALLERY_WB_MIN,
   GALLERY_WB_STEP,
   KEY_LIGHT_RADIUS,
+  accentConeIntensity,
+  accentPointIntensity,
+  accentPowerLabel,
   applyWhiteBalance,
   defaultGalleryShaperTweak,
   defaultGalleryShapers,
@@ -59,6 +68,8 @@ import {
   dofFocusRange,
   dofLabel,
   exposureFactor,
+  formatAccentPower,
+  formatAccentTag,
   formatDof,
   formatExposure,
   formatFocal35,
@@ -84,6 +95,7 @@ import {
   keyLightLocalPosition,
   nextGalleryLight,
   nextGalleryShaper,
+  normalizeAccentPower,
   normalizeDof,
   normalizeExposure,
   normalizeFov,
@@ -102,6 +114,7 @@ import {
   shaperEffectiveIntensity,
   shaperLightPosition,
   shaperRadius,
+  stepAccentPower,
   stepDof,
   stepExposure,
   stepFov,
@@ -1355,5 +1368,100 @@ describe('galleryLights 全局白平衡（阶段 AT）', () => {
     expect(formatWbTag(10000)).toBe(' · WB 10000K')
     expect(formatWbTag(2400)).toBe(' · WB 2500K')
     expect(formatWbTag(99999)).toBe(' · WB 10000K')
+  })
+})
+
+describe('galleryLights 展品聚光（阶段 AU）', () => {
+  it('常量与归一：默认 100 / 范围 0–200 / 步长 10；非有限 → 100，越界钳制并按 10 取整', () => {
+    expect(GALLERY_ACCENT_DEFAULT).toBe(100)
+    expect(GALLERY_ACCENT_MIN).toBe(0)
+    expect(GALLERY_ACCENT_MAX).toBe(200)
+    expect(GALLERY_ACCENT_STEP).toBe(10)
+    expect(GALLERY_ACCENT_POINT_BASE).toBe(18)
+    expect(GALLERY_ACCENT_CONE_BASE).toBe(0.15)
+    expect(normalizeAccentPower(150)).toBe(150)
+    expect(normalizeAccentPower(Number.NaN)).toBe(100)
+    expect(normalizeAccentPower(Number.POSITIVE_INFINITY)).toBe(100)
+    expect(normalizeAccentPower(-5)).toBe(0)
+    expect(normalizeAccentPower(999)).toBe(200)
+    expect(normalizeAccentPower(104)).toBe(100)
+    expect(normalizeAccentPower(105)).toBe(110)
+    expect(normalizeAccentPower(196)).toBe(200)
+    expect(normalizeAccentPower(194)).toBe(190)
+  })
+
+  it('步进：±10% 在 0 / 200 处钳制；dir = 0 仅归一；非法输入回退默认 100 后再步进', () => {
+    expect(stepAccentPower(100, 1)).toBe(110)
+    expect(stepAccentPower(100, -1)).toBe(90)
+    expect(stepAccentPower(200, 1)).toBe(200)
+    expect(stepAccentPower(190, 1)).toBe(200)
+    expect(stepAccentPower(0, -1)).toBe(0)
+    expect(stepAccentPower(10, -1)).toBe(0)
+    expect(stepAccentPower(150, 0)).toBe(150)
+    expect(stepAccentPower(Number.NaN, -1)).toBe(90)
+    expect(stepAccentPower(Number.NaN, 1)).toBe(110)
+  })
+
+  it('显示与档位：formatAccentPower；0 关 / 10–60 弱 / 70–140 标准 / 150–200 强', () => {
+    expect(formatAccentPower(100)).toBe('100%')
+    expect(formatAccentPower(0)).toBe('0%')
+    expect(formatAccentPower(150)).toBe('150%')
+    expect(formatAccentPower(999)).toBe('200%')
+    expect(formatAccentPower(-10)).toBe('0%')
+    expect(accentPowerLabel(0)).toBe('关')
+    expect(accentPowerLabel(10)).toBe('弱')
+    expect(accentPowerLabel(60)).toBe('弱')
+    expect(accentPowerLabel(70)).toBe('标准')
+    expect(accentPowerLabel(100)).toBe('标准')
+    expect(accentPowerLabel(140)).toBe('标准')
+    expect(accentPowerLabel(150)).toBe('强')
+    expect(accentPowerLabel(200)).toBe('强')
+  })
+
+  it('强度映射：点光 = 18 × pct/100、光锥 = 0.15 × pct/100；100% 与阶段 AT 原值（18 / 0.15）逐位一致', () => {
+    expect(accentPointIntensity(100)).toBe(18)
+    expect(accentConeIntensity(100)).toBe(0.15)
+    expect(accentPointIntensity(0)).toBe(0)
+    expect(accentConeIntensity(0)).toBe(0)
+    expect(accentPointIntensity(50)).toBe(9)
+    expect(accentConeIntensity(50)).toBe(0.075)
+    expect(accentPointIntensity(110)).toBe(19.8)
+    expect(accentConeIntensity(110)).toBe(0.165)
+    expect(accentPointIntensity(150)).toBe(27)
+    expect(accentConeIntensity(150)).toBe(0.225)
+    expect(accentPointIntensity(200)).toBe(36)
+    expect(accentConeIntensity(200)).toBe(0.3)
+    // 越界 / 非法先归一：999 → 200、-50 → 0、NaN → 100
+    expect(accentPointIntensity(999)).toBe(36)
+    expect(accentConeIntensity(999)).toBe(0.3)
+    expect(accentPointIntensity(-50)).toBe(0)
+    expect(accentConeIntensity(Number.NaN)).toBe(0.15)
+    // 10–200 逐档严格单调递增（每次 +10%）
+    let prevP = 0
+    let prevC = 0
+    for (let p = 10; p <= 200; p += 10) {
+      expect(accentPointIntensity(p)).toBeGreaterThan(prevP)
+      expect(accentConeIntensity(p)).toBeGreaterThan(prevC)
+      prevP = accentPointIntensity(p)
+      prevC = accentConeIntensity(p)
+    }
+  })
+
+  it('formatAccentTag：100% 返回空串（保持阶段 AT 及之前水印原样）；其余 ` · ACCENT <pct>%`', () => {
+    expect(formatAccentTag(100)).toBe('')
+    expect(formatAccentTag(Number.NaN)).toBe('')
+    expect(formatAccentTag(0)).toBe(' · ACCENT 0%')
+    expect(formatAccentTag(150)).toBe(' · ACCENT 150%')
+    expect(formatAccentTag(200)).toBe(' · ACCENT 200%')
+    expect(formatAccentTag(999)).toBe(' · ACCENT 200%')
+    expect(formatAccentTag(-10)).toBe(' · ACCENT 0%')
+  })
+
+  it('聚光点光同受白平衡染色（阶段 AU 起白平衡作用于第 7 盏灯 gal-accent）：6500K 恒等 #fff3da', () => {
+    expect(applyWhiteBalance('#fff3da', 6500)).toBe('#fff3da')
+    expect(applyWhiteBalance('#fff3da', 4500)).toBe('#ffedba')
+    expect(applyWhiteBalance('#fff3da', 2500)).toBe('#ffe05a')
+    expect(applyWhiteBalance('#fff3da', 4000)).toBe('#ffeaac')
+    expect(applyWhiteBalance('#fff3da', 10000)).toBe('#ecf4ff')
   })
 })

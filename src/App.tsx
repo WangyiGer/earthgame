@@ -28,6 +28,7 @@ import {
 } from './ui/galleryPhoto'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
 import {
+  GALLERY_ACCENT_DEFAULT,
   GALLERY_EXPOSURE_DEFAULT,
   GALLERY_DOF_DEFAULT,
   GALLERY_FOV_DEFAULT,
@@ -38,6 +39,7 @@ import {
   defaultGalleryShapers,
   isGalleryLightId,
   isGalleryShaperId,
+  normalizeAccentPower,
   normalizeDof,
   normalizeExposure,
   normalizeFov,
@@ -158,6 +160,8 @@ export default function App() {
   const [galleryDof, setGalleryDof] = useState(GALLERY_DOF_DEFAULT)
   /** 阶段 AT：全局白平衡（K，2500–10000 步长 500，默认 6500 = 中性不改色；?wb=4500 深链） */
   const [galleryWb, setGalleryWb] = useState(GALLERY_WB_DEFAULT)
+  /** 阶段 AU：展品聚光强度倍率（%，0–200 步长 10，默认 100 = 阶段 AT 原强度；?accent=150 深链） */
+  const [galleryAccent, setGalleryAccent] = useState(GALLERY_ACCENT_DEFAULT)
   /** 阶段 AQ：3 盏造型灯（rim / warm / back）单灯独立参数（方位 / 强度倍率 / 色温；默认 0° / 100% / 预设原色） */
   const [galleryShapers, setGalleryShapers] = useState<GalleryShaperTweaks>(() => defaultGalleryShapers())
   /** 阶段 AQ：当前选中的造型灯（面板 4 行控件与键盘 K/N M/U I/T Y 都作用于它；?shaper=warm 深链） */
@@ -230,6 +234,12 @@ export default function App() {
     if (nextWb !== null && nextWb.trim() !== '') {
       const wbNum = Number(nextWb)
       if (Number.isFinite(wbNum)) setGalleryWb(normalizeGalleryWb(wbNum))
+    }
+    // 阶段 AU：&accent=150 设定展品聚光强度倍率（%，钳制到 0–200 并按 10 取整；非有限数忽略，默认 100%）
+    const nextAccent = params.get('accent')
+    if (nextAccent !== null && nextAccent.trim() !== '') {
+      const accentNum = Number(nextAccent)
+      if (Number.isFinite(accentNum)) setGalleryAccent(normalizeAccentPower(accentNum))
     }
     // 阶段 AQ：&shaper=warm 选中造型灯（rim / warm / back；未知值忽略，保持默认 rim）；
     // &shaperAz=30 &shaperPower=120 &shaperTemp=6500 设定「当前选中造型灯」的独立方位 / 强度倍率 / 色温；
@@ -392,6 +402,7 @@ export default function App() {
                 fov={galleryFov}
                 dof={galleryDof}
                 wb={galleryWb}
+                accent={galleryAccent}
                 photo={galleryPhoto}
               />
             </Suspense>
@@ -429,6 +440,8 @@ export default function App() {
             onDof={setGalleryDof}
             wb={galleryWb}
             onWb={setGalleryWb}
+            accent={galleryAccent}
+            onAccent={setGalleryAccent}
           />
         </>
       ) : view === 'nasa' ? (

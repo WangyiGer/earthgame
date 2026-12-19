@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GALLERY_ASSETS, GALLERY_CAM_HOME, GALLERY_LOOK_HOME, type GalleryAsset } from './gallery-assets'
-import { GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, GALLERY_WB_DEFAULT, applyWhiteBalance, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
+import { GALLERY_ACCENT_DEFAULT, GALLERY_EXPOSURE_DEFAULT, GALLERY_DOF_DEFAULT, GALLERY_FOV_DEFAULT, GALLERY_KEY_AZ_DEFAULT, GALLERY_LIGHTS, GALLERY_LIGHT_DEFAULT, GALLERY_KEY_ELEV_DEFAULT, GALLERY_WB_DEFAULT, accentConeIntensity, accentPointIntensity, applyWhiteBalance, defaultGalleryShapers, galleryToneMappingExposure, keyLightAzPosition, shaperEffectiveColor, shaperEffectiveIntensity, shaperLightPosition, type GalleryLightId, type GalleryShaperId, type GalleryShaperTweaks } from './gallery-lights'
 import { galleryDofBridge, setGalleryDofEnabled } from './gallery-dof'
 import StudioEnvironment from './studio/StudioEnvironment'
 import LightCone from './studio/LightCone'
@@ -203,6 +203,29 @@ function GalleryModel({
   )
 }
 
+/**
+ * 阶段 AU：选中展品专属聚光 —— 顶光光锥 + 近距暖白点光。
+ * 强度倍率 power（0–200%，默认 100%）同时缩放两者：点光强度 = 18 × power/100、光锥不透明度 = 0.15 × power/100；
+ * 100% 与阶段 AT 逐位一致；0% 即关闭（强度 0 / 光锥不可见）。
+ * 点光名 gal-accent 供无头探针读取；色 #fff3da 同受全局白平衡染色（6500K 恒等，4500K → #ffedba）。
+ * 挂在选中展品本地坐标系内 → 自动跟随展品（不随方位环旋转），场景中同一时刻只有 1 个 gal-accent。
+ */
+function ExhibitAccent({ power, wb, color }: { power: number; wb: number; color: string }) {
+  return (
+    <>
+      <LightCone position={[0, 8.6, 0]} height={8.0} radius={2.05} color={color} intensity={accentConeIntensity(power)} />
+      <pointLight
+        name="gal-accent"
+        position={[0, 6.4, 0.8]}
+        intensity={accentPointIntensity(power)}
+        distance={9.5}
+        decay={2}
+        color={applyWhiteBalance('#fff3da', wb)}
+      />
+    </>
+  )
+}
+
 /** 单座展台 + 展品 + 选中光效；整组可点击直接选中（hover 亮环 + 手型指针） */
 function Exhibit({
   asset,
@@ -210,6 +233,8 @@ function Exhibit({
   selected,
   onSelect,
   hideTag = false,
+  accentPower = GALLERY_ACCENT_DEFAULT,
+  accentWb = GALLERY_WB_DEFAULT,
 }: {
   asset: GalleryAsset
   index: number
@@ -217,6 +242,10 @@ function Exhibit({
   onSelect: () => void
   /** 阶段 AG：特写巡检时隐藏选中展品的悬浮名称标签（近景下 sprite 会放大到顶出画面，且 UI 已有展品名） */
   hideTag?: boolean
+  /** 阶段 AU：选中展品聚光强度倍率（0–200%，默认 100% = 阶段 AT 原强度） */
+  accentPower?: number
+  /** 阶段 AU：全局白平衡（K，用于给聚光点光 gal-accent 染色，与 6 盏全局灯同源） */
+  accentWb?: number
 }) {
   const angle = index * STEP
   const x = Math.sin(angle) * RING_RADIUS
@@ -300,13 +329,8 @@ function Exhibit({
         <GalleryModel asset={asset} spin={selected} onMeasure={onMeasure} />
       </group>
 
-      {/* 选中态：顶光光锥 + 近距聚光 */}
-      {selected && (
-        <>
-          <LightCone position={[0, 8.6, 0]} height={8.0} radius={2.05} color={asset.color} intensity={0.15} />
-          <pointLight position={[0, 6.4, 0.8]} intensity={18} distance={9.5} decay={2} color="#fff3da" />
-        </>
-      )}
+      {/* 选中态：顶光光锥 + 近距聚光（阶段 AU：强度倍率 0–200% 统一缩放两者，点光名 gal-accent） */}
+      {selected && <ExhibitAccent power={accentPower} wb={accentWb} color={asset.color} />}
 
       {/* 名称标签（特写巡检时隐藏选中展品自己的标签：近景下 sprite 放大顶出画面，UI 铭牌已有名称） */}
       {!hideTag && (
@@ -1080,6 +1104,7 @@ export default function ModelGallery({
   fov = GALLERY_FOV_DEFAULT,
   dof = GALLERY_DOF_DEFAULT,
   wb = GALLERY_WB_DEFAULT,
+  accent = GALLERY_ACCENT_DEFAULT,
   photo = false,
 }: {
   assetId: string
@@ -1106,6 +1131,8 @@ export default function ModelGallery({
   fov?: number
   /** 阶段 AT：全局白平衡（K，2500–10000 步长 500，默认 6500 = 中性） */
   wb?: number
+  /** 阶段 AU：展品聚光强度倍率（%，0–200 步长 10，默认 100 = 阶段 AT 原强度；作用于选中展品的顶光光锥 + 近距点光 gal-accent） */
+  accent?: number
   /** 阶段 AP：景深虚化强度（0–1，默认 0 = 关闭；> 0 时 PostFX 挂载 DepthOfField，焦平面 = 选中展品中心） */
   dof?: number
   /** 阶段 AJ：拍照模式（隐藏全部展品悬浮名称标签，导出干净的无界面画面） */
@@ -1171,6 +1198,8 @@ export default function ModelGallery({
             selected={i === idx}
             hideTag={photo || (closeup && i === idx)}
             onSelect={() => onChange?.(asset.id)}
+            accentPower={accent}
+            accentWb={wb}
           />
         ))}
       </group>
