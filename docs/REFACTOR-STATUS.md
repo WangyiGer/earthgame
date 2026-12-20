@@ -2772,3 +2772,74 @@ node .tmp/bm-probe.mjs        # 4 张 + report.json：WALK 基线 / 过场暂停
 node .tmp/bm-walk-hit.mjs     # 1 张 + walk-hit.json：月面 WALK 交互命中回归
 node .tmp/be-stall.mjs        # 全流程帧间隔（修前 .tmp/bm-stall-1.log；修后 bm-stall-3/4.log）
 ```
+---
+
+## 坐火箭过场 · 阶段 BN：座舱窗外月面细节重做（LunaFarTerrain 细节图 + 反照率层 + 几何加密）（2026-12-20）
+
+**起因**：BM 之后翻看 `bm-sweep-1` 连拍里 COCKPIT 的 3 帧（`380-17.0s` / `491-21.0s` / `550-23.0s`，ALT 1,402–2,181 m）：12 s 滑行段整扇舷窗外的月面都是**大块柔焦灰斑**——环形山只剩模糊明暗，无坑缘锐度、无细小坑、无溅射纹、无颗粒，观感像失焦贴图。读 `LunaFarTerrain.tsx` 定位到三处硬伤：
+- §BH 细节法线是 512² CanvasTexture：96 个坑、半径 9–73 单位、深度只有 (0.16–0.24)R、坑缘高斯 σ=0.27R → 最大斜率 ≈0.1（≈6°）；39° 太阳角下 N·L 变化 <10%，屏幕上看不出来（读代码计算确认，BN 实拍对照验证）；
+- 外圈几何 88 环 × 192 段、幂 1.9 → 110–400 单位环带顶点间距 5–12 单位，半径 8–38 单位的顶点坑（碗 + 缘）只由 2–4 个顶点撑着 → 只剩顶点色插值出来的软斑；
+- 材质只有单张 micro 母壤图（13.75 单位/铺，在 300–800 单位视距下早已 mip 成均值）→ 没有任何中高频细节。
+
+**设计**：
+1. **细节图重做为 1024² RGBA `DataTexture`**（384 单位一铺 → 0.375 单位/px，`LinearMipmapLinear` + `RepeatWrapping` + `anisotropy 16`，不走 canvas 避免 alpha 预乘毁掉法线通道）：
+   - **RGB = 切线空间法线**：80 个主坑（半径 2–45 单位，D=(0.20–0.32)R，碗 `(1−u²)²` + 尖缘 smoothstep 宽 0.32R 高 0.30D + 半径 >22 单位的大坑加中央峰）+ 420 个小坑（半径 0.75–3.55 单位）+ 64/256 格周期 value-noise 两级起伏 + 月壤颗粒白噪；中心差分环绕取样（可平铺），斜率增益 `DETAIL_SLOPE_GAIN=1.15`，再乘 `normalScale 1.25` → 有效 ≈1.44×（碗壁 ~22°、坑缘 ~20°，阳光下的明暗朝向真正立得住）。
+   - **A = 反照率 / 遮蔽**（0.5 中性，片元里 ×2 还原 1.0）：坑内压暗 −0.17、坑缘溅射物提亮 +0.24（小坑新鲜度 0.45–0.8 随机参差，避免几百个同亮度白圈糊成"气泡膜"）；半径 >24 单位的新鲜大坑画 5–8 条辐射亮纹（沿中线步进 + 抛物线截面光栅化，amp 0.11–0.22）；叠低频月壤斑驳 ±0.05 与颗粒白噪；**全图减去均值** → mip 平均恰为中性 1.0，远看不偏色。
+2. **材质接线**：`onBeforeCompile` 在 `#include <map_fragment>` 之后注入 `diffuseColor.rgb *= texture2D( normalMap, vNormalMapUv ).a * 2.0;`（`#if defined(USE_NORMALMAP_TANGENTSPACE)` 守卫）——复用 three 已绑定的 normalMap 采样器与 `vNormalMapUv`，不新增 uniform / 纹理单元；带 `customProgramCacheKey={() => 'luna-far-crater-detail-v1'}`（同 `LunaTerrain` 的约定）。
+3. **环带几何加密**：88 环 × 192 段（幂 1.9）→ **112 环 × 224 段（幂 2.4）**（顶点 17,088 → 25,312），110–400 单位环带径向密度约 1.7×，中坑（8–38 单位）不再只靠 2–4 个顶点；外缘环距 46–48 单位与旧版持平。
+4. **顶点色坑影略加强**：碗 −0.11→−0.13、缘 +0.085→+0.10（限幅 0.78–1.16 → 0.76–1.18），与贴图细节叠成多尺度层次。
+5. 接缝 / 贴地口径不变：内圈仍 `heightAt − 0.3` 沉到细地形下（无裂缝、无 z-fight）；坑场仍在 r ≥ 120 外渐入（不碰 EVA 活动半径）；`playerGroundLuna` 仍是行走贴地真值；`micro.map` / `micro.roughnessMap`（13.75 单位/铺）原样保留，跨接缝颗粒尺度一致。
+6. DEV 探针：`__lunaFarDetail = { buildMs, size, tileUnits }`（`import.meta.env.DEV` 才挂）。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 细节图 `makeCraterDetailTexture()`：1024² RGBA DataTexture（法线 + alpha 反照率/遮蔽 + 辐射亮纹，可平铺、去均值），替代旧 512² CanvasTexture `makeCraterNormalTexture()` | `src/three/LunaFarTerrain.tsx` |
+| 2 | 材质：`normalMap={detail}`、`normalScale 1.25`、`onBeforeCompile` 注入 alpha 反照率调制 + `customProgramCacheKey` | `src/three/LunaFarTerrain.tsx` |
+| 3 | 几何：`RINGS 88→112`、`SEGS 192→224`、环半径幂 `1.9→2.4`；顶点色坑影系数 −0.13 / +0.10，限幅 0.76–1.18 | `src/three/LunaFarTerrain.tsx` |
+| 4 | DEV 钩子 `__lunaFarDetail`（构建耗时 / 尺寸 / 铺距） | `src/three/LunaFarTerrain.tsx` |
+
+### 验收（实拍探针 `.tmp/bn-probe.mjs` → `screenshots/bn-verify-1/`，run2 为交付轮；日志 `.tmp/bn-probe-1.log` / `.tmp/bn-probe-2.log`）
+
+| 采样点 | 实测 |
+|---|---|
+| `p0-detail-info` | `{ size:1024, tileUnits:384, buildMs:181.9 }`（run1 215.6 → 调参后 run2 181.9 ms，一次性挂载构建） |
+| `s1-cockpit-early`（hold 1.33 / ALT 907 m） | 窗外：细地形（基地 + 发射台）在前景，外圈环形山已出可读坑缘/坑底；接缝线与 §BH 时期旧帧（`bm-sweep-1/307-14.0s`）位置一致（细/外圈两套贴图系统的既有边界） |
+| `s2-cockpit-hold4`（hold 4.11 / ALT 1,292 m） | 旧帧 `491-21.0s` 同区位的"柔焦灰斑"→ **清晰环形山**：坑缘亮环、碗内暗影、大小坑叠压、小坑参差亮度、辐射亮纹可辨 |
+| `s3-cockpit-hold8`（hold 8.00 / ALT 1,808 m） | 与旧帧 `491-21.0s`（ALT 1,928 m）同尺度对照：坑缘/碗壁明暗朝向明确，中等坑（8–38 单位）轮廓不再糊化，月壤有斑驳颗粒 |
+| `s4-cockpit-hold11`（hold 11.01 / ALT 2,192 m） | 12 s 滑行末段仍保持细节（贴图 384 单位一铺、0.375 单位/px，未见明显重复纹样） |
+| `s0-ground-far-view`（贴地 95,0 朝外远眺）回归 | 外圈远景/天际线无异常亮环、无过曝；近场贴地与 EVA 半径（r<120 坑场不渐入）不受影响 |
+| `p5-arrived` | 交会 → 对接 → 换景 → 到站：`FPS_ACTIVE / view=station` · `arrived true` · **errors 0**（无 shader 编译报错） |
+| 帧间隔（同探针 rAF gap） | 9,246 帧：p50 4.2 ms · p95 8.4 ms · >80 ms 19 次（**COCKPIT 12 s 窗前停顿段 0 次**；集中在 FLIGHT 2 次 137/125 ms、APPROACH 切入 295.8 ms + 预热波 0.08–0.17 s 散点、到站 254.3 ms — 均为 §BM 已记录的既有残留）；>250 ms 仅 2 次（24.39 s 295.8 ms · 44.33 s 254.3 ms） |
+| 门禁 | `npm run build` ✓（5.79 s）；`npx eslint src` **0 error / 80 warning**（与 BM 基线同）；`npx vitest run` 35 文件 **473 通过** |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bn-verify-1/s1-cockpit-early.jpg` | COCKPIT hold 1.33（T+00:11.8 · ALT 907 m · VEL 140）：窗前月面 + 下方基地细地形 |
+| `screenshots/bn-verify-1/s2-cockpit-hold4.jpg` | COCKPIT hold 4.11（T+00:14.6 · ALT 1,293 m · VEL 136）：清晰环形山群 + 小坑 + 辐射纹 |
+| `screenshots/bn-verify-1/s3-cockpit-hold8.jpg` | COCKPIT hold 8.00（T+00:18.4 · ALT 1,798 m · VEL 130）：中段（对照旧帧 `491-21.0s`） |
+| `screenshots/bn-verify-1/s4-cockpit-hold11.jpg` | COCKPIT hold 11.01（T+00:21.5 · ALT 2,192 m · VEL 125）：末段（交会窗口 T-1.0 s） |
+| `screenshots/bn-verify-1/s0-ground-far-view.jpg` · `s0b-ground-far-view.jpg` | 贴地远眺回归对照（WALK · 外圈远景/天际线） |
+| `screenshots/bn-verify-1/s5-station-arrived.jpg` · `report.json` | 到站画面 + 探针原始数据（checks / gaps / timeline / errors） |
+| `.tmp/bn-probe.mjs` · `.tmp/bn-probe-1.log` · `.tmp/bn-probe-2.log` | 验收探针（细节信息 → 贴地远景 → COCKPIT 四帧 → 到站 → 帧间隔统计）与两轮日志 |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/LunaFarTerrain.tsx`、`docs/REFACTOR-STATUS.md`。
+- 未改：`LunaTerrain.tsx`（细地形）、`terrainMath.ts`、`lunarMicroMaps` / `lunarGroundMaps` 贴图套件、`LunaScene.tsx`、`CockpitView` / `CockpitHud`、`StationPrewarm.tsx`（他人未提交）、`GalleryFilmPlayer.tsx`（他人未提交）。
+- 已知局限：
+  - **细地形 / 外圈边界线**（r ≈ 110 的方形边界，COCKPIT 前 2–3 s 基地仍在窗内时可见）：细地形是 220×220 平面 + 车辙宏图（无环形山细节贴图），外圈现在是环形山细节贴图 —— 两边贴图体系不同，边界线在 BN 前（`bm-sweep-1/307-14.0s`）就存在，本阶段未动（要抹平需给细地形另做一套匹配的环形山细节层，属细地形改版）。
+  - 细节图 384 单位一铺、1024²：极端贴近地面（EVA 半径以外）时可辨铺距重复；贴地视角下 1.5° 掠射 + mip 平均为中性，探针 `s0-ground-far-view` 未见异常。
+  - 构建耗时 `buildMs ≈ 182–216 ms`（一次性 `useMemo`，在月球场景首次挂载时同步执行，页面加载阶段）。
+  - 细节图为固定画法（无三平面 / 无世界空间变化），`LunaFarTerrain` 绕 y 旋转或换太阳方位时法线/遮蔽方向不会跟着转（当前场景两者都固定）。
+  - 残留卡顿：APPROACH 切入首帧 0.30 s、预热波 0.08–0.17 s 散点、到站/换景 0.25 s —— 均为 §BM 已归因的 `StationPrewarm` 窗口，非本阶段引入。
+- 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`docs/REFACTOR-STATUS.md` 中 §BE-3 一行 —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bn-probe.mjs        # 6 张截图 + report.json：贴地远景 / COCKPIT 四帧 / 到站 / 帧间隔
+```
