@@ -10,6 +10,10 @@ import { useGame } from '../store/useStore'
 import { earthLights } from './earth/earthLights'
 import { SUN_POSITION } from './earth/EarthSun'
 import { FilmGradeEffect } from './effects/FilmGradeEffect'
+import { FlightHazeEffect } from './effects/FlightHazeEffect'
+import { rocketLiftAt } from './lunarLaunch'
+import { flightHazeAt } from './rocket/flightHaze'
+import { BOARD_DURATION } from './rocketTimeline'
 import { dofBokehScale, dofFocusRange } from './gallery-lights'
 import { galleryDofBridge, getGalleryDofEnabled, subscribeGalleryDof } from './gallery-dof'
 
@@ -177,6 +181,13 @@ export default function PostFX() {
   /** 统一电影调色（冷青暗部 + 暖白高光）：月面/港区/空间站/极地/地球轨道共用同一 Effect 实例 */
   const filmGrade = useMemo(() => new FilmGradeEffect(), [])
   useEffect(() => () => filmGrade.dispose(), [filmGrade])
+  /**
+   * §BQ 升空远景渐隐（WebGL 版）：取代 LaunchHaze.tsx 旧 DOM `backdrop-filter` 动态模糊。
+   * BQ 对照实验证明动态改 backdrop-filter 半径会让合成器 GPU 进程停顿 110–125ms
+   * （两处 FLIGHT 长帧）；这里合进现有 EffectPass，uniform 由下方 useFrame 命令式写。
+   */
+  const flightHaze = useMemo(() => new FlightHazeEffect(), [])
+  useEffect(() => () => flightHaze.dispose(), [flightHaze])
   /** 登舰/升空/换景：提高泛光，把视线压到火箭与尾焰上 */
   const inFlight =
     gameState === 'ROCKET_BOARDING' ||
@@ -200,6 +211,29 @@ export default function PostFX() {
   fxQualityRef.current = fxQuality
 
   useFrame((_, delta) => {
+    // §BQ 升空远景渐隐：只在月面 BOARDING / FLIGHT 生效，按 lift 连续给模糊半径
+    // （旧 CSS：blur = min(5.5, max(0,(lift-6)/60)*5.5)）；离开过场 uAmount=0 原样透传。
+    const stHaze = useGame.getState()
+    const hazeActive =
+      stHaze.view === 'game' &&
+      stHaze.planet === 'luna' &&
+      (stHaze.gameState === 'ROCKET_BOARDING' || stHaze.gameState === 'ROCKET_FLIGHT') &&
+      !!stHaze.rocketStartedAt
+    const uHazeAmount = flightHaze.uniforms.get('uAmount') as THREE.Uniform
+    const uHazeBlur = flightHaze.uniforms.get('uBlur') as THREE.Uniform
+    const uHazeVeil = flightHaze.uniforms.get('uVeil') as THREE.Uniform
+    const uHazeRes = flightHaze.uniforms.get('uResolution') as THREE.Uniform
+    uHazeAmount.value = hazeActive ? 1 : 0
+    if (hazeActive) {
+      const ftHaze = Math.max(0, (performance.now() - (stHaze.rocketStartedAt as number)) / 1000 - BOARD_DURATION)
+      const hp = flightHazeAt(rocketLiftAt(ftHaze))
+      uHazeBlur.value = hp.blur
+      uHazeVeil.value = hp.veil
+      gl.getDrawingBufferSize((uHazeRes.value as THREE.Vector2))
+    } else {
+      uHazeBlur.value = 0
+      uHazeVeil.value = 0
+    }
     const bloom = bloomRef.current
     if (!bloom) return
     // low/自动降到底：Bloom 减半；medium：轻度压（1.05）；high：全效（飞行时抬高到 1.65）
@@ -383,6 +417,7 @@ export default function PostFX() {
           <Vignette eskil={false} offset={0.18} darkness={0.22} />
           {!lowPerfEff && <Scanline density={1.1} opacity={0.02} />}
           {!lowPerfEff && <Noise opacity={0.016} premultiply />}
+          <primitive object={flightHaze} />
           <primitive object={filmGrade} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>

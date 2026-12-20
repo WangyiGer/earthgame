@@ -2975,3 +2975,72 @@ node .tmp/bo-hud-probe.mjs     # 修复前对照（V 后 HUD 泄漏）
 npm run build; npx eslint src; npx vitest run
 node .tmp/bp-probe.mjs        # 8 角度环视 + FLIGHT 外观回归 + 到站 → screenshots/bp-verify-1/report.json
 ```
+---
+
+## 坐火箭过场 · 阶段 BQ：FLIGHT 段两处 110–125 ms 长帧根因修复（动态 backdrop-filter → WebGL FlightHazeEffect）（2026-12-20）
+
+**起因**：BP 完成后复测 `startRocket('luna-station')` 全流程逐帧 rAF 轨迹（`.tmp/bq-stall.mjs`、`.tmp/bq-stall2.mjs`、`.tmp/bq-lod.mjs`、`.tmp/bq-warm.mjs`，多轮稳定复现）：FLIGHT 段有两处 108–146 ms 长帧——ft≈3.55（lift 6.7，宽景转侧位镜头前）与 ft≈4.24（lift 10.2，侧位镜头初段），而正常 FLIGHT 帧为 4–8 ms。
+
+**取证过程（全部只读 + `.tmp` 探针）**：
+
+| 实验 | 结果 | 排除 / 结论 |
+|---|---|---|
+| CDP Profiler 200 µs 采样（`.tmp/bq-analyze.mjs` 离线对齐） | 两窗口 JS 自耗时几乎全是 `(idle)`（114 / 112 ms），渲染自身仅 7–8 ms | 不是 JS 计算；主线程在等帧 |
+| 逐帧 GL 钩子（`.tmp/bq-stall2.mjs`）：新 program / generateMipmap / bufferData | 第一处：`newP []`、`mips 0`、`bufBytes 21200`（同正常帧）；第二处：`newP [75,76]`、`mips 2` | 两处机制不同，第一处无任何 WebGL 资源新建 |
+| 扫 GLB 内嵌图尺寸（`.tmp/bq-scan-glb.mjs`） | 1768×1768 唯一来源 = `nasa-hires/vab.glb`（LOD 全量 `launch-vab`） | 一度怀疑 VAB 首次入视锥贴图上传 |
+| LOD 状态逐帧 diff（`.tmp/bq-lod.mjs`） | ft 3.43–4.24 无任何 LOD 翻转 | 不是 LOD 切换 |
+| **贴图预上传对照（`.tmp/bq-warm.mjs`）**：启程前对场景全部 241 张贴图 `initTexture`（255 ms）| 两处长帧**原样保留**（121 / 108 ms），tex 计数全程 257 不动 | **推翻「贴图首次上传 / shader 现编」假设**（第二处的 newP/mips 是同一窗口的伴生现象而非主因） |
+| **CSS 叠层对照（`.tmp/bq-haze.mjs`）**：① `[data-testid="launch-haze"]{display:none}` 整层隐藏；② 仅 `backdrop-filter:none` | ① 两处长帧**全部消失**（只剩 BOARDING 首帧 104、FLIGHT 首帧 83、COCKPIT 移交 83 这三个既有项）；② 同样消失 | **根因锁定：`LaunchHaze.tsx` 里每 100ms 随 lift 改 `backdrop-filter: blur(Xpx) saturate(0.9)` 半径**——合成器（GPU 进程）在 blur 起变（lift>6 → blur 0.00→0.06px，ft≈3.55）与跨档（blur 0.06→0.39px，ft≈4.24）时重做整屏遮罩模糊，主线程等帧 110–125 ms |
+| 去掉 backdrop-filter 后的残余（noflow 对照 & 首轮修复验收） | lift 越过 4 时多出一次 46–50 ms 长帧（ft≈2.98） | 冷雾 div 首次从 `opacity 0 → 非 0`，一次性光栅化整屏 `radial-gradient` |
+
+**修复**：把 LaunchHaze 的「外围模糊 + 轻去饱和 + 径向冷雾」整体搬进 WebGL，合在月面 PostFX 现有 `EffectComposer` 的 EffectPass 里（不新增 pass / 渲染目标，管线组合恒定；uniform 逐帧命令式写入，不重建管线、不创建 DOM 层、不改 React 状态）。
+
+### 改动
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/effects/FlightHazeEffect.ts`（新） | `postprocessing` `Effect` 子类，`mainImage`：椭圆径向距离（中心 (0.5, 0.42 距顶)、farthest-corner 半径 0.7657，与旧 CSS 同口径）→ ① 遮罩 `0–30% 透明 / 58% 0.55 / 84% 1.0` 线性分段；② 外围 12 抽头黄金角圆盘模糊（900p 设计像素，亮部权重 1+luma 防暗部月壤拉灰）；③ 按遮罩向亮度回落 10%（等价 `saturate(0.9)`）；④ 冷雾三段色标 `34% 透明 → 66% rgba(126,174,205,0.16) → 100% rgba(174,214,236,0.38)` × 0.55 × uVeil（sRGB→线性），`uAmount<0.002 && uVeil<0.002` 时零采样原样透传 |
+| 2 | `src/three/rocket/flightHaze.ts`（新） | 纯函数 `flightHazeAt(lift) → { blur, veil }`：blur = `min(5.5, max(0,(lift−6)/60)×5.5)`、veil = `min(1, max(0,(lift−4)/60))`（旧 CSS 公式原样迁移）；非法输入按 0 |
+| 3 | `src/three/PostFX.tsx` | 新增 `flightHaze` 实例（`<primitive object={flightHaze} />` 挂在 luna 分支 `filmGrade` 之前，与其它 Effect 合并进同一 EffectPass）；`useFrame` 顶部按 `gameState ∈ {BOARDING, FLIGHT} && planet==='luna' && rocketStartedAt` → `rocketLiftAt(ft)` → `flightHazeAt` 写 `uAmount/uBlur/uVeil/uResolution`；非过场清零。全天候挂载（不随 lowPerf 增删），避免管线重建 |
+| 4 | `src/ui/fx/LaunchHaze.tsx` | 删除 backdrop-filter 层、径向 mask 层、冷雾 div 与 100ms `setBeat` 定时器；只保留 ROCKET_COCKPIT 移交那一次 0.42s 白闪（opacity 过渡，合成器零成本属性） |
+| 5 | `src/index.css` | 删除已无引用的 `.launch-haze-mask` 规则，留一行指路注释 |
+| 6 | `src/three/__tests__/flightHaze.test.ts`（新） | 6 条单测：起变门槛（lift 4 / 6）、BQ 两处时点（6.7 / 10.2）取值、满档钳制（66+ → 5.5 / 1）、线性斜率、0..80 单调、非法输入 |
+
+### 验收（实拍探针 `.tmp/bq-verify.mjs` → `screenshots/bq-verify-1/`，日志 `.tmp/bq-verify2.log`）
+
+| 项 | 修复前（多轮基线） | 修复后 |
+|---|---|---|
+| ft≈3.55 长帧（宽景→侧位） | **121 ms**（108–146 ms 区间） | **消失**（该帧 4–8 ms） |
+| ft≈4.24 长帧（侧位初段） | **108–117 ms** | **消失**（该帧 4–8 ms） |
+| ft≈2.98（去掉 backdrop-filter 后新暴露的冷雾首帧） | 46–50 ms（首轮修复验收时发现） | **消失**（冷雾进 shader 后无 DOM 光栅化） |
+| FLIGHT 段帧耗时（2271 帧） | — | 中位 4.0 ms / p95 8.0 ms / p99 8.0 ms；最大 92 ms 仅 FLIGHT 首帧（ft 0.10，既有项） |
+| 其余 BIG 帧 | BOARDING 首帧 104–121 ms、FLIGHT 首帧 79–92 ms、COCKPIT 移交 83–113 ms | 同为既有项，本阶段未触碰（见局限） |
+| 控制台 | — | pageerror / console error **0** |
+| 门禁 | build ✓ · eslint 0 error / 80 warning · vitest 39 文件 517 通过（BP 基线） | `npm run build` ✓ · `npx eslint src` **0 error / 80 warning**（改动文件 0） · `npx vitest run` **40 文件 523 通过**（+`flightHaze.test.ts` 6 条） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bq-verify-1/f1-ft2.6-clear.jpg` | FLIGHT T+2.7s · ALT 34 m（lift<4，无雾无模糊）：与 BP 的 `bp-verify-1/f0-flight-exterior.jpg`（T+2.5s · ALT 28 m）同机位同色调，无回归 |
+| `screenshots/bq-verify-1/f2-ft4.5-haze.jpg` | T+4.6s · STAGE SEP：箭体/发射台/尾部火焰清晰，四周开始轻微化开 |
+| `screenshots/bq-verify-1/f3-ft6.2-haze.jpg` | T+6.3s · ORBITAL ASCENT：分离段，主体锐利、下缘渐隐 |
+| `screenshots/bq-verify-1/f4-ft8.0-haze.jpg` | T+8.1s · ALT 418 m：外围明显虚化（左下残骸/右缘基地）+ 冷青雾，中心火箭与尾焰保持清晰 |
+| `screenshots/bq-verify-1/f5-cockpit.jpg` | COCKPIT 移交后画面（白闪盖住切换帧，交接正常） |
+| `screenshots/bq-verify-1/report.json` · `.tmp/bq-verify.mjs` · `.tmp/bq-verify2.log` | 逐帧 trace、探针脚本与日志 |
+| `.tmp/bq-stall.mjs` / `.tmp/bq-analyze.mjs` / `.tmp/bq-stall2.mjs` / `.tmp/bq-scan-glb.mjs` / `.tmp/bq-lod.mjs` / `.tmp/bq-warm.mjs` / `.tmp/bq-haze.mjs` 及对应 `.log`/`.json` | BQ-1 取证链（stall 轨迹 + CDP profile、GL 钩子、GLB 尺寸扫描、LOD diff、贴图预上传对照、LaunchHaze 对照） |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/effects/FlightHazeEffect.ts`（新）、`src/three/rocket/flightHaze.ts`（新）、`src/three/__tests__/flightHaze.test.ts`（新）、`src/three/PostFX.tsx`、`src/ui/fx/LaunchHaze.tsx`、`src/index.css`、`docs/REFACTOR-STATUS.md`（仅追加 §BQ）。
+- 未改：`RocketSequence.tsx`、`LunarRocket.tsx`、`LunaRocket.tsx`、`LaunchPlume.tsx`、灯光数量、任何其它 HUD / DOM 组件；他人未提交文件 `src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`docs/REFACTOR-STATUS.md` 既有行、`scripts/visual/shot-station-exterior.mjs`（均未纳入提交、未回滚）。
+- 已知局限：
+  - FLIGHT 首帧（ft≈0.08–0.10，79–92 ms）与 COCKPIT 移交帧（ft≈10.6，83–113 ms）、BOARDING 首帧（104–121 ms）是既有项，本阶段未处理。
+  - 冷雾在线性 HDR 空间向雾色混合（旧 CSS 在 sRGB 合成空间），实拍 `f2–f4` 与修复前观感一致；未做逐像素 diff（旧 DOM 层已移除）。
+  - `FlightHazeEffect` 挂进 luna 面板的 EffectPass 后，EffectPass 合并的 shader 变长（多 12 次纹理采样，仅在 uAmount/uVeil 生效分支内）；实测 FLIGHT 帧中位 4.0 ms 与改前一致。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bq-verify.mjs        # FLIGHT 逐帧 trace + 4 个时刻截图 + COCKPIT → screenshots/bq-verify-1/report.json
+```

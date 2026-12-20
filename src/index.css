@@ -752,11 +752,5 @@ body.body-walk-mode [data-walk-hide] { display: none !important; }
 body.hero-shot [data-walk-hide] { display: none !important; }
 
 /* ============ 发射远景渐隐（LaunchHaze） ============ */
-/*
- * 只对 Canvas 做 backdrop blur；HUD 在同层之上，保持锐利。
- * 径向遮罩把画面中心的箭体/尾焰留清，四周远景逐渐化开。
- */
-.launch-haze-mask {
-  -webkit-mask-image: radial-gradient(ellipse at 50% 42%, transparent 0%, transparent 30%, rgba(0, 0, 0, 0.55) 58%, #000 84%);
-  mask-image: radial-gradient(ellipse at 50% 42%, transparent 0%, transparent 30%, rgba(0, 0, 0, 0.55) 58%, #000 84%);
-}
+/* §BQ：旧的 .launch-haze-mask（backdrop-filter + 径向 mask）已迁到 WebGL —— 见
+ * src/three/effects/FlightHazeEffect.ts（动态 backdrop-filter 会让合成器停顿 110ms+）。 */
