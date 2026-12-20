@@ -21,7 +21,7 @@
  */
 import { useEffect, useMemo } from 'react'
 import { useGame } from '../store/useStore'
-import { He3Excavator, IceDrill, RegolithPrinter, StorageDepot } from './models/Models'
+import { He3Excavator, ExcavatorFleet, IceDrill, RegolithPrinter, StorageDepot } from './models/Models'
 import { HaulerFleet } from './models/MiningHauler'
 import { walkGroundLuna } from './terrainMath'
 import { collisionRegistry } from './collisionRegistry'
@@ -188,23 +188,33 @@ export default function LunaMiningDistrict() {
 
   const carrierSpeed = 0.05 * throughput
   const carrierLoad = Math.min(1.8, 0.9 + throughput * 0.18)
+  /** §BZ：完工挖掘机交给 ExcavatorFleet 实例化（18 桶覆盖全部同态机）；未完工/冰钻仍走单机 Rig */
+  const activeExcavators = useMemo(
+    () => RIGS.filter((r, i) => r.kind === 'excavator' && i < rigsActive),
+    [rigsActive],
+  )
 
   return (
     <group name="luna-mining-district">
       <HaulRoad />
 
       {/* 采矿机：前 rigsActive 台作业（彩色+斗轮转），其余闲置（灰白半透） */}
-      {RIGS.map((r, i) => (
-        <Rig
-          key={`rig-${i}`}
-          defId={r.kind === 'drill' ? 'luna_drill' : 'luna_excavator'}
-          done={i < rigsActive}
-          pos={r.pos}
-          rotY={r.rotY}
-          s={r.s}
-          accent="#ff8a3c"
-        />
-      ))}
+      {RIGS.map((r, i) => {
+        const done = i < rigsActive
+        if (r.kind === 'excavator' && done) return null
+        return (
+          <Rig
+            key={`rig-${i}`}
+            defId={r.kind === 'drill' ? 'luna_drill' : 'luna_excavator'}
+            done={done}
+            pos={r.pos}
+            rotY={r.rotY}
+            s={r.s}
+            accent="#ff8a3c"
+          />
+        )
+      })}
+      <ExcavatorFleet rigs={activeExcavators} accent="#ff8a3c" />
 
       {/* 储运/加工建筑 */}
       {PROCESSORS.map((p, i) => (

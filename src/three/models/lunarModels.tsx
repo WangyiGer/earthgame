@@ -8,5 +8,5 @@
 
 /* ---- 拆出模块统一再导出（外部 from './lunarModels' 导入不变） ---- */
 export { LunaEngine, FusionTokamak, SolarBlanket, BatteryBank } from './lunarPowerModels'
-export { He3Excavator, HabitatModule, IceDrill, RegolithPrinter } from './lunarBaseModels'
+export { He3Excavator, ExcavatorFleet, HabitatModule, IceDrill, RegolithPrinter } from './lunarBaseModels'
 export { LunarShipyard } from './lunarShipyardModels'

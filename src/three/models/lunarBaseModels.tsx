@@ -4,13 +4,15 @@
  */
 
 import * as THREE from 'three'
-import { useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { SeamBand, WindowBand, WindowRow, TrussBeam, BlinkDot, RisingSparks, AntennaMast, ArmorSkin, seamMaterial, GLASS_WARM, mergedBoxes, type BoxSpec } from './Greebles'
+import { SeamBand, WindowBand, WindowRow, TrussBeam, BlinkDot, RisingSparks, AntennaMast, ArmorSkin, seamMaterial, GLASS_WARM, SEAM_COLOR, mergedBoxes, type BoxSpec } from './Greebles'
 import { surface } from '../materials/palette'
+import { weatheredProps } from './WeatheredTextures'
 import type { ModelProps } from './modelKit'
 import { phaseInfo, bodyMat, metalMat, armorMat, warnMat, steelMat, WarnBar } from './modelKit'
+import { walkGroundLuna } from '../terrainMath'
 
 /* ================================================================
  * 氦-3 斗轮采矿场（luna_excavator, L1 巨构）
@@ -187,6 +189,347 @@ export function He3Excavator({ facility, color }: ModelProps) {
           <BlinkDot position={[-0.95, 1.72, 0.35]} color="#ff6a1a" size={0.045} speed={2} />
         </>
       )}
+    </group>
+  )
+}
+
+/* ================================================================
+ * 氦-3 挖掘机车队（§BZ 实例化）
+ * ----------------------------------------------------------------
+ * 采矿区多台「完工态」挖掘机（<He3Excavator done> + 作业绿灯）原本各画 18 mesh、
+ * 18 个独立材质实例（同参，只是位置/朝向/缩放不同）。现合成一个实例化车队：
+ * 18 个材质桶各 1 个 InstancedMesh（每台每桶 1 实例）：
+ *   · base 桶 13：装甲底盘 / 板缝 / 警示条 / 暖窗 / 冷窗 / 履带钢轮 / 输送桁架 / 皮带 /
+ *                 驾驶舱 / 天线杆 / 天线碟 + 天线顶红灯 / 机身橙灯（矩阵 = 整机基础矩阵）
+ *   · wheel 桶 4：斗轮钢圈 / 橙细环 / 轮齿 / 轮毂（每帧「基础 × 斗轮局部平移 × Rz(转角)」）
+ *   · green 桶 1：作业绿灯（位置 [0, 4.4s, 0]、半径 0.12s 都在放大后的机体内 → 世界 y +4.4s²、半径 0.12s²）
+ * 三只航灯共享材质、按 BlinkDot 同公式逐帧改 opacity（同速灯原本同相位）。
+ * n 台 → 18 draw call + 18 材质（原 18n / 18n），外观逐件等价；n=1 时持平。
+ * 未完工（idle）挖掘机几何/半透材质不同，仍由 <He3Excavator> 原样渲染。
+ * ================================================================ */
+
+export interface ExcavatorRigSpec {
+  /** 月面平面坐标 [x, z]（y 由 walkGroundLuna 贴地） */
+  pos: [number, number]
+  rotY: number
+  /** 整机等比放大 */
+  s: number
+}
+
+export type ExcavatorBucket =
+  | 'armor' | 'seam' | 'warn' | 'window-warm' | 'window-cool' | 'crawler'
+  | 'truss' | 'belt' | 'cockpit' | 'mast' | 'dish'
+  | 'wheel-steel' | 'wheel-warn' | 'wheel-teeth' | 'wheel-hub'
+  | 'dot-red' | 'dot-orange' | 'dot-green'
+
+type BucketMode = 'base' | 'wheel' | 'green'
+
+/** 桶清单（顺序固定；探测脚本按 userData.bucket 取用） */
+const FLEET_BUCKETS: { id: ExcavatorBucket; mode: BucketMode }[] = [
+  { id: 'armor', mode: 'base' },
+  { id: 'seam', mode: 'base' },
+  { id: 'warn', mode: 'base' },
+  { id: 'window-warm', mode: 'base' },
+  { id: 'window-cool', mode: 'base' },
+  { id: 'crawler', mode: 'base' },
+  { id: 'truss', mode: 'base' },
+  { id: 'belt', mode: 'base' },
+  { id: 'cockpit', mode: 'base' },
+  { id: 'mast', mode: 'base' },
+  { id: 'dish', mode: 'base' },
+  { id: 'wheel-steel', mode: 'wheel' },
+  { id: 'wheel-warn', mode: 'wheel' },
+  { id: 'wheel-teeth', mode: 'wheel' },
+  { id: 'wheel-hub', mode: 'wheel' },
+  { id: 'dot-red', mode: 'base' },
+  { id: 'dot-orange', mode: 'base' },
+  { id: 'dot-green', mode: 'green' },
+]
+
+const FLEET_WHEEL_BUCKETS: ExcavatorBucket[] = ['wheel-steel', 'wheel-warn', 'wheel-teeth', 'wheel-hub']
+/** 斗轮组局部位置（与 <group ref={wheelRef} position={[1.1, 1.4, 0]}> 一致） */
+const FLEET_WHEEL_OFFSET: [number, number, number] = [1.1, 1.4, 0]
+/** 斗轮角速度（rad/s，与 He3Excavator 的 0.55 同速） */
+const FLEET_SPIN = 0.55
+/** 三只航灯呼吸角速度（与 BlinkDot 的 speed 一致） */
+const FLEET_DOT_SPEED = { red: 2.6, orange: 2.0, green: 3.2 } as const
+/** 车队容量上限（采矿区 3 台挖掘机） */
+const MAX_EXCAVATORS = 4
+
+export type ExcavatorFleetGeos = Record<ExcavatorBucket, THREE.BufferGeometry>
+export type ExcavatorFleetMats = {
+  armor: THREE.MeshStandardMaterial
+  seam: THREE.MeshStandardMaterial
+  warn: THREE.MeshStandardMaterial
+  windowWarm: THREE.MeshBasicMaterial
+  windowCool: THREE.MeshBasicMaterial
+  crawler: THREE.MeshStandardMaterial
+  truss: THREE.MeshStandardMaterial
+  belt: THREE.MeshStandardMaterial
+  cockpit: THREE.MeshStandardMaterial
+  mast: THREE.MeshStandardMaterial
+  dish: THREE.MeshStandardMaterial
+  wheelSteel: THREE.MeshStandardMaterial
+  wheelWarn: THREE.MeshStandardMaterial
+  wheelTeeth: THREE.MeshStandardMaterial
+  wheelHub: THREE.MeshStandardMaterial
+  dotRed: THREE.MeshBasicMaterial
+  dotOrange: THREE.MeshBasicMaterial
+  dotGreen: THREE.MeshBasicMaterial
+}
+
+/** 输送桁架：与 <TrussBeam length={2.6} height={0.2} width={0.16} segments={5}> 同公式，
+ *  并把 <group position={[0.55, 2.6, 0]} rotation={[0, 0, -0.4]}> 烘焙进几何 */
+function fleetTrussGeo(): THREE.BufferGeometry {
+  const length = 2.6
+  const height = 0.2
+  const width = 0.16
+  const segments = 5
+  const half = length / 2
+  const specs: BoxSpec[] = [
+    { p: [0, height / 2, 0], s: [length, height * 0.22, width] },
+    { p: [0, -height / 2, 0], s: [length, height * 0.22, width] },
+  ]
+  const segLen = length / segments
+  const diag = Math.hypot(segLen, height)
+  const ang = Math.atan2(height, segLen)
+  for (let i = 0; i < segments; i++) {
+    const x = -half + segLen * (i + 0.5)
+    specs.push({ p: [x, 0, 0], s: [diag, height * 0.16, width * 0.7], r: [0, 0, ang] })
+    specs.push({ p: [x, 0, 0], s: [diag, height * 0.16, width * 0.7], r: [0, 0, -ang] })
+    specs.push({ p: [-half + segLen * i, 0, 0], s: [height * 0.16, height, width * 0.7] })
+  }
+  specs.push({ p: [half, 0, 0], s: [height * 0.16, height, width * 0.7] })
+  return mergedBoxes(specs).rotateZ(-0.4).translate(0.55, 2.6, 0)
+}
+
+/** 天线碟：与 <AntennaMast position={[-0.55, 1.66, -0.25]} height={0.6} dishes={1}> 同公式，
+ *  烘焙桅杆组偏移 + 碟片网格局部 [0, height/2, 0] */
+function fleetDishGeo(): THREE.BufferGeometry {
+  const height = 0.6
+  const a = 0.6
+  const y = height * 0.45
+  const g = mergedBoxes([
+    { p: [Math.cos(a) * 0.12, y, Math.sin(a) * 0.12], s: [0.22, 0.02, 0.16], r: [0, -a, 0.5] },
+    { p: [Math.cos(a) * 0.05, y, Math.sin(a) * 0.05], s: [0.1, 0.025, 0.025], r: [0, -a, 0] },
+  ])
+  return g.translate(-0.55, 1.66 + height / 2, -0.25)
+}
+
+let fleetGeosCache: ExcavatorFleetGeos | null = null
+
+/** 车队 18 桶几何（模块级一次构建；静态件复用 getExcavatorGeos(true) 与 EXCAVATOR_WHEEL） */
+function getExcavatorFleetGeos(): ExcavatorFleetGeos {
+  if (fleetGeosCache) return fleetGeosCache
+  const src = getExcavatorGeos(true)
+  fleetGeosCache = {
+    armor: src.armor,
+    seam: src.seam,
+    warn: src.warn!,
+    'window-warm': src.windowWarm!,
+    'window-cool': src.windowCool!,
+    crawler: src.crawler,
+    truss: fleetTrussGeo(),
+    belt: new THREE.BoxGeometry(2.5, 0.03, 0.3).translate(0, 0.12, 0).rotateZ(-0.4).translate(0.55, 2.6, 0),
+    cockpit: new THREE.BoxGeometry(0.7, 0.5, 0.8).translate(-0.55, 1.35, 0),
+    mast: new THREE.CylinderGeometry(0.018, 0.03, 0.6, 6).translate(-0.55, 1.66, -0.25),
+    dish: fleetDishGeo(),
+    'wheel-steel': EXCAVATOR_WHEEL.torus,
+    'wheel-warn': EXCAVATOR_WHEEL.warnRing,
+    'wheel-teeth': EXCAVATOR_WHEEL.teeth,
+    'wheel-hub': EXCAVATOR_WHEEL.hub,
+    'dot-red': new THREE.SphereGeometry(0.038, 8, 8).translate(-0.55, 1.96, -0.25),
+    'dot-orange': new THREE.SphereGeometry(0.045, 8, 8).translate(-0.95, 1.72, 0.35),
+    // 作业绿灯：单位球，逐实例按 0.12·s² 缩放并放到 y + 4.4·s²
+    'dot-green': new THREE.SphereGeometry(1, 8, 8),
+  }
+  return fleetGeosCache
+}
+
+const fleetMatCache = new Map<string, ExcavatorFleetMats>()
+
+function blinkFleetMat(color: string): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+}
+
+/** 车队 18 个材质桶（按 accent 缓存）：逐属性复刻 He3Excavator 完工态 JSX 材质 + 模块级共享 */
+function getExcavatorFleetMats(accent: string): ExcavatorFleetMats {
+  const hit = fleetMatCache.get(accent)
+  if (hit) return hit
+  const w06 = weatheredProps(1, 0.6) ?? {}
+  const w05 = weatheredProps(1, 0.5) ?? {}
+  const mats: ExcavatorFleetMats = {
+    // armorMat(accent, true, 0.4)
+    armor: new THREE.MeshStandardMaterial({
+      color: '#b8bec6',
+      emissive: new THREE.Color(accent),
+      emissiveIntensity: 0.4 * 0.38,
+      roughness: 0.58,
+      metalness: 0.42,
+      envMapIntensity: 0.72,
+      ...w06,
+    }),
+    // seamMaterial()
+    seam: new THREE.MeshStandardMaterial({ color: SEAM_COLOR, roughness: 0.85, metalness: 0.35 }),
+    // warnMat(0.5)
+    warn: new THREE.MeshStandardMaterial({ color: '#ff6a1a', emissive: new THREE.Color('#ff5a10'), emissiveIntensity: 0.5, roughness: 0.5, metalness: 0.35 }),
+    windowWarm: new THREE.MeshBasicMaterial({ color: GLASS_WARM, transparent: true, opacity: 0.9 }),
+    windowCool: new THREE.MeshBasicMaterial({ color: '#bfefff', transparent: true, opacity: 0.9 }),
+    // steelMat()
+    crawler: new THREE.MeshStandardMaterial({ ...surface('steelDark'), ...w05 }),
+    // TrussBeam → surface('steelMid', { color })
+    truss: new THREE.MeshStandardMaterial({ ...surface('steelMid', { color: '#39454f' }) }),
+    belt: new THREE.MeshStandardMaterial({ color: '#243243', metalness: 0.5, roughness: 0.7, emissive: new THREE.Color('#ffb066'), emissiveIntensity: 0.25 }),
+    cockpit: new THREE.MeshStandardMaterial({ color: '#35455a', metalness: 0.6, roughness: 0.4, emissive: new THREE.Color('#bfefff'), emissiveIntensity: 0.6 }),
+    // AntennaMast：surface('metal', { color }) 杆 / surface('metal') 碟
+    mast: new THREE.MeshStandardMaterial({ ...surface('metal', { color: '#8fa0b4' }) }),
+    dish: new THREE.MeshStandardMaterial({ ...surface('metal') }),
+    // 斗轮组：surface('steelMid') 钢圈 / warnMat(0.45) 橙细环 / surface('steelDark') 轮齿 / steelMat() 轮毂
+    wheelSteel: new THREE.MeshStandardMaterial({ ...surface('steelMid') }),
+    wheelWarn: new THREE.MeshStandardMaterial({ color: '#ff6a1a', emissive: new THREE.Color('#ff5a10'), emissiveIntensity: 0.45, roughness: 0.5, metalness: 0.35 }),
+    wheelTeeth: new THREE.MeshStandardMaterial({ ...surface('steelDark') }),
+    wheelHub: new THREE.MeshStandardMaterial({ ...surface('steelDark'), ...w05 }),
+    // 三只航灯（BlinkDot）：天线顶红 / 机身橙 / 作业绿
+    dotRed: blinkFleetMat('#ff3b30'),
+    dotOrange: blinkFleetMat('#ff6a1a'),
+    dotGreen: blinkFleetMat('#39ff9e'),
+  }
+  fleetMatCache.set(accent, mats)
+  return mats
+}
+
+const fleetNoRay = () => null
+
+export interface ExcavatorFleetProps {
+  /** 同态（完工）挖掘机列表；空数组时不渲染 */
+  rigs: ExcavatorRigSpec[]
+  accent?: string
+  /** 斗轮是否旋转（默认 true，与 He3Excavator 完工态一致） */
+  rolling?: boolean
+}
+
+/**
+ * 完工挖掘机车队（实例化）：18 个材质桶 = 18 个 InstancedMesh，覆盖 n 台同态挖掘机。
+ * 斗轮转角在 useFrame 里累减（-0.55 rad/s）；三只航灯按 BlinkDot 公式改 opacity。
+ */
+export function ExcavatorFleet({ rigs, accent = '#ff8a3c', rolling = true }: ExcavatorFleetProps) {
+  const n = Math.min(MAX_EXCAVATORS, rigs.length)
+  const geos = useMemo(getExcavatorFleetGeos, [])
+  const mats = useMemo(() => getExcavatorFleetMats(accent), [accent])
+  const rigsKey = rigs.map((r) => `${r.pos[0]},${r.pos[1]},${r.rotY},${r.s}`).join('|')
+
+  const meshRefs = useRef<Partial<Record<ExcavatorBucket, THREE.InstancedMesh | null>>>({})
+  const wheelBases = useRef<THREE.Matrix4[]>([])
+  const wheelMeshes = useRef<THREE.InstancedMesh[]>([])
+  const angle = useRef(0)
+
+  const tmp = useMemo(
+    () => ({
+      m: new THREE.Matrix4(),
+      rz: new THREE.Matrix4(),
+      q: new THREE.Quaternion(),
+      e: new THREE.Euler(),
+      v: new THREE.Vector3(),
+      s: new THREE.Vector3(),
+      offset: new THREE.Matrix4().makeTranslation(FLEET_WHEEL_OFFSET[0], FLEET_WHEEL_OFFSET[1], FLEET_WHEEL_OFFSET[2]),
+    }),
+    [],
+  )
+
+  useLayoutEffect(() => {
+    const refs = meshRefs.current
+    const bases: THREE.Matrix4[] = []
+    const wb: THREE.Matrix4[] = []
+    const green = refs['dot-green']
+    for (let i = 0; i < n; i++) {
+      const r = rigs[i]
+      const y = walkGroundLuna(r.pos[0], r.pos[1])
+      tmp.e.set(0, r.rotY, 0)
+      tmp.q.setFromEuler(tmp.e)
+      tmp.v.set(r.pos[0], y, r.pos[1])
+      tmp.s.set(r.s, r.s, r.s)
+      const base = new THREE.Matrix4().compose(tmp.v, tmp.q, tmp.s)
+      bases.push(base)
+      wb.push(new THREE.Matrix4().multiplyMatrices(base, tmp.offset))
+      if (green) {
+        // 作业绿灯：<group scale={s}><BlinkDot position={[0, 4.4·s, 0]} size={0.12·s}> → 世界 y +4.4s²、半径 0.12s²
+        const rad = 0.12 * r.s * r.s
+        tmp.v.set(r.pos[0], y + 4.4 * r.s * r.s, r.pos[1])
+        tmp.q.identity()
+        tmp.s.set(rad, rad, rad)
+        green.setMatrixAt(i, tmp.m.compose(tmp.v, tmp.q, tmp.s))
+      }
+    }
+    wheelBases.current = wb
+    wheelMeshes.current = FLEET_WHEEL_BUCKETS.map((k) => refs[k]).filter((m): m is THREE.InstancedMesh => !!m)
+    for (const b of FLEET_BUCKETS) {
+      const mesh = refs[b.id]
+      if (!mesh) continue
+      if (b.mode === 'base') bases.forEach((mat, i) => mesh.setMatrixAt(i, mat))
+      else if (b.mode === 'wheel') wb.forEach((mat, i) => mesh.setMatrixAt(i, mat))
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.computeBoundingSphere()
+    }
+  }, [n, rigsKey, rigs, tmp])
+
+  useFrame((state, dt) => {
+    if (rolling) angle.current -= dt * FLEET_SPIN
+    const wb = wheelBases.current
+    const wheels = wheelMeshes.current
+    if (wheels.length && wb.length) {
+      tmp.rz.makeRotationZ(angle.current)
+      for (const mesh of wheels) {
+        for (let i = 0; i < wb.length; i++) {
+          tmp.m.multiplyMatrices(wb[i], tmp.rz)
+          mesh.setMatrixAt(i, tmp.m)
+        }
+        mesh.instanceMatrix.needsUpdate = true
+      }
+    }
+    const t = state.clock.elapsedTime
+    mats.dotRed.opacity = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * FLEET_DOT_SPEED.red))
+    mats.dotOrange.opacity = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * FLEET_DOT_SPEED.orange))
+    mats.dotGreen.opacity = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * FLEET_DOT_SPEED.green))
+  })
+
+  if (n === 0) return null
+
+  const bucketMat = (id: ExcavatorBucket): THREE.Material => {
+    switch (id) {
+      case 'armor': return mats.armor
+      case 'seam': return mats.seam
+      case 'warn': return mats.warn
+      case 'window-warm': return mats.windowWarm
+      case 'window-cool': return mats.windowCool
+      case 'crawler': return mats.crawler
+      case 'truss': return mats.truss
+      case 'belt': return mats.belt
+      case 'cockpit': return mats.cockpit
+      case 'mast': return mats.mast
+      case 'dish': return mats.dish
+      case 'wheel-steel': return mats.wheelSteel
+      case 'wheel-warn': return mats.wheelWarn
+      case 'wheel-teeth': return mats.wheelTeeth
+      case 'wheel-hub': return mats.wheelHub
+      case 'dot-red': return mats.dotRed
+      case 'dot-orange': return mats.dotOrange
+      case 'dot-green': return mats.dotGreen
+    }
+  }
+
+  return (
+    <group name="excavator-fleet">
+      {FLEET_BUCKETS.map((b) => (
+        <instancedMesh
+          key={b.id}
+          ref={(m) => {
+            meshRefs.current[b.id] = m
+          }}
+          args={[geos[b.id], bucketMat(b.id), n]}
+          userData={{ bucket: b.id }}
+          raycast={fleetNoRay}
+        />
+      ))}
     </group>
   )
 }
@@ -449,7 +792,24 @@ export function IceDrill({ facility, color }: ModelProps) {
 /* ================================================================
  * 月壤打印站（luna_printer, L0 设施）
  * 电影形象：月壤就地打印建材 —— 方盒机体 + 两段机械臂 + 打印喷嘴。
+ * §BZ：两段打印臂 + 关节球同属 steelDark 做旧钢（metalMat('steelDark') 与 steelMat() 同参），
+ *      静态烘焙合并为 1 mesh（原 3 mesh / 3 个内联材质实例）。
  * ================================================================ */
+let printerArmsGeo: THREE.BufferGeometry | null = null
+/** 打印臂合并几何（局部坐标 = RegolithPrinter 机体局部；与逐件 JSX 的 position/rotation 逐参数一致） */
+function getPrinterArmsGeo(): THREE.BufferGeometry {
+  if (printerArmsGeo) return printerArmsGeo
+  const geos: THREE.BufferGeometry[] = [
+    new THREE.BoxGeometry(1.3, 0.13, 0.22).rotateZ(-0.5).translate(0.45, 1.0, 0),
+    new THREE.BoxGeometry(0.85, 0.11, 0.2).rotateZ(0.85).translate(1.2, 1.6, 0),
+    new THREE.SphereGeometry(0.11, 10, 10).translate(0.95, 1.32, 0),
+  ]
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  printerArmsGeo = merged ?? new THREE.BoxGeometry(0.01, 0.01, 0.01)
+  return printerArmsGeo
+}
+
 export function RegolithPrinter({ facility, color }: ModelProps) {
   const { grow, done } = phaseInfo(facility)
   return (
@@ -470,18 +830,8 @@ export function RegolithPrinter({ facility, color }: ModelProps) {
           <WindowRow count={2} spacing={0.4} y={0.75} z={0.67} w={0.26} h={0.14} color="#bfefff" />
         </>
       )}
-      {/* 两段打印臂（关节 + 喷嘴） */}
-      <mesh position={[0.45, 1.0, 0]} rotation={[0, 0, -0.5]}>
-        <boxGeometry args={[1.3, 0.13, 0.22]} />
-        {metalMat('steelDark')}
-      </mesh>
-      <mesh position={[1.2, 1.6, 0]} rotation={[0, 0, 0.85]}>
-        <boxGeometry args={[0.85, 0.11, 0.2]} />
-        {metalMat('steelDark')}
-      </mesh>
-      {/* 关节 */}
-      <mesh position={[0.95, 1.32, 0]}>
-        <sphereGeometry args={[0.11, 10, 10]} />
+      {/* 两段打印臂 + 关节（§BZ 合并 1 mesh：同 steelDark 做旧钢） */}
+      <mesh geometry={getPrinterArmsGeo()} raycast={() => null}>
         {steelMat()}
       </mesh>
       <mesh position={[1.55, 1.85, 0]}>

@@ -3758,3 +3758,98 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **`ArchiveProxy`**：`PROXY_MAT` 为模块级共享材质（原 15 mesh 共用 1 个渲染期新建材质 → 现 2 mesh 共用 1 个模块材质 + 地面圆自带材质，共 2 材质）；`center` prop 仅影响地面参考圆（合并几何按默认 `LAYOUT` 烘焙，与改前一致）。
 - **未动 / 后续候选**：`SM_HabitatModule_*`（GLB 六克隆，受 LOD 变体 / 材质覆写 `applyFilmDesaturation` / `applyHabitatInteriorGlow` / `applyLunarRegolithDust` / 逐实例 castShadow 耦合，潜在 −18 主调用 / −12 投影调用）、`SM_SolarBlanket_*`、`luna-cargo-depot` collar ×3（可再 −2）、`luna-pad-deflector` 同色两件、`module-proxy`（仅 2 只在视锥内）、高模展品 4.3M tris 按距离降级；`transport-fleet` 仍为 `frustumCulled={false}`（BX 遗留，环道 r≈40 包围球基本恒在视野附近）。
 - **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 BY 的 6 个源文件与文档节。
+---
+
+## 月面基地外围渲染热点续 · 阶段 BZ：完工挖掘机实例化（2 台 × 18 mesh → 1 组 18 个 InstancedMesh）+ 打印机摆臂合并（三台同框全景 calls 354 → 329；解锁第三台后 366 → 318）（2026-12-21）
+
+**起因**：BY 把运矿车队实例化后，dev 踏勘（`.tmp/bz-survey.mjs` → `.tmp/bz-survey.json`，登舰点视角 437 个可见 mesh / 403 材质 / 523 calls）显示最大未优化家族是 `luna-mining-district`：**74 mesh / 74 材质 / 12,304 tris**，拆解为 HaulRoad 2 + 3 台 `He3Excavator`（2 台完工各 18 mesh / 2,652 tris / 18 个独立材质实例，第 3 台 idle 8 mesh）+ `IceDrill` idle 5 + `StorageDepot` 11 + `RegolithPrinter` 12。其中两台北侧挖掘机是同母版、同材质、仅位姿 / 缩放 / 动画相位不同的重复个体，天然适合实例化；`RegolithPrinter` 的主臂 / 前臂 / 关节 3 个 mesh 同属 `steelMat`，可并成 1 个。`SM_HabitatModule_*`（GLB 克隆，受 LOD / 材质覆写 / 逐实例投影耦合）、`module-proxy`、`luna-cargo-depot`（13 mesh 已近最优）本轮不动。
+
+**BZ-1 归因（BY 后基线）**：
+
+| 对象 | 改前 mesh / 材质 | 结论 |
+|---|---|---|
+| 完工 `He3Excavator` ×2（`Rig` done 态；`lunaBaseLayout.RIGS`：`[54,80]` rotY 0.3 s1.6、`[76,82]` rotY −0.5 s1.5；解锁 `luna_auto_drone` 后第 3 台 `[96,82]` rotY 0.9 s1.7） | **36** mesh / 36 材质 / 5,304 tris（每台 17 mesh + `BlinkDot`） | 每台 18 个同构桶：静态 armor 12 / seam 12 / warn 24 / window-warm 36 / window-cool 24 / crawler 344 / truss 216 / belt 12 / cockpit 12 / mast 24 / dish 24（合计 740）+ 斗轮 4 桶 steel 864 / warn 448 / teeth 216 / hub 48（合计 1,576）+ 三只航点灯各 112（336）= **2,652 tris**；每个桶在 JSX 里各自 `useMemo` 建材质，2 台即 36 个重复材质实例 |
+| `RegolithPrinter` 摆臂（`lunarBaseModels.tsx`） | 3 mesh / 1 材质（`steelMat()` 共享） | 主臂 Box(1.3,.13,.22) + 前臂 Box(.85,.11,.2) + 关节 Sphere(.11) |
+| `mining-hauler` / `IceDrill` / `StorageDepot` / `module-proxy` / `luna-cargo-depot` | 11 / 5 / 11 / 6 / 13 mesh | 已实例化或单台小件，合桶收益小，不动 |
+
+**BZ-2 改动（4 个源文件）**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/models/lunarBaseModels.tsx` | ① 顶部 import 增 `useLayoutEffect, useMemo, useRef`（react）、`SEAM_COLOR`（Greebles）、`weatheredProps`（`./WeatheredTextures`）、`walkGroundLuna`（`../terrainMath`）。② `He3Excavator` 后新增 `ExcavatorFleet` 段：导出 `ExcavatorRigSpec = { pos:[number,number]; rotY:number; s:number }`；模块级懒缓存（函数**不导出**以免 react-refresh 警告）`getExcavatorFleetGeos()` 返回 18 个几何：复用 `getExcavatorGeos(true)` 的 armor / seam / warn / windowWarm / windowCool / crawler 与 `EXCAVATOR_WHEEL` 的 torus / warnRing / teeth / hub，其余按完工态 JSX 公式烘焙——truss = `mergedBoxes`（2.6 / 0.2 / 0.16 / 5 段）`.rotateZ(-0.4).translate(0.55,2.6,0)`，belt = Box(2.5,.03,.3).translate(0,.12,0).rotateZ(-0.4).translate(.55,2.6,0)，cockpit = Box(.7,.5,.8).translate(-.55,1.35,0)，mast = Cylinder(.018,.03,.6,6).translate(-.55,1.66,-.25)，dish = 天线碟公式（a=0.6, y=0.27）`.translate(-.55,1.96,-.25)`，dot-red = Sphere(.038,8,8) 同 mast 顶端，dot-orange = Sphere(.045,8,8).translate(-.95,1.72,.35)，dot-green = 单位球 Sphere(1,8,8)。③ `getExcavatorFleetMats(accent)`（Map 缓存，**不导出**）：armor `#b8bec6` + emissive `accent` × `0.4×0.38=0.152` r.58 m.42 envMapIntensity .72 + `weatheredProps(1,0.6)`；seam `SEAM_COLOR` r.85 m.35；warn `#ff6a1a` emissive `#ff5a10` .5 r.5 m.35；window-warm / cool 为 Basic `GLASS_WARM` / `#bfefff` T.9；crawler `surface('steelDark')` + `weatheredProps(1,0.5)`；truss `surface('steelMid',{color:'#39454f'})`；belt `#243243` m.5 r.7 emissive `#ffb066` .25；cockpit `#35455a` m.6 r.4 emissive `#bfefff` .6；mast `surface('metal',{color:'#8fa0b4'})`；dish `surface('metal')`；wheel-steel `surface('steelMid')`；wheel-warn = warn@0.45；wheel-teeth `surface('steelDark')`；wheel-hub `steelDark` + `weatheredProps(1,0.5)`；三只航点灯 `MeshBasicMaterial`（`#ff3b30` / `#ff6a1a` / `#39ff9e`，transparent opacity .9，AdditiveBlending，depthWrite false）。④ 组件 `ExcavatorFleet({ rigs, accent = '#ff8a3c', rolling = true })`：`n = min(MAX_EXCAVATORS=4, rigs.length)`；`useLayoutEffect` 逐台算 base = `compose(pos.x, walkGroundLuna(x,z), pos.z, Euler(0,rotY,0), s)`、wheelBase = base × T(1.1,1.4,0)、绿灯矩阵 = `T(x, y+4.4·s², z)·S(0.12·s²)`（即 `BlinkDot` 的 4.4/0.12 公式），对 18 桶写矩阵并 `instanceMatrix.needsUpdate = true` + `computeBoundingSphere()`；`useFrame` 累减 `angle -= dt·0.55` 写 4 个斗轮桶矩阵（wheelBase × Rz(angle)），三只灯 opacity = `0.25 + 0.75·(0.5 + 0.5·sin(t·speed))`（红 2.6 / 橙 2.0 / 绿 3.2）；`n===0` 返回 null；JSX `<group name="excavator-fleet">` 内 18 个 `<instancedMesh args={[geos[id], mat, n]} userData={{ bucket: id }} raycast={() => null}>`（**不设 name**，家族统计归到 `excavator-fleet`）。⑤ `RegolithPrinter`：新增模块级 `getPrinterArmsGeo()`（主臂 Box(1.3,.13,.22).rotateZ(-.5).translate(.45,1,0) + 前臂 Box(.85,.11,.2).rotateZ(.85).translate(1.2,1.6,0) + 关节 Sphere(.11,10,10).translate(.95,1.32,0) `mergeGeometries`），原 3 个臂 / 关节 mesh 替换为单个 `<mesh>`（`raycast={() => null}`）。⑥ 文件头注释加 §BZ 说明 |
+| 2 | `src/three/models/lunarModels.tsx` | 再导出表加 `ExcavatorFleet` |
+| 3 | `src/three/models/Models.tsx` | 导出表加 `ExcavatorFleet` |
+| 4 | `src/three/LunaMiningDistrict.tsx` | import 加 `ExcavatorFleet`；新增 `activeExcavators = useMemo(() => RIGS.filter((r, i) => r.kind === 'excavator' && i < rigsActive), [rigsActive])`；`RIGS.map` 中完工挖掘机（`done && kind === 'excavator'`）`return null`（idle 第 3 台仍走原 `Rig`），随后渲染 `<ExcavatorFleet rigs={activeExcavators} accent="#ff8a3c" />` |
+
+**验收**
+
+**① 11 机位截图 + 场景计数（生产口径对照：`.tmp/bz-shots.mjs`，`TAG=before BASE=:5191`（BY 生产 dist，用 `git stash push -- <BZ 的 4 个文件>` 后重建）→ `TAG=after-prod BASE=:5191`（BZ 生产 dist）；dev 复跑 `TAG=after` 交叉核对：全部静态机位 calls / tris / mesh / 材质逐项相同、0 error）**
+
+| 机位 | `render.calls` before → after | 可见 mesh | 可见材质 | 投影件 | 几何对象 |
+|---|---|---|---|---|---|
+| stand 登舰点 | 523 → 523 | 437 → **417**（−20） | 403 → **383**（−20） | 197 → 197 | 304 → 304 |
+| padfront 发射台正面 | 506 → 506 | 437 → 417 | 403 → 383 | 198 → 198 | 304 → 304 |
+| padclose 发射台近景 | 494 → 494 | 437 → 417 | 403 → 383 | 204 → 204 | 304 → 304 |
+| ring 环道 / 基地远景 | 391 → 391 | 435 → 415 | 401 → 381 | 199 → 199 | 367 → 367 |
+| archivefar 档案馆方向远眺 | 328 → 328 | 435 → 415 | 401 → 381 | 176 → 176 | 368 → 368 |
+| haulroad 采矿区公路口 | 312 → **297（−15）** | 423 → 403 | 390 → 370 | 154 → 154 | 411 → 408 |
+| haulspot 运矿公路蹲守机位 | 320 → **317（−3）** | 423 → 403 | 390 → 370 | 153 → 153 | 424 → 419 |
+| excavator 挖掘机近景 | **329 → 308（−21，−6.4%）** | 423 → 403 | 390 → 370 | 170 → 170 | 428 → 419 |
+| excavator2 第二台挖掘机机位 | 283 → 283 | 423 → 403 | 390 → 370 | 145 → 145 | 428 → 419 |
+| hauler 运矿车近景 | 320 → **317（−3）** | 423 → 403 | 390 → 370 | 153 → 153 | 433 → 424 |
+| truck 运输车动态机位 | 339 → 341（动态，不可比） | 435 → 415 | 401 → 381 | 184 → 184 | 433 → 424 |
+
+> 前 5 个机位（stand / padfront / padclose / ring / archivefar）矿区整块在视锥之外，calls 不随实例化变化（与 BY 时同一观察）；可见 mesh / 材质为全场景 visible 链统计，故仍各 −20。dev `after` 的 `programs` 155、生产 `after-prod` 236，生产 `before` 230 → **+6**（全景单次加载 217 → 221，+4）：一次性实例化 shader 变体编译，未逐项归因（非每帧成本）。`triangles` 动态机位随运矿车 / 运输车位置相位略有出入（haulroad 475,053 → 475,773、excavator 491,338 → 491,562、haulspot 472,378 → 474,562）。
+
+**② 三台同框全景（新增机位，`.tmp/bz-overview.mjs`：站 `[72,50]` 看向 `[76,84]` pitch 0.07，三台挖掘机 + 储运站 + 运矿车同框；生产 before vs after-prod）**
+
+| 状态 | calls | 可见 mesh | 可见材质 | triangles | `render.programs` |
+|---|---|---|---|---|---|
+| n=2（基准，2 台完工） | 354 → **329（−25，−7.1%）** | 434 → **414（−20）** | 402 → **382（−20）** | 643,638 → **643,638（逐项相同）** | 217 → 221（+4） |
+| n=3（解锁 `luna_auto_drone`） | 366 → **318（−48，−13.1%）** | 444 → **406（−38）** | 412 → **374（−38）** | 647,342 → **647,342（逐项相同）** | 217 → 221（+4） |
+
+> `luna-mining-district` 子树 mesh：n=2 85 → 65（−20）；n=3 95 → 57（−38：第 3 台 idle 8 mesh 退出、fleet count 2 → 3）。两个状态下三角数完全相等，说明绘制几何与改前逐三角一致。
+
+**③ 命名家族计数（`.tmp/bz-survey-after.mjs` → `.tmp/bz-survey-after.json`，dev 登舰点全场景可见清单）**
+
+| 家族 | before | after | 说明 |
+|---|---|---|---|
+| `luna-mining-district`（直属） | 74 mesh / 74 材质 / 12,304 tris | **36 mesh / 36 材质 / 7,000 tris** | −5,304 tris = 两台完工挖掘机全部迁出；余 2 road + 8 idle exc + 5 drill + 11 storage + 10 printer |
+| `excavator-fleet`（新增） | — | **18 mesh（全部 InstancedMesh，count=2）/ 18 材质 / 5,304 tris** | 逐桶三角数 = 单台 ×2：armor 24 / seam 24 / warn 48 / window-warm 72 / window-cool 48 / crawler 688 / truss 432 / belt 24 / cockpit 24 / mast 48 / dish 48 / wheel-steel 1,728 / wheel-warn 896 / wheel-teeth 432 / wheel-hub 96 / 三只灯各 224 |
+| `mining-hauler` | 11 / 11 / 3,044 | 11 / 11 / 3,044 | 不变 |
+
+> 逐桶材质签名与改前一致：armor `#b8bec6` r.58 m.42 e `ff8a3c` .152 带贴图；seam `#161e26` r.85 m.35；warn `#ff6a1a` r.50 m.50 e .35；crawler `#2e3a44` r.50 m.78 带贴图；truss `#39454f`；belt `#243243`；cockpit `#35455a`；mast `#8fa0b4`；wheel-steel `#46545f` r.42 m.80；wheel-warn `#ff6a1a` @.45；wheel-teeth `#2e3a44`；wheel-hub `#2e3a44` 带贴图；三灯 `#ff3b30` / `#ff6a1a` / `#39ff9e`。全场景：可见 mesh 437 → 417、可见材质 403 → 383、geo 304 不变、tex 175 不变。
+
+**④ 健全性探针（`.tmp/bz-probe-fleet.mjs` → `.tmp/bz-probe-fleet.json`，dev，0 error）**
+
+- 结构：`excavator-fleet` 18 个 InstancedMesh（18 桶 count=2，实例化网格用 `userData.bucket` 标识）；`luna-mining-district` 下子组 mesh 数 `[2,1,1,18,11]`（road×2 / idle exc / drill / fleet 18 / hauler 11 等，合计 65）。
+- 位姿：pos `[54,−0.21,80]` / `[76,0.29,82]`，rot `0.3 / −0.5`，scale `1.6 / 1.5`（与 `RIGS` 及 `walkGroundLuna` 贴地一致）；绿灯世界 y `11.05 / 10.19` = y + 4.4·s²，scale `0.3072 / 0.27` = 0.12·s²；triTotal 5,304 = 2 × 2,652；包围球半径 11.2 ~ 13.5。
+- 动画：斗轮角 p0→p1 `1.1424 → 0.7481`（Δ −0.3943 ≈ −0.55 × 0.717 s），p2→p3 `0.0767 → −0.2579`（Δ −0.3346）；三灯 opacity 在 0.25–1 波动（实测 red 0.962 / orange 1 / green 0.852）。
+- 第三台：解锁 `luna_auto_drone` 后 rigsActive=3 → fleet count=3，新增 `[96,−0.06,82]` rot 0.9 scale 1.7，绿灯 y 12.66 = 4.4 × 1.7²、scale 0.3468，tri 7,956；`luna-mining-district` 子树 mesh 65 → 57；excavator 机位 calls 308 → 297。
+
+**⑤ 观感对照（`screenshots/bz-verify-1/` 共 37 张：`{before,after-prod,after}-{stand,padfront,padclose,ring,archivefar,haulroad,haulspot,excavator,excavator2,truck,hauler}.jpg` + `{before,after-prod}-{overview,overview-3rig}.jpg`）**
+
+- `.tmp/bz-diff-prod.mjs`（生产 to 生产，sharp 逐像素，阈值 >24 / >120）：stand 0.38% / 0.03%、padfront 0.04% / 0.00%、padclose 0.08% / 0.01%、ring 0.44% / 0.26%、archivefar 0.03% / 0.00%、excavator 0.60% / 0.27%、excavator2 0.31% / 0.09%；haulroad 4.53%、haulspot 6.97%、hauler 5.13%、truck 20.42%（运矿车 / 运输车 / 扬尘粒子相位不同，同 BY 口径）。全景：overview 0.42% / 0.10%（R 均值 44.5 vs 47.5，全局红色辉光脉动）、overview-3rig 4.63% / 0.15%（运矿车位置相位 + 辉光）。
+- 挖掘机近景差异像素集中在 bbox x[600–900] y[300–500]（斗轮区域），来源 = 斗轮轮齿旋转相位 + 航灯呼吸透明度相位（两次运行截图时刻不同）。裁切对照 `.tmp/bz-{before,after-prod}-excavator-crop.jpg`、`.tmp/bz-{before,after-prod}-excavator2-crop.jpg` 及 4 张 overview 已人工目检：挖掘机外观一致（斗轮橙环 / 轮齿 / 座舱 / 皮带 / 桁架 / 橙红绿三灯位），解锁第三台后三台同框位置一致（最左绿灯 before (431,289) vs after-prod (431,290) px）。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build` 0 报错）· `npx eslint src` **0 error / 78 warning**（与基线持平；4 个改动文件 0 error，`lunarModels.tsx` 1 条既有未用 disable warning）· `npx vitest run` **41 文件 527 通过** · `node scripts\visual\check-luna-exhibits.mjs` **5/5 PASS**（0 error）· dev / 生产截图、全景脚本、探针 0 error。
+
+> BS → … → BY → BZ 累计（生产口径，登舰点）：calls 1183 → … → 538 → 523 → 523（stand 机位矿区在视锥外故持平），可见 mesh 1127 → … → 452 → 437 → **417（−63.0%）**，可见材质 478 → … → 418 → 403 → **383**。矿区视角：excavator 近景 329 → 308（−6.4%）、haulroad 312 → 297；三台同框全景 354 → 329（n=2）/ 366 → 318（n=3，−13.1%）。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/bz-survey.mjs` → `.tmp/bz-survey.json`；`.tmp/bz-survey-after.mjs` → `.tmp/bz-survey-after.json` | BZ-1 踏勘（BY 态）与 BZ-2 后复测：登舰点全场景可见 mesh 清单 + 按命名家族归因 |
+| `.tmp/bz-shots.mjs`（`TAG=before\|after\|after-prod`，`BASE` 可指 :5191）→ `.tmp/bz-shots-{before,after,after-prod}.log/.json` · `screenshots/bz-verify-1/` | 11 机位截图 + calls / triangles / visibleMeshes / visibleMaterials / shadowCasters / geometries / programs + 命名子树与 fleet 字段 |
+| `.tmp/bz-overview.mjs`（`TAG=before\|after-prod`）→ `.tmp/bz-overview-{before,after-prod}.json` · `screenshots/bz-verify-1/{before,after-prod}-overview*.jpg` | 三台同框全景机位：n=2 与 n=3（解锁 `luna_auto_drone`）两态计数与截图 |
+| `.tmp/bz-probe-fleet.mjs` → `.tmp/bz-probe-fleet.json` | dev 探针：fleet 18 桶结构 / 实例位姿 / 斗轮角两次采样 / 三灯 opacity 波动 / 解锁第三台后变化 |
+| `.tmp/bz-diff-prod.mjs` | before / after-prod 11 机位逐像素差异（sharp，阈值 >24 / >120）；overview 两张同法另算 |
+
+### 范围 / 已知局限
+
+- **包围球合并**：fleet 18 个实例网格共享按「在作业挖掘机」合并的包围球（半径 11.2~13.5 m）；只看到一台的机位（如 excavator2）另一台也会随之绘制（triangles +2,652 ≈ +0.5%，calls 持平 283），单台实例的剔除粒度换取了 draw call 从 18 台份降到 1 台份，净收益明确。
+- **`programs` +6 / +4**：实例化材质（`InstancedMesh` 的 shader 变体）一次性编译，未逐项归因；非每帧成本。
+- **投影**：`He3Excavator` 与 `ExcavatorFleet` 均未设 `castShadow`（改前改后一致），投影件计数不变。
+- **未动 / 后续候选**：`SM_HabitatModule_*`（GLB 克隆，受 LOD 变体 / 材质覆写 / 逐实例 castShadow 耦合，潜在 −18 主调用 / −12 投影调用）、`luna-cargo-depot`（13 mesh 已近最优，余 collar ×3 可再 −2）、`module-proxy`（仅 2 只在视锥内）、`IceDrill` / `StorageDepot`（单台小件，合桶收益小）、高模展品 4.3M tris 按距离降级；`transport-fleet` 仍为 `frustumCulled={false}`（BX 遗留）。
+- **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 BZ 的 4 个源文件与文档节。

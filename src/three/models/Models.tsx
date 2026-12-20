@@ -31,7 +31,7 @@ import { phaseInfo, bodyMat, metalMat } from './modelKit'
 export type { ModelProps, ModelComponent } from './modelKit'
 export { SpaceStation, PlanetaryEngine, SpaceElevator, SteeringArray, OrbitalRing } from './orbitModels'
 export { UndercityGate, AlloyWorks, ComponentPlant, CoolingTowers, DomeCity, MassDriver, SuperconductorLoop, MagnetShieldArray, DampenerBase, StorageDepot } from './earthIndustryModels'
-export { LunaEngine, He3Excavator, FusionTokamak, SolarBlanket, BatteryBank, HabitatModule, IceDrill, RegolithPrinter, LunarShipyard } from './lunarModels'
+export { LunaEngine, He3Excavator, ExcavatorFleet, FusionTokamak, SolarBlanket, BatteryBank, HabitatModule, IceDrill, RegolithPrinter, LunarShipyard } from './lunarModels'
 
 /* ================================================================
  * 通用兜底模型（理论上全部建筑已精修，此处兜底防御）
