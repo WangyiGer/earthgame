@@ -12,6 +12,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useGame } from '../store/useStore'
+import { walkProbeActive } from '../game/viewMachine'
 import { walkInteractBus, type WalkInteractHit } from '../lib/walkInteractBus'
 import { walkPoseBus } from '../lib/walkPoseBus'
 import { audioSpatialBus } from '../lib/audioSpatialBus'
@@ -42,15 +43,27 @@ function labelFor(obj: THREE.Object3D): string | null {
 
 function collectRoots(scene: THREE.Scene): THREE.Object3D[] {
   const roots: THREE.Object3D[] = []
+  const seen = new Set<THREE.Object3D>()
   // N-15：遍历所有挂了 interactLabel 的对象（ModelWrapper 自动挂），作为可交互根。
   // 这是最优雅的解耦方式 —— 新增可交互模型无需改白名单。
+  // §BM：兼容旧对象（按名字白名单，如 luna-base-external / rocket_hull）并进同一趟 traverse：
+  // 旧版对每个白名单名各调一次 scene.getObjectByName()（每个名字最坏再扫一遍全树），
+  // 这里按深度优先序取首个同名节点 —— 与 getObjectByName 语义一致，扫描次数 1 + N → 1。
+  const byName: Record<string, THREE.Object3D | undefined> = Object.create(null)
   scene.traverse((o) => {
-    if (o.userData?.interactLabel && !roots.includes(o)) roots.push(o)
+    if (o.userData?.interactLabel && !seen.has(o)) {
+      seen.add(o)
+      roots.push(o)
+    }
+    const n = o.name
+    if (n && NAME_LABELS[n] && byName[n] === undefined) byName[n] = o
   })
-  // 兼容未迁移的旧对象（按名字白名单，如 luna-base-external / rocket_hull）
   for (const name of Object.keys(NAME_LABELS)) {
-    const o = scene.getObjectByName(name)
-    if (o && !roots.includes(o)) roots.push(o)
+    const o = byName[name]
+    if (o && !seen.has(o)) {
+      seen.add(o)
+      roots.push(o)
+    }
   }
   if (!roots.length) {
     for (const child of scene.children) {
@@ -73,7 +86,9 @@ export default function WalkInteractProbe() {
 
   useFrame((_, delta) => {
     const s = useGame.getState()
-    if (s.cameraMode !== 'WALK') {
+    // §BM：非 WALK，或火箭过场序列（含 EVA / 换景：cameraMode 仍是 WALK 但相机已不跟玩家）→ 停探测。
+    // 过场里交互提示本就屏蔽，继续每 120ms 全量扫描只会白吃主线程（实测 APPROACH 段 0.16s 长任务）。
+    if (!walkProbeActive(s.cameraMode, s.gameState)) {
       if (walkInteractBus.getSnapshot() !== null) walkInteractBus.publish(null)
       // S0：退出 WALK 时清空位姿，方位指引随之隐藏
       walkPoseBus.publish(null)

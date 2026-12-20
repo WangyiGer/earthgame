@@ -225,6 +225,17 @@ export function inRocketSequence(gs: GameFlowState): boolean {
 }
 
 /**
+ * §BM：WALK 中心射线交互探测（WalkInteractProbe）此刻该不该跑。
+ * 火箭过场序列里（登舰 → 飞行 → 座舱 → EVA → 交会 → 对接 → 换景）`cameraMode` 仍是 WALK，
+ * 但相机已经不跟着玩家脚下走、交互提示也被 inRocketSequence 统一屏蔽 —— 探测每 120ms
+ * 的全量 traverse + 按名查找 + 射线求交纯属空转（实测 APPROACH 段单次 0.16s 长任务，
+ * 把 0.25s 的单帧卡顿打进取景框里）。过场里一律暂停，回到月面 / 站内 WALK 自动恢复。
+ */
+export function walkProbeActive(cameraMode: CameraMode, gs: GameFlowState): boolean {
+  return cameraMode === 'WALK' && !inRocketSequence(gs)
+}
+
+/**
  * 由当前状态推导「谁该拿到鼠标」；唯一维护点在 store 订阅里。
  * 优先级：弹窗/离线报告 → 火箭舱内 → EVA → 过场序列 → 相机过渡 → WALK → 飞船/电梯 → 暂停 → 玩家。
  */

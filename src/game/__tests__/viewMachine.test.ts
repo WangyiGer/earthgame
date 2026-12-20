@@ -13,6 +13,7 @@ import {
   leavePortPatch,
   setViewPatch,
   transitionView,
+  walkProbeActive,
   VIEW_EVENT_TYPES,
   type ViewMachinePatch,
   type ViewMachineState,
@@ -351,5 +352,33 @@ describe('inRocketSequence（§BI 过场序列判定）', () => {
 
   it('CINEMATIC（通用演出）不在此列：仍走各自原有逻辑', () => {
     expect(inRocketSequence('CINEMATIC')).toBe(false)
+  })
+})
+
+describe('walkProbeActive（§BM 过场期暂停 WALK 交互探测）', () => {
+  it('WALK + 非过场状态 → true（月面 / 站内正常探测）', () => {
+    expect(walkProbeActive('WALK', 'FPS_ACTIVE')).toBe(true)
+    expect(walkProbeActive('WALK', 'PAUSED')).toBe(true)
+    expect(walkProbeActive('WALK', 'FPS_BUILD')).toBe(true)
+    expect(walkProbeActive('WALK', 'CINEMATIC')).toBe(true)
+  })
+
+  it('WALK + 火箭过场 7 态 → false（相机不跟玩家，探测纯空转）', () => {
+    const IN: GameFlowState[] = [
+      'ROCKET_BOARDING',
+      'ROCKET_FLIGHT',
+      'ROCKET_COCKPIT',
+      'EVA_WALK',
+      'ROCKET_APPROACH',
+      'ROCKET_DOCKING',
+      'SCENE_TRANSITION',
+    ]
+    for (const gs of IN) expect(walkProbeActive('WALK', gs)).toBe(false)
+  })
+
+  it('非 WALK 一律 false（ORBIT / TRANSITION，与旧版 cameraMode !== WALK 口径一致）', () => {
+    expect(walkProbeActive('ORBIT', 'FPS_ACTIVE')).toBe(false)
+    expect(walkProbeActive('TRANSITION', 'FPS_ACTIVE')).toBe(false)
+    expect(walkProbeActive('ORBIT', 'ROCKET_APPROACH')).toBe(false)
   })
 })

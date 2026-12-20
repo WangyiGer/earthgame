@@ -2707,3 +2707,68 @@ node .tmp/bk-probe.mjs    # 6 张 + report.json：座舱段 F 往返 / 交会段
 npm run build; npx eslint src; npx vitest run
 node .tmp/bl-probe.mjs    # 4 张 + report.json：落座后键位条 / 按 E 跳过等待 / 交会无键位条 / 到站
 ```
+---
+
+## 坐火箭过场 · 阶段 BM：过场期暂停 WALK 交互探测（消除交会段 0.25 s 级长任务）+ 交互根收集单趟化（2026-12-20）
+
+**起因**：BL 之后对坐火箭全流程做连拍扫拍（`.tmp/bb-rocket.mjs bm-sweep-1`，619 张，errors 0）+ CDP 采样剖析（`.tmp/bm-stall2.mjs`）+ 宿主场景节点计数（`.tmp/bm-src.mjs`），定位到交会段残留卡顿里一个**确定可复现**的来源：`WalkInteractProbe` 在火箭过场期间仍在每 120 ms 空转。
+- 修前 `.tmp/be-stall.mjs`（全流程 9689 帧）：>0.25 s 卡顿 2 次 —— APPROACH 切入首帧 0.283 s、交会中段 **0.604 s**；>80 ms 共 16 次（APPROACH 段占 9 次）。
+- CDP Profiler（200 µs 采样）：t≈26.06 s 单帧 0.246 s 长任务全部落在 `getObjectByProperty ← getObjectByName ← collectRoots@WalkInteractProbe.tsx:39 ← useFrame`（self 158 ms）。
+- 根因：火箭过场里 `cameraMode` 仍是 `WALK`（相机已交给过场导演），而 `WalkInteractProbe` 只认 `cameraMode !== 'WALK'` → 每 120 ms 对宿主场景（约 1830 节点）做 1 次全量 `traverse` + 4 次 `scene.getObjectByName()` + 射线求交 + 发布交互 / 位姿总线；而交互提示本就被 `inRocketSequence`（§BI）统一屏蔽，纯空转。
+- 另一个 0.404 s 帧（t≈28.26 s）同样取自剖析：归因到 `WebGLRenderer.render → updateMatrixWorld` 的 native 阻塞，同窗 27.09 s 还有 `bindVertexArray` 533 ms 阻塞；宿主场景节点数全程 1828–1830 未变（排除"大子树入图"）→ 判定为 `StationPrewarm` 预热窗口（`__stationPrewarm` 实测 25.51 → 29.44 s / 25.65 → 28.90 s）内 43 个站内 program 驱动编译造成的 GPU 进程回压，属驱动侧、run-to-run 波动 0.13–0.60 s；`StationPrewarm.tsx` 是他人未提交改动，本阶段不动，记为已知残留。
+
+**设计**：
+1. **纯函数 `walkProbeActive(cameraMode, gs)`**（`src/game/viewMachine.ts`，紧跟 `inRocketSequence`）：`cameraMode === 'WALK' && !inRocketSequence(gs)` —— 过场 7 态（含 `EVA_WALK` / `SCENE_TRANSITION`）一律暂停。
+2. **`WalkInteractProbe` 守卫**：`useFrame` 开头 `if (!walkProbeActive(...))` 沿用原有「清交互 + 清位姿」分支直接 return（不累加节流计时）；回到月面 / 站内 WALK 自动恢复。EVA 段有自己的键位提示（§BI），不依赖 `walkInteractBus` / `walkPoseBus`。
+3. **`collectRoots` 单趟化**：原「1 次全量 traverse 收 `interactLabel` 根 + 对 4 个白名单名各一次 `scene.getObjectByName()`」合并为同一趟 traverse（按深度优先序取首个同名节点，与 `getObjectByName` 语义一致；`roots.includes` 的 O(n²) 判定改 `Set`）。正常 WALK 期也省掉 4 遍全树扫描。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 新增纯函数 `walkProbeActive(cameraMode, gs)`（`cameraMode === 'WALK' && !inRocketSequence(gs)`） | `src/game/viewMachine.ts` |
+| 2 | `WalkInteractProbe`：`useFrame` 守卫改 `walkProbeActive(s.cameraMode, s.gameState)`；`collectRoots` 合并为单趟 traverse（`byName` 首见即录 + `Set` 去重） | `src/three/WalkInteractProbe.tsx` |
+| 3 | 单测 +3 条（`viewMachine.test.ts` 48 → 51）：WALK + 非过场 4 态为 true · WALK + 过场 7 态为 false · 非 WALK（ORBIT / TRANSITION）为 false | `src/game/__tests__/viewMachine.test.ts` |
+
+### 验收（实拍探针 `.tmp/bm-probe.mjs` → `screenshots/bm-verify-1/`，1 次通过；回归 `.tmp/bm-walk-hit.mjs`）
+
+流程：WALK 基线 2.5 s → 启程（登舰 → 飞行 → 座舱 → 交会 → 对接 → 换景 → 到站）分状态统计宿主 `scene.traverse` 调用率 + longtask → 到站后再采 2.5 s。
+
+| 采样点 | 实测 |
+|---|---|
+| `p1-walk-baseline` | WALK 正常期 `scene.traverse` 409.31 次/s（含其它系统调用方）· 可交互根 17 个（`interactLabel` 14 + 白名单 `luna-base-external` / `rl1_hull` / `facility-damaged-fx`）→ 探测在工作 |
+| `p2-sequence-windows` | 过场各态 traverse 调用率：BOARDING 408.79/s（该段其它系统仍在扫）→ **FLIGHT 0.38/s · COCKPIT 0/s · APPROACH 0.17/s · DOCKING 0/s** → SCENE_TRANSITION 2.88/s（修前过场每段恒定 ~8.3/s = 1 次 / 120 ms） |
+| `p3-approach-longtasks` | APPROACH 段 ≥100 ms longtask 仅 1 条：rel 26.81 s / 536 ms（预热波驱动回压，对应 `bindVertexArray` 阻塞）；**无 `collectRoots` 长任务** |
+| `p4-station-resume`（`s3-station-walk.jpg`） | 到站 `FPS_ACTIVE / view=station` 后 traverse 恢复 **415.22 次/s** · roots 4 · `arrived true` · **errors 0**；画面 STATION BEARING / STATION RESEARCH 正常（位姿总线随探测恢复） |
+| 帧间隔（`.tmp/be-stall.mjs`） | 修前：APPROACH 段 >80 ms 9 次、最大 **0.604 s**（预热波）+ 切入首帧 0.283 s → 修后 run3：>80 ms 8 次、最大 0.317 s（切入首帧）、交会中段最大 0.171 s；run4：>0.25 s 仅切入首帧 0.433 s + 预热波 0.267 / 0.325 s（驱动回压波动），0.604 s 级长帧未复现 |
+| 回归（`.tmp/bm-walk-hit.mjs`，`s4-walk-interact-hit.jpg`） | 站到六足货运底盘 2.2 m 正对：`__walkInteract {label:"六足货运底盘", distance:2.147}` · roots 16 · hits 10；画面提示「E 六足货运底盘（按 E 交互 · 查看设施档案）· 2.1m」正常 |
+| 门禁 | `npm run build` ✓；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 35 文件 **473 通过**（+3 条） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bm-verify-1/`（4 张 + report.json + walk-hit.json） | `s1-walk-baseline`（月面 WALK 基线构图）· `s2-approach-warm`（交会段：站环占满舷窗 + 地球弧，RANGE 9.31 km / ETA 00:03.7 / 交会模式 CLOSING）· `s3-station-walk`（到站站内：A1/A2 闸门 + STATION BEARING 15.4 m / 17.1 m + STATION RESEARCH 提示）· `s4-walk-interact-hit`（月面 WALK：准星命中六足货运底盘 2.1 m 交互提示） |
+| `.tmp/bm-probe.mjs` · `.tmp/bm-probe-1.log` · `screenshots/bm-verify-1/report.json` | 过场暂停 / 到站恢复探针、日志、采样快照（`summary`: `walkRate 409.31 · sequenceRates [BOARDING:408.79/s, FLIGHT:0.38/s, COCKPIT:0/s, APPROACH:0.17/s, DOCKING:0/s, SCENE_TRANSITION:2.88/s] · approachLongtasks100 [{rel 26.81, dur 536}] · stationResumeRate 415.22 · arrived true`） |
+| `.tmp/bm-stall2.mjs` · `analyze-stack.mjs` · `bm-src.mjs` | 修前取证：CDP 剖析（26.06 s 长任务全在 `collectRoots`；28.26 s `updateMatrixWorld` native 阻塞 406 ms；27.09 s `bindVertexArray` 533 ms）· 宿主节点数 1828–1830 恒定（排除子树入图）· 预热窗 `pw` 25.5–29.4 s |
+| `.tmp/bm-stall-1/3/4.log` · `.tmp/be-stall.json` | 修前 / 修后两轮 `be-stall` 日志与帧轨迹 |
+| `.tmp/bm-walk-hit.mjs` · `.tmp/bm-walk-hit-3.log` · `screenshots/bm-verify-1/walk-hit.json` | WALK 交互命中回归（`hit {label:"六足货运底盘", distance:2.147, roots:16, hits:10}`） |
+
+### 范围 / 已知局限
+
+- 改动：`src/game/viewMachine.ts`、`src/three/WalkInteractProbe.tsx`、`src/game/__tests__/viewMachine.test.ts`、`docs/REFACTOR-STATUS.md`。
+- 未改：`StationPrewarm.tsx`、`warmPrograms.ts`、`ApproachTarget`、`Cockpit*`、`EvaView`、`FirstPersonController`、`Footprints`。
+- 已知残留（均为 `StationPrewarm` / 换景正忙的窗口，本阶段不碰他人未提交文件）：
+  - APPROACH 切入首帧 0.32–0.43 s：`StationPrewarm` 门户挂载 756 mesh 的 React 提交（DEV 下 `jsxDEV` 占一部分）。
+  - 预热波（rel 25.5–29.4 s）0.1–0.33 s 散点单帧（run-to-run 0.13–0.60 s）：43 个站内 program 驱动编译造成的 GPU 进程回压（`bindVertexArray` / `updateMatrixWorld` 处 native 阻塞），非 JS。
+  - 换景揭幕 0.24–0.26 s：`texSubImage2D` 贴图上传 153 ms（§BE-3 同源，已由他人 `StationPrewarm` 改动单独立项）。
+- 取舍说明：`EVA_WALK` 同属 `inRocketSequence`，过场期暂停探测后 EVA 阶段不再往 `walkInteractBus` / `walkPoseBus` 写值（总线为 null）；EVA 键位提示走 `EvaView` 自有 UI（§BI），不读这两条总线；到站 / 回月面 WALK 自动恢复已在探针里验到（415 次/s、roots 4）。
+- 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`docs/REFACTOR-STATUS.md` 中 §BE-3 一行 —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bm-probe.mjs        # 4 张 + report.json：WALK 基线 / 过场暂停 / 交会 / 到站恢复
+node .tmp/bm-walk-hit.mjs     # 1 张 + walk-hit.json：月面 WALK 交互命中回归
+node .tmp/be-stall.mjs        # 全流程帧间隔（修前 .tmp/bm-stall-1.log；修后 bm-stall-3/4.log）
+```
