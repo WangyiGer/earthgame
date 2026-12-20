@@ -3961,3 +3961,101 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **保留未并**：`EmergencyBeacons` 6 球（各自 useFrame 逐帧改 opacity、相位不同）、`station-window-earth` / `station-window-clouds`、`station-atrium-halo` 环与底带（动 opacity）、`station-light-shafts` 10 只各自 ShaderMaterial 的 SoftLightShaft（合并需改写 ShaderMaterial 为逐顶点透明度属性，风险中等，本轮不做）、遥测屏扫亮带与屏面（动件 / 贴图各异）、气闸区 BufferGeometry 件。
 - **未动 / 后续候选**：空间站仍 50 盏点光（灯 shader 编译 + 每灯逐像素开销高，但减灯会改视觉，需另行确认口径）；剩余 103 匿名 mesh（13 只 Plane Basic 贴图面板、`#c6ccd3`/`#263847` Box 各 6 等，单个合桶收益 ≤ 12 call，可作 CA-4）；`earth-settled` 视图 526 calls vs 264 mesh 的 2 倍调用率（疑似双通道渲染）未调查；`station-light-shafts` 10 → 1。
 - **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CA 的 5 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CA 写成 blob 进 index，不带入他人工作树改动）。
+---
+
+## 地球视图卫星 GLB 合并 + 空间站光柱单材质 · 阶段 CB：地球视图 calls 524 → 426（−18.7%）、卫星网格 157 → 59、空间站到站厅 572 → 558（2026-12-21）
+
+**起因**：CA 把空间站匿名装饰件压掉 281 个 mesh 后，CB-1 跨上下文重新踏勘（`.tmp/cb-survey.mjs` → `.tmp/cb-survey.json`）发现下一个热点是**地球视图的 12 颗卫星 GLB**：`earth-settled` 共 264 行可见 mesh，其中 `earth-sat-0..11` 占 **157 个 mesh（59.5%）**、137 个独立材质——每颗卫星是 1 个 GLB 按导出子网格原样挂进来（朱诺号 `sat-10` 单颗 41 mesh / 184k tris，TDRS `sat-5/6/7` 各 13 mesh），且全部是 `MeshStandard/Physical`、无蒙皮无形变。另查明地球视图 calls 526 ≈ 2×264 是 PostFX 的 N8AO 深度 / 法线预通道把每个不透明 mesh 再画一遍，不是多通道 bug。空间站剩余 472 行里，`station-light-shafts` 组为 9 根各自 `new ShaderMaterial` 的锥形体积光 + 1 只 emitter ring（10 mesh / 10 材质 / 10 份同构 shader），是站内仅存的可合并动态件。
+
+**CB-1 归因（地球视图 264 行）**：
+
+| 来源 | 改前 mesh / 材质 | 结论 |
+|---|---|---|
+| `earth-sat-0..11`（卫星 GLB 12 颗） | 157 mesh / 137 材质 | sat-10 41、sat-3 16、sat-9 15、sat-4 14、sat-5/6/7 各 13、sat-8/11 各 10、sat-0 6、sat-1 5、sat-2 1；材质全 Standard/Physical、emissive 黑、无蒙皮；sat-0/1/4/8/9/11 带各自独立 map（逐件 uuid 不同，无法跨件合并贴图）；sat-3/5/6/7/10 无贴图、仅颜色与少数 roughness 档不同 → 按「材质签名分桶 + 顶点色」合并 |
+| 卫星信标 / 光晕 | 24 只 SphereBasic（12 `#ffd9a0` 静态 + 12 `#ffb545` 逐帧改 opacity） | 保持原样（逐帧动 opacity） |
+| 其余匿名 89 | 16 Cylinder `#c9e2f0` Standard + 16 Ring `#80c8ff` + 12 Cylinder `#80c8ff` + 12 Cylinder `#dff2ff` + 4 Cylinder `#bfefff` 等 | 本轮不动（未定位来源，列为后续候选） |
+| 空间站 `station-light-shafts`（`StationInteriorFX.tsx`） | 10 mesh / 10 ShaderMaterial（9 根 `ConeGeometry(r,h,24,1,true)` 光柱 + 1 只 ring emitter） | 9 根光柱烘焙为 1 个合并几何（逐顶点 `aOpacity` 承接原 uniform `uOpacity`）+ 1 个 ShaderMaterial；emitter ring 保留 → **10 → 2** |
+
+**CB-2 改动（2 个源文件，纯 3D 合批，不动灯 / 碰撞 / 交互 / 动态逻辑）**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/earth/EarthSatellites.tsx` | 新增 `mergeGeometries` import；模块级 `satNum` / `satColor` / `satMaterialSignature`（`SAT_TEX_KEYS` 23 项 uuid + `SAT_NUM_KEYS` 24 项数值 toFixed(3) + `SAT_COLOR_KEYS`（emissive / specularColor / attenuationColor / sheenColor，**`color` 不入签名**）+ `SAT_VEC2_KEYS`）与 `satGeometrySignature`（属性名排序 + `idx\|nidx`）；`buildMergedSatellite(scene)`：`updateMatrixWorld(true)` → 收集可见、非数组材质、非 SkinnedMesh、无 morphAttributes 的 mesh → 沿用旧 `Box3.setFromObject` 口径求包围盒 size/center → 按「材质签名‖几何签名」分桶 → 每桶 `clone().applyMatrix4(matrixWorld)` 后 `mergeGeometries(geos,false)`；**单件直接挂原几何**；**多件同色复用首材质，异色则 `first.clone()` 置 `color='#ffffff'` + `vertexColors=true` 并逐件写线性 RGB `color` 属性**；合并失败兜底逐件挂；模块级 `satMergedCache` 按 GLB url 缓存（TDRS 三颗共用一份；合并成功后中间克隆几何即时 dispose；与旧 `scene.clone()` 共享几何的常驻口径一致）。`Satellite` 组件改为 `merged = useMemo(getMergedSatellite(url, scene))`，`scale = sizeM*0.004/max(size)`、`center = merged.center*scale`，JSX 外层组保留 `ref` / `lookAt`，内层组 `scale` + `position=[-cx,0,-cz]` 复刻旧 `cloned` 的 scale/position，逐 part 挂 `<mesh raycast={RAYCAST_OFF}>` |
+| 2 | `src/three/StationInteriorFX.tsx` | 删 `SoftLightShaft` 组件；新增 `type ShaftSpec` + `buildShaftGeometry(shafts)`（每根 `ConeGeometry` `translate(x, 2.27-h/2, z)` 后写 `aOpacity` 顶点属性 → `mergeGeometries` → 释放中间几何）；`StationLightShafts` 改为 `specs = useMemo(...)`（9 根光柱参数 + emitter 引用）、`geo = useMemo(buildShaftGeometry)`、单个 `ShaderMaterial`（vertex 增 `attribute float aOpacity; varying float vO`，fragment `texA * soft * vO`，其余 `AdditiveBlending / depthWrite false / DoubleSide / toneMapped false` 原样）→ JSX `<mesh geometry={geo} material={material} />` + emitter ring 原样，组名 `station-light-shafts` 不变 |
+
+> 过程中发现并修正一处自造回退：初版把 `color` 写进了 `SAT_COLOR_KEYS`，导致「异色同参」被强行拆桶（sat-10 只并到 24、TDRS 13 件完全没并）；把 `color` 移出签名后，异色件才走顶点色合并路径（sat-10 41 → 1、sat-5/6/7 各 13 → 3）。
+
+**验收**
+
+**① 渲染计数（同一机位同口径：`.tmp/cb-shots.mjs`，dev :5190 `before` → `after`；生产 `npm run build` 后对 :5191 跑 `after-prod`；0 error）**
+
+| 机位 | `render.calls` before → after | 变化 | triangles before → after | mesh before → after | mats before → after |
+|---|---|---|---|---|---|
+| earth-default（地球视图，两次采样逐项相同） | 524 → **426** | **−98（−18.7%）** | 557,540 → 557,540（±0） | 261 → **163**（卫星 157 → **59**） | 223 → **156** |
+| station-spawn 到站厅 | 572 → **558** | −14（−2.4%） | 299,261 → 299,309（+48） | 472 → **464** | 456 → **448** |
+| station-atrium60 中庭 60° | 338 → **332** | −6（−1.8%） | 232,781 → 233,021（+240） | 472 → 464 | 456 → 448 |
+| station-ring90 环廊 90° | 175 → 175 | 0 | 160,379 → 160,763（+384） | 472 → 464 | 456 → 448 |
+
+> 地球视图（差值与卫星 mesh 减少量严格 1:1）：可见 mesh −98、卫星 mesh −98、材质 −67、几何 −78、`geoMem` 230 → **152**（−78）、`texMem` 125 不变、lights 3 / points 4 不变；`render.programs` dev 38 → **41（+3）**：合并出的 `vertexColors` Standard / Physical 材质各自新增一份 shader 变体（一次性编译，非每帧成本，未逐项归因）。N8AO 预通道使 calls 降幅 = −98 mesh × 2 通道。
+>
+> 空间站：可见 mesh 472 → **464（−8）**＝9 根光柱 → 1 个合并几何（emitter ring 保留，`station-light-shafts` 组内实测 2 mesh：合并 shader 432 tris + ring 48 tris，属性 `position/normal/uv/aOpacity`）；材质 / 几何 456 → **448**、`geoMem` 416 → **409**、`texMem` 108 不变、lights 50 不变、`programs` 86 不变。`triangles` +48 / +240 / +384 = 原先被视锥剔除的 1 / 5 / 8 根光柱随合并几何整体进入 draw（每根 48 tris，属于透明加色低权重光柱），换取 call 与 shader 份数下降。
+>
+> 生产 `after-prod`：`earth-default` / `earth-default-2` / `station-atrium60` / `station-ring90` 的 calls / tris / mesh / mats / geos / lights / programs / geoMem / texMem 与 dev `after` **逐项相同**（426/426/332/175、earth programs 41、station programs 106、0 error）。`station-spawn` 生产快照为 calls 543 / tris 273,817 / programs 74 / geoMem 397 / texMem 98，低于 dev 的同机位——mesh / mats / geos 与 dev 完全一致（464 / 448 / 448），差值来自生产代码分包冷加载下到站 18 s 快照时部分延迟资源尚未就绪（1.4 s 后拍的 atrium60 即与 dev 逐项一致），非本轮回归。
+
+**② 卫星几何等价性（`.tmp/cb-sat-eq.mjs before|after` → `.tmp/cb-sat-eq-before/after.json`；与在轨相位无关的局部空间不变量：各 `earth-sat-i` 子树的 mesh 数 / 材质数 / 三角数 / 顶点数 / 局部包围盒 / 颜色表）**
+
+| 卫星 | mesh before → after | mats before → after | tris / verts / 包围盒 |
+|---|---|---|---|
+| sat-0（物理材质，带独立贴图） | 6 → 6 | 6 → 6 | 6,642 / 7,565 / = |
+| sat-1 | 5 → 5 | 5 → 5 | 7,672 / 23,016 / = |
+| sat-2 | 1 → 1 | 1 → 1 | 5,836 / 3,112 / = |
+| sat-3（无贴图，Standard×12 + Physical×4） | 16 → **3** | 16 → **3** | 25,292 / 15,027 / = |
+| sat-4（逐件独立贴图 ×13） | 14 → 14 | 14 → 14 | 97,795 / 124,297 / = |
+| sat-5 / 6 / 7（TDRS，无贴图） | 各 13 → **3** | 各 13 → **3** | 各 2,964 / 2,003 / = |
+| sat-8（双组同图） | 10 → **9** | 9 → 9 | 17,124 / 24,332 / = |
+| sat-9 | 15 → **5** | 7 → **5** | 39,257 / 39,233 / = |
+| sat-10（朱诺号，无贴图 41 件） | 41 → **1** | 41 → **1** | 184,407 / 553,221 / = |
+| sat-11 | 10 → **6** | 7 → **5** | 32,096 / 20,776 / = |
+| **合计** | **157 → 59（−98）** | 145 → 58 | 12 颗 tris / verts / 包围盒逐项相等 |
+
+> 顶点色还原校验（`.tmp/cb-sat-colors.mjs`：读合并网格 `color` 属性线性值转 sRGB hex，对照 before 探针各卫星颜色表）：sat-3 8/8、sat-5/6/7 各 12/12、sat-10 24/24 逐色吻合，无多出颜色（`BAD 0`）；sat-9 合并件 4 色 + 保留原材质 1 色 = 原 5 色。`Satellite` 外包盒（旧 `Box3.setFromObject` 口径）与缩放系数因 mesh 合并后整体包围盒仍在原局部 scale + position 下挂载而保持一致。
+>
+> 其它探针：`.tmp/cb-sat-eq.mjs after` 0 error；`.tmp/cb-shaft-probe.mjs` 确认 `station-light-shafts` 组 2 mesh、无 console 报错/警告（仅一条既有 `THREE.Clock` 弃用提示，与本轮无关）。
+
+**③ 空间站三机位像素差（`.tmp/cb-diff.mjs before after` → `screenshots/cb-verify-1/diff-before-vs-after.json`，无头 Edge canvas 解码 800×450，RGB 通道最大差）**
+
+| 机位 | 平均通道差 | 最大单像素差 | >8 像素占比 |
+|---|---|---|---|
+| station-spawn | 0.478 | 211 | 0.38% |
+| station-atrium60 | 0.280 | 74 | 0.06% |
+| station-ring90 | 0.337 | 62 | 0.03% |
+
+> 三级都 ≤ CA 同口径量级（CA 平均 ≤ 0.66、>8 ≤ 0.64%）：差异来自动态件（尘埃漂移、尘埃 / 光环脉冲、遥测扫亮带、应急灯呼吸）与原本被视锥剔除、合并后进入视野的少数光柱；地球视图卫星位置随真实时钟在轨漂移，无法逐像素比对，以 ② 的结构等价性与顶点色校验为准。
+
+**④ 观感对照（`screenshots/cb-verify-1/`：`{before,after,after-prod}-{earth-default,earth-default-2,station-spawn,station-atrium60,station-ring90}.jpg` 共 15 张 + 3 份 stats json + `diff-before-vs-after.json`）**
+
+- 人工目检：`earth-default` 地球 / 大气辉光 / 晨昏线 / 卫星信标点列与星际背景无变化；`station-spawn`（到站厅气闸双门 A1/A2、领航员号站牌、青橙地面导光带、顶灯光柱体积光）、`station-atrium60` 与 `station-ring90` 的环廊 / 中庭 / 光柱与 before 一致，无缺件、无错位、无材质变色。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build` 0 报错）· `npx eslint src` **0 error / 78 warning**（与 CA 基线持平；改动文件 0 error，`EarthSatellites.tsx` 仅余既有 `SATELLITE_FLEET` 导出的 react-refresh 告警）· `npx vitest run` **41 文件 527 通过** · `node scripts\visual\check-luna-exhibits.mjs` **5/5 PASS**（0 error）· dev / 生产截图、卫星等价探针、像素差脚本 **0 error**。本阶段为纯 3D 几何合批，未改 CSS / React 交互 / 游戏逻辑，AGENTS.md 的「地月切换 / 建造放置 / 时间倍速 / 资源结算」核心路径在 BZ 已验证、本轮未重测。
+
+> 累计：BS → … → CA → CB（dev 同口径）：空间站到站厅 calls 937 → 572 → **558**；地球视图 calls 524 → **426（−18.7%）**、可见 mesh 261 → **163**、卫星 mesh 157 → **59**。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/cb-survey.mjs` → `.tmp/cb-survey.json` | CB-1 跨上下文快照（luna-stand / luna-archive-high / luna-mining-overview / earth-settled / station 的 calls、rows、lights、programs 与命名家族 Top） |
+| `.tmp/cb-probe-sat.mjs` / `.tmp/cb-probe-sat2.mjs` → `.tmp/cb-probe-sat(.2).json` | 12 颗卫星逐 mesh 材质探针（matType / color / metal / rough / map uuid / transparent / opacity / side / tris；第二份补 mapUuid / normalMap / roughnessMap / Physical 专有 / groups / 属性名） |
+| `.tmp/cb-sat-eq.mjs`（`node .tmp/cb-sat-eq.mjs before\|after`）→ `.tmp/cb-sat-eq-{before,after}.json` | 卫星几何等价性探针（各星 mesh / mats / tris / verts / 局部包围盒 / 颜色表） |
+| `.tmp/cb-sat-colors.mjs` | 合并网格顶点色 ↔ before 材质颜色表逐色校验（`BAD 0`） |
+| `.tmp/cb-merge-warn.mjs` / `.tmp/cb-shaft-probe.mjs` | 地球视图 console 警告/错误监听；`station-light-shafts` 组内结构探针 |
+| `.tmp/cb-shots.mjs`（`node .tmp/cb-shots.mjs before\|after\|after-prod [--base=http://127.0.0.1:5191]`）→ `screenshots/cb-verify-1/{before,after,after-prod}-stats.json` | 5 机位截图 + 渲染计数 |
+| `.tmp/cb-diff.mjs`（`node .tmp/cb-diff.mjs before after`）→ `screenshots/cb-verify-1/diff-before-vs-after.json` | 空间站三机位逐像素差 |
+
+### 范围 / 已知局限
+
+- **未合并的 59 个卫星 mesh**：sat-0（6）/ sat-1（5）/ sat-2（1）/ sat-4（14）/ sat-8（9）/ sat-9（5）/ sat-11（6）等要么带逐件独立贴图（map / normalMap / roughnessMap uuid 各不相同，合批需重排图集），要么是单件大网格；进一步压缩需要做贴图图集，收益与风险不对称，本轮不做。
+- **`programs` +3（地球视图 38 → 41）**：合并引入 `vertexColors` 的 Standard / Physical shader 变体各一份，一次性编译成本、非每帧；未逐项归因。
+- **视锥剔除粒度变粗**：合并几何整体包围球更大，空间站光柱 +48 ~ +384 tris / 机位（每根 48 tris 的透明加色锥体），地球卫星总三角数不变（12 颗 GLB 全在视野内、原本就全画）。
+- **仍待处理的热点（候选）**：地球视图匿名 89 行（24 只卫星信标 SphereBasic 动 opacity、16 Cylinder `#c9e2f0` Standard、16 Ring `#80c8ff`、12+12+4 Cylinder 装饰件，来源未定位）；空间站 50 盏点光；空间站命名家族 `station-control`(42) / `station-berth`(34) / `medcargo`(31) / `station-quarters`(22) / `ark-upgrade`(12) / `station-galley`(11) / `station-exercise`(9) 与剩余 103 匿名 mesh；`luna-stand` 中 `SM_HabitatModule_*`（GLB 克隆，与 LOD / 材质覆写耦合）。
+- **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CB 的 2 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CB 写成 blob 进 index，不带入他人工作树改动）。

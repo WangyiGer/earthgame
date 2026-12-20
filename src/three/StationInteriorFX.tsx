@@ -540,22 +540,58 @@ function makeShaftTexture(): THREE.CanvasTexture {
   return tex
 }
 
-/** 单根体积光：用视角菲涅尔把锥体边缘淡掉，避免近距离看到硬三角边 */
-function SoftLightShaft({ x, z, r, h, o, tex }: { x: number; z: number; r: number; h: number; o: number; tex: THREE.Texture }) {
+type ShaftSpec = { x: number; z: number; r: number; h: number; o: number }
+
+/** 把多根光柱烘焙进同一几何：每根锥体按原位置平移，逐顶点写入 aOpacity（原 uniform 不透明度） */
+function buildShaftGeometry(shafts: ShaftSpec[]): THREE.BufferGeometry | null {
+  const geos: THREE.BufferGeometry[] = []
+  for (const s of shafts) {
+    const g = new THREE.ConeGeometry(s.r, s.h, 24, 1, true)
+    g.translate(s.x, 2.27 - s.h / 2, s.z)
+    const n = g.attributes.position.count
+    g.setAttribute('aOpacity', new THREE.BufferAttribute(new Float32Array(n).fill(s.o), 1))
+    geos.push(g)
+  }
+  const merged = mergeGeometries(geos, false)
+  for (const g of geos) g.dispose()
+  return merged
+}
+
+/** 单材质体积光：用视角菲涅尔把锥体边缘淡掉，避免近距离看到硬三角边（10 根光柱共用一份 shader） */
+function StationLightShafts() {
+  const shaftTex = useMemo(makeShaftTexture, [])
+  useDisposeOnUnmount(shaftTex)
+  const specs = useMemo(() => {
+    const hall: (ShaftSpec & { emitter?: boolean })[] = [
+      { x: 2.0, z: 0, r: 0.9, h: 1.92, o: 0.62 },
+      { x: 3.9, z: 0, r: 0.76, h: 1.82, o: 0.5 },
+      // §270 气闸门前新增一道顶灯光柱：原来两道光柱都在玩家背后，进门第一眼没有体积光
+      { x: 1.2, z: -0.48, r: 0.58, h: 2.08, o: 0.34, emitter: true },
+    ]
+    const ring: ShaftSpec[] = [30, 90, 150, 210, 270, 330].map((deg) => {
+      const a = (deg * Math.PI) / 180
+      return { x: STATION_RING.cx + 5.15 * Math.cos(a), z: STATION_RING.cz + 5.15 * Math.sin(a), r: 0.54, h: 1.82, o: 0.34 }
+    })
+    return { all: [...hall, ...ring] as ShaftSpec[], emitter: hall.find((s) => s.emitter) }
+  }, [])
+  const geo = useMemo(() => buildShaftGeometry(specs.all), [specs])
+  useDisposeOnUnmount(geo)
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
         uniforms: {
-          uMap: { value: tex },
+          uMap: { value: shaftTex },
           uColor: { value: new THREE.Color('#cfe8ff') },
-          uOpacity: { value: o },
         },
         vertexShader: `
+          attribute float aOpacity;
           varying vec2 vUv;
           varying vec3 vN;
           varying vec3 vV;
+          varying float vO;
           void main() {
             vUv = uv;
+            vO = aOpacity;
             vec4 wp = modelMatrix * vec4(position, 1.0);
             vN = normalize(mat3(modelMatrix) * normal);
             vV = normalize(cameraPosition - wp.xyz);
@@ -565,15 +601,15 @@ function SoftLightShaft({ x, z, r, h, o, tex }: { x: number; z: number; r: numbe
         fragmentShader: `
           uniform sampler2D uMap;
           uniform vec3 uColor;
-          uniform float uOpacity;
           varying vec2 vUv;
           varying vec3 vN;
           varying vec3 vV;
+          varying float vO;
           void main() {
             float texA = texture2D(uMap, vUv).a;
             float facing = abs(dot(normalize(vN), normalize(vV)));
             float soft = pow(facing, 1.25);
-            gl_FragColor = vec4(uColor, texA * soft * uOpacity);
+            gl_FragColor = vec4(uColor, texA * soft * vO);
           }
         `,
         transparent: true,
@@ -582,43 +618,18 @@ function SoftLightShaft({ x, z, r, h, o, tex }: { x: number; z: number; r: numbe
         side: THREE.DoubleSide,
         toneMapped: false,
       }),
-    [o, tex],
+    [shaftTex],
   )
   useDisposeOnUnmount(material)
   return (
-    <mesh position={[x, 2.27 - h / 2, z]} raycast={RAYCAST_OFF}>
-      <coneGeometry args={[r, h, 24, 1, true]} />
-      <primitive object={material} attach="material" />
-    </mesh>
-  )
-}
-
-function StationLightShafts() {
-  const shaftTex = useMemo(makeShaftTexture, [])
-  useDisposeOnUnmount(shaftTex)
-  const hall = [
-    { x: 2.0, z: 0, r: 0.9, h: 1.92, o: 0.62 },
-    { x: 3.9, z: 0, r: 0.76, h: 1.82, o: 0.5 },
-    // §270 气闸门前新增一道顶灯光柱：原来两道光柱都在玩家背后，进门第一眼没有体积光
-    { x: 1.2, z: -0.48, r: 0.58, h: 2.08, o: 0.34, emitter: true },
-  ]
-  const ring = [30, 90, 150, 210, 270, 330].map((deg) => {
-    const a = (deg * Math.PI) / 180
-    return { x: STATION_RING.cx + 5.15 * Math.cos(a), z: STATION_RING.cz + 5.15 * Math.sin(a), r: 0.54, h: 1.82, o: 0.34 }
-  })
-  return (
     <group name="station-light-shafts">
-      {[...hall, ...ring].map((s, i) => (
-        <group key={i}>
-          <SoftLightShaft x={s.x} z={s.z} r={s.r} h={s.h} o={s.o} tex={shaftTex} />
-          {'emitter' in s && (
-            <mesh position={[s.x, 2.245, s.z]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-              <ringGeometry args={[0.1, 0.18, 24]} />
-              <meshBasicMaterial color="#fff4e2" transparent opacity={0.7} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
-            </mesh>
-          )}
-        </group>
-      ))}
+      {geo && <mesh geometry={geo} material={material} raycast={RAYCAST_OFF} />}
+      {specs.emitter && (
+        <mesh position={[specs.emitter.x, 2.245, specs.emitter.z]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
+          <ringGeometry args={[0.1, 0.18, 24]} />
+          <meshBasicMaterial color="#fff4e2" transparent opacity={0.7} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+      )}
     </group>
   )
 }
