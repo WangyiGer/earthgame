@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useFrame } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
 import AirlockDoor from './AirlockDoor'
@@ -312,18 +313,51 @@ function RouteDoorSign({
   )
 }
 
+const WINDOW_BAND_H = 1.12
+const WINDOW_BAND_Y = 0.96
+
+/** 舷窗带上下窗框（2 道同参圆环）→ 1 个合并几何 */
+function buildWindowBandFrames(): THREE.BufferGeometry {
+  const geos = [0.4, 1.52].map((y) => {
+    const g = new THREE.TorusGeometry(7.43, 0.02, 6, 120)
+    g.rotateX(-Math.PI / 2)
+    g.translate(0, y, 0)
+    return g
+  })
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+/** 舷窗带竖向窗梃 ×24（同参方盒）→ 1 个合并几何（阶段 CA：27 mesh → 3） */
+function buildWindowBandMullions(): THREE.BufferGeometry {
+  const geos: THREE.BufferGeometry[] = []
+  const m = new THREE.Matrix4()
+  for (let i = 0; i < 24; i++) {
+    const a = (Math.PI * 2 * i) / 24
+    const g = new THREE.BoxGeometry(0.05, WINDOW_BAND_H, 0.07)
+    m.makeRotationY(-a).setPosition(Math.cos(a) * 7.43, WINDOW_BAND_Y, Math.sin(a) * 7.43)
+    g.applyMatrix4(m)
+    geos.push(g)
+  }
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
 export /**
  * §245 舷窗玻璃带：与 StationModel 着色器裁出的开口严格对齐
  * （外筒 r=7.42、y 0.40…1.52）。只补一层极淡的玻璃反射与上下窗框，
  * 不做自发光 —— 旧版把窗带做成发光实心板，窗外景全被挡死。
  */
 function StationWindowBand() {
-  const H = 1.12
-  const Y = 0.96
+  const framesGeo = useMemo(buildWindowBandFrames, [])
+  const mullionsGeo = useMemo(buildWindowBandMullions, [])
+  useDisposeOnUnmount(framesGeo, mullionsGeo)
   return (
     <group position={[STATION_RING.cx, 0, STATION_RING.cz]}>
-      <mesh position={[0, Y, 0]} raycast={RAYCAST_OFF}>
-        <cylinderGeometry args={[7.42, 7.42, H, 96, 1, true]} />
+      <mesh position={[0, WINDOW_BAND_Y, 0]} raycast={RAYCAST_OFF}>
+        <cylinderGeometry args={[7.42, 7.42, WINDOW_BAND_H, 96, 1, true]} />
         <meshPhysicalMaterial
           color="#cfe9ff"
           roughness={0.05}
@@ -336,21 +370,12 @@ function StationWindowBand() {
           side={THREE.DoubleSide}
         />
       </mesh>
-      {[0.4, 1.52].map((y) => (
-        <mesh key={y} position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-          <torusGeometry args={[7.43, 0.02, 6, 120]} />
-          <meshStandardMaterial color="#8e99a6" metalness={0.5} roughness={0.4} />
-        </mesh>
-      ))}
-      {Array.from({ length: 24 }, (_, i) => {
-        const a = (Math.PI * 2 * i) / 24
-        return (
-          <mesh key={i} position={[Math.cos(a) * 7.43, Y, Math.sin(a) * 7.43]} rotation={[0, -a, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.05, H, 0.07]} />
-            <meshStandardMaterial color="#8e99a6" metalness={0.5} roughness={0.45} />
-          </mesh>
-        )
-      })}
+      <mesh name="station-window-band-frames" geometry={framesGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#8e99a6" metalness={0.5} roughness={0.4} />
+      </mesh>
+      <mesh name="station-window-band-mullions" geometry={mullionsGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#8e99a6" metalness={0.5} roughness={0.45} />
+      </mesh>
     </group>
   )
 }

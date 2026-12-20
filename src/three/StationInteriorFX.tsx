@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { STATION_RING, STATION_HOLO_TABLE_R } from '../game/stationLayout'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 
@@ -25,6 +26,12 @@ import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 const RAYCAST_OFF = () => null
 // §223 Astroneer：全息/导视统一青绿 Token（替代冷青 #58c8ff）
 const CYAN = '#35a8c0'
+
+function mergeAndDispose(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
 
 /** 全息地球：径向渐变球 + 经纬网格 + 扫描亮带 + 角标遥测 */
 function makeHoloTexture(): THREE.CanvasTexture {
@@ -108,6 +115,38 @@ function HolographicConsole() {
   const orbit = useRef<THREE.Group>(null)
   const cx = STATION_RING.cx
 
+  // 阶段 CA：吊装投影器 6 只灯座（圆柱）+ 6 只下投光锥 → 各 1 个合并几何；轨道环 3 → 2（同参数的两圈弱环并 1）
+  const consoleGeos = useMemo(() => {
+    const lamps: THREE.BufferGeometry[] = []
+    const cones: THREE.BufferGeometry[] = []
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2
+      const px = Math.cos(a) * 0.92
+      const pz = Math.sin(a) * 0.92
+      const lamp = new THREE.CylinderGeometry(0.045, 0.06, 0.12, 10)
+      lamp.translate(px, -0.05, pz)
+      lamps.push(lamp)
+      const cone = new THREE.ConeGeometry(0.11, 0.92, 12, 1, true)
+      cone.translate(px, -0.55, pz)
+      cones.push(cone)
+    }
+    const orbitTorus = (r: number, tube: number, rot: [number, number, number]) => {
+      const g = new THREE.TorusGeometry(r, tube, 6, 40)
+      g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])))
+      return g
+    }
+    return {
+      lamps: mergeAndDispose(lamps),
+      cones: mergeAndDispose(cones),
+      orbitDim: mergeAndDispose([
+        orbitTorus(0.5, 0.008, [Math.PI / 2, 0, 0]),
+        orbitTorus(0.44, 0.008, [Math.PI / 2.1, -Math.PI / 3, Math.PI / 7]),
+      ]),
+      orbitBright: orbitTorus(0.6, 0.012, [Math.PI / 2.8, Math.PI / 5, 0]),
+    }
+  }, [])
+  useDisposeOnUnmount(consoleGeos.lamps, consoleGeos.cones, consoleGeos.orbitDim, consoleGeos.orbitBright)
+
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime
     if (globe.current) {
@@ -140,45 +179,30 @@ function HolographicConsole() {
       </group>
       {/* §267 中庭全息核心：给地球全息加轨道环与顶部投影器，隔着内筒玻璃也有可读的中心 */}
       <group ref={orbit} position={[cx, 1.62, 0]}>
-        {[
-          { r: 0.5, rot: [Math.PI / 2, 0, 0] as [number, number, number] },
-          { r: 0.6, rot: [Math.PI / 2.8, Math.PI / 5, 0] as [number, number, number] },
-          { r: 0.44, rot: [Math.PI / 2.1, -Math.PI / 3, Math.PI / 7] as [number, number, number] },
-        ].map((o, i) => (
-          <mesh key={i} rotation={o.rot} raycast={RAYCAST_OFF}>
-            <torusGeometry args={[o.r, i === 1 ? 0.012 : 0.008, 6, 40]} />
-            <meshBasicMaterial color={i === 1 ? '#9fe8ff' : CYAN} transparent opacity={i === 1 ? 0.5 : 0.38} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </mesh>
-        ))}
+        <mesh geometry={consoleGeos.orbitDim} raycast={RAYCAST_OFF}>
+          <meshBasicMaterial color={CYAN} transparent opacity={0.38} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
+        <mesh geometry={consoleGeos.orbitBright} raycast={RAYCAST_OFF}>
+          <meshBasicMaterial color="#9fe8ff" transparent opacity={0.5} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
       </group>
       {/* 全息投影锥：从台面到地球底部的弱光柱 */}
       <mesh position={[cx, 1.06, 0]} raycast={RAYCAST_OFF}>
         <cylinderGeometry args={[0.12, 0.52, 1.12, 28, 1, true]} />
         <meshBasicMaterial color="#4fbfe0" transparent opacity={0.05} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
-      {/* 天花板投影器：一圈吊装环 + 六只下投光锥 */}
+      {/* 天花板投影器：一圈吊装环 + 六只下投光锥（灯座/光锥已各并 1 个合并几何） */}
       <group position={[cx, 2.14, 0]}>
         <mesh rotation={[Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
           <torusGeometry args={[0.92, 0.026, 7, 40]} />
           <meshBasicMaterial color={CYAN} transparent opacity={0.5} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
         </mesh>
-        {[0, 1, 2, 3, 4, 5].map((i) => {
-          const a = (i / 6) * Math.PI * 2
-          const px = Math.cos(a) * 0.92
-          const pz = Math.sin(a) * 0.92
-          return (
-            <group key={i} position={[px, 0, pz]}>
-              <mesh position={[0, -0.05, 0]} raycast={RAYCAST_OFF}>
-                <cylinderGeometry args={[0.045, 0.06, 0.12, 10]} />
-                <meshStandardMaterial color="#5c686f" metalness={0.5} roughness={0.4} />
-              </mesh>
-              <mesh position={[0, -0.55, 0]} raycast={RAYCAST_OFF}>
-                <coneGeometry args={[0.11, 0.92, 12, 1, true]} />
-                <meshBasicMaterial color="#6fd8ec" transparent opacity={0.05} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-              </mesh>
-            </group>
-          )
-        })}
+        <mesh geometry={consoleGeos.lamps} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial color="#5c686f" metalness={0.5} roughness={0.4} />
+        </mesh>
+        <mesh geometry={consoleGeos.cones} raycast={RAYCAST_OFF}>
+          <meshBasicMaterial color="#6fd8ec" transparent opacity={0.05} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
       </group>
       <mesh ref={scan} position={[cx, 0.5, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
         <ringGeometry args={[0.5, 0.54, 32]} />
@@ -252,26 +276,35 @@ function WindowEarth() {
 /** 环形回廊导视：地面导视光环 + 引导灯点列 + 回廊扶手管 + 顶部桥架 */
 function RingGuide() {
   const cx = STATION_RING.cx
-  const dots = useMemo(() => Array.from({ length: 24 }, (_, i) => {
-    const a = (Math.PI * 2 * i) / 24
-    return { x: cx + 5.5 * Math.cos(a), z: STATION_RING.cz + 5.5 * Math.sin(a) }
-  }), [cx])
+  // 阶段 CA：24 枚引导灯点（原 24 mesh / 24 内联同参材质）合并为 1；2 道地面导视光环（同参）合并为 1
+  const guideGeos = useMemo(() => {
+    const dots: THREE.BufferGeometry[] = []
+    const rings: THREE.BufferGeometry[] = []
+    for (let i = 0; i < 24; i++) {
+      const a = (Math.PI * 2 * i) / 24
+      const g = new THREE.BoxGeometry(0.26, 0.012, 0.05)
+      g.translate(cx + 5.5 * Math.cos(a), 0.218, STATION_RING.cz + 5.5 * Math.sin(a))
+      dots.push(g)
+    }
+    for (const r of [3.92, 6.98]) {
+      const g = new THREE.TorusGeometry(r, 0.014, 6, 96)
+      g.rotateX(-Math.PI / 2)
+      g.translate(cx, 0.212, STATION_RING.cz)
+      rings.push(g)
+    }
+    return { dots: mergeAndDispose(dots), rings: mergeAndDispose(rings) }
+  }, [cx])
+  useDisposeOnUnmount(guideGeos.dots, guideGeos.rings)
   return (
     <group>
       {/* 地面导视光环：内缘贴回廊玻璃 / 外缘贴白甲墙（青绿树脂光，§223 0.12 → 0.4） */}
-      {[3.92, 6.98].map((r) => (
-        <mesh key={r} position={[cx, 0.212, STATION_RING.cz]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-          <torusGeometry args={[r, 0.014, 6, 96]} />
-          <meshBasicMaterial color={CYAN} transparent opacity={0.4} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-        </mesh>
-      ))}
-      {/* 引导灯点列（立柱间均布；青绿树脂灯点） */}
-      {dots.map((d, i) => (
-        <mesh key={i} position={[d.x, 0.218, d.z]} raycast={RAYCAST_OFF}>
-          <boxGeometry args={[0.26, 0.012, 0.05]} />
-          <meshStandardMaterial color={CYAN} emissive={CYAN} emissiveIntensity={1.2} toneMapped={false} />
-        </mesh>
-      ))}
+      <mesh name="station-ring-guide-rings" geometry={guideGeos.rings} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color={CYAN} transparent opacity={0.4} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      {/* 引导灯点列（立柱间均布；青绿树脂灯点）→ 1 个合并几何 */}
+      <mesh name="station-ring-guide-dots" geometry={guideGeos.dots} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color={CYAN} emissive={CYAN} emissiveIntensity={1.2} toneMapped={false} />
+      </mesh>
       {/* 回廊扶手管（贴回廊玻璃一侧，高 0.85）：薄环管，过门洞/立柱不遮视线 */}
       <mesh position={[cx, 0.85, STATION_RING.cz]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
         <torusGeometry args={[3.7, 0.02, 8, 96]} />
@@ -303,6 +336,17 @@ function TelemetryScreens() {
   }, [])
   const textures = useMemo(() => screens.map((s) => makeTelemetryTexture(s.title)), [screens])
   useDisposeOnUnmount(textures)
+  // 阶段 CA：3 块屏框（同参数平面）合并为 1 个几何
+  const frameGeo = useMemo(() => {
+    const geos = screens.map((s) => {
+      const g = new THREE.PlaneGeometry(0.98, 0.58)
+      g.translate(0, 0, -0.012)
+      g.applyMatrix4(new THREE.Matrix4().makeRotationY(s.ry).setPosition(s.x, 1.45, s.z))
+      return g
+    })
+    return mergeAndDispose(geos)
+  }, [screens])
+  useDisposeOnUnmount(frameGeo)
   // E-缺陷（§124.4 遥测屏静态）：扫描亮带逐行下扫 + 屏面补光呼吸，屏幕「活」起来
   const sweeps = useRef<THREE.Mesh[]>([])
   const lights = useRef<THREE.PointLight[]>([])
@@ -320,6 +364,10 @@ function TelemetryScreens() {
   })
   return (
     <group>
+      {/* 屏框（柔灰）：3 块并 1 */}
+      <mesh name="station-telemetry-frames" geometry={frameGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#b8bfc7" metalness={0.3} roughness={0.6} />
+      </mesh>
       {screens.map((s, i) => (
         <group key={i} position={[s.x, 1.45, s.z]} rotation={[0, s.ry, 0]}>
           <mesh raycast={RAYCAST_OFF}>
@@ -334,11 +382,6 @@ function TelemetryScreens() {
           >
             <planeGeometry args={[0.88, 0.09]} />
             <meshBasicMaterial color="#9fe8ff" transparent opacity={0.14} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </mesh>
-          {/* 屏框（柔灰） */}
-          <mesh position={[0, 0, -0.012]} raycast={RAYCAST_OFF}>
-            <planeGeometry args={[0.98, 0.58]} />
-            <meshStandardMaterial color="#b8bfc7" metalness={0.3} roughness={0.6} />
           </mesh>
           <pointLight
             ref={(l) => { if (l) lights.current[i] = l }}
@@ -645,6 +688,30 @@ function CoreHoloSleeve() {
 function CoreHoloHalo() {
   const ring = useRef<THREE.Mesh>(null)
   const mat = useRef<THREE.MeshBasicMaterial>(null)
+  // 阶段 CA：8 主刻度 / 56 细刻度（原 64 mesh · 64 材质 · 64 几何）各并 1；上下两道描边环（同参）并 1 → 66 mesh → 3
+  const haloGeos = useMemo(() => {
+    const buildTicks = (major: boolean) => {
+      const geos: THREE.BufferGeometry[] = []
+      const m = new THREE.Matrix4()
+      for (let i = 0; i < 64; i++) {
+        if ((i % 8 === 0) !== major) continue
+        const a = (i / 64) * Math.PI * 2
+        const g = new THREE.BoxGeometry(major ? 0.014 : 0.006, major ? 0.22 : 0.11, major ? 0.05 : 0.026)
+        m.makeRotationY(-a).setPosition(Math.cos(a) * 3.455, 0, Math.sin(a) * 3.455)
+        g.applyMatrix4(m)
+        geos.push(g)
+      }
+      return mergeAndDispose(geos)
+    }
+    const trim = [1, -1].map((side) => {
+      const g = new THREE.TorusGeometry(3.45, 0.008, 6, 96)
+      g.rotateX(-Math.PI / 2)
+      g.translate(0, side * 0.09, 0)
+      return g
+    })
+    return { major: buildTicks(true), minor: buildTicks(false), trim: mergeAndDispose(trim) }
+  }, [])
+  useDisposeOnUnmount(haloGeos.major, haloGeos.minor, haloGeos.trim)
   useFrame((state, delta) => {
     if (ring.current) ring.current.rotation.y += delta * 0.035
     if (mat.current) mat.current.opacity = 0.62 + Math.sin(state.clock.elapsedTime * 0.8) * 0.06
@@ -677,37 +744,16 @@ function CoreHoloHalo() {
           toneMapped={false}
         />
       </mesh>
-      {/* 环向刻度：8 个主节点 + 56 根细刻度，给暖环数据脊的机械节奏 */}
-      {Array.from({ length: 64 }, (_, i) => {
-        const a = (i / 64) * Math.PI * 2
-        const major = i % 8 === 0
-        return (
-          <mesh key={`halo-tick-${i}`} position={[Math.cos(a) * 3.455, 0, Math.sin(a) * 3.455]} rotation={[0, -a, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[major ? 0.014 : 0.006, major ? 0.22 : 0.11, major ? 0.05 : 0.026]} />
-            <meshBasicMaterial
-              color={major ? '#ffd0a8' : '#ff9a5a'}
-              transparent
-              opacity={major ? 0.9 : 0.45}
-              blending={THREE.AdditiveBlending}
-              depthWrite={false}
-              toneMapped={false}
-            />
-          </mesh>
-        )
-      })}
-      {[1, -1].map((side) => (
-        <mesh key={side} position={[0, side * 0.09, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-          <torusGeometry args={[3.45, 0.008, 6, 96]} />
-          <meshBasicMaterial
-            color="#ffc79a"
-            transparent
-            opacity={0.65}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
+      {/* 环向刻度：8 个主节点 + 56 根细刻度，给暖环数据脊的机械节奏 → 各 1 个合并几何 */}
+      <mesh name="station-atrium-halo-ticks-major" geometry={haloGeos.major} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color="#ffd0a8" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh name="station-atrium-halo-ticks-minor" geometry={haloGeos.minor} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color="#ff9a5a" transparent opacity={0.45} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh name="station-atrium-halo-trim" geometry={haloGeos.trim} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color="#ffc79a" transparent opacity={0.65} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+      </mesh>
     </group>
   )
 }

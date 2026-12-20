@@ -165,6 +165,22 @@ function useLayout(
 const UP = new THREE.Vector3(0, 1, 0)
 type V3 = [number, number, number]
 
+/** 多个 RBox 圆角盒合并为单几何（逐项复刻 RBox：分段 2、半径钳到最短边 45%、下限 0.002） */
+// 几何合并工具（非组件导出，同文件其余零件工厂一致；仅此一处显式豁免以免新增 lint 告警）
+// eslint-disable-next-line react-refresh/only-export-components
+export function mergedRBoxes(specs: { p: V3; s: V3; rad?: number; r?: V3 }[]): THREE.BufferGeometry {
+  const geos = specs.map(({ p, s, rad = 0.015, r }) => {
+    const radius = Math.min(rad, Math.min(s[0], s[1], s[2]) * 0.45)
+    const g = new RoundedBoxGeometry(s[0], s[1], s[2], 2, Math.max(0.002, radius))
+    if (r) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r[0], r[1], r[2])))
+    g.translate(p[0], p[1], p[2])
+    return g
+  })
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BoxGeometry(1, 1, 1)
+}
+
 /** 多段异色圆管合并为一个带顶点色的 BufferGeometry（vertexColors 材质一次画完） */
 export function mergedColoredRods(specs: { from: V3; to: V3; r: number; color: string }[]): THREE.BufferGeometry {
   const geos = specs.map(({ from, to, r, color }) => {

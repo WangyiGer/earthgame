@@ -3853,3 +3853,111 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **投影**：`He3Excavator` 与 `ExcavatorFleet` 均未设 `castShadow`（改前改后一致），投影件计数不变。
 - **未动 / 后续候选**：`SM_HabitatModule_*`（GLB 克隆，受 LOD 变体 / 材质覆写 / 逐实例 castShadow 耦合，潜在 −18 主调用 / −12 投影调用）、`luna-cargo-depot`（13 mesh 已近最优，余 collar ×3 可再 −2）、`module-proxy`（仅 2 只在视锥内）、`IceDrill` / `StorageDepot`（单台小件，合桶收益小）、高模展品 4.3M tris 按距离降级；`transport-fleet` 仍为 `frustumCulled={false}`（BX 遗留）。
 - **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 BZ 的 4 个源文件与文档节。
+---
+
+## 空间站内景渲染热点 · 阶段 CA：匿名零件按材质合并（空间站到达厅 calls 937 → 572（−38.9%）、环廊中庭机位 620~703 → 338~416（−38.6%~−44.5%）；全场景可见 mesh 753 → 472，材质 / 几何 737 → 456，3D 视口画面逐像素几乎无差）（2026-12-21）
+
+**起因**：BZ 把月面外围热点（挖掘机 / 运输队）压下去之后，空间站内景成为全游戏最大的单帧渲染热点：BZ 后 dev 到站 baseline 中庭正对核心机位 937 calls / 753 可见 mesh / 737 个独立材质（几乎 1 mesh = 1 材质 = 1 几何，draw call 率 1.24×），另有 50 盏点光。CA-1 用 `.tmp/ca-anon-pos.mjs`（匿名 mesh 按世界坐标 / gtype / 材质 / 颜色聚类，`.tmp/ca-anon-pos.json` 263 行 / 66 组）把当时 263 个无名 mesh 全部归因到 5 个文件的 6 段代码；本轮把它们按「同材质同参数的静态小件并 1 个合并几何」处理，不动任何灯、碰撞、交互门与动态件。
+
+**CA-1 归因（改前：753 可见 mesh 中 263 个匿名）**：
+
+| 来源 | 改前 mesh / 材质 | 结论 |
+|---|---|---|
+| `StationInteriorFX.tsx` · `CoreHoloHalo` | 66 mesh / 66 材质 / 66 几何（+2 动 opacity 圆柱） | 56 只细刻度 Box `#ff9a5a` T.45 + 8 只主刻度 Box `#ffd0a8` T.9（r 3.455 环绕）+ 上下描边环 Torus ×2 `#ffc79a` T.65 → **3 个合并 mesh**（major / minor / trim），动 opacity 的底带圆柱与 `station-atrium-halo` 环（useFrame 改 ref 材质）原样保留 |
+| `StationInteriorFX.tsx` · `HolographicConsole` | 22 mesh / 22 材质（其中 12 只吊装投影器 + 3 只轨道环） | 6 灯座 Cylinder → 1、6 光锥 Cone → 1、3 轨道环（两圈弱环同参数）→ 2（dim 合并 / bright 单圈）→ 共 **22 → 12**（吊装环 / 全息地球双面片 / 扫描环 / 基座环不动） |
+| `StationInteriorFX.tsx` · `RingGuide` | 26 mesh（24 引导点 Box + 2 导视光环 Torus） | 24 点 → 1（`station-ring-guide-dots`）、两环 → 1（`station-ring-guide-rings`）；扶手管 / 桥架管保留 |
+| `StationInteriorFX.tsx` · `TelemetryScreens` | 3 屏框 Plane / 3 独立材质 | 3 屏框 → 1（`station-telemetry-frames`，按各屏 ry 旋转 + 平移烘焙）；扫亮带 / 屏幕贴图 / 点光保留 |
+| `stationInteriorDressing.tsx` · `AtriumRailing` | 52 mesh / 52 材质 | 玻璃圆柱 1 + 栏杆 51 件（3 道环绕 Torus + 24 立柱 + 24 分格肋）→ 玻璃原样 + **`station-atrium-rail` 1 个合并几何**（Torus 环 rotateX(−π/2) 平移 + 立柱 / 分格肋 Box 用 `Matrix4.makeRotationY(-a).setPosition` 烘焙）→ **52 → 2** |
+| `stationInteriorDressing.tsx` · `AtriumCoreDressing` | 90 mesh / 90 材质 / 90 几何 / 9 张屏贴图 | 舱板（两色）/ 竖肋 / 缝 / 屏框 / 橙条 / 数据脊（金属盖 ×2 + 深色轨 + 横挺）/ 发光条（3 斜条 + 2 竖条，顶点色 × Additive × op .8 等价替换 color×opacity）分组各并 1；8 块屏贴图改 **4×2 图集**（1280×960 `makeAtriumPanelAtlas()`，逐格 `drawAtriumPanel()`，屏面 UV 逐格重写 + 2 px 防渗色内缩）→ **90 → 14**（含 `station-atrium-core-glass` / 数据脊 Plane / `station-atrium-crown` 保留） |
+| `stationInteriorAirlock.tsx` · `StationWindowBand` | 27 mesh（24 窗梃 + 2 窗框 Torus + 1 玻璃） | 24 窗梃 → `station-window-band-mullions`、2 窗框 → `station-window-band-frames`，玻璃原样 → **27 → 3** |
+| `StationInterior.tsx` · `StationVisuals` | 29 个匿名 RBox + 11 只立柱胶囊灯 = 40 mesh / 40 材质 | 电梯门套 ×3 → `station-lift-frame`；呼梯灯条 ×2 + 月港青灯条 ×2 → `station-teal-markers`；月港闸墙分格缝 ×4 → `station-luna-seams`；百叶 ×10 → `station-luna-louvers`；加强肋 ×2 → `station-luna-ribs`；检修盖板 ×2 → `station-luna-hatches`；月港门套 ×3 → `station-luna-door-frame`；立柱灯 ×11 → `station-column-fixtures` → **40 → 8**（新增 `StationDoorDressing` / `StationColumnFixtures`；门口暖白点光、灯表与顺序、`InteractionDoor`、主墙板 / 踢脚 / 顶收边原样） |
+
+**CA-2 改动（5 个源文件，全部 R3F 声明式合并几何，不动灯 / 碰撞 / 交互 / 动态件）**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/station/StationAstroneerKit.tsx` | 新增导出 `mergedRBoxes(specs)`（复刻 RBox：`RoundedBoxGeometry(w,h,d,2,max(.002,min(rad,minSide·.45)))`，可选 Euler 旋转 + 平移后 `mergeGeometries` 一次合并），供站内多组圆角盒装饰件复用；带单行 eslint 豁免，使全仓 warning 保持 78 条不增 |
+| 2 | `src/three/stationInteriorDressing.tsx` | 顶部 import `mergeGeometries`；新增模块级常量 `RAIL_*`、`PANEL_W/H`、`ATLAS_COLS/ROWS`、`ATRIUM_METAL/DARK`、`SCREEN_ANGLES`、`SPINE_A`、`mergeAndDispose()`、`paintFlat()`；`buildAtriumRailGeo()`；`drawAtriumPanel()`（从旧 `makeAtriumPanelTexture` 拆出）+ `makeAtriumPanelAtlas()`；`buildAtriumPanels(even)` / `buildAtriumRibs()` / `buildAtriumSeams()` / `buildAtriumScreens()` / `buildAtriumSpine()`；`AtriumRailing` 改为 2 mesh、`AtriumCoreDressing` 改为 14 mesh（useMemo 构建 + `useDisposeOnUnmount` 释放 11 个几何 + effect 释放 atlas / spineTex） |
+| 3 | `src/three/StationInteriorFX.tsx` | 新增 `mergeGeometries` import + 模块级 `mergeAndDispose()`；`HolographicConsole.consoleGeos`（lamps / cones / orbitDim / orbitBright，`useDisposeOnUnmount` 释放）；`CoreHoloHalo.haloGeos`（`buildTicks(true/false)` 按 `i%8===0` 分主 / 细刻度 + trim 两环）；`RingGuide.guideGeos`（dots / rings）；`TelemetryScreens.frameGeo`（3 屏框按 `makeRotationY(s.ry).setPosition(s.x,1.45,s.z)` 合并 + `useDisposeOnUnmount`）；JSX 新增名 `station-atrium-halo-ticks-major/minor`、`station-atrium-halo-trim`、`station-ring-guide-rings/dots`、`station-telemetry-frames` |
+| 4 | `src/three/stationInteriorAirlock.tsx` | 新增 `mergeGeometries` import；模块级 `WINDOW_BAND_H = 1.12 / WINDOW_BAND_Y = 0.96`、`buildWindowBandFrames()`、`buildWindowBandMullions()`；`StationWindowBand` 用两个 useMemo + `useDisposeOnUnmount`，JSX 改为玻璃 + `station-window-band-frames` + `station-window-band-mullions` |
+| 5 | `src/three/StationInterior.tsx` | 新增 import `mergeGeometries`、`mergedRBoxes`、`useDisposeOnUnmount`；模块级 `LIFT_FRAME_MAT` / `TEAL_MARKER_MAT` / `COLUMN_LAMP_MAT` / `RBoxSpec` 与 8 个 builder（`buildLiftFrame` / `buildTealMarkers` / `buildLunaSeams` / `buildLunaLouvers` / `buildLunaRibs` / `buildLunaHatches` / `buildLunaDoorJamb` / `buildColumnFixtures`）；新增组件 `StationDoorDressing`（7 mesh，站内绝对坐标）与 `StationColumnFixtures`（1 mesh）；`StationVisuals` 内立柱 `STATION_COLUMNS.map` 改为只返回 `<pointLight>` 并紧跟 `<StationColumnFixtures />`，电梯门套 / 呼梯灯条 / 月港闸墙 6 组 RBox 统一替换为 `<StationDoorDressing />` |
+
+**验收**
+
+**① 11 机位截图 + 渲染计数（同一机位同口径：`.tmp/ca-shots.mjs`，dev :5190 `before`（改前跑两次，逐项完全一致）→ `after`（改后）；生产 `npm run build` 后对 :5191 跑 `after-prod`：calls / tris / mesh / mats / geos / lights 与 dev `after` **逐项相同**、0 error）**
+
+| 机位 | `render.calls` before → after | 变化 | triangles before → after | 说明 |
+|---|---|---|---|---|
+| spawn 到站厅默认 | 937 → **572** | **−365（−38.9%）** | 298,653 → 299,261（+0.2%） | 全游戏空间站最重机位 |
+| atrium-0 中庭 0° | 652 → **378** | **−274（−42.0%）** | 219,613 → 222,301（+1.2%） | |
+| atrium-spine 中庭正对数据脊 | 620 → **345** | **−275（−44.4%）** | 237,571 → 240,079（+1.1%） | |
+| atrium-60 中庭 60° | 609 → **338** | **−271（−44.5%）** | 228,607 → 232,781（+1.8%） | |
+| atrium-120 中庭 120° | 703 → **408** | **−295（−42.0%）** | 250,329 → 252,765（+1.0%） | |
+| atrium-180 中庭 180° | 678 → **416** | **−262（−38.6%）** | 236,294 → 239,136（+1.2%） | |
+| ring-luna 环廊（观测舱方向） | 191 → **168** | −23（−12.0%） | 166,254 → 169,910（+2.2%） | |
+| ring-window 环廊（MOSS 舱方向） | 129 → **128** | −1 | 164,895 → 170,911（+3.7%） | |
+| hall-lift 电梯厅 | 129 → **126** | −3 | 117,226 → 117,826（+0.5%） | |
+| hall-airlock 气闸厅 | 915 → **550** | **−365（−39.9%）** | 268,133 → 268,741（+0.2%） | |
+| ring-90 环廊 90°（遥测屏） | 175 → 175 | 0 | 154,361 → 160,379（+3.9%） | 该机位视锥内合并件少 |
+
+> 全场景（views 无关，独立于相机）：可见 **mesh 753 → 472（−281）**、可见 **材质 737 → 456（−281）**、**几何 737 → 456**、**lights 50 不变**（未动任何灯）、`geoMem` 936 → 659、`texMem` 246 → 239（dev；生产 234）；`render.programs` dev 127 → 131（+4：新增 1 个 vertexColors Basic 加色变体 + 合并材质组合触发的 shader 变体，未逐项归因；非每帧成本）。`triangles` 普遍 +0.2%~+3.9%：合并后的几何不再按「件」被视锥剔除，同一批小件整体进入 draw（多画的是本来就在附近的刻度和栏杆弧段，实测绝对增幅 ≤ 6.0k tris），换取 draw call −40% 上下，净收益明确。
+>
+> 对照 CA-1 预期：预计合并节省 −281 mesh（栏杆 50 + 中庭核心 76 + 全息台 10 + 光环刻度 63 + 导视环 24 + 遥测屏框 2 + 窗带 24 + 门区 / 立柱灯 32），实测 **−281，逐件吻合**。
+
+**② before / after 逐机位像素差（`.tmp/ca-diff.mjs before after` → `screenshots/ca-verify-1/diff-before-vs-after.json`；无头浏览器 canvas 解码 800×450（原图 1600×900 等比）、掩蔽右下 / 底部 HUD 提示区，阈值按 RGB 通道最大差 >8 / >24）**
+
+| 机位 | 平均通道差 | 最大单像素差 | >8 像素占比 | >24 像素占比 |
+|---|---|---|---|---|
+| spawn | 0.63 | 82 | 0.11% | 0.04% |
+| atrium-0 | 0.26 | 73 | 0.35% | 0.11% |
+| atrium-spine | 0.24 | 163 | 0.39% | 0.14% |
+| atrium-60 | 0.36 | 98 | 0.17% | 0.06% |
+| atrium-120 | 0.50 | 134 | 0.30% | 0.09% |
+| atrium-180 | 0.45 | 159 | 0.14% | 0.04% |
+| ring-luna | 0.38 | 72 | 0.05% | 0.01% |
+| ring-window | 0.47 | 218 | 0.64% | 0.04% |
+| hall-lift | 0.25 | 77 | 0.05% | 0.01% |
+| hall-airlock | 0.66 | 24 | 0.03% | 0% |
+| ring-90 | 0.23 | 118 | 0.04% | 0.02% |
+
+> 全部 11 机位平均通道差 ≤ 0.66、>8 像素 ≤ 0.64%（约合 1600×900 下 4,600 像素以内，且多数集中在动画件上）：差异来自两次运行截图时刻不同的**动态元素**——`CoreHoloHalo` 环 / 底带的脉冲 opacity、`TelemetryScreens` 扫亮带高度与透明度、`EmergencyBeacons` 六灯呼吸相位、全息地球 / 云层慢转、`station-dust-motes` 尘埃与 `station-light-shafts` 漂移。静态几何 / 材质 / 贴图（图集 UV、顶点色发光条、栏杆弧段、舱板与肋、窗梃、门套与百叶）无可见差异。
+
+**③ 命名家族计数（`.tmp/ca-station-survey.mjs` → `.tmp/ca-station-survey.json`（before，753 行 / 匿名 263）vs `.tmp/ca-station-survey-after.mjs` → `.tmp/ca-station-survey-after.json`（after，472 行 / 匿名 103））**
+
+| 家族 | before | after | 说明 |
+|---|---|---|---|
+| `station-atrium-railing` 子树 | 52 mesh | **2** | `station-atrium-glass` + `station-atrium-rail` |
+| `station-atrium-core-dressing` 子树 | 90 mesh | **14** | panels-a/b、ribs、seams、screen-frames、screens（图集）、screen-bars、spine 6 件（caps/dark/core-glass/glow/数据脊 Plane/cross）、crown |
+| `CoreHoloHalo`（刻度 / 描边） | 66 匿名 mesh | **3**（ticks-major / ticks-minor / trim） | + 动 opacity 底带与 `station-atrium-halo` 环 2 件保留 = 5 |
+| `HolographicConsole` 整组 | 22 mesh | **12** | 投影器 12 → 2（lamps / cones），轨道环 3 → 2，吊装环 / 地球双面片 / 扫描环 / 基座环 / 光柱保留 |
+| `RingGuide` | 26 匿名 mesh | **2**（rings / dots） | 扶手管、桥架管 2 mesh 保留 |
+| `TelemetryScreens` 屏框 | 3 匿名 mesh | **1**（`station-telemetry-frames`） | 扫亮带 / 屏面 / 点光保留 |
+| `StationWindowBand` | 27 匿名 mesh | **3**（玻璃 + frames + mullions） | |
+| `StationDoorDressing`（门区 7 组） | 29 匿名 RBox | **7**（lift-frame / teal-markers / luna-seams / luna-louvers / luna-ribs / luna-hatches / luna-door-frame） | |
+| `StationColumnFixtures` | 11 只 `station-column-fixture-{i}` | **1**（`station-column-fixtures`） | 灯表 / 顺序 / 强度不变 |
+| 匿名 `(anon)` 合计 | 263 | **103** | 剩余为 13 只 Plane Basic 贴图面板（EMU 陈列面 / 站牌等）、`#c6ccd3`/`#263847` Box 各 6、RBox `#c6ccd3` 5 / `#98a1a9` 4、气闸区零件等 |
+
+**④ 观感对照（`screenshots/ca-verify-1/`：`{before,after,after-prod}-{spawn,atrium-0,atrium-spine,atrium-60,atrium-120,atrium-180,ring-luna,ring-window,hall-lift,hall-airlock,ring-90}.jpg` 共 33 张 + 3 份 stats json + `diff-before-vs-after.json`）**
+
+- 人工目检 6 组：`spawn`（到站厅气闸双门 A1/A2、领航员号站牌、地面青橙导光带、左侧立柱暖光）、`atrium-60` / `atrium-120`（中庭内筒：栏杆弧段与立柱 / 分格肋、核心深色柱与青环、橙色信息带、顶部悬吊板与银灰柱帽）、`atrium-0` / `atrium-spine`（内筒舱板 / 竖肋 / 缝、栏杆护栏）、`ring-window`（MOSS 舱橙红发光条、舱壁、外窗与地球）、`ring-luna`（观测舱穹顶、ZARYA 灯箱、立柱与环廊）、`hall-lift`（电梯门套、门外框、呼梯青色灯条、EARTH 电梯牌）——before / after 视觉一致，无错位、无缺失件、无材质变色；`station-atrium-screens` 图集未出现串格或错位。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build` 0 报错）· `npx eslint src` **0 error / 78 warning**（与 BZ 基线持平；5 个改动文件 0 error，`mergedRBoxes` 单行豁免避免新增 react-refresh 告警）· `npx vitest run` **41 文件 527 通过** · `node scripts\visual\check-luna-exhibits.mjs` **5/5 PASS**（0 error）· dev / 生产截图、survey、diff 脚本 **0 error**。本阶段为纯 3D 几何合并、未改 CSS / React 交互 / 游戏逻辑，AGENTS.md 的「地月切换 / 建造放置 / 时间倍速 / 资源结算」核心路径在 BZ 已验证、本轮未重测。
+
+> BS → … → BZ → CA（空间站内景，dev 同口径）：到站厅默认机位 calls 937 → **572（−38.9%）**，中庭五机位 609~703 → **338~416（−38.6%~−44.5%）**，气闸厅 915 → 550；全场景可见 mesh 753 → **472**、材质 737 → **456**、几何 737 → **456**。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/ca-anon-pos.mjs` → `.tmp/ca-anon-pos.json` | CA-1 匿名 mesh 归因：按世界坐标 / gtype / 材质 / 颜色聚类 263 条匿名 mesh（66 组） |
+| `.tmp/ca-station-survey.mjs` → `.tmp/ca-station-survey.json`；`.tmp/ca-station-survey-after.mjs` → `.tmp/ca-station-survey-after.json` | CA-1 改前 / CA-2 改后逐 mesh 盘点（命名家族 / 材质复用 / 几何复用 / 全场景计数） |
+| `.tmp/ca-shots.mjs`（`node .tmp/ca-shots.mjs before\|after\|after-prod [--base=http://127.0.0.1:5191]`）→ `screenshots/ca-verify-1/{before,after,after-prod}-stats.json` | 11 机位截图 + `render.calls` / triangles / 可见 mesh / 材质 / 几何 / lights / programs / geoMem / texMem |
+| `.tmp/ca-diff.mjs`（`node .tmp/ca-diff.mjs before after`）→ `screenshots/ca-verify-1/diff-before-vs-after.json` | before / after 11 机位逐像素差（无头 Edge canvas 解码；掩蔽 HUD 区；mean / max / >8 / >24） |
+
+### 范围 / 已知局限
+
+- **三角数小幅上升（+0.2%~+3.9%）**：合并几何的整体包围球大于逐件，视锥剔除粒度变粗（例如光环刻度整圈 64 只不再只画朝向镜头的一半）；实测绝对量 ≤ +6.0k tris / 机位（~299k 基数），换 calls −38.9%~−44.5%。
+- **`programs` +4（dev 127 → 131）**：合并发光条引入 `vertexColors` 的 Basic 加色材质变体、合并后材质 flags 组合变化，一次性 shader 编译，未逐项归因；非每帧成本。生产 `after-prod` programs 199 与 dev 不可横向比较（打包差异），仅作记录。
+- **保留未并**：`EmergencyBeacons` 6 球（各自 useFrame 逐帧改 opacity、相位不同）、`station-window-earth` / `station-window-clouds`、`station-atrium-halo` 环与底带（动 opacity）、`station-light-shafts` 10 只各自 ShaderMaterial 的 SoftLightShaft（合并需改写 ShaderMaterial 为逐顶点透明度属性，风险中等，本轮不做）、遥测屏扫亮带与屏面（动件 / 贴图各异）、气闸区 BufferGeometry 件。
+- **未动 / 后续候选**：空间站仍 50 盏点光（灯 shader 编译 + 每灯逐像素开销高，但减灯会改视觉，需另行确认口径）；剩余 103 匿名 mesh（13 只 Plane Basic 贴图面板、`#c6ccd3`/`#263847` Box 各 6 等，单个合桶收益 ≤ 12 call，可作 CA-4）；`earth-settled` 视图 526 calls vs 264 mesh 的 2 倍调用率（疑似双通道渲染）未调查；`station-light-shafts` 10 → 1。
+- **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CA 的 5 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CA 写成 blob 进 index，不带入他人工作树改动）。

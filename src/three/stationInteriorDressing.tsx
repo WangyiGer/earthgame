@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import ArkUpgrade from './rocket/ArkUpgrade'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import { STATION_RING } from '../game/stationLayout'
@@ -332,26 +333,60 @@ function HallDressing() {
 // 根组件
 // ---------------------------------------------------------------------------
 
+// 白甲内衬是一层 3.53…3.60 的薄壳：环廊一侧看到的是 3.60 面。
+// 玻璃/立柱压在 3.585（比墙面退 5 cm，像嵌在窗口里），
+// 扶手与踢脚压在 3.605（略凸出墙面，读成能扶的实心件）。
+const RAIL_R = 3.585
+const RAIL_RO = 3.605
+const RAIL_Y0 = 0.42
+const RAIL_Y1 = 0.70
+const RAIL_H = RAIL_Y1 - RAIL_Y0
+const RAIL_YM = (RAIL_Y0 + RAIL_Y1) / 2
+const RAIL_MAT = { color: '#c3ccd6', metalness: 0.28, roughness: 0.55, emissive: '#5d6875', emissiveIntensity: 0.35 }
+
+/** 护栏金属件合并几何：2 道扶手环 + 腰线环 + 24 立柱 + 24 分格肋（阶段 CA：52 mesh → 2） */
+function buildAtriumRailGeo(): THREE.BufferGeometry {
+  const geos: THREE.BufferGeometry[] = []
+  const addRing = (radius: number, tube: number, seg: number, y: number) => {
+    const g = new THREE.TorusGeometry(radius, tube, seg, 120)
+    g.rotateX(-Math.PI / 2)
+    g.translate(0, y, 0)
+    geos.push(g)
+  }
+  addRing(RAIL_RO, 0.021, 6, RAIL_Y0 + 0.012) // rail-cap
+  addRing(RAIL_R + 0.006, 0.013, 6, RAIL_Y1) // rail-top
+  addRing(RAIL_RO, 0.009, 5, 0.285) // belt
+  const m = new THREE.Matrix4()
+  for (let i = 0; i < 24; i++) {
+    const a = (Math.PI * 2 * i) / 24
+    const post = new THREE.BoxGeometry(0.02, RAIL_H, 0.05)
+    m.makeRotationY(-a).setPosition(Math.cos(a) * RAIL_R, RAIL_YM, Math.sin(a) * RAIL_R)
+    post.applyMatrix4(m)
+    geos.push(post)
+    const b = a + Math.PI / 24
+    const rib = new THREE.BoxGeometry(0.028, 0.23, 0.012)
+    m.makeRotationY(-b).setPosition(Math.cos(b) * RAIL_RO, 0.285, Math.sin(b) * RAIL_RO)
+    rib.applyMatrix4(m)
+    geos.push(rib)
+  }
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
 export /**
  * §245 中庭护栏：内筒白甲在 y 0.42 以上被着色器切开（见 StationModel.innerOpen），
  * 这里补 0.42…0.70 的一段玻璃 + 顶部扶手 + 竖向分格，让切口读成「设计好的栏杆」，
  * 与 GLB 自带的内筒玻璃带（0.68 起）对接。行走域 r≥4.05，够不到，无需碰撞。
  */
 function AtriumRailing() {
-  // 白甲内衬是一层 3.53…3.60 的薄壳：环廊一侧看到的是 3.60 面。
-  // 玻璃/立柱压在 3.585（比墙面退 5 cm，像嵌在窗口里），
-  // 扶手与踢脚压在 3.605（略凸出墙面，读成能扶的实心件）。
-  const R = 3.585
-  const RO = 3.605
-  const Y0 = 0.42
-  const Y1 = 0.70
-  const H = Y1 - Y0
-  const YM = (Y0 + Y1) / 2
-  const railMat = { color: '#c3ccd6', metalness: 0.28, roughness: 0.55, emissive: '#5d6875', emissiveIntensity: 0.35 }
+  // 阶段 CA：49 根扶手/立柱/分格肋/腰线（原先每根各自内联材质 = 52 材质 / 52 几何）合并为 1 个几何 + 1 材质
+  const railGeo = useMemo(buildAtriumRailGeo, [])
+  useDisposeOnUnmount(railGeo)
   return (
     <group name="station-atrium-railing" position={[STATION_RING.cx, 0, STATION_RING.cz]}>
-      <mesh name="station-atrium-glass" position={[0, YM, 0]} raycast={RAYCAST_OFF}>
-        <cylinderGeometry args={[R, R, H, 96, 1, true]} />
+      <mesh name="station-atrium-glass" position={[0, RAIL_YM, 0]} raycast={RAYCAST_OFF}>
+        <cylinderGeometry args={[RAIL_R, RAIL_R, RAIL_H, 96, 1, true]} />
         <meshPhysicalMaterial
           color="#d7ecff"
           roughness={0.06}
@@ -364,36 +399,8 @@ function AtriumRailing() {
           side={THREE.DoubleSide}
         />
       </mesh>
-      <mesh name="station-atrium-rail-cap" position={[0, Y0 + 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-        <torusGeometry args={[RO, 0.021, 6, 120]} />
-        <meshStandardMaterial {...railMat} />
-      </mesh>
-      <mesh name="station-atrium-rail-top" position={[0, Y1, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-        <torusGeometry args={[R + 0.006, 0.013, 6, 120]} />
-        <meshStandardMaterial {...railMat} />
-      </mesh>
-      {Array.from({ length: 24 }, (_, i) => {
-        const a = (Math.PI * 2 * i) / 24
-        return (
-          <mesh key={i} name={`station-atrium-post-${i}`} position={[Math.cos(a) * R, YM, Math.sin(a) * R]} rotation={[0, -a, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.02, H, 0.05]} />
-            <meshStandardMaterial {...railMat} />
-          </mesh>
-        )
-      })}
-      {/* 护栏外侧（环廊面）分格肋 + 腰线：否则 0.27 高的白壳是一整条空白鼓面 */}
-      {Array.from({ length: 24 }, (_, i) => {
-        const a = (Math.PI * 2 * i) / 24 + Math.PI / 24
-        return (
-          <mesh key={`rib-${i}`} name={`station-atrium-rib-${i}`} position={[Math.cos(a) * RO, 0.285, Math.sin(a) * RO]} rotation={[0, -a, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.028, 0.23, 0.012]} />
-            <meshStandardMaterial {...railMat} />
-          </mesh>
-        )
-      })}
-      <mesh name="station-atrium-belt" position={[0, 0.285, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-        <torusGeometry args={[RO, 0.009, 5, 120]} />
-        <meshStandardMaterial {...railMat} />
+      <mesh name="station-atrium-rail" geometry={railGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...RAIL_MAT} />
       </mesh>
     </group>
   )
@@ -404,11 +411,13 @@ function AtriumRailing() {
  * 24 道竖向结构肋 + 三道水平缝 + 六块环形舱段信息屏，全部贴在 r≈3.6 的内筒外侧，
  * 不参与碰撞、不改变行走域；屏幕用自发光贴图，站在环廊正对时不再是一面空白。
  */
-function makeAtriumPanelTexture(index: number): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = 320
-  c.height = 480
-  const ctx = c.getContext('2d')!
+const PANEL_W = 320
+const PANEL_H = 480
+const ATLAS_COLS = 4
+const ATLAS_ROWS = 2
+
+/** 单块舱段屏画法（320×480 用户坐标；图集里通过 translate 平移后逐格调用） */
+function drawAtriumPanel(ctx: CanvasRenderingContext2D, index: number) {
   const bg = ctx.createLinearGradient(0, 0, 0, 480)
   bg.addColorStop(0, '#0a1824')
   bg.addColorStop(1, '#040b12')
@@ -477,6 +486,20 @@ function makeAtriumPanelTexture(index: number): THREE.CanvasTexture {
   ctx.fillStyle = '#6fd0e8'
   ctx.font = '10px "Consolas", monospace'
   ctx.fillText('DOCK A SECURED · GRAV 0.38G · T+1D · UEG NAVIGATOR ARK', 30, 447)
+}
+
+/** 阶段 CA：8 块舱段屏贴图合成 1 张 4×2 图集（每格 320×480），屏面 8 mesh / 8 材质 / 8 贴图 → 1 套 */
+function makeAtriumPanelAtlas(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = PANEL_W * ATLAS_COLS
+  c.height = PANEL_H * ATLAS_ROWS
+  const ctx = c.getContext('2d')!
+  for (let i = 0; i < ATLAS_COLS * ATLAS_ROWS; i++) {
+    ctx.save()
+    ctx.translate((i % ATLAS_COLS) * PANEL_W, Math.floor(i / ATLAS_COLS) * PANEL_H)
+    drawAtriumPanel(ctx, i)
+    ctx.restore()
+  }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
@@ -546,130 +569,234 @@ function makeAtriumSpineTexture(): THREE.CanvasTexture {
   return tex
 }
 
+const ATRIUM_METAL = { color: '#aab6c2', metalness: 0.45, roughness: 0.42 }
+const ATRIUM_DARK = { color: '#2c3844', metalness: 0.55, roughness: 0.36 }
+const ATRIUM_SCREEN_ANGLES = [0, 180, 22.5, 82.5, 142.5, 202.5, 262.5, 322.5]
+const ATRIUM_SPINE_A = (11.25 * Math.PI) / 180
+
+function mergeAndDispose(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+/** 24 块舱板 → 按浅灰/深灰两色各 1 个合并几何（逐块保持原摆放矩阵；7.5° 核心侧那块只到 y1.40） */
+function buildAtriumPanels(even: boolean): THREE.BufferGeometry {
+  const geos: THREE.BufferGeometry[] = []
+  const m = new THREE.Matrix4()
+  for (let i = 0; i < 24; i++) {
+    if ((i % 2 === 0) !== even) continue
+    const a = ((i + 0.5) * Math.PI * 2) / 24
+    const coreSide = i === 0
+    const g = new THREE.BoxGeometry(0.58, coreSide ? 0.55 : 1.22, 0.016)
+    m.makeRotationY(Math.PI / 2 - a).setPosition(Math.cos(a) * 3.602, coreSide ? 1.125 : 1.46, Math.sin(a) * 3.602)
+    g.applyMatrix4(m)
+    geos.push(g)
+  }
+  return mergeAndDispose(geos)
+}
+
+/** 竖向结构肋 ×24 → 1 个合并几何（15° 竖肋落在核心窗内 → 同样只保留到 y1.40） */
+function buildAtriumRibs(): THREE.BufferGeometry {
+  const geos: THREE.BufferGeometry[] = []
+  const m = new THREE.Matrix4()
+  for (let i = 0; i < 24; i++) {
+    const a = (Math.PI * 2 * i) / 24
+    const coreRib = i === 1
+    const g = new THREE.BoxGeometry(0.042, coreRib ? 0.55 : 1.52, 0.034)
+    m.makeRotationY(Math.PI / 2 - a).setPosition(Math.cos(a) * 3.605, coreRib ? 1.125 : 1.48, Math.sin(a) * 3.605)
+    g.applyMatrix4(m)
+    geos.push(g)
+  }
+  return mergeAndDispose(geos)
+}
+
+/** 三道水平缝 → 1 个合并几何 */
+function buildAtriumSeams(): THREE.BufferGeometry {
+  const geos = [0.98, 1.56, 2.12].map((y) => {
+    const g = new THREE.TorusGeometry(3.605, 0.012, 5, 96)
+    g.rotateX(-Math.PI / 2)
+    g.translate(0, y, 0)
+    return g
+  })
+  return mergeAndDispose(geos)
+}
+
+/** 八块舱段屏（6 块错位 + 0°/180° 端屏）→ 暗框 1 / 橙条 1 / 屏面（4×2 图集 UV 分格）1 */
+function buildAtriumScreens(): { frames: THREE.BufferGeometry; bars: THREE.BufferGeometry; planes: THREE.BufferGeometry } {
+  const frames: THREE.BufferGeometry[] = []
+  const bars: THREE.BufferGeometry[] = []
+  const planes: THREE.BufferGeometry[] = []
+  const AW = PANEL_W * ATLAS_COLS
+  const AH = PANEL_H * ATLAS_ROWS
+  const INSET = 2
+  for (let i = 0; i < ATRIUM_SCREEN_ANGLES.length; i++) {
+    const a = (ATRIUM_SCREEN_ANGLES[i] * Math.PI) / 180
+    const m = new THREE.Matrix4().makeRotationY(Math.PI / 2 - a).setPosition(Math.cos(a) * 3.614, 1.46, Math.sin(a) * 3.614)
+    const frame = new THREE.BoxGeometry(0.68, 1.0, 0.035)
+    frame.translate(0, 0, -0.018)
+    frame.applyMatrix4(m)
+    frames.push(frame)
+    // 屏幕下沿的橙色状态条
+    const bar = new THREE.BoxGeometry(0.6, 0.018, 0.012)
+    bar.translate(0, -0.47, 0.02)
+    bar.applyMatrix4(m)
+    bars.push(bar)
+    const plane = new THREE.PlaneGeometry(0.6, 0.92)
+    const col = i % ATLAS_COLS
+    const row = Math.floor(i / ATLAS_COLS)
+    const u0 = (col * PANEL_W + INSET) / AW
+    const u1 = ((col + 1) * PANEL_W - INSET) / AW
+    // CanvasTexture 默认 flipY：图集像素行自上而下，v=1 对应画布顶边
+    const vTop = 1 - (row * PANEL_H + INSET) / AH
+    const vBot = 1 - ((row + 1) * PANEL_H - INSET) / AH
+    const uv = plane.attributes.uv as THREE.BufferAttribute
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), vBot + uv.getY(k) * (vTop - vBot))
+    }
+    uv.needsUpdate = true
+    plane.translate(0, 0, 0.006)
+    plane.applyMatrix4(m)
+    planes.push(plane)
+  }
+  return { frames: mergeAndDispose(frames), bars: mergeAndDispose(bars), planes: mergeAndDispose(planes) }
+}
+
+/** 给几何写入纯色顶点色（加色细件合并时用 rgb×gain 等价替代各自的 color × opacity） */
+function paintFlat(geo: THREE.BufferGeometry, hex: string, gain: number): THREE.BufferGeometry {
+  const c = new THREE.Color(hex).multiplyScalar(gain)
+  const n = geo.attributes.position.count
+  const arr = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = c.r
+    arr[i * 3 + 1] = c.g
+    arr[i * 3 + 2] = c.b
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3))
+  return geo
+}
+
+/** §274 核心舱框 + 数据脊的金属帽 / 暗色立挺 / 横挺 / 发光细件（局部坐标；组变换在 JSX 上） */
+function buildAtriumSpine() {
+  const caps: THREE.BufferGeometry[] = []
+  for (const side of [1, -1]) {
+    const g = new THREE.BoxGeometry(0.86, 0.055, 0.07)
+    g.translate(0, side * 0.62, 0)
+    caps.push(g)
+  }
+  const dark: THREE.BufferGeometry[] = []
+  for (const side of [1, -1]) {
+    const g = new THREE.BoxGeometry(0.04, 1.2, 0.07)
+    g.translate(side * 0.41, 0, 0)
+    dark.push(g)
+  }
+  // 右侧细中挺并入暗色组
+  const mullion = new THREE.BoxGeometry(0.026, 1.16, 0.035)
+  mullion.translate(0.3, 0, 0.03)
+  dark.push(mullion)
+  const cross = [1, -1].map((side) => {
+    const g = new THREE.BoxGeometry(0.82, 0.016, 0.035)
+    g.translate(0, side * 0.3, 0.03)
+    return g
+  })
+  // 清玻反光斜条 ×3 + 两根竖向发光细条 → 1 个顶点色加色几何：统一 α=0.8，斜条顶点色 ×(o/0.8) 保持 color×opacity 不变
+  const glow: THREE.BufferGeometry[] = []
+  for (const gs of [
+    { x: -0.24, w: 0.016, o: 0.09, rot: 0.34 },
+    { x: -0.02, w: 0.026, o: 0.06, rot: 0.4 },
+    { x: 0.2, w: 0.012, o: 0.08, rot: 0.3 },
+  ]) {
+    const g = paintFlat(new THREE.PlaneGeometry(gs.w, 1.12), '#bfeaff', gs.o / 0.8)
+    g.rotateZ(gs.rot)
+    g.translate(gs.x, 0, 0.001)
+    glow.push(g)
+  }
+  const stripA = paintFlat(new THREE.PlaneGeometry(0.007, 1.1), '#9fe9ff', 1)
+  stripA.translate(-0.17, 0, 0.045)
+  glow.push(stripA)
+  const stripB = paintFlat(new THREE.PlaneGeometry(0.006, 1.1), '#d9622c', 1)
+  stripB.translate(0.313, 0, 0.045)
+  glow.push(stripB)
+  return { caps: mergeAndDispose(caps), dark: mergeAndDispose(dark), cross: mergeAndDispose(cross), glow: mergeAndDispose(glow) }
+}
+
 export function AtriumCoreDressing() {
-  const panelTex = useMemo(() => Array.from({ length: 8 }, (_, i) => makeAtriumPanelTexture(i)), [])
+  const panelAtlas = useMemo(makeAtriumPanelAtlas, [])
   const spineTex = useMemo(makeAtriumSpineTexture, [])
   useEffect(() => () => {
-    panelTex.forEach((t) => t.dispose())
+    panelAtlas.dispose()
     spineTex.dispose()
-  }, [panelTex, spineTex])
-  const metal = { color: '#aab6c2', metalness: 0.45, roughness: 0.42 }
-  const dark = { color: '#2c3844', metalness: 0.55, roughness: 0.36 }
-  const R = 3.605
-  const spineA = (11.25 * Math.PI) / 180
+  }, [panelAtlas, spineTex])
+  // 阶段 CA：90 mesh / 90 材质 / 90 几何 / 9 贴图 → 13 mesh / 13 材质 / 2 贴图（材质参数与摆放矩阵逐项保持原值）
+  const geos = useMemo(
+    () => ({
+      panelsA: buildAtriumPanels(true),
+      panelsB: buildAtriumPanels(false),
+      ribs: buildAtriumRibs(),
+      seams: buildAtriumSeams(),
+      ...buildAtriumScreens(),
+      spine: buildAtriumSpine(),
+    }),
+    [],
+  )
+  useDisposeOnUnmount(
+    geos.panelsA, geos.panelsB, geos.ribs, geos.seams, geos.frames, geos.bars, geos.planes,
+    geos.spine.caps, geos.spine.dark, geos.spine.cross, geos.spine.glow,
+  )
   return (
     <group name="station-atrium-core-dressing" position={[STATION_RING.cx, 0, STATION_RING.cz]}>
-      {/* 内筒壁板：24 块浅灰/深灰交替的嵌入式舱板，先把整面白墙拆成有节奏的立面 */}
-      {Array.from({ length: 24 }, (_, i) => {
-        const a = ((i + 0.5) * Math.PI * 2) / 24
-        // 7.5° 舱板压在核心舱左缘：只保留到 y1.40，上半段让给竖向清玻窗
-        const coreSide = i === 0
-        return (
-          <mesh key={`panel-${i}`} position={[Math.cos(a) * 3.602, coreSide ? 1.125 : 1.46, Math.sin(a) * 3.602]} rotation={[0, Math.PI / 2 - a, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.58, coreSide ? 0.55 : 1.22, 0.016]} />
-            <meshStandardMaterial color={i % 2 === 0 ? '#9aa8b4' : '#b2bdc7'} metalness={0.38} roughness={0.54} />
-          </mesh>
-        )
-      })}
-      {/* 竖向结构肋：每 15° 一道，读成拼装舱段 */}
-      {Array.from({ length: 24 }, (_, i) => {
-        const a = (Math.PI * 2 * i) / 24
-        // 15° 竖肋落在核心窗内：同样只保留到 y1.40，避免切断暖环
-        const coreRib = i === 1
-        return (
-          <mesh key={`rib-${i}`} position={[Math.cos(a) * R, coreRib ? 1.125 : 1.48, Math.sin(a) * R]} rotation={[0, Math.PI / 2 - a, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.042, coreRib ? 0.55 : 1.52, 0.034]} />
-            <meshStandardMaterial {...metal} />
-          </mesh>
-        )
-      })}
-      {/* 三道水平缝，压住白墙的空白 */}
-      {[0.98, 1.56, 2.12].map((y) => (
-        <mesh key={y} position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-          <torusGeometry args={[R, 0.012, 5, 96]} />
-          <meshStandardMaterial {...metal} metalness={0.5} roughness={0.5} />
-        </mesh>
-      ))}
-      {/* 八块舱段屏：6 块错位排布 + 0°/180° 两块正对轴线的端屏。
-          环廊正向看中庭时，中央不再是一整面空墙，端屏直接成为视觉焦点 */}
-      {panelTex.map((tex, i) => {
-        const a = ([0, 180, 22.5, 82.5, 142.5, 202.5, 262.5, 322.5][i] * Math.PI) / 180
-        const rr = 3.614
-        const y = 1.46
-        return (
-          <group key={i} name={`station-atrium-screen-${i}`} position={[Math.cos(a) * rr, y, Math.sin(a) * rr]} rotation={[0, Math.PI / 2 - a, 0]} raycast={RAYCAST_OFF}>
-            <mesh position={[0, 0, -0.018]} raycast={RAYCAST_OFF}>
-              <boxGeometry args={[0.68, 1.0, 0.035]} />
-              <meshStandardMaterial {...dark} />
-            </mesh>
-            <mesh position={[0, 0, 0.006]} raycast={RAYCAST_OFF}>
-              <planeGeometry args={[0.6, 0.92]} />
-              <meshBasicMaterial map={tex} toneMapped={false} />
-            </mesh>
-            {/* 屏幕下沿的橙色状态条 */}
-            <mesh position={[0, -0.47, 0.02]} raycast={RAYCAST_OFF}>
-              <boxGeometry args={[0.6, 0.018, 0.012]} />
-              <meshBasicMaterial color="#d9622c" toneMapped={false} />
-            </mesh>
-          </group>
-        )
-      })}
+      {/* 内筒壁板：24 块浅灰/深灰交替的嵌入式舱板 → 两色各 1 个合并网格 */}
+      <mesh name="station-atrium-panels-a" geometry={geos.panelsA} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#9aa8b4" metalness={0.38} roughness={0.54} />
+      </mesh>
+      <mesh name="station-atrium-panels-b" geometry={geos.panelsB} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#b2bdc7" metalness={0.38} roughness={0.54} />
+      </mesh>
+      {/* 竖向结构肋 ×24 → 1；三道水平缝 → 1 */}
+      <mesh name="station-atrium-ribs" geometry={geos.ribs} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...ATRIUM_METAL} />
+      </mesh>
+      <mesh name="station-atrium-seams" geometry={geos.seams} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color={ATRIUM_METAL.color} metalness={0.5} roughness={0.5} />
+      </mesh>
+      {/* 八块舱段屏：暗框 1 + 屏面（4×2 图集）1 + 橙色状态条 1 */}
+      <mesh name="station-atrium-screen-frames" geometry={geos.frames} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...ATRIUM_DARK} />
+      </mesh>
+      <mesh name="station-atrium-screens" geometry={geos.planes} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial map={panelAtlas} toneMapped={false} />
+      </mesh>
+      <mesh name="station-atrium-screen-bars" geometry={geos.bars} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color="#d9622c" toneMapped={false} />
+      </mesh>
       {/* §274 核心舱框 + 数据脊：填住 0°/22.5° 两块端屏之间那条被暗柱撑开的缝 */}
-      <group position={[Math.cos(spineA) * 3.618, 1.40, Math.sin(spineA) * 3.618]} rotation={[0, Math.PI / 2 - spineA, 0]}>
-        {[1, -1].map((side) => (
-          <mesh key={`cap-${side}`} position={[0, side * 0.62, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.86, 0.055, 0.07]} />
-            <meshStandardMaterial {...metal} />
-          </mesh>
-        ))}
-        {[1, -1].map((side) => (
-          <mesh key={`rail-${side}`} position={[side * 0.41, 0, 0]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.04, 1.2, 0.07]} />
-            <meshStandardMaterial {...dark} />
-          </mesh>
-        ))}
+      <group position={[Math.cos(ATRIUM_SPINE_A) * 3.618, 1.40, Math.sin(ATRIUM_SPINE_A) * 3.618]} rotation={[0, Math.PI / 2 - ATRIUM_SPINE_A, 0]}>
+        <mesh geometry={geos.spine.caps} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...ATRIUM_METAL} />
+        </mesh>
+        <mesh geometry={geos.spine.dark} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...ATRIUM_DARK} />
+        </mesh>
         {/* 清玻背板：低镀膜透明玻璃，中央留出透光区看核心环 */}
         <mesh position={[0, 0, -0.002]} name="station-atrium-core-glass" raycast={RAYCAST_OFF}>
           <planeGeometry args={[0.8, 1.16]} />
           <meshBasicMaterial color="#08141d" transparent opacity={0.14} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
-        {[
-          { x: -0.24, w: 0.016, o: 0.09, rot: 0.34 },
-          { x: -0.02, w: 0.026, o: 0.06, rot: 0.4 },
-          { x: 0.2, w: 0.012, o: 0.08, rot: 0.3 },
-        ].map((g, i) => (
-          <mesh key={`glass-streak-${i}`} position={[g.x, 0, 0.001]} rotation={[0, 0, g.rot]} raycast={RAYCAST_OFF}>
-            <planeGeometry args={[g.w, 1.12]} />
-            <meshBasicMaterial color="#bfeaff" transparent opacity={g.o} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
-          </mesh>
-        ))}
+        <mesh name="station-atrium-core-glow" geometry={geos.spine.glow} raycast={RAYCAST_OFF}>
+          <meshBasicMaterial color="#ffffff" vertexColors transparent opacity={0.8} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
         {/* 左侧数据柱：保留 CORE SPINE 读数，但不挡中央观察窗 */}
         <mesh position={[-0.28, 0, 0.038]} raycast={RAYCAST_OFF}>
           <planeGeometry args={[0.22, 1.16]} />
           <meshBasicMaterial map={spineTex} toneMapped={false} />
         </mesh>
-        {/* 右侧细中挺 + 上下横挺：窗框结构，给玻璃一个立面节奏 */}
-        <mesh position={[0.3, 0, 0.03]} raycast={RAYCAST_OFF}>
-          <boxGeometry args={[0.026, 1.16, 0.035]} />
-          <meshStandardMaterial {...dark} />
-        </mesh>
-        {[1, -1].map((side) => (
-          <mesh key={`mullion-${side}`} position={[0, side * 0.3, 0.03]} raycast={RAYCAST_OFF}>
-            <boxGeometry args={[0.82, 0.016, 0.035]} />
-            <meshStandardMaterial {...metal} metalness={0.55} roughness={0.38} />
-          </mesh>
-        ))}
-        <mesh position={[-0.17, 0, 0.045]} raycast={RAYCAST_OFF}>
-          <planeGeometry args={[0.007, 1.1]} />
-          <meshBasicMaterial color="#9fe9ff" transparent opacity={0.8} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <mesh position={[0.313, 0, 0.045]} raycast={RAYCAST_OFF}>
-          <planeGeometry args={[0.006, 1.1]} />
-          <meshBasicMaterial color="#d9622c" transparent opacity={0.8} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        {/* 上下横挺：窗框结构，给玻璃一个立面节奏 */}
+        <mesh geometry={geos.spine.cross} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial color={ATRIUM_METAL.color} metalness={0.55} roughness={0.38} />
         </mesh>
       </group>
       {/* 内筒顶部一圈冷光冠，把视线往上收 */}
-      <mesh position={[0, 2.2, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
+      <mesh name="station-atrium-crown" position={[0, 2.2, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
         <torusGeometry args={[3.606, 0.013, 5, 120]} />
         <meshBasicMaterial color="#7fd8ff" transparent opacity={0.5} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>

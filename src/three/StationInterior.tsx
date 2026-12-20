@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { Stars, useGLTF } from '@react-three/drei'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useGame } from '../store/useStore'
 import FirstPersonController from './FirstPersonController'
 import RocketSequence from './RocketSequence'
@@ -17,7 +18,8 @@ import StationQuarters from './station/StationQuarters'
 import ObservatoryDome from './station/ObservatoryDome'
 import MossCoreBay from './station/MossCoreBay'
 import MedicalCargoBay from './station/MedicalCargoBay'
-import StationAstroneerKit, { ASTRO, RBox, frosted, resin } from './station/StationAstroneerKit'
+import StationAstroneerKit, { ASTRO, RBox, frosted, mergedRBoxes, resin } from './station/StationAstroneerKit'
+import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import StationWallKit from './station/StationWallKit'
 import StationHallEndWall from './station/StationHallEndWall'
 import StationHallCeilFloor from './station/StationHallCeilFloor'
@@ -239,6 +241,153 @@ ${panelDecl}
 }
 
 // ---------------------------------------------------------------------------
+// 阶段 CA：电梯门套 / 月港闸墙装饰 / 廊灯灯具的匿名小件合并（29 个匿名 RBox + 11 只灯具 → 8 个网格）
+// 原先每个 RBox / 胶囊各自内联 <meshStandardMaterial>，导致 1 件 = 1 draw call + 1 材质 + 1 几何；
+// 这里按材质逐项复刻参数后合并（RBox 圆角由 mergedRBoxes 复刻：分段 2 / 半径钳到最短边 45% / 下限 0.002）。
+// ---------------------------------------------------------------------------
+
+const LIFT_FRAME_MAT = frosted(ASTRO.softGrey)
+const TEAL_MARKER_MAT = resin(ASTRO.teal, 1.15)
+const COLUMN_LAMP_MAT = resin('#dcecff', 1.5)
+
+type RBoxSpec = Parameters<typeof mergedRBoxes>[0][number]
+
+/** 电梯门套：两立柱 + 门楣（3 → 1） */
+function buildLiftFrame(): THREE.BufferGeometry {
+  return mergedRBoxes([
+    { p: [3.46, 0.51, 0.66], s: [0.12, 1.02, 0.1], rad: 0.03 },
+    { p: [3.46, 0.51, -0.66], s: [0.12, 1.02, 0.1], rad: 0.03 },
+    { p: [3.46, 1.02, 0], s: [0.12, 0.1, 1.42], rad: 0.03 },
+  ])
+}
+
+/** 青色树脂灯条：电梯门两侧呼梯灯 ×2 + 月港闸墙加强肋状态灯 ×2（4 → 1） */
+function buildTealMarkers(): THREE.BufferGeometry {
+  return mergedRBoxes([
+    { p: [3.49, 0.55, 0.74], s: [0.022, 0.46, 0.03], rad: 0.006 },
+    { p: [3.49, 0.55, -0.74], s: [0.022, 0.46, 0.03], rad: 0.006 },
+    { p: [-14.75, 1.2, 1.12], s: [0.02, 0.9, 0.09], rad: 0.008 },
+    { p: [-14.75, 1.2, -1.12], s: [0.02, 0.9, 0.09], rad: 0.008 },
+  ])
+}
+
+/** 月港闸墙分格缝（2 横 + 2 竖，4 → 1） */
+function buildLunaSeams(): THREE.BufferGeometry {
+  return mergedRBoxes([
+    { p: [-14.804, 0.82, 0], s: [0.012, 0.018, 4.5], rad: 0.004 },
+    { p: [-14.804, 1.74, 0], s: [0.012, 0.018, 4.5], rad: 0.004 },
+    { p: [-14.804, 1.24, 1.3], s: [0.012, 1.86, 0.018], rad: 0.004 },
+    { p: [-14.804, 1.24, -1.3], s: [0.012, 1.86, 0.018], rad: 0.004 },
+  ])
+}
+
+/** 月港闸墙通风格栅：两侧各 5 条横百叶（10 → 1） */
+function buildLunaLouvers(): THREE.BufferGeometry {
+  const items: RBoxSpec[] = []
+  for (const side of [1, -1]) {
+    for (let i = 0; i < 5; i++) {
+      items.push({ p: [-14.8, 2.02 - i * 0.05, side * 2.12], s: [0.014, 0.022, 0.3], rad: 0.005 })
+    }
+  }
+  return mergedRBoxes(items)
+}
+
+/** 月港闸墙两侧加强肋（2 → 1） */
+function buildLunaRibs(): THREE.BufferGeometry {
+  return mergedRBoxes([
+    { p: [-14.84, 1.24, 1.12], s: [0.17, 1.94, 0.1], rad: 0.02 },
+    { p: [-14.84, 1.24, -1.12], s: [0.17, 1.94, 0.1], rad: 0.02 },
+  ])
+}
+
+/** 月港闸墙检修口盖板（2 → 1） */
+function buildLunaHatches(): THREE.BufferGeometry {
+  return mergedRBoxes([
+    { p: [-14.8, 1.62, 1.72], s: [0.035, 0.34, 0.56], rad: 0.012 },
+    { p: [-14.8, 1.62, -1.72], s: [0.035, 0.34, 0.56], rad: 0.012 },
+  ])
+}
+
+/** 月港舱门门框：两立柱 + 门楣（3 → 1） */
+function buildLunaDoorJamb(): THREE.BufferGeometry {
+  return mergedRBoxes([
+    { p: [-14.69, 0.52, 0.66], s: [0.1, 1.04, 0.12], rad: 0.03 },
+    { p: [-14.69, 0.52, -0.66], s: [0.1, 1.04, 0.12], rad: 0.03 },
+    { p: [-14.69, 1.0, 0], s: [0.1, 0.12, 1.44], rad: 0.03 },
+  ])
+}
+
+/** 环形回廊贴壁灯灯具：立柱位均布 ×11（0° 位已为气闸出口让位，跳过 i===0）→ 1 个合并几何 */
+function buildColumnFixtures(): THREE.BufferGeometry {
+  const geos: THREE.BufferGeometry[] = []
+  const m = new THREE.Matrix4()
+  STATION_COLUMNS.forEach((c, i) => {
+    if (i === 0) return
+    const rotY = Math.atan2(STATION_RING.cx - c.x, STATION_RING.cz - c.z)
+    const g = new THREE.CapsuleGeometry(0.05, 0.3, 4, 10)
+    m.makeRotationY(rotY).setPosition(c.x, 1.9, c.z)
+    g.applyMatrix4(m)
+    geos.push(g)
+  })
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+/** 电梯门套 + 月港闸墙装饰的合并网格（7 个 mesh，坐标均为站内绝对坐标；点光/门叶仍留在原组件） */
+function StationDoorDressing() {
+  const geos = useMemo(
+    () => ({
+      liftFrame: buildLiftFrame(),
+      tealMarkers: buildTealMarkers(),
+      lunaSeams: buildLunaSeams(),
+      lunaLouvers: buildLunaLouvers(),
+      lunaRibs: buildLunaRibs(),
+      lunaHatches: buildLunaHatches(),
+      lunaDoorJamb: buildLunaDoorJamb(),
+    }),
+    [],
+  )
+  useDisposeOnUnmount(geos.liftFrame, geos.tealMarkers, geos.lunaSeams, geos.lunaLouvers, geos.lunaRibs, geos.lunaHatches, geos.lunaDoorJamb)
+  return (
+    <>
+      <mesh name="station-lift-frame" geometry={geos.liftFrame} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...LIFT_FRAME_MAT} />
+      </mesh>
+      <mesh name="station-teal-markers" geometry={geos.tealMarkers} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...TEAL_MARKER_MAT} />
+      </mesh>
+      <mesh name="station-luna-seams" geometry={geos.lunaSeams} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#7f8a95" metalness={0.4} roughness={0.5} />
+      </mesh>
+      <mesh name="station-luna-louvers" geometry={geos.lunaLouvers} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#5b6672" metalness={0.45} roughness={0.5} />
+      </mesh>
+      <mesh name="station-luna-ribs" geometry={geos.lunaRibs} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#aeb7bf" metalness={0.35} roughness={0.48} envMapIntensity={0.8} />
+      </mesh>
+      <mesh name="station-luna-hatches" geometry={geos.lunaHatches} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial color="#9aa4ad" metalness={0.3} roughness={0.5} envMapIntensity={0.7} />
+      </mesh>
+      <mesh name="station-luna-door-frame" geometry={geos.lunaDoorJamb} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...LIFT_FRAME_MAT} />
+      </mesh>
+    </>
+  )
+}
+
+/** 环廊贴壁灯具 ×11 → 1 个合并胶囊（原 11 mesh / 11 材质 / 11 几何；点光仍在 StationVisuals 灯表内） */
+function StationColumnFixtures() {
+  const geo = useMemo(buildColumnFixtures, [])
+  useDisposeOnUnmount(geo)
+  return (
+    <mesh name="station-column-fixtures" geometry={geo} raycast={RAYCAST_OFF}>
+      <meshStandardMaterial {...COLUMN_LAMP_MAT} />
+    </mesh>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // 气闸门：AirlockDoor 旋转双叶（E 开启·碰撞联动）+ 门框装饰
 // ---------------------------------------------------------------------------
 
@@ -269,32 +418,22 @@ export function StationVisuals({ envScene }: { envScene?: THREE.Scene }) {
           比没有阴影更伤画质；落地感交给 N8AO 的接触阴影。 */}
       <directionalLight position={[-4.4, 4.8, 3.2]} intensity={0.9} color="#e9f2ff" />
       {/* 环形回廊贴壁灯 ×12（立柱位均布）：暖白点光 + 胶囊形树脂灯具（name 保留给 e2e-station-detail S2）
-          §245：0° 位立柱已为气闸出口让位（着色器裁掉柱身），灯具/点光同步跳过，避免半空一盏灯。 */}
+          §245：0° 位立柱已为气闸出口让位（着色器裁掉柱身），灯具/点光同步跳过，避免半空一盏灯。
+          阶段 CA：11 只胶囊灯具（同参内联材质）并为 1 个合并几何 station-column-fixtures（点光与顺序不动）。 */}
       {STATION_COLUMNS.map((c, i) => {
         if (i === 0) return null
-        // 灯具朝向环心（plane 法线 +Z），贴在立柱内侧，与点光同位形成「灯带发光」观感
-        const rotY = Math.atan2(STATION_RING.cx - c.x, STATION_RING.cz - c.z)
         return (
-          <group key={i}>
-            <pointLight
-              position={[c.x, 1.9, c.z]}
-              intensity={i % 2 === 0 ? 1.15 : 0.95}
-              distance={11}
-              decay={1.7}
-              color="#e6f0ff"
-            />
-            <mesh
-              name={`station-column-fixture-${i}`}
-              position={[c.x, 1.9, c.z]}
-              rotation={[0, rotY, 0]}
-              raycast={RAYCAST_OFF}
-            >
-              <capsuleGeometry args={[0.05, 0.3, 4, 10]} />
-              <meshStandardMaterial {...resin('#dcecff', 1.5)} />
-            </mesh>
-          </group>
+          <pointLight
+            key={i}
+            position={[c.x, 1.9, c.z]}
+            intensity={i % 2 === 0 ? 1.15 : 0.95}
+            distance={11}
+            decay={1.7}
+            color="#e6f0ff"
+          />
         )
       })}
+      <StationColumnFixtures />
       {/* 到站厅：顶部主灯 ×2（暖白主导，配 OrbLamps 两颗大灯）
           §246 画质：与环境贴图叠加后整厅过曝（白墙裁到 255、地板分格全被吃掉），
           四盏点光统一降到 0.72/0.55/0.45/0.7，让 N8AO 与分格缝重新读得出来 */}
@@ -330,20 +469,9 @@ export function StationVisuals({ envScene }: { envScene?: THREE.Scene }) {
           尺寸从 0.5×0.43（1.4 m 高的小舱门）放大到 1.1×0.9（≈3 m 客梯门），
           门洞由 StationModel 着色器在 x≈3.50 切开，门后是电梯井。 */}
       <InteractionDoor id="station-earth" position={[3.44, 0, 0]} rotation={[0, -Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.teal} leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
-      {[1, -1].map((side) => (
-        <RBox key={'liftjamb' + side} size={[0.12, 1.02, 0.1]} radius={0.03} position={[3.46, 0.51, side * 0.66]}>
-          <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-        </RBox>
-      ))}
-      <RBox size={[0.12, 0.1, 1.42]} radius={0.03} position={[3.46, 1.02, 0]}>
-        <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-      </RBox>
-      {/* 本轮站内精修：电梯门两侧青色呼梯灯条 + 门前短距暖白灯 —— 旧版门叶是一整块深蓝黑板 */}
-      {[1, -1].map((side) => (
-        <RBox key={'liftlight' + side} size={[0.022, 0.46, 0.03]} radius={0.006} position={[3.49, 0.55, side * 0.74]}>
-          <meshStandardMaterial {...resin(ASTRO.teal, 1.15)} />
-        </RBox>
-      ))}
+      {/* 阶段 CA：电梯门套（两立柱 + 门楣）+ 门两侧青色呼梯灯条，连同月港闸墙装饰统一由 StationDoorDressing 合并绘制 */}
+      <StationDoorDressing />
+      {/* 本轮站内精修：门前短距暖白灯 —— 旧版门叶是一整块深蓝黑板 */}
       <pointLight position={[3.0, 1.05, 0]} intensity={0.5} distance={2.4} decay={2} color="#fff1dc" />
       <RouteDoorSign name="station-door-sign-earth" position={STATION_EARTH_DOOR} rotation={[0, -Math.PI / 2, 0]} texture={signEarth} size={[0.5, 0.34]} y={1.32} />
       {/* 本轮站内精修：月球穿梭机舱门（环廊西端 180°）。GLB 在 180° 本身是一个大敞开窗洞
@@ -360,52 +488,13 @@ export function StationVisuals({ envScene }: { envScene?: THREE.Scene }) {
         <meshStandardMaterial color="#3d4b5a" metalness={0.45} roughness={0.45} />
       </RBox>
       {/* 阶段 P：月港闸墙分格缝 + 侧区通风格栅（旧版是一整块无分缝的暖白大板，近景读作平板）。
-          缝条贴在主墙板正面 x=−14.81 前 4 mm，避开加强肋（z=±1.12）与检修盖板（z 1.44…2.0）。 */}
-      {[0.82, 1.74].map((y) => (
-        <RBox key={'lunaseam' + y} size={[0.012, 0.018, 4.5]} radius={0.004} position={[-14.804, y, 0]}>
-          <meshStandardMaterial color="#7f8a95" metalness={0.4} roughness={0.5} />
-        </RBox>
-      ))}
-      {[1, -1].map((side) => (
-        <group key={'lunaseamv' + side}>
-          <RBox size={[0.012, 1.86, 0.018]} radius={0.004} position={[-14.804, 1.24, side * 1.3]}>
-            <meshStandardMaterial color="#7f8a95" metalness={0.4} roughness={0.5} />
-          </RBox>
-          {/* 通风格栅：5 条横百叶 */}
-          {[0, 1, 2, 3, 4].map((i) => (
-            <RBox key={i} size={[0.014, 0.022, 0.3]} radius={0.005} position={[-14.8, 2.02 - i * 0.05, side * 2.12]}>
-              <meshStandardMaterial color="#5b6672" metalness={0.45} roughness={0.5} />
-            </RBox>
-          ))}
-        </group>
-      ))}
-      {[1, -1].map((side) => (
-        <group key={'lunachord' + side}>
-          <RBox size={[0.17, 1.94, 0.1]} radius={0.02} position={[-14.84, 1.24, side * 1.12]}>
-            <meshStandardMaterial color="#aeb7bf" metalness={0.35} roughness={0.48} envMapIntensity={0.8} />
-          </RBox>
-          {/* 竖向青色状态灯条（嵌在加强肋正面：x 比肋面 -14.755 再凸出 1.5cm，避免共面 z-fighting） */}
-          <RBox size={[0.02, 0.9, 0.09]} radius={0.008} position={[-14.75, 1.2, side * 1.12]}>
-            <meshStandardMaterial {...resin(ASTRO.teal, 1.15)} />
-          </RBox>
-          {/* 检修口盖板 */}
-          <RBox size={[0.035, 0.34, 0.56]} radius={0.012} position={[-14.8, 1.62, side * 1.72]}>
-            <meshStandardMaterial color="#9aa4ad" metalness={0.3} roughness={0.5} envMapIntensity={0.7} />
-          </RBox>
-        </group>
-      ))}
+          缝条贴在主墙板正面 x=−14.81 前 4 mm，避开加强肋（z=±1.12）与检修盖板（z 1.44…2.0）。
+          阶段 CA：分格缝 / 百叶格栅 / 加强肋 / 青色状态灯条 / 检修盖板 / 月港门套已由 StationDoorDressing 合并绘制。 */}
       <InteractionDoor id="station-luna" position={STATION_LUNA_DOOR} rotation={[0, Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.orange} lightColor="#ffe7c4" leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
       {/* 本轮站内精修：月球穿梭机舱门（环廊西端 180°）原先无门套、无灯 —— 在眼高看过去
           是一块黑大板 + 两条红边。补门框（灰钢）与一盏短距暖白灯，让门叶/门牌可读；
-          门洞由 StationModel 着色器 lunaDoor 裁切（x<-14.55，|z|<0.66，y 0.06…1.06）。 */}
-      {[1, -1].map((side) => (
-        <RBox key={'lunajamb' + side} size={[0.1, 1.04, 0.12]} radius={0.03} position={[-14.69, 0.52, side * 0.66]}>
-          <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-        </RBox>
-      ))}
-      <RBox size={[0.1, 0.12, 1.44]} radius={0.03} position={[-14.69, 1.0, 0]}>
-        <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-      </RBox>
+          门洞由 StationModel 着色器 lunaDoor 裁切（x<-14.55，|z|<0.66，y 0.06…1.06）。
+          门框（两立柱 + 门楣）阶段 CA 起并入 StationDoorDressing。 */}
       <pointLight position={[-13.85, 1.12, 0]} intensity={0.75} distance={2.8} decay={2} color="#ffe7c4" />
       <RouteDoorSign name="station-door-sign-luna" position={STATION_LUNA_DOOR} rotation={[0, Math.PI / 2, 0]} texture={signLuna} size={[0.5, 0.34]} y={1.32} />
       {/* UEG 工作人员（T7-05）：气闸引导 + 登月舱门旁 */}
