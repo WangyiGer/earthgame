@@ -113,6 +113,11 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
   /** 阶段 P：站体主光 target（局部空间原点，跟着站体一起走） */
   const keyTarget = useMemo(() => new THREE.Object3D(), [])
   const rimTarget = useMemo(() => new THREE.Object3D(), [])
+  /** §BB 常驻灯组（站体组外、永远在灯表里；每帧跟随站体变换，隐藏时只把强度清零） */
+  const lightRigRef = useRef<THREE.Group>(null)
+  const keyLightRef = useRef<THREE.DirectionalLight>(null)
+  const rimLightRef = useRef<THREE.DirectionalLight>(null)
+  const portLightRef = useRef<THREE.PointLight>(null)
   // §151 对接演出：捕获夹爪 ×3 + 接触闪光
   const claws = useRef<(THREE.Group | null)[]>([])
   const contactFx = useRef<THREE.Group>(null)
@@ -215,8 +220,25 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
     const visible = gs === 'ROCKET_COCKPIT' || gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING'
     // §257 曾试过「灯常驻、只切网格」来避免灯数变化：实测站体网格被其它系统重新点亮，
     // 分离帧反而把 195 张贴图提前拖上来（6.5s）。回退整组 visible，灯数变化留给座舱预热承担。
+    // §BB：灯已搬到组外的常驻灯组（lightRig），组隐藏不再改变灯数 —— 这里只切网格 + 灯强度。
+    const syncRig = () => {
+      const rig = lightRigRef.current
+      if (rig) {
+        rig.position.copy(g.position)
+        rig.quaternion.copy(g.quaternion)
+      }
+      if (keyLightRef.current) keyLightRef.current.intensity = 0.62
+      if (rimLightRef.current) rimLightRef.current.intensity = 0.22
+      if (portLightRef.current) portLightRef.current.intensity = 14
+    }
+    const muteRig = () => {
+      if (keyLightRef.current) keyLightRef.current.intensity = 0
+      if (rimLightRef.current) rimLightRef.current.intensity = 0
+      if (portLightRef.current) portLightRef.current.intensity = 0
+    }
     if (!visible) {
       g.visible = false
+      muteRig()
       return
     }
     g.visible = true
@@ -267,6 +289,8 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
     // 站面 +Z 朝向飞船、环面竖直、上方向对齐舱顶（全在 stage2 局部空间里算，避免 lookAt 混用世界坐标）
     lookM.lookAt(seatPos, g.position, up)
     g.quaternion.setFromRotationMatrix(lookM)
+    // 站体变换已更新 → 常驻灯组同步（位置/朝向与旧版挂在组内时完全一致）
+    syncRig()
 
     // 对接环信标（旧 GLB 回滚链路）：进入窗口转绿并加速闪烁
     if (beacon.current) {
@@ -299,14 +323,18 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
     <>
       {/* §201 地球弧形背景：白幕转场后已在地球轨道（挂 stage2 直系，不随站体 lookAt 旋转） */}
       <ApproachEarth />
-      <group ref={groupRef} name="approachStation" visible={false}>
-        {/* 阶段 P：站体专属光照（局部空间灯，挂在站体组内随动）。
-            key：前方偏右上来的冷白主光——保证朝向飞船的对接端与环面装甲无论世界姿态如何都有硬光塑形；
-            rim：下方/侧后方的蓝色反照（来自地球）把背光侧从纯黑抬到可读。均不投影。 */}
+      {/* §BB 站体专属光照（局部空间灯）：搬出站体组挂到常驻灯组，灯数恒定（4→6 平行不再抖）。
+          每帧 useFrame 同步 lightRig 的位置/朝向 = 站体组；站体隐藏时只把强度清零。
+          key：前方偏右上来的冷白主光；rim：下方/侧后的蓝色地球反照。均不投影。 */}
+      <group ref={lightRigRef} name="approach-light-rig">
         <primitive object={keyTarget} position={[0, 0, 0]} />
         <primitive object={rimTarget} position={[0, 0, 0]} />
-        <directionalLight position={[260, 520, 900]} target={keyTarget} intensity={0.62} color="#eef4ff" />
-        <directionalLight position={[-620, -300, 420]} target={rimTarget} intensity={0.22} color="#6f9fd0" />
+        <directionalLight ref={keyLightRef} position={[260, 520, 900]} target={keyTarget} intensity={0} color="#eef4ff" />
+        <directionalLight ref={rimLightRef} position={[-620, -300, 420]} target={rimTarget} intensity={0} color="#6f9fd0" />
+        {/* 港区补光：照亮锁紧环与逼近的船头（candela 口径，别再加到几千） */}
+        <pointLight ref={portLightRef} position={[0, 0, DOCK_FACE_Z + 1.8]} intensity={0} distance={30} decay={1.8} color="#d8e6ff" />
+      </group>
+      <group ref={groupRef} name="approachStation" visible={false}>
       <Suspense fallback={null}>
         {USE_V3_MODEL ? (
           /* WP-2 v3 精模主链（阶段 P v4：主环模块化 + 对接塔分层 + 舷窗灯带 + 缓转） */
@@ -361,8 +389,7 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
             </mesh>
           )
         })}
-        {/* 港区补光：照亮锁紧环与逼近的船头（candela 口径，别再加到几千） */}
-        <pointLight position={[0, 0, 1.8]} intensity={14} distance={30} decay={1.8} color="#d8e6ff" />
+        {/* 港区补光已上移到 approach-light-rig（常驻灯表，强度随站体显隐） */}
         {[0, 1, 2, 3].map((i) => {
           const a = (i / 4) * Math.PI * 2 + Math.PI / 8
           return <BlinkDot key={i} position={[Math.cos(a) * 1.46, Math.sin(a) * 1.46, 0.42]} color="#ffb066" size={0.18} speed={1.6 + i * 0.2} />

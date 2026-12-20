@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber'
 import type { WebGLRenderer } from 'three'
 import { useGame } from '../store/useStore'
 import { warmPrograms } from './warmPrograms'
+import { hoistLunaCloakLights } from './lunaLightKeep'
 
 /**
  * §255 发射链路预热（第二版）：对**真实场景**做 compileAsync。
@@ -27,8 +28,13 @@ export default function LaunchPrewarm({ delayFirstMs = 600, delaySecondMs = 2400
   const camera = useThree((s) => s.camera)
   const scene = useThree((s) => s.scene)
   const gameState = useGame((s) => s.gameState)
+  const view = useGame((s) => s.view)
+  const planet = useGame((s) => s.planet)
+  const cameraMode = useGame((s) => s.cameraMode)
   /** 登舰只补一次：He3 货舱的材质在按下 E 的那一刻才创建 */
   const boardingWarmed = useRef(false)
+  /** §BB 月面行走期预热：每次进入「luna + WALK」武装一次 */
+  const lunaArmed = useRef(false)
 
   /**
    * §259：`bootWarm` 由这里驱动 —— 这是全项目**真正在跑**的整场预热
@@ -123,6 +129,44 @@ export default function LaunchPrewarm({ delayFirstMs = 600, delaySecondMs = 2400
   }, [gameState, gl, scene, camera])
 
   /**
+   * §BB 月面行走期预热 —— 坐火箭过场不再现编 shader 的关键一步。
+   * ------------------------------------------------------------
+   * BB 实测根因（keySnaps + programs 逐帧追踪）：
+   *   · warmPrograms 以前在 renderTarget=null 上 compileAsync，编的是「直出画布」
+   *     的 srgb + toneMapping 变体；实机渲染走 PostFX 的线性 HalfFloat RT
+   *     → cacheKey 对不上，预热白编（登舰那一下白编 85 个 srgb 变体）；
+   *   · 飞行段第一帧见到的二级/座舱/交会站体材质，其「线性变体」从未编过，
+   *     于是飞行途中逐帧现编：+2 程序 = 1.3s、+21 程序 = 5s 级定格。
+   * 现在 warmPrograms 在 16×16 HalfFloat RT 上编（变体与实机一致），
+   * 玩家在月面走向发射台的 10s+ 里分三段整场预热：0.8s / 2.4s / 5.2s
+   * （第一遍编主体；后两遍基本全命中缓存，只捡 Deferred/Suspense 晚挂的 GLB）。
+   * 每遍之前先 hoistLunaCloakLights：把藏在 cloak 组里的灯搬到常驻容器，
+   * 保证预热期与实机期的「有效灯数」完全一致（灯数变了 cacheKey 也就变了）。
+   */
+  useEffect(() => {
+    if (view !== 'game' || planet !== 'luna' || cameraMode !== 'WALK') {
+      lunaArmed.current = false
+      return
+    }
+    if (lunaArmed.current) return
+    lunaArmed.current = true
+    const run = () => {
+      const st = useGame.getState()
+      if (st.view !== 'game' || st.planet !== 'luna') return
+      hoistLunaCloakLights(scene)
+      void warmPrograms(gl, scene, camera).then(() => hoistLunaCloakLights(scene))
+    }
+    // 9000 / 13500 两遍是 §BB 追加：LOD 代理材质（lod 网格复用 full 材质、几何
+// UV 通道与 full 不同 → 独立 program 变体）在首次「看远」时才会被渲染；
+// 走到发射台前多补两遍，把它们在走路期间就编好（命中缓存时只是遍历，无成本）。
+    const ids = [800, 2400, 5200, 9000, 13500].map((ms) => window.setTimeout(run, ms))
+    return () => {
+      for (const id of ids) window.clearTimeout(id)
+      lunaArmed.current = false
+    }
+  }, [view, planet, cameraMode, gl, scene, camera])
+
+  /**
    * 升空段补编：登舰瞬间 rocketCargo 才落库，He3 罐的 5 个材质到这一刻才创建，
    * idle 的两次预热都看不到它们。这里在 boarding 后 120ms（相机还在切、
    * 罐子不可见）对整场补编一次，给点火留 6s 提前量。
@@ -131,7 +175,10 @@ export default function LaunchPrewarm({ delayFirstMs = 600, delaySecondMs = 2400
   useEffect(() => {
     if (gameState !== 'ROCKET_BOARDING' || boardingWarmed.current) return
     boardingWarmed.current = true
-    const id = window.setTimeout(() => void warmPrograms(gl, scene, camera), 120)
+    const id = window.setTimeout(() => {
+      hoistLunaCloakLights(scene)
+      void warmPrograms(gl, scene, camera)
+    }, 120)
     return () => window.clearTimeout(id)
   }, [gameState, gl, scene, camera])
 

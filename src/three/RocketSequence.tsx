@@ -122,6 +122,11 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
     // 低帧率下把 dt 夹到 0.05 会让阻尼永远追不上：目标每帧跳 2-3 单位，
     // 相机却按 0.05 秒收敛，画面里就是相机一直落后于火箭。夹到 0.25 兼容 4fps 取帧。
     const dt = Math.min(delta, 0.25)
+    // §BB：真卡顿（单帧 >0.45s，如首编/换景）时这一帧的 `el` 已经跨过 1-2 个
+    // 运镜段，阻尼系数必须给到 1 直接落位，否则相机会在之后的十几帧里
+    // 追着已经跑远的箭体"慢慢滑"，读作镜头与火箭脱节。
+    const stall = delta > 0.45
+    const kOf = (rate: number) => (stall ? 1 : Math.min(0.9, 1 - Math.exp(-rate * dt)))
 
     // 2) 状态推进（每个状态只写一次）
     if (phase.current === 1 && el >= BOARD_DURATION) {
@@ -155,7 +160,7 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
     /** 视场角：整体收敛用阻尼，分离瞬间靠 sepShake 叠一个"瞬间拉宽"的过冲 */
     const setFov = (target: number, lambda = 8) => {
       if (!(camera instanceof THREE.PerspectiveCamera)) return
-      camera.fov = THREE.MathUtils.damp(camera.fov, target, lambda, dt)
+      camera.fov = stall ? target : THREE.MathUtils.damp(camera.fov, target, lambda, dt)
       camera.updateProjectionMatrix()
     }
 
@@ -209,7 +214,10 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
     const horiz = Math.max(1, Math.hypot(camX - bx, camZ - bz))
     const aPad = Math.atan2(by - camY, horiz)
     const aShip = Math.atan2(tmpStage2.y - camY, horiz)
-    const lookY = camY + Math.tan((aPad + aShip) * 0.5) * horiz
+    // §BB 升空宽景（ft<SEP_PREP）：视线从角平分线改为「偏向箭体 0.75」——
+    // 实拍 014/047 里箭头顶部被上遮幅切掉（也压在 LUNA ASCENT 标题上）。
+    // 偏向箭体后整箭（含整流罩尖）落在标题下方，发射台落在下沿；焦段下限 56→58。
+    const lookY = camY + Math.tan(aPad * 0.25 + aShip * 0.75) * horiz
     tmpTarget.set(bx, lookY, bz)
     lookQuaternion(tmpWide, tmpTarget, tmpWideQuat, (Math.random() - 0.5) * 0.002)
 
@@ -245,15 +253,15 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
     // ③ 倒车视角（T+0.5 → 分离清空）：看一级熄火、翻滚着坠回月面。
     // ④ 宽景回拉（分离清空后）：镜头退回外侧，继续看着二级把月面甩远。
     if (ft < SEP_PREP) {
-      const k = Math.min(0.9, 1 - Math.exp(-6.5 * dt))
+      const k = kOf(6.5)
       camera.position.lerp(tmpWide, k)
       camera.quaternion.slerp(tmpWideQuat, k)
-      setFov(Math.min(86, Math.max(56, Math.abs(aShip - aPad) * 57.3 + 14)), 5)
+      setFov(Math.min(86, Math.max(58, Math.abs(aShip - aPad) * 57.3 + 16)), 5)
     } else if (ft < SEP_IGNITE) {
       tmpPos.copy(tmpInter).add(SIDE_OFFSET)
       lookQuaternion(tmpPos, tmpInter, tmpQuat)
       // 切换机位的前 0.9s 用更软的阻尼滑过去，避免从宽景"瞬移"到侧面
-      const k = Math.min(0.9, 1 - Math.exp(-(ft < SEP_PREP + 0.9 ? 3.0 : 8.0) * dt))
+      const k = kOf(ft < SEP_PREP + 0.9 ? 3.0 : 8.0)
       camera.position.lerp(tmpPos, k)
       camera.quaternion.slerp(tmpQuat, k)
       setFov(58 + 2.2 * shake, 10)
@@ -263,17 +271,27 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
       tmpPos.copy(tmpInter).add(CHASE_OFFSET)
       tmpTarget.copy(tmpInter).addScaledVector(UP, 3.2)
       lookQuaternion(tmpPos, tmpTarget, tmpQuat)
-      const k = Math.min(0.9, 1 - Math.exp(-(ft < SEP_CLEAR ? 12 : 9) * dt))
+      const k = kOf(ft < SEP_CLEAR ? 12 : 9)
       camera.position.lerp(tmpPos, k)
       camera.quaternion.slerp(tmpQuat, k)
       setFov(62 + 2.2 * shake, 10)
     } else {
-      // 回拉：时间常数 0.18s，约 0.6s 退到新宽景位，避免从一级跟拍直接硬切。
-      const k = Math.min(0.9, 1 - Math.exp(-5.5 * dt))
-      camera.position.lerp(tmpWide, k)
-      camera.quaternion.slerp(tmpWideQuat, k)
-      // 过渡帧里二级/发射台的角跨度最大，按跨度临时放宽 FOV，防止二级飞出上沿。
-      setFov(Math.min(86, Math.max(56, Math.abs(aShip - aPad) * 57.3 + 14)), 4)
+      // §BB ④ 回拉跟拍（重做）：旧版退回"发射台+二级同框"的大宽景 —— 实测箭体只剩
+      // ~50px、贴在 HUD 标题下方，基地大而火箭小，主次失衡。
+      // 现在改成真实发射直播的"跟踪机位"：机位挂在二级侧后下方随高度一起升，
+      // 视线钉死箭体（贴中心），月面与发射台自然沉到画幅下方/出画 = 把月面甩远。
+      // 机位过渡仍走阻尼（0.6s 甩镜接住二级），不是硬切；焦段收到 44° 让箭体读得出细节。
+      const since = Math.max(0, ft - (SEP_CLEAR + 0.35))
+      const D = 30 + Math.min(8, since * 2.2)
+      tmpPos.set(tmpStage2.x + D * 0.70, tmpStage2.y - D * 0.34, tmpStage2.z + D * 0.70)
+      // tmpStage2 锚点是二级尾部（喷口/级间），箭体向上还要再长 ~5 单位。
+      // 瞄准点上抬 2.6：整段二级（含整流罩）落到画面中心偏下，避开顶部 HUD 标题。
+      tmpTarget.copy(tmpStage2).addScaledVector(UP, 2.6)
+      lookQuaternion(tmpPos, tmpTarget, tmpQuat, (Math.random() - 0.5) * 0.002)
+      const k = kOf(4.6)
+      camera.position.lerp(tmpPos, k)
+      camera.quaternion.slerp(tmpQuat, k)
+      setFov(44, 3)
     }
 
     // 引擎持续微震 + 分离震屏：高频、低幅、只加在位置上（不改姿态，避免晕）

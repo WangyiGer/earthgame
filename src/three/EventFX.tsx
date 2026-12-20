@@ -38,7 +38,6 @@ function SolarStormFX({ strength }: { strength: number }) {
   const hazeMat = useRef<THREE.MeshBasicMaterial>(null)
   const streakMat = useRef<THREE.LineBasicMaterial>(null)
   const headMat = useRef<THREE.PointsMaterial>(null)
-  const lightRef = useRef<THREE.DirectionalLight>(null)
   const linesRef = useRef<THREE.LineSegments>(null)
   const headsRef = useRef<THREE.Points>(null)
 
@@ -84,7 +83,6 @@ function SolarStormFX({ strength }: { strength: number }) {
     if (hazeMat.current) hazeMat.current.opacity = 0.16 * k
     if (streakMat.current) streakMat.current.opacity = 0.5 * k
     if (headMat.current) headMat.current.opacity = 0.85 * k
-    if (lightRef.current) lightRef.current.intensity = 1.5 * k
 
     const headAttr = headsRef.current?.geometry.attributes.position
     const lineAttr = linesRef.current?.geometry.attributes.position
@@ -183,7 +181,7 @@ function SolarStormFX({ strength }: { strength: number }) {
           sizeAttenuation
         />
       </points>
-      <directionalLight ref={lightRef} position={[-26, 16, 14]} color="#ff4a1c" intensity={0} />
+      {/* 灯已上移到 EventLights（常驻灯表，强度驱动）——不随事件组显隐 */}
     </group>
   )
 }
@@ -197,7 +195,6 @@ function MeteorRainFX({ strength }: { strength: number }) {
   const trailMat = useRef<THREE.LineBasicMaterial>(null)
   const headsRef = useRef<THREE.Points>(null)
   const trailsRef = useRef<THREE.LineSegments>(null)
-  const lightRef = useRef<THREE.PointLight>(null)
   const kRef = useRef(0)
 
   const COUNT = 96
@@ -233,7 +230,6 @@ function MeteorRainFX({ strength }: { strength: number }) {
     const t = s.clock.elapsedTime
     if (headMat.current) headMat.current.opacity = 0.95 * k
     if (trailMat.current) trailMat.current.opacity = 0.6 * k
-    if (lightRef.current) lightRef.current.intensity = 2.5 * k
 
     const headAttr = headsRef.current?.geometry.attributes.position
     const trailAttr = trailsRef.current?.geometry.attributes.position
@@ -283,8 +279,7 @@ function MeteorRainFX({ strength }: { strength: number }) {
           sizeAttenuation
         />
       </points>
-      {/* 陨石群整体的冷白补光（天空被流星照亮） */}
-      <pointLight ref={lightRef} position={[-12, 26, -8]} color="#cfe0ff" distance={120} intensity={0} />
+      {/* 陨石群整体的冷白补光已上移到 EventLights（常驻灯表，强度驱动） */}
     </group>
   )
 }
@@ -385,6 +380,32 @@ function MoonquakeFX({ strength }: { strength: number }) {
 }
 
 /* ================================================================
+ * §BB 常驻事件灯：太阳风暴的橙红方向光 + 陨石群的冷白点光。
+ * 旧实现把灯放在事件组里、随 `group.visible` 一起显隐 —— 灯数随事件
+ * 开/停 ±1，three 的 program cacheKey 含 numDirLights/numPointLights，
+ * 一进一出就把全场景受光材质重编一遍（秒级定格）。现在两盏灯永远在
+ * 灯表里，只由强度（阻尼后的 k）驱动：k≈0 时强度=0，视觉等价。
+ * ================================================================ */
+function EventLights({ solar, meteor }: { solar: number; meteor: number }) {
+  const solarRef = useRef<THREE.DirectionalLight>(null)
+  const meteorRef = useRef<THREE.PointLight>(null)
+  const ks = useRef(0)
+  const km = useRef(0)
+  useFrame((_, delta) => {
+    ks.current += (solar - ks.current) * Math.min(1, delta * 1.8)
+    km.current += (meteor - km.current) * Math.min(1, delta * 2.2)
+    if (solarRef.current) solarRef.current.intensity = ks.current > 0.004 ? 1.5 * ks.current : 0
+    if (meteorRef.current) meteorRef.current.intensity = km.current > 0.004 ? 2.5 * km.current : 0
+  })
+  return (
+    <>
+      <directionalLight ref={solarRef} position={[-26, 16, 14]} color="#ff4a1c" intensity={0} />
+      <pointLight ref={meteorRef} position={[-12, 26, -8]} color="#cfe0ff" distance={120} intensity={0} />
+    </>
+  )
+}
+
+/* ================================================================
  * 事件演出总入口：从 store 推导三个事件的强度并挂载对应 FX
  * ================================================================ */
 export default function EventFX() {
@@ -404,6 +425,7 @@ export default function EventFX() {
 
   return (
     <group name="event-fx">
+      <EventLights solar={solar} meteor={meteor} />
       {solar > 0 && <SolarStormFX strength={solar} />}
       {meteor > 0 && <MeteorRainFX strength={meteor} />}
       {quake > 0 && <MoonquakeFX strength={quake} />}

@@ -257,8 +257,11 @@ export default function LunaScene() {
       {/* 发射高度雾：仅在登舰/飞行段随高度渐入，平时密度 0 不影响月面 */}
       <LaunchFog />
 
+      {/* §BB 灯光保活：cloak 组里的灯会被 hoistLunaCloakLights 搬到这里（常驻可见），
+          cloak 隐藏可渲染物时灯数不变 → program cacheKey 不抖 → 交会段不再全场景重编 */}
+      <group name="luna-keep-lights" />
       {/* §201 交会段 cloak：白幕后已在地球轨道，月面远景与天空小地球隐藏 */}
-      <group ref={farCloak}>
+      <group ref={farCloak} name="luna-far-cloak">
         {/* 天幕（天空小地球 + 行星/银河）首帧先出；远景环延后一帧 */}
         <Suspense fallback={null}>
           <EarthSky />
@@ -270,7 +273,7 @@ export default function LunaScene() {
       </group>
 
       {/* 事件演出（天空/粒子；地面抖动由 QuakeGroup 承担；§201 交会段隐藏）延后两帧 */}
-      <group ref={fxCloak}>
+      <group ref={fxCloak} name="luna-fx-cloak">
         <Deferred frames={2}>
           <Suspense fallback={null}>
             <EventFX />
@@ -279,7 +282,7 @@ export default function LunaScene() {
       </group>
 
       {/* 月震时轻微抖动世界组：相机与 OrbitControls 保持不动 */}
-      <group ref={surfaceCloak}>
+      <group ref={surfaceCloak} name="luna-surface-cloak">
       <QuakeGroup>
         {/* 首帧主体：地形 mesh（首帧可见画面的根基，不被任何 GLB 挂起拖住） */}
         <LunaTerrain

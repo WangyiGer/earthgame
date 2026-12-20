@@ -341,17 +341,20 @@ export default function LunarRocket() {
         if ((o as THREE.Mesh).isMesh && o.name.startsWith('rl2')) skin.current.push(o)
       })
     }
+    // §BB：**一进座舱态就收整级蒙皮**。旧逻辑等相机贴到座位（distance<1.2）才收，
+    // 于是移交过渡（1.25s 混合 + 0.6s 归零）里相机是从舱外 3 单位往舱里飞，
+    // 中途满屏都是二级外皮与环形零件（实拍 035/036「穿墙」白墙）= 穿帮。
+    // 现在 coasting 一开始就整级隐藏：相机从舱外看进来直接是敞开的座舱内景
+    // （舱壁 BackSide，从外看不挡），再平滑落座；对接段仍恢复外皮给舱外机位。
     if (skin.current.length) {
-      // 座舱态下 camera.position 是"相对座椅"的局部坐标；< 1.2 表示已经贴到舱里
-      const inCabin = coasting && state.camera.position.length() < 1.2
-      for (const o of skin.current) if (o.visible === inCabin) o.visible = !inCabin
+      const hideSkin = coasting
+      for (const o of skin.current) if (o.visible === hideSkin) o.visible = !hideSkin
     }
 
     // 货舱挂载：按实际 rocketCargo 显示（氦-3罐 / 返航货箱）；
     // 进舱后与蒙皮一起收起，否则舷窗视野里会看到挂在舱壁外的箱子贴脸。
     if (podsGroup.current) {
-      const inCabin = coasting && state.camera.position.length() < 1.2
-      podsGroup.current.visible = cargoVisible && !inCabin
+      podsGroup.current.visible = cargoVisible && !coasting
     }
 
     // 舱门 / 登舰平台

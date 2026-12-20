@@ -51,6 +51,7 @@ export default function CameraModeLayer() {
   const view = useGame((s) => s.view)
   const planet = useGame((s) => s.planet)
   const bootWarm = useGame((s) => s.bootWarm)
+  const gameState = useGame((s) => s.gameState)
 
   // §259：预热结束后补执行排队中的 V（见 toggleCameraMode 注释）
   useEffect(() => {
@@ -101,6 +102,19 @@ export default function CameraModeLayer() {
   }, [view])
 
   if (view === 'polar' || view === 'gallery') return null
+  // §BB 过场（登舰 → 飞行 → 座舱 → 交会 → 对接 → 换景）：WALK 模式的准星、
+  // 「行走 WALK」徽标、WASD 提示条、「返回俯瞰」按钮全部退场 —— 这是电影过场，
+  // 不该叠着第一人称操作 HUD（实拍 026/036 里它们全程压着画面）。
+  if (
+    gameState === 'ROCKET_BOARDING' ||
+    gameState === 'ROCKET_FLIGHT' ||
+    gameState === 'ROCKET_COCKPIT' ||
+    gameState === 'ROCKET_APPROACH' ||
+    gameState === 'ROCKET_DOCKING' ||
+    gameState === 'SCENE_TRANSITION'
+  ) {
+    return null
+  }
   // 地球只保留轨道/行星视角：不提供 WALK 按钮，避免进入无地表空间的相机模式。
   // 例外：view='port' 是独立的 1:1 港区场景（有地面），需要准星/方位 HUD。
   if (planet === 'earth' && view !== 'port') return null

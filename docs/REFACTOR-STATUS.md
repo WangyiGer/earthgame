@@ -1945,3 +1945,82 @@ node scripts/visual/check-luna-exhibits.mjs
 node scripts/visual/capture.mjs luna; npm run visual:baseline; npm run visual:diff
 npm run check:gallery-player
 ```
+
+---
+
+## 坐火箭过场 · 阶段 BB：登舰 → 切入座舱 → 交会过场「卡顿 + 构图 + HUD 穿帮」修复（2026-12-20）
+
+**起因**：用户反馈「生成的坐火箭等动态画面真实一点连贯一点」。用 GPU 无头 Edge（Playwright · RTX 5060 · ANGLE D3D11）实拍整段过场（`.tmp/bb-rocket.mjs`，每 ~50ms 截一张 + 逐帧记录 `t / dt / ft / gs / progs / calls`），先取修复前基线 `screenshots/bb-rocket-before/`（334 张 + trace），再用灯表 / 材质集合探针逐段定位根因。
+
+**修复前基线（BB-1）**：`BOARDING 0.14 → FLIGHT 1.77 → COCKPIT 12.26 → APPROACH 24.24`；期间 >0.5s 的定格 **8 次**，最长 1.5–5.4s：
+- 登舰瞬间 `+84` 个着色器程序现编（0.8–1.77s 定格）；
+- 升空后 `+2`（1.3s + 1.28s）、分离后 `+1`（0.5s + 2.0s）；
+- 切入座舱 `+21` 个程序（4.6–5.4s 冻结，恰是「座舱移交」段）；
+- 进交会 `+7` 个程序（~1s）。
+
+**根因链（全部用探针证实）**
+
+| # | 根因 | 证据 |
+| --- | --- | --- |
+| 1 | **预热编错变体**：`warmPrograms` 直接 `gl.compileAsync(scene, camera)`，此时 `getRenderTarget() === null` → 编出 `srgb + ACES` 的直出变体；主画面走 PostFX 的 HalfFloat 线性 RT → 运行期查的是 `srgb-linear + NoToneMapping` 变体 → 预热全部白编 | 登舰瞬间 `keySnaps` 里 85 个新 key 全带 `srgb,ACES` 后缀 |
+| 2 | **灯数抖动 → cacheKey 全部失配**：three 的 program cacheKey 含 `numDirLights / numPointLights / numHemiLights…`。`EventFX` 的日冕 dir 灯 / 流星雨 point 灯随事件条件挂载（有效灯 4↔5 dir）；`ApproachTarget` 的 2 盏 key/rim + 港区 point 灯挂在 `approachStation` 组内，随 `visible` 显隐（进 COCKPIT 时 4→6 dir、22→23 pt）；进 APPROACH 时 `LunaScene.cloak` 把 surface/far/fx 三个组 `visible=false`，基地补光与事件灯整体被摘出灯表（4 dir / 11 pt） | trace 中 `4,22,…` 与 `5,22,…` 并存；`bb-lights3.mjs` 记录灯变化的祖先链 |
+| 3 | **长冻结后阻尼追不上**：`RocketSequence` 各段 `k = 1-exp(-rate·dt)`，`dt` 被冻结拉长到 1–5s 后 `k→1` 直接瞬移（镜头跳切而非平滑追上） | trace 中定格帧前后相机位姿跳变 |
+| 4 | **座舱移交 1.25s 飞入白墙**：`LunarRocket` 二级蒙皮要等 `camera.position.length()<1.2` 才隐藏，座舱相机从 `seat+(1.8,0.9,2.2)` 飞入的这段里相机还在二级舱体内部，满屏白墙 | `bb-rocket-before/036-19.0s-ROCKET_COCKPIT.jpg` 一类帧 |
+| 5 | **回拉宽景构图失衡**：机位取「发射台 + 二级」角平分线，结果二级只剩 ~50px 贴在画面顶端并压住标题 | before 分离后帧 |
+| 6 | **HUD 穿帮**：`CameraModeLayer` 在过场全程仍挂着 WALK 准星、`行走 WALK` 徽标、WASD 提示条、「返回俯瞰」按钮 | before 各帧 |
+
+**修复（BB-2）**
+
+| # | 修复 | 文件 |
+| --- | --- | --- |
+| 1 | `warmPrograms` 改为先 `setRenderTarget(16×16 HalfFloat RT, depthBuffer:false)` 再 `compileAsync`，finally 还原 `prevTarget`（不再无条件 `setRenderTarget(null)`）；导出签名不变 | `src/three/warmPrograms.ts` |
+| 2 | 新增 `hoistLunaCloakLights(root)`：把三个 cloak 组里「当前真正可见（祖先链无 visible=false）」的灯 `keep.attach(light)` 搬进常驻组 `luna-keep-lights`（世界变换不变、refs 仍有效、幂等）；`LunaScene` 三个 cloak group 加 `name` 并插入常驻组 | `src/three/lunaLightKeep.ts`（新）、`src/three/LunaScene.tsx` |
+| 3 | `EventFX` 新增常驻 `EventLights`（日冕 dir 灯 + 流星 point 灯，带阻尼衰减），删除原 SolarStormFX / MeteorRainFX 内部的灯元素 | `src/three/EventFX.tsx` |
+| 4 | `ApproachTarget` 新增常驻 `approach-light-rig`（key / rim / port 三灯），每帧 `syncRig()` 复制站体变换与强度，`!visible` 时 `muteRig()` 把强度清零；删除站体组与港区结构内的原 3+1 盏灯 | `src/three/rocket/ApproachTarget.tsx` |
+| 5 | `LunarRocket`：二级蒙皮隐藏条件改为 `coasting` 即隐藏（不再等相机飞近）；货舱组 `visible = cargoVisible && !coasting` | `src/three/LunarRocket.tsx` |
+| 6 | `RocketSequence`：新增 `stall = delta > 0.45`，`kOf(rate) = stall ? 1 : min(0.9, 1-exp(-rate·dt))` 统一四处 lerp / slerp 系数，`setFov` 在 stall 时直接赋目标值；升空段 lookY 改为 `aPad·0.25 + aShip·0.75`、FOV `min(86, max(58, spread+16))`；**回拉段重做为跟踪机位**：`since = ft-(SEP_CLEAR+0.35)`、`D = 30+min(8, since·2.2)`、位 `stage2+(0.70D, −0.34D, 0.70D)`、目标 `stage2+UP·2.6`、`kOf(4.6)`、`setFov(44,3)` | `src/three/RocketSequence.tsx` |
+| 7 | `CameraModeLayer`：订阅 `gameState`，在 `ROCKET_BOARDING / FLIGHT / COCKPIT / APPROACH / DOCKING / SCENE_TRANSITION` 一律 `return null` | `src/ui/CameraModeLayer.tsx` |
+| 8 | `LaunchPrewarm`：新增「月面 WALK 就绪后」预热门（800 / 2400 / 5200 / 9000 / 13500 ms 各跑一遍 `hoist → warmPrograms → hoist`），登舰 120ms 补编前也先 hoist | `src/three/LaunchPrewarm.tsx` |
+
+**验收（全部通过 · 修复后重跑）**
+
+| 门禁 | 结果 |
+| --- | --- |
+| `npm run build` | 通过（`tsc -b && vite build`，`✓ built in 7.01s`，0 TS 报错） |
+| `npm run lint` | 0 error（80 warning 均为既有） |
+| `npx vitest run` | **28 文件 405 通过**（无新增 / 删除单测） |
+| `node .tmp/bb-rocket.mjs screenshots/bb-rocket-final`（GPU 无头实拍 349 张 + trace 3450 帧） | **errors 0 · fps 69.3**；状态时间 `BOARDING 0.15 → FLIGHT 1.77 → COCKPIT 12.26 → APPROACH 24.24`；程序总数 `200 → 197 → 200`；**>0.5s 定格全部消除**——全部 >0.12s 的停顿只剩 `0.15 (0.14s)`、`1.77 (0.14s)`、`5.27 (0.20s)`、`6.78 (1.17s, ft 3.98, +1 程序)`、`7.91 (1.13s, ft 5.15, +1 程序)`、`12.26 (0.12s)`。登舰 / 切入座舱 / 交会三段 **0 个新程序** |
+| 灯表探针 `node .tmp/bb-lights3.mjs` | 全程有效灯恒为 `7,24,1,2,1,0`（dir / pt / spot / hemi / …）无跳变 |
+| 材质探针 `node .tmp/bb-phys.mjs` | 行走 / 飞行两时刻 `MeshPhysicalMaterial` 共 109 个且集合完全相同（无运行期首次实例化） |
+
+**截图（1600×900 JPEG）**
+
+| 目录 | 文件 | 说明 |
+| --- | --- | --- |
+| `screenshots/bb-rocket-before/`（334 + report） | — | BB-1 修复前基线（逐帧轨迹 + 根因用图） |
+| `screenshots/bb-rocket-final/`（349 + report） | — | BB-2 最终版全流程实拍 |
+| `bb-rocket-final/020-3.1s-ROCKET_FLIGHT.jpg` | — | 升空段：整箭完整入画（鼻尖在标题下方）、发射台在底、尾焰与基地同框 |
+| `bb-rocket-final/040-4.7s-ROCKET_FLIGHT.jpg` | — | ALT 49m 升空：火箭居中、太阳风暴红调、尾焰下喷 |
+| `bb-rocket-final/050-7.9s-ROCKET_FLIGHT.jpg` | — | 分离后跟拍：一级（露截断环）在下、二级在上，双段同框 |
+| `bb-rocket-final/070-10.2s-ROCKET_FLIGHT.jpg` | — | 回拉跟踪机位：二级居中（y≈300–490）、整流罩清楚、真空尾焰在下、不压标题 |
+| `bb-rocket-final/180-18.3s-ROCKET_COCKPIT.jpg` | — | 座舱落座后：舷窗内空间站居中、FLIGHT DATA / VEHICLE 面板正常，无 WALK HUD |
+| `bb-rocket-final/270-24.5s-ROCKET_APPROACH.jpg` | — | 交会开始：地球弧线 + 站体 + RANGE / RATE / ETA 面板（场景切换淡入白闪） |
+| `bb-rocket-after/143-12.4s-ROCKET_COCKPIT.jpg` · `146-12.6s` | — | 座舱移交途中：白闪 + 敞开的座舱剖视，不再满屏白墙 |
+
+**范围 / 已知局限**
+
+- 改动：`src/three/warmPrograms.ts`、`src/three/lunaLightKeep.ts`（新）、`src/three/LunaScene.tsx`、`src/three/EventFX.tsx`、`src/three/rocket/ApproachTarget.tsx`、`src/three/LunarRocket.tsx`、`src/three/RocketSequence.tsx`、`src/ui/CameraModeLayer.tsx`、`src/three/LaunchPrewarm.tsx`、`docs/REFACTOR-STATUS.md`。
+- 未改：游戏逻辑 / 常量 / 建造与挖掘 / GLB / 展示馆（gallery）/ 交会对接逻辑 / 视觉基线文件。
+- 已知局限（未处理，记录在案）：
+  - **dev 态残留 2 次 ~1.1s 的单程序编译**：ft≈3.98 / 5.15（侧面跟拍开始）首次渲染一个月面基地物理材质变体（`MeshPhysicalMaterial` + 第 7 个 dir 变体），已加 9s / 13.5s 两遍预热仍未能命中；capture 跑该 key 的 point=25、trace-only 跑为 24，原因未确认。**生产构建（无 React StrictMode / 无 HMR 重复挂载）下程序变体路径更短，预期显著变轻，但未单独实测**；不阻塞主流程（每次 ~1.1s，镜头有 `stall` 直赋兜底不会跳切）。
+  - 升空段仍为**纯垂直上升**，未加「俯仰程序（pitch-over）」——改动会牵动整箭 rig 旋转与座舱 / 交会姿态耦合，风险高，列为后置项。
+  - 交会起始 12 km 站体占满舷窗属设计口径（`approach.ts` 注释 §201），非缺陷。
+  - 工作树另有一处与本阶段无关的既有未提交改动 `src/ui/GalleryFilmPlayer.tsx`，不纳入本次提交。
+- **复现命令**：
+
+```powershell
+npm run build; npm run lint; npx vitest run
+node .tmp/bb-rocket.mjs screenshots/bb-rocket-final   # 349 张 + trace；--trace-only 只录轨迹不截图
+node .tmp/bb-lights3.mjs                               # 灯表变化探针（期望恒 7,24,1,2,1,0）
+node .tmp/bb-phys.mjs                                  # 材质集合探针（期望 109 个且相同）
+```
