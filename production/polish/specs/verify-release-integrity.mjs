@@ -12,7 +12,7 @@
  * 输出：缺失（src 有 / dst 无）、多余（dst 有 / src 无）、内容漂移 三类清单。
  * 对「多余」只报告、不删除（删除需用户单独审批）。
  *
- * 用法（在仓库根目录 E:\earthgame 下执行）：
+ * 用法（在仓库根目录 <old-workspace> 下执行）：
  *   node production/polish/specs/verify-release-integrity.mjs          # 完整校验（含哈希）
  *   node production/polish/specs/verify-release-integrity.mjs --no-hash # 仅文件集，秒级
  *   node production/polish/specs/verify-release-integrity.mjs --strict  # 内容漂移也判失败

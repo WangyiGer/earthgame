@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 
-const out = process.argv[2] ?? 'C:/Users/WYG/DoubaoWork/earthgame-recovery/dist-boot.jpg'
+const out = process.argv[2] ?? 'dist-boot.jpg'
 const url = process.argv[3] ?? 'http://127.0.0.1:5191/?nolock&capture'
 
 const browser = await chromium.launch({

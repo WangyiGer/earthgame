@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const file = process.argv[2]
-const outDir = process.argv[3] ?? 'C:/Users/WYG/DoubaoWork/earthgame-recovery/texdump'
+const outDir = process.argv[3] ?? 'texdump'
 fs.mkdirSync(outDir, { recursive: true })
 
 const buf = fs.readFileSync(file)

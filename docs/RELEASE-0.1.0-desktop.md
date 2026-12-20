@@ -60,14 +60,14 @@
 
 ```powershell
 # 1) 前端
-cd C:\earthgame-app
-$env:PATH = "D:\develop\Node.js;$env:PATH"
+cd <legacy-workspace>
+$env:PATH = "%ProgramFiles%\nodejs;$env:PATH"
 node node_modules\vite\bin\vite.js build      # 产物 dist/（注意：会清空 dist，先备份 dist\models）
 
 # 2) 桌面壳（需 VS Build Tools + rust stable-msvc）
-powershell -File C:\Users\WYG\DoubaoWork\earthgame-recovery\build-bundle.ps1
-# 参数要点：CARGO_BUILD_JOBS=1（>=2 会 LLVM OOM）、CARGO_TARGET_DIR=E:\egt2、
+powershell -File build-bundle.ps1
+# 参数要点：CARGO_BUILD_JOBS=1（>=2 会 LLVM OOM）、CARGO_TARGET_DIR=<old-target-dir>、
 #          lto=false / codegen-units=16 / opt-level=2（开启 lto 会 STACK_BUFFER_OVERRUN）
 ```
 
-产物路径：`E:\egt2\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`
+产物路径：`<old-target-dir>\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`

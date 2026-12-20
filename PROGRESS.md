@@ -1740,7 +1740,7 @@
 
 ## §160 港区 UEG 地球基地 · 《流浪地球2》加蓬基地样式转译（2026-11-18）
 
-- **背景**：用户要求先检索《流浪地球》电影里的「地球基地」样式，再在 `E:\earthgame` 港区按该视觉语言打造可步行基地，不追求与电影完全一模一样。检索确认最直接对象是《流浪地球2》的 **UEG 加蓬联合实验基地**（利伯维尔，太空电梯与行星发动机一号试验机所在地）：海岸工业基地 + 军营/机场/军港/物资码头/医院/燃料储备混合，MOREVFX 用 10 种建筑风格程序化生成；视觉是低层灰白预制建筑、横向长窗、红白警示带、桁架、雷达、泛光灯和粗粝金属，不是光滑全息科幻。
+- **背景**：用户要求先检索《流浪地球》电影里的「地球基地」样式，再在 `<old-workspace>` 港区按该视觉语言打造可步行基地，不追求与电影完全一模一样。检索确认最直接对象是《流浪地球2》的 **UEG 加蓬联合实验基地**（利伯维尔，太空电梯与行星发动机一号试验机所在地）：海岸工业基地 + 军营/机场/军港/物资码头/医院/燃料储备混合，MOREVFX 用 10 种建筑风格程序化生成；视觉是低层灰白预制建筑、横向长窗、红白警示带、桁架、雷达、泛光灯和粗粝金属，不是光滑全息科幻。
 - **检索来源**：MOREVFX《流浪地球2》UEG 基地视效解析 `https://m.bilibili.com/opus/792189598213079188`；张勃行星发动机/UEG 概念设计长文 `https://card.weibo.com/article/m/show/id/2309404337043810448713`；光明网《流浪地球2》新城市/加蓬基地 `https://wenyi.gmw.cn/2023-02/13/content_36363727.htm`；行星发动机地面基地航拍与七腿布局参考 `http://m.toutiao.com/group/6655199879859536391/`、`https://m.zcool.com.cn/work/ZNDI3Mjk3MzI=.html`。
 - **实现位置**：新增 `src/three/PortUegBase.tsx`（`name="port-ueg-base"`），在 `EarthPortIsland.tsx` 南侧挂载；布局与 19 个碰撞足迹集中在 `earthPortLayout.ts` 的 `UEG_BASE_BUILDINGS` / `UEG_BASE_CENTER=[0,0,-44]`（§160 初版 12 个，§162 扩展到 19 个）。港区仍保留北侧绿色生态、10 栋既有建筑、发射场、太空电梯与远景发动机，只把南侧改成 UEG 工业场坪。
 - **基地构成（§162 扩至 19 个可碰撞足迹）**：检查站东西岗亭 + 18 m 级 `UEG 加蓬联合实验基地` 门架标识；低层灰白指挥楼（三层横窗、红色 UEG 腰带、入口雨棚、屋顶设备/天线）；两座长条预制营房；左/右拱顶机库（巨型机库门、红白警示带、泛光灯）；两个球罐 + 泵房/管廊的燃料场；混凝土控制塔（玻璃塔台、旋转雷达、天线）；仓库 + 集装箱堆场；东侧营房独立场坪；机场混凝土停机坪 + 黄色/白色标线 + H 停机坪 + 边灯 + UEG VTOL；东侧码头 + 两台龙门吊 + 集装箱；检查站两翼与机场侧围栏；**UEG 医疗站**（白墙红十字、屋顶航空识别十字、入口雨棚与担架坡道）；§162 再加指挥附属楼、军械库、两座门卫塔、水塔、通信桅杆和 UEG 广场旗阵。
@@ -1963,7 +1963,7 @@
 - **本地提交**：9 个语义提交（station/dock/cinema/gameplay/art/eng/ui/assets/docs）+ tag `baseline-v0.6`（fd0ff76）；工作树干净。
 - **推送瓶颈**：本机→Gitee 上行仅 30–125KB/s（下载 1.3MB/s 正常；gitcode 同样慢→本地 ISP 上行瓶颈；SSH 22 被封、无 altssh、无代理、HTTP/2 不支持）。标准 git push 的 thin-pack 在本环境多次冻结/远端挂断；curl 直传 git-receive-pack 协议端点可行。
 - **用户裁决**：先传代码后补资产。3 个 chore 提交把大资产（public/models|textures|audio、reference-models、各模型目录等 ~1.5GB）移出跟踪（**磁盘文件全部保留**，.gitignore 有恢复说明）。
-- **远端状态**：gitee.com/wangyige123/space master = `3e91cf0`（自包含代码快照提交，树=本地代码优先 HEAD，提交信息含本地完整历史指针）+ tag `baseline-v0.6`；服务端 unpack ok、远端 refs 已独立验证一致。
+- **远端状态**：Gitee 镜像 master = `3e91cf0`（自包含代码快照提交，树=本地代码优先 HEAD，提交信息含本地完整历史指针）+ tag `baseline-v0.6`；服务端 unpack ok、远端 refs 已独立验证一致。
 - **本地对齐**：merge 快照提交（943e3c2，同树零冲突）+ tag `gitee-code-snapshot`；未来补传资产可 fast-forward。
 - **资产补传方案（待网络改善）**：删除 .gitignore「代码优先推送阶段」段→git add 资产目录→提交→用 curl 直传协议（.tmp 载荷范式见本节）或网络好时标准 push；~924MB 运行时资产+~570MB 参考库。
 - **安全**：凭据仅用于本次推送 URL，未写入 git config/文件；建议用户改用 Gitee 私人令牌。
@@ -1978,7 +1978,7 @@
 - **分场景分级**（PostFX game 视图）：月面 sat −0.08/contrast 0.055/brightness −0.012；地球 sat −0.02/contrast 0.03；站内/展示间未触碰。
 - **HUD 可读性**：.holo-title 10→11px；--tx-faint/--tx-ghost 对比度上调。
 - **验证**：build/lint/单测 106 全绿；e2e station-cine/station-dress/art/hero-shot/ignition-radio/t4-10 全绿（loop 玩法断言全过）；9 锚定机位前后签名对比（screenshots/visual-upgrade/，站内 dist 0.1-2.1 未变，月面冷移 lum −9.5）；**6 机位 drawcall/三角形与基线逐位一致**（perf-after-visual.json）。
-- **⚠ 环境教训（后续开发必读）**：① bundled Node v24.20.0 下 vite dev 依赖优化器必死锁（rolldown 打包编排层零 CPU 挂起），**跑 dev/e2e 请用系统 Node `D:\develop\Node.js\node.exe`（v24.15.0）**；应急可移植旧备份 `.vite` 缓存并改写 `_metadata.json` 三 hash（见方案文档 §七）。② headless Edge 连续多轮启动后 GPU 上下文劣化（Shader Error 1282 / EffectComposer null alpha，间歇性、冷却自愈，HEAD 同样复现，非代码问题）。
+- **⚠ 环境教训（后续开发必读）**：① bundled Node v24.20.0 下 vite dev 依赖优化器必死锁（rolldown 打包编排层零 CPU 挂起），**跑 dev/e2e 请用系统 Node `node`（v24.15.0）**；应急可移植旧备份 `.vite` 缓存并改写 `_metadata.json` 三 hash（见方案文档 §七）。② headless Edge 连续多轮启动后 GPU 上下文劣化（Shader Error 1282 / EffectComposer null alpha，间歇性、冷却自愈，HEAD 同样复现，非代码问题）。
 - **遗留**：Models.tsx（63 处）/ElevatorComplex（74 处）材质未收敛；月面天空边缘红棕霾（EarthSky sprite）待处理。未提交（遵循「暂不 git 提交」）。
 
 ## §187 资产补传完成 · Gitee v1.0 全量入库（2026-11-19，用户「现在直接进行上传吧」）
@@ -1986,7 +1986,7 @@
 - **范围**：935 文件 / 1065MB（public/models|textures|audio 运行时资产 + 领航员空间站/行星发动机/转向发动机/太空电梯/电影还原工坊/references/production 等项目目录）。reference-models/mimoclaw 等可再生缓存按仓库约定不入库。
 - **通道**：上行仅 ~90–120KB/s（ISP 瓶颈），标准 push 冻结 → curl 直传 git-receive-pack 协议端点，18MB/批 + 大文件独占批，断点续传 + 防误判（清响应 + 远端 tip 二次校验）。
 - **关键修复**：① v2 批提交父链拖入旧资产历史（942MB 载荷）→ 改快照提交；② v3 孤儿快照与远端无 ancestry，`rev-list --not` 不排除 → 每批重传全量（载荷 42→120MB 膨胀）；③ v4 以 fetch 的远端 tip 为父提交 → 真增量（载荷回落 ~13MB/批），47/47 批全成。
-- **远端终态**：gitee.com/wangyige123/space master=`f54c517`，tag `v1.0`=同 sha、`baseline-v0.6`=代码快照；独立核验：远端树 vs 完整基线 fd0ff76 **public/ 零差异**，仅 .gitignore/PROGRESS.md 文档差（已随收尾提交同步）。
+- **远端终态**：Gitee 镜像 master=`f54c517`，tag `v1.0`=同 sha、`baseline-v0.6`=代码快照；独立核验：远端树 vs 完整基线 fd0ff76 **public/ 零差异**，仅 .gitignore/PROGRESS.md 文档差（已随收尾提交同步）。
 - **本地对齐**：master 合并远端快照线（f6d753f，同内容零冲突），完整本地历史保留；§186 视觉升级工作区改动未触碰、仍未提交（遵循「暂不提交」）。
 - **状态**：代码+资产全量上云 ✅ v1.0；本地 HEAD `f6d753f`+文档收尾提交。
 
@@ -2838,7 +2838,7 @@
 
 ---
 
-## §219 四座电影高模真贴图重制：零件感知投影图集 + 顶点色 AO + Node 打包线（2026-11-28，用户「E:\earthgame\public\models\movie\这里边的五个建模你进行贴图,接入我的游戏场景」+「重试」）
+## §219 四座电影高模真贴图重制：零件感知投影图集 + 顶点色 AO + Node 打包线（2026-11-28，用户「<old-workspace>\public\models\movie\这里边的五个建模你进行贴图,接入我的游戏场景」+「重试」）
 
 - **输入澄清**：Downloads 的 5 个 GLB 中 `20261126083716_f70cc523(1).glb` 与 `(1)` 前身**逐字节相同**（m1 打印站的重复下载），独立模型实为 4 座（m1 printer / m2 dampener / m3 relay / m4 pantheon）；Downloads 原件后被清理，管线改用 `.tmp/glb-preview/models/m1–m4.glb` 仓库内副本（字节数与原件一致）。
 - **两轮方案迭代**：① v2 逐面烘焙（Cycles Diffuse/EMIT×2/NORMAL）跑通但**否决**——盒式投影 UV 的整数分区偏移在重复采样下无效（正/背面挤同一 texel 互相覆盖出黑块拖影），且限量溶解后的大平面被面中心分区整面吞掉；② v2.1 Smart UV 又把 10 万小岛压成点。最终 **v3.1**：零件检测放在减面前的干净网格（面级平滑区合并得 1 万区域，只用于「细长杆件/微小饰件」两旗标），材质类主判定走**面级规则**（法线/高度带/空间连贯噪声场 → armor 53.4% / panel 9.7% / hazard 8.7% / concrete 7.6% / glow 7.3% / under 12.1%），顶点色 = 面积加权色调 × 16 射线解析 AO，UV 盒式投影按面法线主轴一次 foreach_set。
@@ -5533,7 +5533,7 @@ rAF 被节流，墙钟时间不可比。判据改为：
 - **缺失模块从 38 个归零**。`tsc -b` 0 错误（此前 72 行 → 20 行 → 0）。
 - `npm run build` ✓（vite 8.3.4，1270 modules，assets 2.6 MB，10.1 s）。
 - dist 启动验收（Edge headless + SwiftShader）：标题屏 `pageerrors=0`；按「开始远征」进入月面后 `pageerrors=0`，`window.__digChunk` 存在。
-- 新工作区 `C:\earthgame-app` 已可完整构建（E 盘坏块不再阻塞门禁）。
+- 新工作区 `<legacy-workspace>` 已可完整构建（E 盘坏块不再阻塞门禁）。
 
 ### 二、本轮补齐/修复的模块
 
@@ -5548,11 +5548,11 @@ rAF 被节流，墙钟时间不可比。判据改为：
 
 `vite build` 会清空 `dist/`，而 `dist/models`（990 MB）、`dist/textures`、`dist/audio`、`dist/draco` 不是 public 派生物。正确流程：
 
-1. `Move-Item dist\models C:\earthgame-app\.models-store`（同盘重命名，不耗空间）；
+1. `Move-Item dist\models <legacy-workspace>\.models-store`（同盘重命名，不耗空间）；
 2. `npm run build`；
 3. `Move-Item .models-store dist\models`。
 
-本轮已把 `textures / draco / audio` 从 `E:\earthgame\public` 同步回 `public/`（45.7 + 0.7 + 0.5 MB），后续构建会自动带上；`public/wasm/terrain_core.wasm` 也从 `dist/wasm` 补齐。
+本轮已把 `textures / draco / audio` 从 `<old-workspace>\public` 同步回 `public/`（45.7 + 0.7 + 0.5 MB），后续构建会自动带上；`public/wasm/terrain_core.wasm` 也从 `dist/wasm` 补齐。
 
 注意：清空构建同时删掉了 `dist/models_backup`（178 MB，旧构建产物，源仓库本来就没有）；它可由 `scripts/glb-rebake.mjs` 系列重新生成，不影响游戏。
 
@@ -5603,7 +5603,7 @@ rAF 被节流，墙钟时间不可比。判据改为：
 | 港区「播放发射时序」 | 按钮切为「中止发射」，10 s 后火箭已离台（发射架空），时序生效 |
 
 截图：`demo-demo_earth_four_ring.jpg`、`demo-demo_station_base.jpg`、
-`port-view.jpg`、`port-view-launch.jpg`（均在 `C:\Users\WYG\DoubaoWork\earthgame-recovery\`）。
+`port-view.jpg`、`port-view-launch.jpg`（均在 ``）。
 
 ### 五、打包
 
@@ -5688,17 +5688,17 @@ rAF 被节流，墙钟时间不可比。判据改为：
 正确做法（`build-bundle.ps1` 已弃用，改用直调 JS 入口）：
 
 ```powershell
-& 'D:\develop\Node.js\node.exe' 'C:\earthgame-app\node_modules\@tauri-apps\cli\tauri.js' build --bundles nsis
+& 'node' '<legacy-workspace>\node_modules\@tauri-apps\cli\tauri.js' build --bundles nsis
 ```
 
 - 该命令 stderr 只是普通文本，不会被 PowerShell 判成终止错误；
 - 编译 `earthgame` crate 约 8m34s（jobs=1，dist 1.04GB 嵌入 resource.lib）；
 - `tauri build` 二次执行时 cargo 只需 11.42s（无改动），随后 makensis 压缩约 15min；
-- 产物 `E:\egt2\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe` 735.33 MiB，
+- 产物 `<old-target-dir>\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe` 735.33 MiB，
   sha256 `B212344A038C34839C5E3CCA39BDDF305ACAEE371645C7C3C3821C2EFB787AAD`。
 
-另：排查时 `Get-ChildItem E:\egt2 -Recurse` 会跑几十万文件直接卡住工具调用，
-以后只查 `E:\egt2\release\earthgame.exe` 与 `bundle\nsis` 两个具体路径。
+另：排查时 `Get-ChildItem <old-target-dir> -Recurse` 会跑几十万文件直接卡住工具调用，
+以后只查 `<old-target-dir>\release\earthgame.exe` 与 `bundle\nsis` 两个具体路径。
 
 ---
 
@@ -5732,7 +5732,7 @@ rAF 被节流，墙钟时间不可比。判据改为：
 
 ### 四、边界与遗留
 
-- `E:\earthgame\public\models` 是历史工程副本，未同步；**C:\earthgame-app\public\models 是当前唯一真源**。
+- `<old-workspace>\public\models` 是历史工程副本，未同步；**<legacy-workspace>\public\models 是当前唯一真源**。
 - 安装包本轮未重打：本次只改资产位置并重建 dist，源码/玩法无变化，已交付包仍含同一批 351 个模型；下次打包会自动带上 `public/models`。
 - C 盘构建后剩余约 2.6 GB，重打包前需先确认空间。
 - 仍未做：安装包真机双击验收；单材质图集重绘；港区步速/眼高手感；远景楔形剪影定位。
@@ -5884,10 +5884,10 @@ rAF 被节流，墙钟时间不可比。判据改为：
 
 桌面只有 `启动移山计划·地月方舟.bat`，双击不达预期。检查后确认：
 
-- 该 bat 是 2026-10-30 的旧入口，调用 `E:\earthgame\scripts\launch.ps1`；
-- 脚本优先找 `E:\earthgame\发布\移山计划·地月方舟\移山计划·地月方舟.exe`，
+- 该 bat 是 2026-10-30 的旧入口，调用 `<old-workspace>\scripts\launch.ps1`；
+- 脚本优先找 `<old-workspace>\发布\移山计划·地月方舟\移山计划·地月方舟.exe`，
   找不到就回退到 E 盘 Vite 开发模式；
-- E 盘工程已损坏/不完整，且 `C:\earthgame-app` 才是健康工作区，
+- E 盘工程已损坏/不完整，且 `<legacy-workspace>` 才是健康工作区，
   所以 bat 要么打开浏览器开发页，要么直接失败；
 - 机器上此前**没有安装任何 EarthGame 成品**，`src-tauri\target\release` 也没有 exe。
 
@@ -5916,19 +5916,19 @@ rAF 被节流，墙钟时间不可比。判据改为：
 ```powershell
 $env:RUSTUP_TOOLCHAIN='stable-x86_64-pc-windows-msvc'
 $env:CARGO_BUILD_JOBS='1'
-& 'D:\develop\Node.js\node.exe' 'C:\earthgame-app\node_modules\@tauri-apps\cli\tauri.js' build --bundles nsis
+& 'node' '<legacy-workspace>\node_modules\@tauri-apps\cli\tauri.js' build --bundles nsis
 ```
 
 - `earthgame.exe`：774,003,200 B（约 738.1 MiB）
 - `EarthGame_0.1.0_x64-setup.exe`：734.61 MiB
 - sha256 `17D9F79245349C0C44BF7934D5CDA0A6172B66FC4DE0202EF8154B4F426FD5F6`
 - 安装：`setup.exe /S`，exit 0
-  → `C:\Users\WYG\AppData\Local\EarthGame\earthgame.exe`
-- 归档：`C:\Users\WYG\DoubaoWork\earthgame-recovery\EarthGame_0.1.0_x64-setup-20261213.exe`
+  → `%LOCALAPPDATA%\EarthGame\earthgame.exe`
+- 归档：`EarthGame_0.1.0_x64-setup-20261213.exe`
 
 ### 四、桌面与启动验证
 
-- 旧 bat 移到 `earthgame-recovery\legacy-launcher\启动移山计划·地月方舟.bat`；
+- 旧 bat 移到 `<artifacts-dir>\legacy-launcher\启动移山计划·地月方舟.bat`；
 - 安装器生成的 `EarthGame.lnk` 改名为 `移山计划·地月方舟.lnk`，目标
   `%LOCALAPPDATA%\EarthGame\earthgame.exe`；
 - 直接启动 exe，18 秒后进程存活、`Responding=True`、
@@ -5946,9 +5946,9 @@ $env:CARGO_BUILD_JOBS='1'
 
 ### 一、本地只留一版
 
-- 保留 `C:\earthgame-app` 作为唯一源码工作区：源码、`public/models`、`node_modules`、Git、`docs`。
-- 删除 `C:\Users\WYG\DoubaoWork\earthgame-recovery`（1.58 GB，含新旧两个安装包、旧截图、日志与 legacy bat）。
-- 删除 `C:\Users\WYG\DoubaoWork\earthgame-backup-20261212`（旧源码副本）。
+- 保留 `<legacy-workspace>` 作为唯一源码工作区：源码、`public/models`、`node_modules`、Git、`docs`。
+- 删除 `<artifacts-dir>`（1.58 GB，含新旧两个安装包、旧截图、日志与 legacy bat）。
+- 删除 `<backup-dir>`（旧源码副本）。
 - 删除 `dist/` 1.01 GB、`src-tauri/target/` 4.86 GB、`.agents/` 1.12 GB，以及根目录历史日志与临时文件。
 - 保留已安装成品 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（774,003,200 B / 738.1 MiB），不再保留任何安装包。
 - 桌面只保留 `移山计划·地月方舟.lnk`，目标指向最新已安装 exe，图标取该 exe。
@@ -5966,8 +5966,8 @@ $env:CARGO_BUILD_JOBS='1'
 ### 三、当前口径
 
 - GitHub `main` 是唯一发布源；Gitee 仍停在旧提交，不作为当前版本。
-- 本地唯一工作区是 `C:\earthgame-app`；唯一桌面成品是 `%LOCALAPPDATA%\EarthGame\earthgame.exe`。
-- E 盘坏块旧工程（`E:\earthgame`、`E:\egt2`、`E:\earthgame-assets`）不再作为开发/启动入口；为避免坏块盘误操作，未做整目录删除。
+- 本地唯一工作区是 `<legacy-workspace>`；唯一桌面成品是 `%LOCALAPPDATA%\EarthGame\earthgame.exe`。
+- E 盘坏块旧工程（`<old-workspace>`、`<old-target-dir>`、`<old-assets>`）不再作为开发/启动入口；为避免坏块盘误操作，未做整目录删除。
 
 
 ## §299 桌面版“模型缺失”黑屏修复（2026-12-13 傍晚）
@@ -6030,11 +6030,11 @@ $env:CARGO_BUILD_JOBS='1'
 
 
 
-## §301 工作区迁移：K:\earthgame → D:\WangyiGer\EarthGame，桌面版重打（2026-12-16）
+## §301 工作区迁移：<old-workspace> → <repo-root>，桌面版重打（2026-12-16）
 
 ### 一、K 盘阶段（2026-12-15）
 
-- 把 `K:\earthgame`（旧 `master 13cf1a1`，416 项未提交改动）快照为 commit `23a72fe` + tag `k-snapshot-20261215`，随后 `git checkout -B main origin/main` 对齐 GitHub `main`。
+- 把 `<old-workspace>`（旧 `master 13cf1a1`，416 项未提交改动）快照为 commit `23a72fe` + tag `k-snapshot-20261215`，随后 `git checkout -B main origin/main` 对齐 GitHub `main`。
 - 删除 8 个旧分支死代码文件（`src/three/models/{IndustrialBaseCluster,NavigatorStationV6,StationArkUpgrade,StationBaseClusterDemo}.tsx`、`{haulerBedSide,haulerCabFront,haulerCabSide,miningHaulerTextures}.ts`）与 `public/models/iss-station.glb.bak`。
 - 新增 `scripts/build-terrain-wasm.mjs`：cargo 构建 → WASM 魔数校验 → sha256 比对 → 复制到 `public/wasm/terrain_core.wasm`，支持 `--check`。修复 `package.json` 的 `build:terrain` 指向空文件的问题。
 - `three-stdlib` 提升为直接依赖（`src/three/*` 直接 import，缺 `index.d.ts` 会 TS7016）。
@@ -6043,17 +6043,17 @@ $env:CARGO_BUILD_JOBS='1'
 
 ### 二、D 盘阶段（2026-12-16）
 
-- K 盘已从本机移除（只剩 C/D 两块分区）。`C:\earthgame-app` 停留在 `c9bda35`，是当时唯一本地副本。
-- 全量复制 `C:\earthgame-app` → `D:\WangyiGer\EarthGame`（20016 文件 / 2.1 GB），再 `git fetch github main` + `git reset --hard github/main` → `0b2fd85`。
+- K 盘已从本机移除（只剩 C/D 两块分区）。`<legacy-workspace>` 停留在 `c9bda35`，是当时唯一本地副本。
+- 全量复制 `<legacy-workspace>` → `<repo-root>`（20016 文件 / 2.1 GB），再 `git fetch github main` + `git reset --hard github/main` → `0b2fd85`。
 - `npm install`（up to date）；`tsc -b` 0 错；`vitest run` 19 files / 154 tests 全过。
 - `npx vite build` → `dist` 1.01 GB / 458 文件（8.22 s，D 盘）。
-- 重写 `README-desktop.md` 为 D 盘口径，提交 `83c9132 docs: 工作区迁至 D:\WangyiGer\EarthGame，更新桌面版说明`，推 GitHub。
-- 确认后删除 `C:\earthgame-app`，本地只留一版最新。
+- 重写 `README-desktop.md` 为 D 盘口径，提交 `83c9132 docs: 工作区迁至 <repo-root>，更新桌面版说明`，推 GitHub。
+- 确认后删除 `<legacy-workspace>`，本地只留一版最新。
 - 无头 Chromium 冒烟：标题 ✓、canvas ✓、`asset-uplink` ✓、0 console error。
 
 ### 三、桌面版重打（MSVC 工具链，绕开 K 盘 MinGW 工具缺失）
 
-- 环境：`C:\VSBuild\VC\Auxiliary\Build\vcvars64.bat`；`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`；`CARGO_TARGET_DIR=D:\earthgame-cargo-target`；`CARGO_BUILD_JOBS=2`。
+- 环境：`<VS_BUILD_TOOLS>\VC\Auxiliary\Build\vcvars64.bat`；`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`；`CARGO_TARGET_DIR=<cargo-target-dir>`；`CARGO_BUILD_JOBS=2`。
 - 命令（cmd 内）：`call vcvars64.bat && set RUSTUP_TOOLCHAIN=... && set CARGO_TARGET_DIR=... && set CARGO_BUILD_JOBS=2 && npx tauri build --no-bundle`。
 - 结果：`Finished release profile in 6m 45s` → `earthgame.exe` 774,003,200 B（2026-12-16 15:08:46），sha256 `87E0AA515F99A85E18149816C980FC27623D43CDD095E023EAD53765AC4F3990`。
 - 已替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（新旧 sha256 一致），桌面快捷方式 `移山计划·地月方舟.lnk` 不变（指向同一路径）。
@@ -6097,7 +6097,7 @@ $env:CARGO_BUILD_JOBS='1'
 
 ## §303 桌面版增量重打：同步 §302（2026-12-16）
 
-- 命令：同 §301 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=D:\earthgame-cargo-target` + `CARGO_BUILD_JOBS=2`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild302.log`。
+- 命令：同 §301 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=<cargo-target-dir>` + `CARGO_BUILD_JOBS=2`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild302.log`。
 - 结果：`Finished release profile in 1m 07s` → `earthgame.exe` 774,003,712 B（2026-12-16 15:26:47），sha256 `02733677801F5176A01AAE6F4C26E4CDEBB08EB9BE3F2023C1DF9DF91C1BEC6B`。
 - 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致），桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。
 - 与 §301 旧 exe 相比只含 §302 源码 / 新 dist（港区施工扣费）；未实际启动桌面 exe 验证（避免抢占屏幕），功能验收以 `vite preview` 生产包无头 Chromium 为准。
@@ -6140,7 +6140,7 @@ $env:CARGO_BUILD_JOBS='1'
 
 ## §305 桌面版增量重打：同步 §304（2026-12-16）
 
-- 命令：同 §303 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=D:\earthgame-cargo-target` + `CARGO_BUILD_JOBS=2`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild304.log`，`Finished release profile in 1m 05s`。
+- 命令：同 §303 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=<cargo-target-dir>` + `CARGO_BUILD_JOBS=2`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild304.log`，`Finished release profile in 1m 05s`。
 - 结果：`earthgame.exe` 774,012,928 B（2026-12-16 16:11:14），sha256 `DE590EE53BEDFED8DE137D51ED70F3A5B88D28CB9544CE073D4CB9DE6C4F2D13`。
 - 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致）；桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。内含 §304 新港区外观。
 - 未启动桌面 exe（避免抢占屏幕），验收以 `vite preview :4173` 生产包无头 Chromium 为准（见 §304）。
@@ -6188,7 +6188,7 @@ $env:CARGO_BUILD_JOBS='1'
 
 ## §307 桌面版增量重打：同步 §306（2026-12-16）
 
-- 命令：同 §303 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=D:\earthgame-cargo-target`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild306.log`。
+- 命令：同 §303 MSVC 路径（`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=<cargo-target-dir>`），`npx tauri build --no-bundle`，日志 `.tmp/tbuild306.log`。
 - 首跑失败：`CARGO_BUILD_JOBS=2` 时 rustc 在 `earthgame` bin crate 上 `handle_alloc_error`（0xc0000409，当时系统可用内存约 4.7 GB）；改 `CARGO_BUILD_JOBS=1` 重跑成功：`Finished release profile [optimized] target(s) in 1m 32s`。
 - 结果：`earthgame.exe` 774,012,928 B（2026-12-16 23:14:30），sha256 `C6A42B6D01D60A11EE8DE26BC8CFBEE5904378696AF54B9E9C9C44516CB19841`。
 - 已 `Copy-Item -Force` 替换 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（sha256 一致）；桌面快捷方式 `移山计划·地月方舟.lnk` 仍指向该路径（未改）。内含 §306 港区玩家视角改动。

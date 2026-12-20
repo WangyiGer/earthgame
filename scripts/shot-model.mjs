@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 
 const model = process.argv[2] ?? 'SM_PlanetaryEngineV82.glb'
-const out = process.argv[3] ?? 'C:/Users/WYG/DoubaoWork/earthgame-recovery/viewer.jpg'
+const out = process.argv[3] ?? 'viewer.jpg'
 const extra = process.argv[4] ?? ''
 
 const browser = await chromium.launch({

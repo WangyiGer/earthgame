@@ -39,7 +39,7 @@ cmd copy 与 180 秒长超时重试都返回 exit=1、0 字节）。
 ## 可恢复来源评估
 
 - GitHub `WangyiGer/earthgame`：**仓库里只有 README.md**，没有源码，无法恢复。
-- `earthgame-旧版备份-20261024`：该路径下没有这些文件。
+- `<old-backup>`：该路径下没有这些文件。
 - `代码全文.txt`（2026-11-04 快照）：可能含早期版本，但比丢失版本老约一个月。
 - `dist` 构建产物：只有压缩后的 bundle，不能还原为可维护源码。
 
@@ -47,9 +47,9 @@ cmd copy 与 180 秒长超时重试都返回 exit=1、0 字节）。
 
 ## 2026-12-12 更新：从旧快照恢复
 
-在 `C:\Users\WYG\DoubaoWork\earthgame-backup-20261212\代码全文.txt` 找到 **2026-11-04 的源码全文快照**（269 文件 / 39,727 行），
+在 `<backup-dir>\代码全文.txt` 找到 **2026-11-04 的源码全文快照**（269 文件 / 39,727 行），
 用 `scripts/parse-code-dump.mjs` 解析还原出 135 个源码文件到
-`C:\Users\WYG\DoubaoWork\earthgame-recovery\restore-1104c\src`。
+`restore-1104c\src`。
 
 - 已把其中 **17 个原先缺失** 的文件补进 `src`（PlayerController、terrainMath、ModelShowroom、NasaShowroom、
   studio/* 大部分、terrainScatter 等）。

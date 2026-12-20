@@ -19,7 +19,7 @@
  *   - dry-run 默认：必须显式 --apply 才写盘；且 --apply 必须同时给 --tree-frozen
  *     以确认「冻结 + 锁已释放」，否则直接拒绝执行。
  *
- * 用法（在仓库根目录 E:\earthgame 下执行）：
+ * 用法（在仓库根目录 <old-workspace> 下执行）：
  *   node production/polish/specs/ph-industrial-sync.mjs                      # dry-run（默认）
  *   node production/polish/specs/ph-industrial-sync.mjs --verbose            # dry-run 打印全量清单
  *   node production/polish/specs/ph-industrial-sync.mjs --apply --tree-frozen # 实际写盘
@@ -141,7 +141,7 @@ if (!APPLY) {
   if (bad) process.exit(2)
 }
 
-console.log('\n-- 验收命令（在仓库根目录 E:\\earthgame 下）--')
+console.log('\n-- 验收命令（在仓库根目录 <old-workspace> 下）--')
 console.log('  1) 全文件口径 diff 应为 0 行：')
 console.log('     diff -rq "public/models" "发布/移山计划·地月方舟/models" | wc -l')
 console.log('  2) GLB 口径 209/209：')

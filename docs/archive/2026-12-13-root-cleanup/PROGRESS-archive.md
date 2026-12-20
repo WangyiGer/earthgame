@@ -18,7 +18,7 @@
 ## 2. 快速启动
 
 ```bash
-cd E:\earthgame
+cd <old-workspace>
 npm install
 npm run dev        # http://127.0.0.1:5190  （strictPort，被占用会直接报错）
 npm run build      # tsc -b && vite build，必须 0 报错才算完成
@@ -287,7 +287,7 @@ src/
 
 ## 8. 可复用资产（重要，别重新造）
 
-来源项目：`E:\新电脑开荒\AIvibecoding\solar-atlas-react`（已验证可跑，dev 端口 5180）
+来源项目：`<reference-projects>\AIvibecoding\solar-atlas-react`（已验证可跑，dev 端口 5180）
 
 | 资产 | 路径 | 用在哪 |
 |---|---|---|
@@ -300,9 +300,9 @@ src/
 | Canvas/星空范式 | `src/three/SceneCanvas.tsx`（Stars radius120/depth50/count480、背景 #03050a） | 阶段②起步模板 |
 | 玻璃拟态 UI 样式 | `src/ui/` | 已吸收进 index.css，可再挖细节 |
 
-**视频抽帧（建筑视觉一手依据）**：`E:\新电脑开荒\AIvibecoding\solar-atlas-react\screenshots\wl-earth-video\`
+**视频抽帧（建筑视觉一手依据）**：`<reference-projects>\AIvibecoding\solar-atlas-react\screenshots\wl-earth-video\`
 - `f-000s.png` 指挥舱全景 HUD；`f-008s.png` 天枢双环站；`f-016s.png` 写实月球；`f-026s.png` 万机点火；`f-030s.png` 转向机特写；`f-034s.png` 太空电梯；其余帧见同目录。
-- 原视频：`C:\Users\lenovo\Downloads\wandering-earth-opus.mp4`；重抽帧脚本 `solar-atlas-react/scripts/extract-wl-frames.py`（PyAV，用法 `python extract-wl-frames.py 2.0`）。
+- 原视频：`<downloads>\wandering-earth-opus.mp4`；重抽帧脚本 `solar-atlas-react/scripts/extract-wl-frames.py`（PyAV，用法 `python extract-wl-frames.py 2.0`）。
 
 **贴图使用约定**：真实星球 equirect 贴图优先 NASA/three.js 官方科学素材；AI 生图对真实地图类内容易被审核拦截（已验证），球体/星空/概念图可生图。
 
@@ -685,7 +685,7 @@ src/
 > 结论：用本机 GIMP 3.2.6 + gltf-transform + sharp 把 26 个 GLB 模型贴图增强并给无贴图材质注入程序化 PBR 细节；展示间重构为 bbox 自适应影棚；24 座程序化模型接入共享细节贴图。build 0 错、三视图 console 0 error、GLB 总体积不增（63.6→63.1MB）。
 
 ### 21.1 工具链（电脑已安装）
-- GIMP 3.2.6（D:\软件开发\GIMP）+ Python-Fu 批处理（gimp-console-3.2.exe -i -d -f -c --quit --batch-interpreter python-fu-eval），用 GEGL 滤镜（unsharp-mask / shadows-highlights / normal-map / plasma / noise-rgb / grid）做贴图增强与程序化 PBR 细节贴图生成。
+- GIMP 3.2.6（<program-files>\GIMP）+ Python-Fu 批处理（gimp-console-3.2.exe -i -d -f -c --quit --batch-interpreter python-fu-eval），用 GEGL 滤镜（unsharp-mask / shadows-highlights / normal-map / plasma / noise-rgb / grid）做贴图增强与程序化 PBR 细节贴图生成。
 - gltf-transform @4.5（本地 devDependency，注册 KHRDracoMeshCompression + EXTTextureWebP + draco3d decoder）做审计；自写 scripts/glb-tex.mjs 做纯二进制贴图热替换/注入（不解码 Draco、不重写几何，仅重建 bufferView 偏移）。
 - sharp 0.35（gltf-transform 依赖）做 ORM 通道打包（R=AO,G=roughness,B=metalness）。
 - three RoomEnvironment + PMREMGenerator 做影棚环境反射（无外部 HDR 下载）。
@@ -872,12 +872,12 @@ src/
 - 01 正面全景（发光缆绳 + 天枢环站 + 金字塔基座三段式剪影）/ 02–04 旋转视角 / 05 特写（装甲板缝 + 警示条 + 攀升舱在缆巡航）/ 06 全景
 - **验证**：`npm run build` ✓ 0 错；脚本 `scripts/shot-elevator-glb.mjs`
 
-### 26.5 项目搬迁：`D:\AI开发\earthgame` → `E:\earthgame`（用户 2026-10-24 指令）
+### 26.5 项目搬迁：`<old-workspace>` → `<old-workspace>`（用户 2026-10-24 指令）
 
-- 搬前 E 盘已有**旧副本**（停更于 2026-10-14 §12）→ 先改名 `E:\earthgame-旧版备份-20261024` 保留（确认无用后可整目录删除），未做破坏性覆盖
+- 搬前 E 盘已有**旧副本**（停更于 2026-10-14 §12）→ 先改名 `<old-backup>` 保留（确认无用后可整目录删除），未做破坏性覆盖
 - `robocopy /E /MOVE`：2,378 目录 / 16,253 文件 / 1.689GB 全部成功 0 失败；D 盘源目录内容清空，仅剩空目录壳被本会话占用（关闭会话后手动删除即可）
-- 搬迁后验证：`npm run build` ✓（node_modules 随迁完好）、dev server 自 `E:\earthgame` 启动正常、验收截图全部从新家重拍
-- 根目录 `下一步规划-2026-10-21.md` 内 12 处旧路径引用已批量替换为 `E:\earthgame`；本文件 §2 快速启动的 `cd E:\earthgame` 重新成立
+- 搬迁后验证：`npm run build` ✓（node_modules 随迁完好）、dev server 自 `<old-workspace>` 启动正常、验收截图全部从新家重拍
+- 根目录 `下一步规划-2026-10-21.md` 内 12 处旧路径引用已批量替换为 `<old-workspace>`；本文件 §2 快速启动的 `cd <old-workspace>` 重新成立
 
 ---
 
@@ -917,7 +917,7 @@ src/
 
 ### 28.1 管线升级：trimesh → Blender bmesh
 
-- **Blender 5.2.3 LTS**（winget 官方源 403 → 南大镜像下载 MSI，per-user 免提权安装）`C:\Users\WYG\AppData\Local\Programs\Blender Foundation\Blender 5.2\`
+- **Blender 5.2.3 LTS**（winget 官方源 403 → 南大镜像下载 MSI，per-user 免提权安装）`%LOCALAPPDATA%\Programs\Blender Foundation\Blender 5.2\`
 - `blender/geo.py`：无 bpy.ops 的 bmesh/numpy 几何库（盒/倒角盒/旋转体/圆环/圆盘/两点缆管 + 盒式 UV 按世界尺寸平铺 + Principled BSDF 材质 + glTF 导出），材质命名与游戏光效动画约定一致（ELV_TetherGlow/Beacon/...）
 - `blender/build_elevator_v2.py`：参数化全结构 + 尺寸断言（高 10.3–11.3km）+ **地下几何守卫**（`assert min(z) > -10`，首跑即拦截栈桥埋地）
 - `blender/render_preview.py`：headless EEVEE 六机位预览（**坑：相机 clip_end 默认 100，10km 级模型必须 `clip_end = R*20`，否则全灰空帧**；输出路径必须绝对路径，相对路径被 Blender 工作目录劫持到 C:\）
@@ -1335,7 +1335,7 @@ crawler 1.2 / sev 1.0 / base-station 1.15+去饱和 0.5（灰黑化）/ hdu×2 1
 
 - **关键帧以"数值签名"形式保存**：参考帧与模型预览用同一套像素度量（cov/lum/对比度 ct/org/cyn/wrm/red/gry，任意分辨率），签名差分驱动修复——`analyze_previews.py` 重写（自适应分辨率 + 对比度指标 + 分组均值）
 - `vlm_describe.mjs`（视觉模型读图，Node 原生 fetch + SENSENOVA_API_KEY）：**端点 token.sensenova.cn 当前网络不可达**（百度通/该域名 000），httpx 亦装不上——工具就绪待网络恢复后启用 VLM 复核回路
-- 原演示视频与 35 帧抽帧库随旧机遗失（E:\新电脑开荒 已空）；现有参考库 = qq-elev 85 张 + gcores-ueg 9 张，失传资产与重抽帧方案记入 `电影还原工坊/关键帧对照.md` §5
+- 原演示视频与 35 帧抽帧库随旧机遗失（<reference-projects> 已空）；现有参考库 = qq-elev 85 张 + gcores-ueg 9 张，失传资产与重抽帧方案记入 `电影还原工坊/关键帧对照.md` §5
 
 ### 36.2 参考签名（两种口径，见 关键帧对照.md）
 
@@ -2622,7 +2622,7 @@ GitHub 直连被代理拦截，改走 `ghproxy.net`；Gitee 直连可用。落�
 
 ### 60.1 来源与甄别
 
-用户提供的 `E:/earthgame/mimoclaw/mimoclaw_workspace.tar.gz`（4.3 MB / 519 条），
+用户提供的 `<old-workspace>/mimoclaw/mimoclaw_workspace.tar.gz`（4.3 MB / 519 条），
 另有 `mimoclaw/mimo.gz`（= 上一轮已合入的优化包，同一文件 md5 `e75ab003…`）。
 
 工作区内容逐项核对后，**四类**：
@@ -3769,7 +3769,7 @@ index 152.99kB / CSS 61.12kB，6 个 `scene-*` chunk 拆分保持，首屏仅 +0
 
 ### 77.4 顺手回写 N-09（纯状态滞后，非本轮实现）
 
-- `N-09 git init + 首次提交` 总览原标 ⬜，但 git log 实证已完成：仓库根 `E:/earthgame`、
+- `N-09 git init + 首次提交` 总览原标 ⬜，但 git log 实证已完成：仓库根 `<old-workspace>`、
   7 次提交、`HEAD~1`(de60146) 可回滚、`.gitignore` 就位 —— 三条完成定义全满足。
 - 回写：总览 N-09 → ✅（1 星待派 5→4、合计待派 29→28）；§风险表 R1「项目不是 git 仓库」标已解决。
 - 结论：R1「无法回滚」最大工程风险已随 `f0ea6a7` 建基线解除，后续 T1-06 存档迁移等不再受「无 git」阻塞。

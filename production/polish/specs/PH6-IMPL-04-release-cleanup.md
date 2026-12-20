@@ -123,7 +123,7 @@
   - 输出 `COPY / SKIP / CONFLICT` 三类清单与计数。
 - 用法：
   ```bash
-  # 仓库根目录 E:\earthgame 下
+  # 仓库根目录 <old-workspace> 下
   node production/polish/specs/ph-industrial-sync.mjs                       # dry-run（默认）
   node production/polish/specs/ph-industrial-sync.mjs --verbose             # 打印全量清单
   node production/polish/specs/ph-industrial-sync.mjs --apply --tree-frozen # 冻结+锁释放后才可写盘
@@ -235,7 +235,7 @@ process.exit(0)
 ### 1.4 验收命令（同步后应为 0 差异）
 
 ```bash
-# 在仓库根目录 E:\earthgame 下
+# 在仓库根目录 <old-workspace> 下
 # 1) 全文件口径 diff 应为 0 行（不能只数 GLB）
 diff -rq "public/models" "发布/移山计划·地月方舟/models" | wc -l          # 期望 0
 
@@ -288,7 +288,7 @@ node production/polish/specs/verify-release-integrity.mjs --strict
 | **CL-04** | `public/models/my-scifi/CREDITS.md:53-58` 的 `## __pptest` 幽灵条目 | 台账 8 条 / `my-scifi/` 实存 7 个 GLB（`__pptest.glb` 不存在） | 台账与实物不符；发布包副本已删该条目而源台账仍在（分叉，§0.3-6），会导致溯源混乱 | **删除该 5 行条目**（属台账编辑，锁释放后执行）；与 §4 的作者补齐**一次性双份同步**（源台账 + 发布包副本），避免二次分叉 | 4 |
 
 **P1（本轮不要求处理，仅登记，来自审计）**：`.tmp/` 11,299 文件 / 7,404 GLB（57 个历史 dist 快照）、
-37 个 `.blend1`、4 个 `.bak`、根级 `earthgame-旧版备份-20261024/` 20 GLB（已被 `.gitignore:35` 忽略）、
+37 个 `.blend1`、4 个 `.bak`、根级 `<old-backup>/` 20 GLB（已被 `.gitignore:35` 忽略）、
 发布目录顶层未见旧版备份（本轮实测）。均为 P1，不在本轮 P0 范围。
 
 **执行顺序（须审批后串行）**：
@@ -492,7 +492,7 @@ node production/polish/specs/verify-release-integrity.mjs --strict
 **用法与验收命令（同步后期望「209/209 + 96/96」）**
 
 ```bash
-# 仓库根目录 E:\earthgame 下
+# 仓库根目录 <old-workspace> 下
 node production/polish/specs/verify-release-integrity.mjs            # 完整（含 sha256）
 node production/polish/specs/verify-release-integrity.mjs --no-hash   # 仅文件集，秒级
 node production/polish/specs/verify-release-integrity.mjs --strict    # 发布门严格模式

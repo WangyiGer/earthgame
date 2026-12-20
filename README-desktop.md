@@ -1,9 +1,9 @@
-# EarthGame 桌面版与工作区（D:\WangyiGer\EarthGame）
+# EarthGame 桌面版与工作区
 
-本仓库当前唯一工作区为 **`D:\WangyiGer\EarthGame`**，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
-工程沿革：`E:\earthgame`（硬件级坏块）→ `C:\earthgame-app`（2026-12-13 健康盘重建）→ `K:\earthgame`（2026-12-15 迁移）→ `D:\WangyiGer\EarthGame`（2026-12-16 起唯一工作区，K 盘已从本机移除）。
+本仓库工作区位于项目根目录，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
+工程沿革：项目经历过多轮本地工作区迁移，当前以仓库根目录为唯一工作区。
 
-## 当前状态（2026-12-16 收口，D 盘实测）
+## 当前状态（2026-12-16 收口，本机实测）
 
 | 项 | 状态 |
 |---|---|
@@ -22,7 +22,7 @@
 ## 目录
 
 ```
-D:\WangyiGer\EarthGame\
+<repo-root>\
 ├─ public\
 │  ├─ models\            350 个 GLB（0.96 GB，唯一真源，dev 与 build 都读这里）
 │  └─ textures\ audio\ draco\ wasm\
@@ -42,7 +42,7 @@ D:\WangyiGer\EarthGame\
 ## 开发命令
 
 ```powershell
-cd D:\WangyiGer\EarthGame
+cd <repo-root>
 npm install          # 首次或依赖变更后
 npm run dev          # http://localhost:5190（strictPort）
 npm run build        # tsc -b && vite build
@@ -66,16 +66,16 @@ Node 侧要求 Node 22（本机实测 v22.23.2 / npm 10.9.8）。
 **2026-12-16 实测可用路径 = MSVC 工具链**（K 盘移除后默认的 GNU 工具链缺 `dlltool.exe`）。在 cmd 里先加载 VS 环境再构建：
 
 ```powershell
-cd D:\WangyiGer\EarthGame
-cmd /c 'call C:\VSBuild\VC\Auxiliary\Build\vcvars64.bat >nul && set RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc&& set CARGO_TARGET_DIR=D:\earthgame-cargo-target&& set CARGO_BUILD_JOBS=2&& npx tauri build --no-bundle'
+cd <repo-root>
+cmd /c 'call <VS_BUILD_TOOLS>\VC\Auxiliary\Build\vcvars64.bat >nul && set RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc&& set CARGO_TARGET_DIR=<cargo-target-dir>&& set CARGO_BUILD_JOBS=2&& npx tauri build --no-bundle'
 # 只要 exe，不要 NSIS 安装包；需要安装包时把 --no-bundle 换成 --bundles nsis
 ```
 
 | 项 | 值 |
 |---|---|
 | Rust 工具链 | 默认 `stable-x86_64-pc-windows-gnu`，另装有 `stable-x86_64-pc-windows-msvc`（打包用这个） |
-| MSVC 组件 | `C:\VSBuild`（VS Build Tools，含 `link.exe` 与 `vcvars64.bat`） |
-| MinGW 组件 | **当前缺失**：原先依赖 `K:\earthgame\_toolchain\mingw64\bin`（dlltool.exe 等），随 K 盘移除已不可用 |
+| MSVC 组件 | `<VS_BUILD_TOOLS>`（VS Build Tools，含 `link.exe` 与 `vcvars64.bat`） |
+| MinGW 组件 | **当前缺失**：原先依赖 `<old-toolchain>\mingw64\bin`（dlltool.exe 等），随 K 盘移除已不可用 |
 | 产物 | `%CARGO_TARGET_DIR%\release\earthgame.exe`（内嵌 `dist` 全部前端与模型，约 0.74 GB） |
 | 实测耗时 | 冷编译 6 分 45 秒（`CARGO_BUILD_JOBS=2`，MSVC） |
 | 安装目录 | `%LOCALAPPDATA%\EarthGame\`（NSIS `installMode: currentUser`） |

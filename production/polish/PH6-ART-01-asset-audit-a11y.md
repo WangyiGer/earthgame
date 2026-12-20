@@ -4,7 +4,7 @@
 
 > **状态**：本轮为**只读审计草案**，未 Write/Edit、未创建目录、未 git add/commit、未改动任何资产或源码。
 > **Output Path**：`production/polish/PH6-ART-01-asset-audit-a11y.md` —— **待你确认后写入，本轮不创建**。
-> **执行人**：art-director · 林绘澄 ｜ **工作目录**：`E:\earthgame` ｜ **口径**：硬重工业 / 锈蚀 / 警示条纹 / UE5 写实
+> **执行人**：art-director ｜ **工作目录**：`<old-workspace>` ｜ **口径**：硬重工业 / 锈蚀 / 警示条纹 / UE5 写实
 > **取数方式**：Bash `find`/`diff`/`git status --short`（只读）、Read、Grep、Glob。**面数未实测**，所有面数/帧率数字均为文档引用并标注出处，不冒充本轮实测。
 
 ---
@@ -42,7 +42,7 @@
 | `public/models/ph-industrial/` | **0 GLB** | ⚠️ 是 **13 套 `.gltf` 多文件**（13 `.gltf` + 13 `.bin` + 69 `.jpg` + 1 `.md` = **96 文件**），不在 GLB 口径内 |
 | `src-tauri/target/x86_64-pc-windows-gnu/release/` | **325** | Tauri 构建产物内嵌资源副本，非源码资产；与 public 209 不一致，疑为 stale，需 engineering-lead 确认 |
 | `.tmp/` | **7404** | 57 个历史 dist 快照目录（`slim-dist-models/models-*` 209、`dist-verify-*` 202/127、`dist-before-*` 208/209 等）；被 `.gitignore:25` 忽略。**体积未测得**（遍历两次超时），建议用户自行 `du -sh .tmp` 确认 |
-| `earthgame-旧版备份-20261024/` | **20** | 旧版整仓备份 |
+| `<old-backup>/` | **20** | 旧版整仓备份 |
 | 概念模型目录 | 8 | 太空电梯 1 / 行星发动机 1 / 转向发动机 1 / 领航员空间站 5 |
 | **全仓合计**（排除 `node_modules/`、`.git/`） | **8890** | ⚠️ 含 7404 `.tmp` 快照 + 325 Tauri target + 270 dist + 61 baseline 等**非资产副本**，不可当作资产总数 |
 
@@ -95,7 +95,7 @@
 | C7 | `.tmp/ElevatorPort.tsx.bak`、`.tmp/earth-day-cyan-4096.jpg.bak`、`.tmp/sound.ts.bak` | 3 个 | 临时源码/贴图备份 | 随 C1 一并清理 |
 | C8 | `reference-models/incoming/shipping_containers/pack/Shipping Containers Pack/Models/Shipping_Container.blend1` | 1 个 | 原始包内 Blender 备份 | 清理 |
 | C9 | `.sketchfab-profile/**/LOG.old` / `*.tmp` | **26 个** | 浏览器 profile 缓存，**非项目资产** | 可清理；注意与 C1 区分归类 |
-| C10 | `earthgame-旧版备份-20261024/` | 20 GLB + 整仓 | 旧版整仓备份 | 用户确认后归档或删除 |
+| C10 | `<old-backup>/` | 20 GLB + 整仓 | 旧版整仓备份 | 用户确认后归档或删除 |
 | C11 | `电影还原工坊/产出/backup-pre-we2-31f`、`backup-public-pre-we2-31f`、`产出-baseline-1028`、各 `previews-cal-*` / `previews-ab` / `hash-test` | 多目录（含于 101 GLB / 667 图） | 多轮做旧/校准的历史产物 | 保留 `产出/` 主成品，其余按需归档 |
 | C12 | `my-scifi/CREDITS.md` 的 `__pptest.glb` 条目 | 1 条 | 台账与实物不符 | 删除该段 |
 | C13 | `src-tauri/target/.../release/` | 325 GLB | 构建产物内嵌资源；与 public 209 不一致，疑 stale | **不自行处理**，转 engineering-lead 确认 Tauri 打包是否重新拷贝 |

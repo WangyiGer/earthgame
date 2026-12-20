@@ -7,7 +7,7 @@
 | 任务 | PH6-AUD-01 · 音频打磨与发布前验收 |
 | 角色 | audio-director（阮和鸣） |
 | 阶段 | Phase 6 Polish · P1（WALK 沉浸体验完整性） |
-| 工作目录 | `E:\earthgame`（《移山计划·地月方舟》，Web Audio + Tauri） |
+| 工作目录 | `<old-workspace>`（《移山计划·地月方舟》，Web Audio + Tauri） |
 | 本轮性质 | **只读诊断**：仅 Read / Grep / Glob；未 Write / Edit / 建目录 / git add / commit |
 | Output Path | `production/polish/PH6-AUD-01-audio-polish.md`（**待确认后写入，本轮未创建**） |
 | 数据口径 | 本轮**无任何实测**。文中所有「实测值」均为前序任务已记录数据（PROGRESS §88 / §94、e2e-audio 8/8、e2e-t5-04 17/17）；所有「建议值」均显式标注为**建议、非实测**；所有峰值均为**静态推算、非实测** |

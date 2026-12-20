@@ -29,7 +29,7 @@ for (const id of IDS) {
   await page.goto(`http://127.0.0.1:5191/?view=showroom&model=${encodeURIComponent(id)}`, { waitUntil: 'load' })
   await page.waitForTimeout(9000)
   const tag = id.replace(/[^a-z0-9]+/gi, '_')
-  await page.screenshot({ path: `C:\\Users\\WYG\\DoubaoWork\\earthgame-recovery\\demo-${tag}.jpg`, type: 'jpeg', quality: 72 })
+  await page.screenshot({ path: `<artifacts-dir>\\demo-${tag}.jpg`, type: 'jpeg', quality: 72 })
   report.push({ id, errors })
   await page.close()
 }

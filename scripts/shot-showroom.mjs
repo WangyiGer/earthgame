@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 
-const out = process.argv[2] ?? 'C:/Users/WYG/DoubaoWork/earthgame-recovery/showroom-before.jpg'
+const out = process.argv[2] ?? 'showroom-before.jpg'
 const browser = await chromium.launch({
   channel: 'msedge',
   headless: true,

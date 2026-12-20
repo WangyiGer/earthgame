@@ -17,7 +17,7 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $root
 
-$ghCandidates = @("gh", "D:\develop\GitHub CLI\bin\gh.exe")
+$ghCandidates = @("gh")
 $gh = $null
 foreach ($c in $ghCandidates) {
   $cmd = Get-Command $c -ErrorAction SilentlyContinue

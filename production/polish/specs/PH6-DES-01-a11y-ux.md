@@ -1,7 +1,7 @@
 # PH6-DES-01 · 可访问性 Standard 档 UX 规格 与 三视图曝光往返归位 e2e 用例设计
 
 > **阶段**：Phase 6 · D4 设计线（与 PH6-ART-01 同轮） ｜ **执行人**：design-strategist · 文策渊
-> **工作目录**：`E:\earthgame` ｜ **Output Path**：`production/polish/specs/PH6-DES-01-a11y-ux.md`
+> **工作目录**：`<old-workspace>` ｜ **Output Path**：`production/polish/specs/PH6-DES-01-a11y-ux.md`
 > **任务来源**：team-lead 下发 PH6-DES-01（P1），承接 art-director 在 PH6-ART-01 §3.3 / §4.3 提出、A 方案遗漏的两项；`PH6-PHASE6-gate-review.md` L92 已登记本文件为设计线交付物。
 > **本轮性质**：**只读 + 出规格**。除本文件与 `specs/` 目录外零写入；未改任何源码 / 脚本 / 组件 / e2e；未碰 `src/game/*`、`src/three/*`、`src/store/*`、`App.tsx`、`SceneCanvas.tsx`；未 git add/commit；未启动 dev server；未跑 e2e；未与其他 worker 直连。
 > **证据口径**：`实测代码` = 本轮 Read/Grep 直接读到的文件行；`文档引用` = 引自既有文档并注明出处；`建议值` = 本规格提出、**未经实测、需用户/主理人拍板**。三者全篇显式区分，不臆造实测数据、不臆造用户偏好。

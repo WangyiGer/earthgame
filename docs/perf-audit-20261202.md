@@ -5,7 +5,7 @@
 
 ## 1. 审计边界与基线
 
-- **范围**：`E:\earthgame\src`；重点为常驻玩法场景 `LunaScene` / `EarthScene` 子树；飞行 / 事件 / 过场 FX 单独标注。
+- **范围**：`<old-workspace>\src`；重点为常驻玩法场景 `LunaScene` / `EarthScene` 子树；飞行 / 事件 / 过场 FX 单独标注。
 - **视为现状、不重复推翻**：进局 chunk 预热与分帧挂载（`boot/{flags,bootTrace,Deferred}.tsx`、`BootOverlay.tsx`、`App.tsx`）、设施反馈标签层（`facility/{facilityRegistry,LabelsProjector,CompleteFlash}`、`FacilityLabelLayer.tsx`，rAF 直改 style、零每帧 setState）、月夜扬尘与基地点光（`luna/DustTrail`、`lunaPhaseLight`、`LunaBaseExternal` 4 盏 PointLight）。
 - **既有预算红线（不动）**：compact 层 ≤200k tris、高模 ≤1.2M tris（§233/§234）；数值口径（资源、昼夜周期）不改。
 - **口径锁定，不触碰**：`NavigatorStationV6` 几何、`stationLayout.ts`、`ApproachTarget` 的 168.29。

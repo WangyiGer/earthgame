@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 
 const PORT = process.argv[2] ?? '5191'
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
-const OUT = 'C:\\Users\\WYG\\DoubaoWork\\earthgame-recovery'
+const OUT = '<artifacts-dir>'
 
 const SITES = [
   { id: 'energy', x: -16, z: 48, standZ: 53.6, label: '能源模块' },
