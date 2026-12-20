@@ -2088,3 +2088,70 @@ node .tmp/bb-rocket.mjs bc-rocket-final          # 506 张 + trace；期望 gaps
 node .tmp/bc-vab.mjs bc-vab-after                # 期望 transmission>0 materials: 0
 node scripts/visual/capture.mjs luna; node scripts/visual/diff.mjs
 ```
+
+---
+
+## 坐火箭过场 · 阶段 BD：升空段俯仰程序（重力转弯 pitch-over）+ 跟拍机位随箭体系（2026-12-20）
+
+**起因**：BB/BC 后飞行段仍为「纯垂直上升 + ±1° 微振」。真实运载火箭升空后进入**重力转弯（pitch-over / 程序转弯）**：箭体逐步倾倒、推力分量把航迹推向远方——这是「升空读感假」的最后一处硬伤（BC 文档后置项）。
+
+**设计（冻结口径）**
+
+| 项 | 取值 | 理由 |
+| --- | --- | --- |
+| 俯仰窗口 | `PITCH_START=1.5s` → `PITCH_END=7.2s`（升空后计时，`liftTime` 序列） | 起于离台腾空、止于二级点火后，与 SEP_PREP(3.8)/SEP_FIRE(5.8)/SEP_IGNITE(6.3)/SEP_CLEAR(7.6) 咬合 |
+| 最大俯仰 | `PITCH_MAX=50°`，`θ(t)=50°·smoothstep(u)` | 月面无大气、真空入轨走更陡的转弯；缓入缓出无急转 |
+| 下程方向 | `PITCH_DIR=[0,-1]`（世界 −Z） | 宽景机位在台位 +X/+Z 外侧 → 屏幕右=(+X,−Z)：箭体向右前方倾倒渐远；座舱舷窗朝 −Z，绕世界 −X 轴俯仰**无滚转**（月平线保持水平） |
+| 俯仰轴 | `PITCH_AXIS=UP×PITCH_DIR=[-1,0,0]` | Rodrigues 验证：把 +Y 倒向 −Z |
+| 下程位移 | `downrangeAt(t)=∫ riseSpeedAt·sinθ dt`（0.01s 中点梯形表，t≥PITCH_END 解析续算） | 位移是俯仰角对速度的真实积分，不是另编曲线；MECO 封顶后与竖直位移一起冻结（滑行段不进动） |
+
+**实现**
+
+| # | 改动 | 文件 |
+| --- | --- | --- |
+| 1 | 新增纯函数模块：`PITCH_START / PITCH_END / PITCH_MAX / PITCH_DIR / PITCH_AXIS / pitchAt / riseSpeedAt / downrangeAt / DOWNRANGE_AT_PITCH_END`（仅 import `rocketLiftAt`，无 DOM/three） | `src/three/rocket/pitchOver.ts`（新） |
+| 2 | 单测 13 条：边界（t≤START 0°、t≥END 50°）、单调、缓入缓出（smoothstep 对称）、关键时间点（3.8→17.9° dr 1.04；5.8→42.4° dr 7.56；7.2→50° dr 16.48；10.5→dr 46.66）、Rodrigues 轴向（+Y→−Z 方向）、无滚转（四元数绕 X 轴）、riseSpeedAt 数值导 = lift、downrange 单调与量级、连续性（无跳变）、MECO 冻结 | `src/three/__tests__/pitchOver.test.ts`（新） |
+| 3 | `LunarRocket`：模块级 `PITCH_AXIS_V/UP_Y/qPitch/qRoll/qWobble/wobbleEuler`；`useFrame` 内 `pitch=pitchAt(lt)`、`dr=downrangeAt(lt)`（仅序列态）；`rig.position = (bx+DIR.x·dr, by+0.1+lift, bz+DIR.z·dr)`；姿态改为四元数合成 `qPitch·qRoll·qWobble`（替换原 `rotation.x/y/z` 赋值；非序列态为单位四元数，箭体复位立在台上）；`__flight` 增 `pitch / downrange` | `src/three/LunarRocket.tsx` |
+| 4 | `RocketSequence`：① 宽景瞄准点随下程混合（`aim=bx+(stage2.x−bx)·0.75`，无位移时与原逻辑逐像素一致）；③④ 两段瞄准「上抬方向」改用箭体世界纵轴 `tmpAxis=UP.applyQuaternion(bodyQuat)`；④ 回拉跟拍机位偏移 `(0.70,−0.34,0.70)·D` **乘箭体四元数**再落到世界系 → 恒 ⟂ 箭轴、沿轴分量仍 −0.34D，与 BB 竖直态同构 | `src/three/RocketSequence.tsx` |
+| 5 | 探针 `__flight` 采集字段补 `pitch / downrange` | `.tmp/bb-rocket.mjs`（未跟踪） |
+
+**第 1 轮实拍（`bd-rocket-1`）发现 → 第 2 轮调参**：宽景/侧位/追拍/座舱/交会全部成立（宽景逐帧右倾 15–18°、侧位 27→42°、座舱 50° 后舷窗外变成俯瞰月面基地且地平线水平、交会段与 BC 逐像素同款）。**唯一问题在 ④ 回拉跟拍**：旧偏移在世界系里与倾斜箭轴只差 43°，透视把二级压小（屏幕投影长度仅余竖直态的 ~69%，大半画面空黑天）。→ 偏移乘箭体四元数（第 4 项）。
+
+**验收（全部通过 · 第 2 轮实拍后）**
+
+| 门禁 | 结果 |
+| --- | --- |
+| `npm run build` | 通过（`tsc -b && vite build`，`✓ built in 11.06s`，0 TS 报错） |
+| `npx eslint src` | 0 error（80 warning 既有） |
+| `npx vitest run` | **30 文件 422 通过**（新增 `pitchOver.test.ts` 13 条） |
+| `node .tmp/bb-rocket.mjs bd-rocket-2`（GPU 无头实拍 548 张 + trace 5272 帧） | **errors 0 · fps 114.5**；**>0.25s 帧间隔 0 次**（max dt 0.233s，为截图瞬间停顿）；程序总数 `199 → 196 → 197` 仅 t=1.84 后处理切换（同 BC）；keySnaps 3，**新增 physical key 0** |
+| `node .tmp/bd-analyze.mjs bd-rocket-2`（轨迹采样） | pitch：ft 2.51→4.1°、3.5→14.2°、4.5→27.0°、5.0→33.4°、5.82→42.4°、6.5→47.9°、7.0→49.8°、7.5→50°；dr：0.068 → 2.48 → 6.10 → 11.64 → 18.74 → 46.66（ft 10.5）；**cut 后 pitch 恒 50.00 / dr 恒 46.753**（冻结） |
+| ④ 段目视（`bd-rocket-2` 146–210） | 箭体全段大幅清晰、居中偏右、沿倾角爬升；发射区碟形天线群 + 月面在画面下沿后退；机位交接（③→④）为阻尼甩镜无跳切 |
+
+**截图（1600×900 JPEG）**
+
+| 文件 | 说明 |
+| --- | --- |
+| `screenshots/bd-rocket-2/`（548 + report.json） | 第 2 轮最终全流程实拍（对应 `bd-rocket-1` 第 1 轮 + `bc-rocket-final` BC 基线） |
+| `screenshots/bd-rocket-2/*-ROCKET_FLIGHT.jpg`（④ 段 148–210） | 回拉跟拍：倾斜 50° 的二级 + 真空羽流 + 碟形天线群后退 |
+| `screenshots/bd-rocket-2/*-ROCKET_COCKPIT.jpg`（213–） | 座舱段：舷窗外自上俯瞰月面基地（起居舱/储罐/发射台/道路可辨），站环横跨地平线 |
+| `screenshots/bd-rocket-2/*-ROCKET_APPROACH.jpg` | 交会段：与 BC 同款构图（地球弧线 + 站环居中） |
+| `screenshots/bd-rocket-1/`（604 + report.json） | 第 1 轮（④ 机位问题对照） |
+| `.tmp/bd2-follow-sheet.jpg` · `.tmp/bd1-follow-sheet.jpg` | ④ 段 16 帧拼图（第 2 轮 / 第 1 轮） |
+
+**范围 / 已知局限**
+
+- 改动：`src/three/rocket/pitchOver.ts`（新）、`src/three/__tests__/pitchOver.test.ts`（新）、`src/three/LunarRocket.tsx`、`src/three/RocketSequence.tsx`、`docs/REFACTOR-STATUS.md`。
+- 未改：游戏逻辑 `src/game/`、常量、时间轴 `rocketTimeline.ts`、`separation.ts`、GLB/贴图、视觉基线、gallery。
+- 已知局限 / 备注：
+  - 座舱段（COCKPIT）因俯仰 50° 由「看星空 + 站环居中」变为「俯瞰月面基地、站环横跨地平线」——是俯仰程序的几何必然（座舱相机挂在二级上）；若想回到 BC 构图，可调 `PITCH_MAX`（如 35°）或 `PITCH_START/END`，`pitchOver.test.ts` 的 13 条会随之需改期望值。
+  - 俯仰与下程位移在 MECO（`liftTime` 封顶）与一切位移一起冻结；cut 之后（COCKPIT/APPROACH）纯属构图快照，无物理时间（与 BC 同口径）。
+  - 交会段起始 12km 站体占满舷窗为既有设计口径，未改。
+  - 工作树另有一处与本阶段无关的既有未提交改动 `src/ui/GalleryFilmPlayer.tsx`，不纳入本次提交。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bb-rocket.mjs bd-rocket-2      # 548 张 + trace；期望 gaps>0.25s = 0、errors []
+node .tmp/bd-analyze.mjs bd-rocket-2     # pitch 曲线 / post-cut 冻结
+```

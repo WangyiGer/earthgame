@@ -7,6 +7,7 @@ import { useGame } from '../store/useStore'
 import { LUNA_ROCKET_POS, ignitionRamp, rocketLiftAt } from './lunarLaunch'
 import { BOARD_DURATION, launchClock, liftTime } from './rocketTimeline'
 import { SEP_FIRE, stage1Drop, stage2Boost } from './rocket/separation'
+import { PITCH_AXIS, PITCH_DIR, downrangeAt, pitchAt } from './rocket/pitchOver'
 import RocketSequence from './RocketSequence'
 import CockpitView from './CockpitView'
 import EvaView from './EvaView'
@@ -32,6 +33,14 @@ import { surface } from './materials/palette'
 const GLB = '/models/rocket/lunar_rocket.glb'
 /** 箭体底面离发射台面高度：喷管口要露在台面之上，不能埋进平台 */
 const DECK_OFFSET = 0.1
+
+// §BD 俯仰程序用到的复用对象（模块级：每帧不 new）
+const PITCH_AXIS_V = new THREE.Vector3(PITCH_AXIS[0], PITCH_AXIS[1], PITCH_AXIS[2])
+const UP_Y = new THREE.Vector3(0, 1, 0)
+const qPitch = new THREE.Quaternion()
+const qRoll = new THREE.Quaternion()
+const qWobble = new THREE.Quaternion()
+const wobbleEuler = new THREE.Euler()
 
 /**
  * 涂装贴花（UEG 标识）的圆柱弧段尺寸。
@@ -300,17 +309,31 @@ export default function LunarRocket() {
       // 点火那一帧就是被这一下顶到 6s 的。恒定在场景里只收 intensity。
     }
 
+    // §BD 升空俯仰程序（重力转弯）：姿态用四元数合成 ——
+    //   qPitch（绕世界水平轴把纵轴 +Y 倒向下程方向 PITCH_DIR）
+    //   · qRoll（座舱滑行段绕箭体纵轴的缓滚）
+    //   · qWobble（原有 ±1° 发动机微振，作用在箭体局部系）
+    // 角度与下程位移都取自 lt（MECO 封顶）→ 与竖直位移一起冻结在滑行姿态。
+    const pitch = inSequence ? pitchAt(lt) : 0
+    const dr = inSequence ? downrangeAt(lt) : 0
     if (rig.current) {
-      rig.current.position.set(bx, by + DECK_OFFSET + lift, bz)
+      rig.current.position.set(bx + PITCH_DIR[0] * dr, by + DECK_OFFSET + lift, bz + PITCH_DIR[1] * dr)
       // 座舱段给一个约 2.9°/s 的缓滚：相机挂在舱里，滚转 = 整个视野缓慢平移，
       // 这是"滑行中"最强的体感线索（否则画面完全静止，读作悬停）。
       // 交会段必须把滚转收干净：对接要求姿态稳定，而且空间站挂在二级组下，
       // 船一转，窗外的站就跟着转，看起来像"空间站在自转"。
       if (gs === 'ROCKET_COCKPIT') roll.current += delta * 0.05
       else if (gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING' || gs === 'SCENE_TRANSITION') roll.current = THREE.MathUtils.damp(roll.current, 0, 1.1, delta)
-      rig.current.rotation.z = inSequence && lt > 1 ? Math.sin(lt * 0.9) * 0.018 : 0
-      rig.current.rotation.x = inSequence && lt > 2.2 ? Math.sin(lt * 0.62) * 0.012 : 0
-      rig.current.rotation.y = coasting || gs === 'ROCKET_DOCKING' ? roll.current : 0
+      qPitch.setFromAxisAngle(PITCH_AXIS_V, pitch)
+      qRoll.setFromAxisAngle(UP_Y, coasting || gs === 'ROCKET_DOCKING' ? roll.current : 0)
+      wobbleEuler.set(
+        inSequence && lt > 2.2 ? Math.sin(lt * 0.62) * 0.012 : 0,
+        0,
+        inSequence && lt > 1 ? Math.sin(lt * 0.9) * 0.018 : 0,
+      )
+      qWobble.setFromEuler(wobbleEuler)
+      // 非序列态：pitch=0 / roll=0 / wobble=0 → 单位四元数，箭体复位立在发射台
+      rig.current.quaternion.copy(qPitch).multiply(qRoll).multiply(qWobble)
     }
 
     // 分离：一级掉队 + 受力不均带来的缓慢翻滚；二级继续爬升
@@ -378,12 +401,14 @@ export default function LunarRocket() {
 
     // 出图脚本的唯一时间源：飞行秒数在页面里读，比"按箭体高度猜"稳
     if (import.meta.env.DEV) {
-      ;(window as unknown as { __flight?: { t: number; lift: number; drop: number; boost: number; cut: number | null } }).__flight = {
+      ;(window as unknown as { __flight?: { t: number; lift: number; drop: number; boost: number; cut: number | null; pitch: number; downrange: number } }).__flight = {
         t: flightT,
         lift,
         drop,
         boost,
         cut: launchClock.cut,
+        pitch,
+        downrange: dr,
       }
     }
   })

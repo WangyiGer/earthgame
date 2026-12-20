@@ -21,6 +21,8 @@ const tmpWide = new THREE.Vector3()
 const tmpWideQuat = new THREE.Quaternion()
 const tmpSeat = new THREE.Vector3()
 const tmpStage2 = new THREE.Vector3()
+const tmpAxis = new THREE.Vector3()
+const tmpBodyQuat = new THREE.Quaternion()
 const lookMatrix = new THREE.Matrix4()
 const rollQuat = new THREE.Quaternion()
 const UP = new THREE.Vector3(0, 1, 0)
@@ -211,14 +213,18 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
     // 视线取"发射台"和"二级箭体"在画面里的角平分线：
     // 分离后二级被 `stage2Boost` 额外抬高，如果还按一级弹道取目标，
     // 二级会从画面上沿飞出去（实测 ft≈8.8 时 bbox 已到 -172px）。
-    const horiz = Math.max(1, Math.hypot(camX - bx, camZ - bz))
+    // §BD 俯仰程序后箭体带下程水平位移：瞄准点沿「发射台 → 二级」水平方向
+    // 取 0.75（无位移时退化为台位竖直线，与原逻辑逐像素一致），机位仍钉在发射场。
+    const aimX = bx + (tmpStage2.x - bx) * 0.75
+    const aimZ = bz + (tmpStage2.z - bz) * 0.75
+    const horiz = Math.max(1, Math.hypot(camX - aimX, camZ - aimZ))
     const aPad = Math.atan2(by - camY, horiz)
     const aShip = Math.atan2(tmpStage2.y - camY, horiz)
     // §BB 升空宽景（ft<SEP_PREP）：视线从角平分线改为「偏向箭体 0.75」——
     // 实拍 014/047 里箭头顶部被上遮幅切掉（也压在 LUNA ASCENT 标题上）。
     // 偏向箭体后整箭（含整流罩尖）落在标题下方，发射台落在下沿；焦段下限 56→58。
     const lookY = camY + Math.tan(aPad * 0.25 + aShip * 0.75) * horiz
-    tmpTarget.set(bx, lookY, bz)
+    tmpTarget.set(aimX, lookY, aimZ)
     lookQuaternion(tmpWide, tmpTarget, tmpWideQuat, (Math.random() - 0.5) * 0.002)
 
     if (boardP < 1) {
@@ -248,6 +254,13 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
     }
 
     // ---- 四段运镜 ----
+    // §BD 箭体纵轴（世界系）：有了俯仰程序，箭体不再沿世界 +Y ——
+    // 分离追拍与回拉跟拍的瞄准点上抬方向必须沿**箭体轴**，
+    // 否则箭体绕着世界 UP 算出来的中心线一侧甩出画外。
+    if (rocket) rocket.getWorldQuaternion(tmpBodyQuat)
+    else tmpBodyQuat.identity()
+    tmpAxis.copy(UP).applyQuaternion(tmpBodyQuat)
+
     // ① 宽景升空（点火 → T-2）：低机位、远距离，箭体与发射台同框。
     // ② 级间段侧位（T-2 → T+0.5）：切近，交代分离结构。
     // ③ 倒车视角（T+0.5 → 分离清空）：看一级熄火、翻滚着坠回月面。
@@ -269,7 +282,7 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
       // 跟拍坠落的一级：锚点取一级的级间段而不是二级喷口，
       // 这样间隙从 0 拉到 15 单位的过程中，一级始终稳在画面中心，二级从上方退出去。
       tmpPos.copy(tmpInter).add(CHASE_OFFSET)
-      tmpTarget.copy(tmpInter).addScaledVector(UP, 3.2)
+      tmpTarget.copy(tmpInter).addScaledVector(tmpAxis, 3.2)
       lookQuaternion(tmpPos, tmpTarget, tmpQuat)
       const k = kOf(ft < SEP_CLEAR ? 12 : 9)
       camera.position.lerp(tmpPos, k)
@@ -283,10 +296,16 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
       // 机位过渡仍走阻尼（0.6s 甩镜接住二级），不是硬切；焦段收到 44° 让箭体读得出细节。
       const since = Math.max(0, ft - (SEP_CLEAR + 0.35))
       const D = 30 + Math.min(8, since * 2.2)
-      tmpPos.set(tmpStage2.x + D * 0.70, tmpStage2.y - D * 0.34, tmpStage2.z + D * 0.70)
+      // §BD 俯仰后箭体不再竖直：BB 的偏移 (0.70, −0.34, 0.70) 是相对**竖直箭体**的
+      // 「侧后下方」机位，必须乘箭体四元数再落到世界系 —— 否则倾斜 50° 后这个
+      // 偏移几乎与箭轴共线（夹在轴后 43°），整段二级被透视压成一个小点
+      // （实拍 bd-rocket-1 §④ 箭体屏幕投影长度只剩竖直时的 69%）。
+      // 乘四元数后偏移恒 ⟂ 箭轴、沿轴分量仍 −0.34D：与 BB 竖直态完全同构。
+      tmpPos.set(0.7, -0.34, 0.7).multiplyScalar(D).applyQuaternion(tmpBodyQuat).add(tmpStage2)
       // tmpStage2 锚点是二级尾部（喷口/级间），箭体向上还要再长 ~5 单位。
       // 瞄准点上抬 2.6：整段二级（含整流罩）落到画面中心偏下，避开顶部 HUD 标题。
-      tmpTarget.copy(tmpStage2).addScaledVector(UP, 2.6)
+      // §BD 俯仰后"上方"= 箭体纵轴 tmpAxis（不随姿态转的话箭体会斜甩出画）。
+      tmpTarget.copy(tmpStage2).addScaledVector(tmpAxis, 2.6)
       lookQuaternion(tmpPos, tmpTarget, tmpQuat, (Math.random() - 0.5) * 0.002)
       const k = kOf(4.6)
       camera.position.lerp(tmpPos, k)
