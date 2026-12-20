@@ -23,10 +23,13 @@ import NasaShowroomUI from './ui/NasaShowroomUI'
 import GalleryUI from './ui/GalleryUI'
 import {
   GALLERY_PHOTO_ASPECT_DEFAULT,
+  GALLERY_PHOTO_FORMAT_DEFAULT,
   GALLERY_PHOTO_SCALE_DEFAULT,
   isGalleryPhotoAspect,
+  normalizePhotoFormat,
   normalizePhotoScale,
   type GalleryPhotoAspect,
+  type GalleryPhotoFormat,
   type GalleryPhotoScale,
 } from './ui/galleryPhoto'
 import { GALLERY_CAM_HOME, GALLERY_LOOK_HOME } from './three/gallery-assets'
@@ -161,6 +164,8 @@ export default function App() {
   const [galleryPhotoAspect, setGalleryPhotoAspect] = useState<GalleryPhotoAspect>(GALLERY_PHOTO_ASPECT_DEFAULT)
   /** 阶段 AX：拍照导出像素倍率（1× 画布像素 / 2× 超采样；?photoScale=2 深链） */
   const [galleryPhotoScale, setGalleryPhotoScale] = useState<GalleryPhotoScale>(GALLERY_PHOTO_SCALE_DEFAULT)
+  /** 阶段 AY：拍照导出文件格式（png 无损 / jpeg 0.92 / webp 0.92；?photoFormat=webp 深链） */
+  const [galleryPhotoFormat, setGalleryPhotoFormat] = useState<GalleryPhotoFormat>(GALLERY_PHOTO_FORMAT_DEFAULT)
   /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位；?keyElev=70 深链） */
   const [galleryKeyElev, setGalleryKeyElev] = useState(GALLERY_KEY_ELEV_DEFAULT)
   /** 阶段 AM：曝光补偿（EV，−2…+2，默认 0 = 基准曝光 0.78；?ev=0.5 深链） */
@@ -226,6 +231,9 @@ export default function App() {
       const photoScaleNum = Number(nextPhotoScale)
       if (Number.isFinite(photoScaleNum)) setGalleryPhotoScale(normalizePhotoScale(photoScaleNum))
     }
+    // 阶段 AY：&photoFormat=png|jpg|jpeg|webp 指定导出格式（大小写不敏感、jpg 视作 jpeg；未知值忽略回退 PNG）
+    const nextPhotoFormat = params.get('photoFormat')
+    if (nextPhotoFormat !== null && nextPhotoFormat.trim() !== '') setGalleryPhotoFormat(normalizePhotoFormat(nextPhotoFormat))
     // 阶段 AL：&keyElev=70 设定主光仰角（度，钳制到 15–80；非有限数忽略）
     const nextKeyElev = params.get('keyElev')
     if (nextKeyElev !== null && nextKeyElev.trim() !== '') {
@@ -343,6 +351,7 @@ export default function App() {
       setGalleryPhoto(false)
       setGalleryPhotoAspect(GALLERY_PHOTO_ASPECT_DEFAULT)
       setGalleryPhotoScale(GALLERY_PHOTO_SCALE_DEFAULT)
+      setGalleryPhotoFormat(GALLERY_PHOTO_FORMAT_DEFAULT)
     }
     prevViewRef.current = view
   }, [view])
@@ -482,6 +491,8 @@ export default function App() {
             onPhotoAspect={setGalleryPhotoAspect}
             photoScale={galleryPhotoScale}
             onPhotoScale={setGalleryPhotoScale}
+            photoFormat={galleryPhotoFormat}
+            onPhotoFormat={setGalleryPhotoFormat}
             keyElev={galleryKeyElev}
             onKeyElev={setGalleryKeyElev}
             keyAz={galleryKeyAz}

@@ -94,16 +94,23 @@ import { GALLERY_SHOWREEL_ID, isGalleryFilmId } from './galleryFilms'
 import {
   GALLERY_PHOTO_ASPECT_LABELS,
   GALLERY_PHOTO_ASPECT_ORDER,
+  GALLERY_PHOTO_FORMAT_LABELS,
   GALLERY_PHOTO_SCALE_LABELS,
+  formatPhotoFormatTag,
   formatPhotoScaleTag,
+  nextGalleryPhotoFormat,
   nextGalleryPhotoScale,
+  normalizePhotoFormat,
   normalizePhotoScale,
   photoAspectRatio,
   photoBars,
   photoCropRect,
   photoFileName,
+  photoFormatMime,
+  photoFormatQuality,
   photoWatermarkLayout,
   type GalleryPhotoAspect,
+  type GalleryPhotoFormat,
   type GalleryPhotoScale,
 } from './galleryPhoto'
 
@@ -139,6 +146,9 @@ interface GalleryUIProps {
   /** 阶段 AX：拍照导出像素倍率（1× 画布像素 / 2× 超采样：临时代理像素比 ×2 重渲染一帧再裁剪） */
   photoScale: GalleryPhotoScale
   onPhotoScale: (s: GalleryPhotoScale) => void
+  /** 阶段 AY：拍照导出文件格式（png 无损 / jpeg 0.92 / webp 0.92） */
+  photoFormat: GalleryPhotoFormat
+  onPhotoFormat: (f: GalleryPhotoFormat) => void
   /** 阶段 AL：主光仰角（度，15–80，默认 48 = 原灯位） */
   keyElev: number
   onKeyElev: (v: number) => void
@@ -204,6 +214,8 @@ export default function GalleryUI({
   onPhotoAspect,
   photoScale,
   onPhotoScale,
+  photoFormat,
+  onPhotoFormat,
   keyElev,
   onKeyElev,
   keyAz,
@@ -272,9 +284,9 @@ export default function GalleryUI({
   const shaperMeta = GALLERY_SHAPER_META[shaper]
   const setShaperTweak = (patch: Partial<GalleryShaperTweak>) => onShapers(patchGalleryShaper(shapers, shaper, patch))
 
-  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K`；阶段 AU 聚光非 100% 时末尾追加 ` · ACCENT 150%`；阶段 AV 再由 formatAccentSummary 追加 ` 4500K`（聚光色温）与 ` AZ+30°`（聚光方位）；阶段 AW 末尾由 formatShadowSummary 追加 ` · SHADOW 400%`（柔化非 100%）与 ` · CONTACT 60%`（接触非 0%），两项默认全为空串；阶段 AX 末尾由 formatPhotoScaleTag 追加 ` · SS 2×`（2× 超采样导出，1× 默认空串） */
+  /** 拍照水印第二行（预览与导出 PNG 烧录同源）：阶段 AQ 在 DOF 之后追加当前选中造型灯的摘要；阶段 AT 非 6500K 时追加 ` · WB 4500K`；阶段 AU 聚光非 100% 时末尾追加 ` · ACCENT 150%`；阶段 AV 再由 formatAccentSummary 追加 ` 4500K`（聚光色温）与 ` AZ+30°`（聚光方位）；阶段 AW 末尾由 formatShadowSummary 追加 ` · SHADOW 400%`（柔化非 100%）与 ` · CONTACT 60%`（接触非 0%），两项默认全为空串；阶段 AX 末尾由 formatPhotoScaleTag 追加 ` · SS 2×`（2× 超采样导出，1× 默认空串）；阶段 AY 末尾由 formatPhotoFormatTag 追加 ` · JPG` / ` · WebP`（非 PNG 格式，PNG 默认空串） */
   const watermarkLine2 =
-    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}${formatAccentSummary(accent, accentAz, accentTemp)}${formatShadowSummary(shadowSoft, shadowContact)}${formatPhotoScaleTag(photoScale)}`
+    `${asset.enName} · ${GALLERY_LIGHTS[lightPreset].enName} · AZ ${formatLightAz(lightAz)} · ELEV ${formatKeyElev(keyElev)} · EV ${formatExposure(exposure)} · KAZ ${formatLightAz(keyAz)} · FOV ${formatFov(fov)} · DOF ${formatDof(dof)} · ${formatShaperSummary(lightPreset, shaper, shaperTweak)}${formatWbTag(wb)}${formatAccentSummary(accent, accentAz, accentTemp)}${formatShadowSummary(shadowSoft, shadowContact)}${formatPhotoScaleTag(photoScale)}${formatPhotoFormatTag(photoFormat)}`
 
   useEffect(() => {
     if (!auto || playerOpen) return
@@ -300,18 +312,20 @@ export default function GalleryUI({
   }
 
   /**
-   * 阶段 AJ / AK / AX 拍照导出：读取展示馆 WebGL 画布当前帧（SceneCanvas 为 gallery 恒开 preserveDrawingBuffer），
-   * 按当前画幅（2.35:1 / 16:9 / 1:1）居中裁剪绘制到离屏 canvas → toBlob('image/png') → a[download] 触发下载。
+   * 阶段 AJ / AK / AX / AY 拍照导出：读取展示馆 WebGL 画布当前帧（SceneCanvas 为 gallery 恒开 preserveDrawingBuffer），
+   * 按当前画幅（2.35:1 / 16:9 / 1:1）居中裁剪绘制到离屏 canvas → toBlob(格式 MIME, 质量) → a[download] 触发下载。
    * 导出图不含任何 HUD / 遮幅 / 构图线；水印开关开启时把右下角水印烧录进导出图（与预览一致）。
    * 阶段 AX：倍率 2×（超采样）时临时 gl.setPixelRatio(原像素比 × 2) → 等 @react-three/postprocessing 的
    * EffectComposer 按 2 倍缓冲重渲染一帧（判据：gl.info.render.frame 前进；N8AO / Bloom / 景深 / 色调映射整条管线
    * 一起以 2 倍分辨率重算）→ 立刻抓帧裁剪 → 同一同步块内恢复像素比（画布尺寸回到导出前）；成片宽高各 × 2。
+   * 阶段 AY：导出格式 PNG（无损，默认）/ JPG（0.92）/ WebP（0.92）——决定 toBlob 的 MIME 与质量、文件扩展名、水印尾部标签。
    */
   const exportPhoto = () => {
     if (photoExporting) return
     const source = document.querySelector('canvas')
     if (!source) return
     const ratio = photoAspectRatio(photoAspect)
+    const fmt = normalizePhotoFormat(photoFormat)
     const draw = (usedScale: GalleryPhotoScale) => {
       const rect = photoCropRect(source.width, source.height, ratio)
       const out = document.createElement('canvas')
@@ -333,39 +347,47 @@ export default function GalleryUI({
         ctx.font = `600 ${lay.line2Size}px Arial, 'Microsoft YaHei', sans-serif`
         ctx.fillText(watermarkLine2, rect.w - lay.padX, lay.line2Y)
       }
-      const name = photoFileName(asset.id, lightPreset, lightAz, photoAspect, usedScale)
-      out.toBlob((blob) => {
-        if (!blob) return
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = name
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), 4000)
-        ;(
-          window as unknown as {
-            __galleryPhotoLast?: {
-              name: string
-              w: number
-              h: number
-              bytes: number
-              aspect: GalleryPhotoAspect
-              watermark: boolean
-              scale: GalleryPhotoScale
+      const name = photoFileName(asset.id, lightPreset, lightAz, photoAspect, usedScale, fmt)
+      out.toBlob(
+        (blob) => {
+          if (!blob) return
+          const url = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = name
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+          ;(
+            window as unknown as {
+              __galleryPhotoLast?: {
+                name: string
+                w: number
+                h: number
+                bytes: number
+                aspect: GalleryPhotoAspect
+                watermark: boolean
+                scale: GalleryPhotoScale
+                format: GalleryPhotoFormat
+                mime: string
+              }
             }
+          ).__galleryPhotoLast = {
+            name,
+            w: rect.w,
+            h: rect.h,
+            bytes: blob.size,
+            aspect: photoAspect,
+            watermark: photoWatermark,
+            scale: usedScale,
+            format: fmt,
+            mime: photoFormatMime(fmt),
           }
-        ).__galleryPhotoLast = {
-          name,
-          w: rect.w,
-          h: rect.h,
-          bytes: blob.size,
-          aspect: photoAspect,
-          watermark: photoWatermark,
-          scale: usedScale,
-        }
-      }, 'image/png')
+        },
+        photoFormatMime(fmt),
+        photoFormatQuality(fmt),
+      )
     }
     const scale = normalizePhotoScale(photoScale)
     type RendererHandle = {
@@ -421,9 +443,10 @@ export default function GalleryUI({
       __galleryPhoto?: boolean
       __galleryPhotoAspect?: GalleryPhotoAspect
       __galleryPhotoScale?: GalleryPhotoScale
+      __galleryPhotoFormat?: GalleryPhotoFormat
       __galleryPhotoGrid?: boolean
       __galleryPhotoWatermark?: boolean
-      __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number; aspect: GalleryPhotoAspect; watermark: boolean; scale: GalleryPhotoScale }
+      __galleryPhotoLast?: { name: string; w: number; h: number; bytes: number; aspect: GalleryPhotoAspect; watermark: boolean; scale: GalleryPhotoScale; format: GalleryPhotoFormat; mime: string }
       __galleryKeyElev?: number
       __galleryExposure?: number
       __galleryKeyAz?: number
@@ -446,6 +469,7 @@ export default function GalleryUI({
     w.__galleryPhoto = photo
     w.__galleryPhotoAspect = photoAspect
     w.__galleryPhotoScale = photoScale
+    w.__galleryPhotoFormat = photoFormat
     w.__galleryPhotoGrid = photoGrid
     w.__galleryPhotoWatermark = photoWatermark
     w.__galleryKeyElev = keyElev
@@ -470,6 +494,7 @@ export default function GalleryUI({
       delete w.__galleryPhoto
       delete w.__galleryPhotoAspect
       delete w.__galleryPhotoScale
+      delete w.__galleryPhotoFormat
       delete w.__galleryPhotoGrid
       delete w.__galleryPhotoWatermark
       delete w.__galleryPhotoLast
@@ -487,7 +512,7 @@ export default function GalleryUI({
       delete w.__galleryShadowSoft
       delete w.__galleryShadowContact
     }
-  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoScale, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb, accent, accentTemp, accentAz, shadowSoft, shadowContact])
+  }, [closeup, lightPreset, autoOrbit, lightAz, lightSweep, photo, photoAspect, photoScale, photoFormat, photoGrid, photoWatermark, keyElev, exposure, keyAz, fov, dof, shaper, shapers, wb, accent, accentTemp, accentAz, shadowSoft, shadowContact])
 
   // 键盘：← → 切换展品，1–5 直达指定展品，F 切换特写巡检，ESC 退出特写，P 切换拍照模式
   // （本组件仅在 gallery 视图挂载，不会干扰其它视图）
@@ -585,7 +610,7 @@ export default function GalleryUI({
     const onKey = (e: KeyboardEvent) => {
       if (playerOpen) return
       if (photo) {
-        // 拍照模式：ESC / P 退出；G 三分构图线、W 水印、1/2/3 切画幅（2.35:1 / 16:9 / 1:1）、4 切像素倍率（1× / 2× 超采样）
+        // 拍照模式：ESC / P 退出；G 三分构图线、W 水印、1/2/3 切画幅（2.35:1 / 16:9 / 1:1）、4 切像素倍率（1× / 2× 超采样）、5 切导出格式（PNG / JPG / WebP）
         // 其余快捷键停用，避免误切展品 / 灯光破坏构图
         if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
           e.preventDefault()
@@ -614,6 +639,12 @@ export default function GalleryUI({
           // 阶段 AX：4 切换导出像素倍率 1× ↔ 2×（2× 超采样：导出时按 2 倍像素比重渲染一帧再裁剪）
           e.preventDefault()
           onPhotoScale(nextGalleryPhotoScale(photoScale))
+          return
+        }
+        if (e.key === '5') {
+          // 阶段 AY：5 循环切换导出格式 PNG → JPG → WebP（PNG 无损；JPG / WebP 质量 0.92）
+          e.preventDefault()
+          onPhotoFormat(nextGalleryPhotoFormat(photoFormat))
           return
         }
         if (e.key === '-' || e.key === '=') {
@@ -754,7 +785,7 @@ export default function GalleryUI({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, photoScale, onPhotoScale, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb, accent, onAccent, accentTemp, onAccentTemp, accentAz, onAccentAz, shadowSoft, onShadowSoft, shadowContact, onShadowContact])
+  }, [idx, n, onChange, playerOpen, photo, onPhoto, onPhotoAspect, photoScale, onPhotoScale, photoFormat, onPhotoFormat, closeup, onCloseup, lightPreset, onLightPreset, lightAz, onLightAz, keyElev, onKeyElev, keyAz, onKeyAz, shaper, onShaper, shapers, onShapers, exposure, onExposure, fov, onFov, dof, onDof, wb, onWb, accent, onAccent, accentTemp, onAccentTemp, accentAz, onAccentAz, shadowSoft, onShadowSoft, shadowContact, onShadowContact])
 
   return (
     <>
@@ -859,6 +890,16 @@ export default function GalleryUI({
                 ⬆ 超采样 {GALLERY_PHOTO_SCALE_LABELS[photoScale]}
               </button>
               <button
+                onClick={() => onPhotoFormat(nextGalleryPhotoFormat(photoFormat))}
+                title={`导出文件格式 ${GALLERY_PHOTO_FORMAT_LABELS[photoFormat]}（快捷键 5）—— PNG 无损（默认）；JPG / WebP 以质量 0.92 有损压缩（文件小得多，便于分享），文件名扩展名改为 .jpg / .webp，水印末尾追加 · JPG / · WebP`}
+                data-testid="gallery-photo-format"
+                data-active={photoFormat !== 'png' ? 'true' : 'false'}
+                aria-pressed={photoFormat !== 'png'}
+                className={`holo-btn shrink-0 rounded px-2.5 py-1.5 text-xs whitespace-nowrap ${photoFormat !== 'png' ? 'holo-btn-gold text-gold-2' : ''}`}
+              >
+                ◫ 格式 {GALLERY_PHOTO_FORMAT_LABELS[photoFormat]}
+              </button>
+              <button
                 onClick={() => setPhotoGrid((v) => !v)}
                 title="三分构图辅助线（仅预览，不会进入导出图；快捷键 G）"
                 data-testid="gallery-photo-grid-toggle"
@@ -878,16 +919,16 @@ export default function GalleryUI({
               >
                 ◈ 水印 {photoWatermark ? '开' : '关'}
               </button>
-              <span className="hidden xl:block min-w-0 flex-1 truncate text-right text-xs text-ink-faint tracking-wider" title="G 构图线 · W 水印 · 1/2/3 画幅 · 4 超采样 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · A O 柔化 · ⇧A ⇧O 接触 · K 造型 · N M / Q E / S D / U I / T Y">
-                G 构图线 · W 水印 · 1/2/3 画幅 · 4 超采样 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · A O 柔化 · ⇧A ⇧O 接触 · K 造型 · N M / Q E / S D / U I / T Y
+              <span className="hidden xl:block min-w-0 flex-1 truncate text-right text-xs text-ink-faint tracking-wider" title="G 构图线 · W 水印 · 1/2/3 画幅 · 4 超采样 · 5 格式 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · A O 柔化 · ⇧A ⇧O 接触 · K 造型 · N M / Q E / S D / U I / T Y">
+                G 构图线 · W 水印 · 1/2/3 画幅 · 4 超采样 · 5 格式 · - = 曝光 · R B 白平衡 · Z X 视场 · C V 景深 · H J 聚光 · ⇧H ⇧J 方位 · ⇧R ⇧B 色温 · A O 柔化 · ⇧A ⇧O 接触 · K 造型 · N M / Q E / S D / U I / T Y
               </span>
               <button
                 onClick={exportPhoto}
                 disabled={photoExporting}
                 title={
                   photoScale === 2
-                    ? `把当前画面按 ${GALLERY_PHOTO_ASPECT_LABELS[photoAspect]} 居中裁剪、以 2× 超采样（宽高各 ×2）重新渲染一帧后导出为 PNG（不含任何 HUD / 遮幅 / 构图线），下载到本机`
-                    : `把当前画面按 ${GALLERY_PHOTO_ASPECT_LABELS[photoAspect]} 居中裁剪导出为 PNG（不含任何 HUD / 遮幅 / 构图线），下载到本机`
+                    ? `把当前画面按 ${GALLERY_PHOTO_ASPECT_LABELS[photoAspect]} 居中裁剪、以 2× 超采样（宽高各 ×2）重新渲染一帧后导出为 ${GALLERY_PHOTO_FORMAT_LABELS[photoFormat]}（不含任何 HUD / 遮幅 / 构图线），下载到本机`
+                    : `把当前画面按 ${GALLERY_PHOTO_ASPECT_LABELS[photoAspect]} 居中裁剪导出为 ${GALLERY_PHOTO_FORMAT_LABELS[photoFormat]}（不含任何 HUD / 遮幅 / 构图线），下载到本机`
                 }
                 data-testid="gallery-photo-export"
                 data-exporting={photoExporting ? 'true' : 'false'}
@@ -895,7 +936,7 @@ export default function GalleryUI({
               >
                 {photoExporting
                   ? '⏳ 2× 渲染中…'
-                  : `⬇ 导出 PNG · ${GALLERY_PHOTO_ASPECT_LABELS[photoAspect]}${photoScale === 2 ? ' · 2×' : ''}`}
+                  : `⬇ 导出 ${GALLERY_PHOTO_FORMAT_LABELS[photoFormat]} · ${GALLERY_PHOTO_ASPECT_LABELS[photoAspect]}${photoScale === 2 ? ' · 2×' : ''}`}
               </button>
               <button
                 onClick={() => togglePhoto(false)}

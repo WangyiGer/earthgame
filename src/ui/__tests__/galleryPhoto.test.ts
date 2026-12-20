@@ -24,6 +24,22 @@ import {
   photoOutputSize,
   type GalleryPhotoScale,
 } from '../galleryPhoto'
+import {
+  GALLERY_PHOTO_FORMAT_DEFAULT,
+  GALLERY_PHOTO_FORMAT_EXTS,
+  GALLERY_PHOTO_FORMAT_LABELS,
+  GALLERY_PHOTO_FORMAT_MIMES,
+  GALLERY_PHOTO_FORMAT_ORDER,
+  GALLERY_PHOTO_FORMAT_QUALITY,
+  formatPhotoFormatTag,
+  isGalleryPhotoFormat,
+  nextGalleryPhotoFormat,
+  normalizePhotoFormat,
+  photoFormatExt,
+  photoFormatMime,
+  photoFormatQuality,
+  type GalleryPhotoFormat,
+} from '../galleryPhoto'
 
 describe('gallery 拍照模式纯函数（阶段 AJ）', () => {
   it('2.35:1 宽银幕比例常量', () => {
@@ -245,5 +261,101 @@ describe('gallery 拍照模式：超采样导出（阶段 AX）', () => {
     expect(formatPhotoScaleTag(2)).toBe(' · SS 2×')
     expect(formatPhotoScaleTag(0 as unknown as GalleryPhotoScale)).toBe('')
     expect(formatPhotoScaleTag(5 as unknown as GalleryPhotoScale)).toBe(' · SS 2×')
+  })
+})
+
+describe('gallery 拍照模式：导出文件格式（阶段 AY）', () => {
+  it('格式表：PNG / JPG / WebP，顺序 / 标签 / 默认格式', () => {
+    expect(GALLERY_PHOTO_FORMAT_ORDER).toEqual(['png', 'jpeg', 'webp'])
+    expect(GALLERY_PHOTO_FORMAT_LABELS).toEqual({ png: 'PNG', jpeg: 'JPG', webp: 'WebP' })
+    expect(GALLERY_PHOTO_FORMAT_DEFAULT).toBe('png')
+    expect(GALLERY_PHOTO_FORMAT_EXTS).toEqual({ png: 'png', jpeg: 'jpg', webp: 'webp' })
+    expect(GALLERY_PHOTO_FORMAT_MIMES).toEqual({ png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp' })
+    expect(GALLERY_PHOTO_FORMAT_QUALITY).toEqual({ png: undefined, jpeg: 0.92, webp: 0.92 })
+  })
+
+  it('isGalleryPhotoFormat 仅接受 png / jpeg / webp', () => {
+    expect(isGalleryPhotoFormat('png')).toBe(true)
+    expect(isGalleryPhotoFormat('jpeg')).toBe(true)
+    expect(isGalleryPhotoFormat('webp')).toBe(true)
+    expect(isGalleryPhotoFormat('jpg')).toBe(false)
+    expect(isGalleryPhotoFormat('JPG')).toBe(false)
+    expect(isGalleryPhotoFormat('gif')).toBe(false)
+    expect(isGalleryPhotoFormat('')).toBe(false)
+    expect(isGalleryPhotoFormat(null)).toBe(false)
+    expect(isGalleryPhotoFormat(undefined)).toBe(false)
+    expect(isGalleryPhotoFormat(1)).toBe(false)
+  })
+
+  it('normalizePhotoFormat：大小写 / 空白不敏感、jpg 视作 jpeg；未知 / 空 / 非字符串 → png', () => {
+    expect(normalizePhotoFormat('png')).toBe('png')
+    expect(normalizePhotoFormat('PNG')).toBe('png')
+    expect(normalizePhotoFormat('jpeg')).toBe('jpeg')
+    expect(normalizePhotoFormat('JPEG')).toBe('jpeg')
+    expect(normalizePhotoFormat('jpg')).toBe('jpeg')
+    expect(normalizePhotoFormat(' Jpg ')).toBe('jpeg')
+    expect(normalizePhotoFormat('webp')).toBe('webp')
+    expect(normalizePhotoFormat(' WebP')).toBe('webp')
+    expect(normalizePhotoFormat('gif')).toBe('png')
+    expect(normalizePhotoFormat('')).toBe('png')
+    expect(normalizePhotoFormat('   ')).toBe('png')
+    expect(normalizePhotoFormat(null)).toBe('png')
+    expect(normalizePhotoFormat(undefined)).toBe('png')
+    expect(normalizePhotoFormat(2)).toBe('png')
+  })
+
+  it('nextGalleryPhotoFormat：png → jpeg → webp → png 循环（非法输入按 png 处理后 → jpeg）', () => {
+    expect(nextGalleryPhotoFormat('png')).toBe('jpeg')
+    expect(nextGalleryPhotoFormat('jpeg')).toBe('webp')
+    expect(nextGalleryPhotoFormat('webp')).toBe('png')
+    expect(nextGalleryPhotoFormat('png')).toBe('jpeg')
+    expect(nextGalleryPhotoFormat('gif' as unknown as GalleryPhotoFormat)).toBe('jpeg')
+    expect(nextGalleryPhotoFormat('jpg' as unknown as GalleryPhotoFormat)).toBe('webp')
+  })
+
+  it('photoFormatMime / photoFormatExt / photoFormatQuality：PNG 无损（undefined），JPG / WebP 0.92；非法格式按 PNG', () => {
+    expect(photoFormatMime('png')).toBe('image/png')
+    expect(photoFormatMime('jpeg')).toBe('image/jpeg')
+    expect(photoFormatMime('webp')).toBe('image/webp')
+    expect(photoFormatExt('png')).toBe('png')
+    expect(photoFormatExt('jpeg')).toBe('jpg')
+    expect(photoFormatExt('webp')).toBe('webp')
+    expect(photoFormatQuality('png')).toBeUndefined()
+    expect(photoFormatQuality('jpeg')).toBe(0.92)
+    expect(photoFormatQuality('webp')).toBe(0.92)
+    expect(photoFormatMime('gif' as unknown as GalleryPhotoFormat)).toBe('image/png')
+    expect(photoFormatExt('gif' as unknown as GalleryPhotoFormat)).toBe('png')
+    expect(photoFormatQuality('gif' as unknown as GalleryPhotoFormat)).toBeUndefined()
+  })
+
+  it('photoFileName 扩展名：默认 png 与旧文件名一致；jpeg → .jpg、webp → .webp，与画幅 / 倍率组合', () => {
+    expect(photoFileName('he3-cryo-tank', 'noir', 30)).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30.png')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'cinema', 1, 'png')).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30.png')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'cinema', 1, 'jpeg')).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30.jpg')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'cinema', 2, 'webp')).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30-2x.webp')
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'wide', 2, 'jpeg')).toBe('earthgame-gallery-he3-cryo-tank-noir-azp30-wide-2x.jpg')
+    expect(photoFileName('docking-collar', 'studio', 0, 'square', 1, 'webp')).toBe('earthgame-gallery-docking-collar-studio-az0-square.webp')
+    expect(photoFileName('engine-nozzle', 'golden', -120, 'cinema', 1, 'jpg' as unknown as GalleryPhotoFormat)).toBe(
+      'earthgame-gallery-engine-nozzle-golden-azm120.jpg',
+    )
+    expect(photoFileName('he3-cryo-tank', 'noir', 30, 'cinema', 1, 'gif' as unknown as GalleryPhotoFormat)).toBe(
+      'earthgame-gallery-he3-cryo-tank-noir-azp30.png',
+    )
+  })
+
+  it('formatPhotoFormatTag：PNG（默认）空串，JPG ` · JPG`，WebP ` · WebP`（非法格式按 PNG 为空串）', () => {
+    expect(formatPhotoFormatTag('png')).toBe('')
+    expect(formatPhotoFormatTag('jpeg')).toBe(' · JPG')
+    expect(formatPhotoFormatTag('webp')).toBe(' · WebP')
+    expect(formatPhotoFormatTag('gif' as unknown as GalleryPhotoFormat)).toBe('')
+    expect(formatPhotoFormatTag('jpg' as unknown as GalleryPhotoFormat)).toBe(' · JPG')
+  })
+
+  it('水印标签组合：默认（1× PNG）为空串；2× JPG → ` · SS 2× · JPG`；2× WebP → ` · SS 2× · WebP`', () => {
+    expect(formatPhotoScaleTag(1) + formatPhotoFormatTag('png')).toBe('')
+    expect(formatPhotoScaleTag(2) + formatPhotoFormatTag('png')).toBe(' · SS 2×')
+    expect(formatPhotoScaleTag(2) + formatPhotoFormatTag('jpeg')).toBe(' · SS 2× · JPG')
+    expect(formatPhotoScaleTag(2) + formatPhotoFormatTag('webp')).toBe(' · SS 2× · WebP')
+    expect(formatPhotoScaleTag(1) + formatPhotoFormatTag('webp')).toBe(' · WebP')
   })
 })

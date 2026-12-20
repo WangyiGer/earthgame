@@ -38,8 +38,8 @@ export function photoCropRect(width: number, height: number, aspect: number = GA
 }
 
 /**
- * 导出文件名：earthgame-gallery-<assetId>-<light>-az<角度>[-wide|-square][-2x].png
- * （正角 p / 负角 m / 0 原样；2.35:1 无画幅后缀；阶段 AX：2× 超采样追加 -2x）
+ * 导出文件名：earthgame-gallery-<assetId>-<light>-az<角度>[-wide|-square][-2x].<ext>
+ * （正角 p / 负角 m / 0 原样；2.35:1 无画幅后缀；阶段 AX：2× 超采样追加 -2x；阶段 AY：扩展名随导出格式 png / jpg / webp）
  */
 export function photoFileName(
   assetId: string,
@@ -47,12 +47,13 @@ export function photoFileName(
   lightAz: number,
   aspect: GalleryPhotoAspect = 'cinema',
   scale: GalleryPhotoScale = 1,
+  format: GalleryPhotoFormat = 'png',
 ): string {
   const az = Math.round(lightAz)
   const tag = az === 0 ? '0' : az > 0 ? `p${az}` : `m${Math.abs(az)}`
   const suffix = aspect === 'wide' ? '-wide' : aspect === 'square' ? '-square' : ''
   const ss = normalizePhotoScale(scale) === 2 ? '-2x' : ''
-  return `earthgame-gallery-${assetId}-${lightId}-az${tag}${suffix}${ss}.png`
+  return `earthgame-gallery-${assetId}-${lightId}-az${tag}${suffix}${ss}.${photoFormatExt(format)}`
 }
 
 /* ===================== 阶段 AK：多画幅 / 遮幅 / 水印排版 ===================== */
@@ -182,4 +183,66 @@ export function photoOutputSize(
 /** 水印第二行追加标记：2× 超采样追加 ` · SS 2×`（super-sampling）；1×（默认）为空串（与阶段 AW formatShadowSummary 同口径） */
 export function formatPhotoScaleTag(scale: GalleryPhotoScale): string {
   return normalizePhotoScale(scale) === 2 ? ' · SS 2×' : ''
+}
+
+/* ===================== 阶段 AY：导出文件格式（PNG / JPG / WebP） ===================== */
+
+/**
+ * 导出文件格式：
+ *   · png（默认）—— 无损 PNG，对画质零损失（与阶段 AJ–AX 完全一致）
+ *   · jpeg —— JPG（canvas.toBlob 质量 0.92），有损压缩，文件小得多，便于分享 / 上传
+ *   · webp —— WebP（canvas.toBlob 质量 0.92），有损压缩，同画质下通常比 JPG 更小
+ */
+export type GalleryPhotoFormat = 'png' | 'jpeg' | 'webp'
+
+export const GALLERY_PHOTO_FORMAT_ORDER: GalleryPhotoFormat[] = ['png', 'jpeg', 'webp']
+export const GALLERY_PHOTO_FORMAT_LABELS: Record<GalleryPhotoFormat, string> = { png: 'PNG', jpeg: 'JPG', webp: 'WebP' }
+/** 文件扩展名（不含点）：PNG → png、JPG → jpg、WebP → webp */
+export const GALLERY_PHOTO_FORMAT_EXTS: Record<GalleryPhotoFormat, string> = { png: 'png', jpeg: 'jpg', webp: 'webp' }
+/** canvas.toBlob 的 MIME 类型 */
+export const GALLERY_PHOTO_FORMAT_MIMES: Record<GalleryPhotoFormat, string> = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp' }
+/** toBlob 质量参数：PNG 无损（忽略质量 → undefined）；JPG / WebP 0.92 */
+export const GALLERY_PHOTO_FORMAT_QUALITY: Record<GalleryPhotoFormat, number | undefined> = { png: undefined, jpeg: 0.92, webp: 0.92 }
+export const GALLERY_PHOTO_FORMAT_DEFAULT: GalleryPhotoFormat = 'png'
+
+export function isGalleryPhotoFormat(v: unknown): v is GalleryPhotoFormat {
+  return v === 'png' || v === 'jpeg' || v === 'webp'
+}
+
+/** 任意输入 → 合法格式：大小写 / 首尾空白不敏感，'jpg' 视作 'jpeg'；未知 / 空 / 非字符串 → 'png'（默认） */
+export function normalizePhotoFormat(v: unknown): GalleryPhotoFormat {
+  if (typeof v !== 'string') return GALLERY_PHOTO_FORMAT_DEFAULT
+  const t = v.trim().toLowerCase()
+  if (t === 'png') return 'png'
+  if (t === 'jpg' || t === 'jpeg') return 'jpeg'
+  if (t === 'webp') return 'webp'
+  return GALLERY_PHOTO_FORMAT_DEFAULT
+}
+
+/** 循环切换导出格式：PNG → JPG → WebP → PNG（拍照底栏「格式」按钮 / 快捷键 5） */
+export function nextGalleryPhotoFormat(format: GalleryPhotoFormat): GalleryPhotoFormat {
+  const cur = normalizePhotoFormat(format)
+  const i = GALLERY_PHOTO_FORMAT_ORDER.indexOf(cur)
+  return GALLERY_PHOTO_FORMAT_ORDER[(i + 1) % GALLERY_PHOTO_FORMAT_ORDER.length]
+}
+
+/** 格式 → canvas.toBlob 的 MIME 类型（非法格式按 PNG） */
+export function photoFormatMime(format: GalleryPhotoFormat): string {
+  return GALLERY_PHOTO_FORMAT_MIMES[normalizePhotoFormat(format)]
+}
+
+/** 格式 → 文件扩展名（不含点；非法格式按 png） */
+export function photoFormatExt(format: GalleryPhotoFormat): string {
+  return GALLERY_PHOTO_FORMAT_EXTS[normalizePhotoFormat(format)]
+}
+
+/** 格式 → toBlob 质量（PNG → undefined 无损；JPG / WebP → 0.92） */
+export function photoFormatQuality(format: GalleryPhotoFormat): number | undefined {
+  return GALLERY_PHOTO_FORMAT_QUALITY[normalizePhotoFormat(format)]
+}
+
+/** 水印第二行追加标记：非 PNG（默认）追加 ` · JPG` / ` · WebP`；PNG 为空串（与阶段 AX formatPhotoScaleTag 同口径） */
+export function formatPhotoFormatTag(format: GalleryPhotoFormat): string {
+  const f = normalizePhotoFormat(format)
+  return f === 'png' ? '' : ` · ${GALLERY_PHOTO_FORMAT_LABELS[f]}`
 }
