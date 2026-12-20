@@ -4059,3 +4059,115 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **视锥剔除粒度变粗**：合并几何整体包围球更大，空间站光柱 +48 ~ +384 tris / 机位（每根 48 tris 的透明加色锥体），地球卫星总三角数不变（12 颗 GLB 全在视野内、原本就全画）。
 - **仍待处理的热点（候选）**：地球视图匿名 89 行（24 只卫星信标 SphereBasic 动 opacity、16 Cylinder `#c9e2f0` Standard、16 Ring `#80c8ff`、12+12+4 Cylinder 装饰件，来源未定位）；空间站 50 盏点光；空间站命名家族 `station-control`(42) / `station-berth`(34) / `medcargo`(31) / `station-quarters`(22) / `ark-upgrade`(12) / `station-galley`(11) / `station-exercise`(9) 与剩余 103 匿名 mesh；`luna-stand` 中 `SM_HabitatModule_*`（GLB 克隆，与 LOD / 材质覆写耦合）。
 - **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CB 的 2 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CB 写成 blob 进 index，不带入他人工作树改动）。
+---
+
+## 空间站舱段装饰合批 · 阶段 CC：到站厅 calls 558 → 495（−11.3%）、可见 mesh 464 → 401（−63），舱室内机位 −2%~−19%（2026-12-21）
+
+**起因**：CB 把地球卫星与空间站光柱合完后，基线为地球视图 calls 426 / mesh 163、空间站到站厅 calls 558 / mesh 464 / mats 448 / geos 448 / lights 50 / programs 86。CC-1 重新踏勘（`node .tmp/cc-survey.mjs` → `.tmp/cc-survey-before.json`，逐 mesh 带世界坐标 / 材质参数 / 命名链）确认空间站 464 行中**命名家族基本 1:1 未合并**——CA 合的是匿名装饰件，舱段房间（控制舱 / 泊位舱 / 医疗货舱 / 餐饮角 / 储物柜 / 气闸门）里的重复件（控制台 ×4、铺位 ×2、桌椅腿、柜门…）仍是逐件 mesh 逐件材质。地球视图的 `DistantEngine` / `DistantSteering` 静态底座合并需要跨 `SurfacePlaced` 烘焙世界矩阵，风险不对称，本轮不做。
+
+**CC-1 归因（空间站 464 行，命名家族 Top）**：
+
+| 来源 | 改前 mesh | 可并部分 | 结论 |
+|---|---|---|---|
+| `StationCabins`（控制舱 120° + 泊位舱 240°） | 76（控制 42 / 泊位 34） | 控制舱：舱壳 5 → 1（×2 舱）、天花灯板 2 → 1、控制台 4 组 × 5 = 20 → 5、全息台 3 环 → 1；泊位舱：舱壳 5 → 1、天花灯板 2 → 1、铺位 12 桶件 → 6、橙箱 2 → 1 | 按材质桶合并（`mergedRBoxes` / `mergedPlanes`）→ **76 → 42（−34）**，tris 20,732 不变 |
+| `MedicalCargoBay`（102.3°） | 38（含 GuidePath 1） | 诊断舱 / 器械柜 / 货箱 / 检修臂 4 个子组件内逐件 RBox / Cylinder / Sphere 全量按材质签名分桶 → 11 合并几何 + 12 单位件（11 mesh + GuidePath） | 整文件重写为 `buildMergedParts()` → **38 → 23（−15）**，tris 10,302 不变 |
+| `StationQuarters` DiningNook（75°） | 16 | 暖白桌面 + 两座面 3 → 1、灰色桌脚 ×2 + 凳腿 ×2 4 → 1、橙饰条 ×2 2 → 1 | `mergedRBoxes` → **−6**（SleepBay 无重复件，不动） |
+| `StationOutfitting`（galley / exercise） | 20 | 跑台双导轨 2 → 1；galley 桌腿 4 → 1、两杯 2 → 1 | `mergedRBoxes` / `mergeGeometries` → **−4** |
+| `stationInteriorDressing` HallDressing（到站厅储物柜） | 6 | 柜门 ×2 → 1、橙把手 ×2 → 1 | `mergedRBoxes` → **6 → 4（−2）**，tris 1,502 不变 |
+| `AirlockBulkhead`（气闸舱壁） | 7 | 左右两片收起门板（同尺寸同材质）2 → 1 | `mergeGeometries` → **7 → 6（−1）**，tris 1,180 不变 |
+| `DistantEngine` / `DistantSteering`（地球视图） | — | 静态底座 | **本轮不做**（需跨 `SurfacePlaced` 烘焙世界矩阵，见局限） |
+
+**CC-2 改动（6 个源文件，纯 3D 合批；不动灯 / 碰撞 / 交互 / 玩法逻辑）**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/station/StationCabins.tsx` | 新增本地 `mergedPlanes(specs)`（PlaneGeometry → Euler 旋转 → 平移 → `mergeGeometries` → dispose 子几何）与模块级 `CONTROL_CONSOLES` / `BERTH_BUNKS` / `BERTH_CRATES`（从 `STATION_CABIN_PROPS` filter 提出）。`CabinShell` 远端墙 + 双侧墙 + 内侧 bulkhead ×2（HULL 暖白 rad 0.04）5 → 1 `hullGeo`（两舱 −8）。`ControlCabinDressing` / `BerthCabinDressing` 两块天花灯板 `#fff1d6` 各 2 → 1（−2）。`ControlCabin`：控制台 4 组整体按材质分桶——bodies 白 RBox / housings `#18242c` / accents `resin(ACCENT,0.9)` 走 `mergedRBoxes`，screens 0.26×0.17 rot[0,−π/2,−0.28] 与 plates 0.12×0.07 rot[0,−π/2,0] 走 `mergedPlanes`（坐标 `lx = p.u − def.r0`、x 偏移 −0.15 / −0.18、y 0.28 / 0.12）→ 组 `station-control-consoles` 5 mesh（20 → 5，−15；碰撞 id 仍由 CabinMount 自 `STATION_CABIN_PROPS` 注册，不受影响）；全息台 3 道同参 torus（ry 0 / π/2 / π/4，Euler(π/2,ry,0)）→ 1 `holoRingGeo`（−2）。`BerthCabin`：铺位 6 材质桶（hull 白 / pillow teal metal.1 rough.85 / blanket `#778b97` / fold teal metal.05 / strap `resin(ACCENT,0.5)` / board softGrey）各 2 → 1 → 组 `station-berth-bunks`（12 → 6，−6）；橙箱 ×2 → 1 `crateGeo` → 组 `station-berth-crates`（−1，raycast 关） |
+| 2 | `src/three/station/MedicalCargoBay.tsx` | 整文件重写（保留原文件头注释并追加阶段 CC 说明）：38 → **23 mesh（−15）**。移除 `MedPod` / `MedCabinet` / `CargoCrates` / `ServiceArm` 子组件，`buildMergedParts()` 返回 11 个按材质分桶的合并几何（全部换算到 `station-medcargo` 局部坐标；`ARM = {x:−0.4, y:FLOOR_TOP+1.44, z:−1.24}`，`A(x,y,z)` 换算；本地 `rboxGeo` / `cylGeo` / `sphereGeo` / `mergeParts`（索引几何先 `toNonIndexed`，RoundedBoxGeometry 本身非索引））：`orangeTrim` / `greyMetal45` / `tealGlow`（resin teal 1.1）/ `greyDefault` / `whiteDefault` / `tealCross`（resin 1.25）/ `drawers` `#d9dee3` / `handles` softGrey metal.5 / `crateOrange` / `bolts`（warmWhite metal.5）/ `joints`（softGrey metal.4）。单位件仍 JSX：背板、观察窗、状态条 resin 1.2、白箱、灰箱、肘环 torus、腕环 torus、镜头 resin 1.7、线缆、铭牌背 / 面、`GuidePath`；碰撞注册与两盏 pointLight 原值保留 |
+| 3 | `src/three/station/StationQuarters.tsx` | DiningNook：`geos = useMemo`（warm 桌面 + 两座面 3 → 1，用默认 `frosted(warmWhite)`，原 seat 显式 roughness 0.6 与默认一致；grey 桌脚 ×2 + 凳腿 ×2 4 → 1；strips 橙饰条 ×2 2 → 1），命名 `station-dining-warm/grey/strips` → 16 → 10 mesh（−6） |
+| 4 | `src/three/StationOutfitting.tsx` | `ExerciseNook` 跑台双导轨 → `station-exercise-rails`（−1）；`GalleyNook` 桌腿 4 → 1 `station-galley-legs`、两杯 Cylinder → 1 `station-galley-cups`（−2） |
+| 5 | `src/three/stationInteriorDressing.tsx` | `HallDressing`：`lockerGeos`（柜门 ×2 `#d3d8dd` rough .5 rad .008 → `station-hall-locker-doors`；橙把手 ×2 metal .2 rough .5 rad .005 → `station-hall-locker-handles`，raycast 关）（−2） |
+| 6 | `src/three/station/AirlockBulkhead.tsx` | 重写：两片收起门板 BoxGeometry(0.03, HATCH_R×1.7, hz×0.62) z = ±hz×0.62 → `doorGeo` 1 mesh `airlock-bulkhead-doors`（保留 castShadow，−1），加 `useMemo` / `useDisposeOnUnmount` |
+
+**验收**
+
+**① 渲染计数（同一机位同口径：`.tmp/cc-shots.mjs`，dev :5190 `before` → `after`；`npm run build` 后对生产预览 :5191 跑 `after-prod`；三次均 0 error）**
+
+| 机位 | `render.calls` before → after | 变化 | triangles before → after | mesh before → after |
+|---|---|---|---|---|
+| earth-default / -2（地球视图，两次采样逐项相同） | 426 → 426 | 0（本轮未改地球） | 557,540 → 557,540 | 163 → 163 |
+| station-spawn 到站厅 | 558 → **495** | **−63（−11.3%）** | 299,309 → 299,309（±0） | 464 → **401** |
+| station-atrium60 中庭 60° | 332 → **319** | −13（−3.9%） | 233,021 → 233,021（±0） | 464 → 401 |
+| station-ring90 环廊 90° | 175 → **149** | −26（−14.9%） | 160,763 → 163,475（+1.7%） | 464 → 401 |
+| cabin-control 控制舱室内 | 128 → **106** | −22（−17.2%） | 143,665 → 144,265（+0.4%） | 464 → 401 |
+| cabin-berth 泊位舱室内 | 387 → **372** | −15（−3.9%） | 240,400 → 241,312（+0.4%） | 464 → 401 |
+| dining75 餐饮休息区 | 126 → **119** | −7（−5.6%） | 147,621 → 148,521（+0.6%） | 464 → 401 |
+| sleep285 休眠舱区 | 130 → 130 | 0（该区未改） | 174,315 → 174,315 | 464 → 401 |
+| medcargo102 医疗·货舱 | 191 → **154** | −37（−19.4%） | 162,375 → 163,875（+0.9%） | 464 → 401 |
+| exercise325 锻炼角 | 131 → **130** | −1 | 202,280 → 202,280（±0） | 464 → 401 |
+| hall-locker 到站厅储物柜 | 84 → **82** | −2（−2.4%） | 89,071 → 89,071（±0） | 464 → 401 |
+
+> 空间站全场景：可见 mesh **464 → 401（−63）**、材质 **448 → 385（−63）**、几何 **448 → 385（−63）**、`geoMem` 409 → **348**、lights 50 不变、points 4 不变、`programs` 86 不变（站在已预热区）/ 92 不变（走到泊位舱后，before 与 after 同趋势 +6）、`texMem` 108 / 130 不变。calls 降幅随视锥可见的合并件数量而定：medcargo102（−37，舱内 4 个子组件全在视野）、cabin-control（−22 = 控制舱全部合并件都在框内：舱壳 −4、灯板 −1、控制台 −15、全息台 −2）、station-spawn（−63 恰等于全场景 mesh 减少量，即到站厅首屏能看到所有合并对象各 1 次）。
+>
+> `triangles` 在 ring90 / cabin-control / cabin-berth / dining75 / medcargo102 出现 +600 ~ +2,712：**全场景几何三角总数不变（探针合计 464 行总 tris 差 = 0）**，增量来自视锥剔除粒度变粗——合并桶的包围球覆盖整组，部分在框内的桶现在整桶绘制；`station-spawn` / `atrium60` / `sleep285` / `exercise325` / `hall-locker` 五机位 ±0。
+>
+> 生产 `after-prod`（dist 重建后对 :5191）：`earth-default` ×2 全项与 dev 相同（426 / 557,540 / 163 / 41 programs）；`station-atrium60` / `station-ring90` / `cabin-control` / `cabin-berth` / `dining75` / `sleep285` / `medcargo102` / `hall-locker` 的 calls / tris / mesh / mats / geos 与 dev `after` **逐项相同**（319 / 149 / 106 / 372 / 119 / 130 / 154 / 82；mesh 401、mats 385、geos 385、lights 50）。`station-spawn`（480 / 273,817 tris / programs 74）与 `exercise325`（115 / 188,135 tris）的 calls / tris 低于 dev 同机位（mesh / mats / geos 完全一致），与 CB 记录的生产冷加载快照滞后同类（CB 时 prod spawn 同为 273,817 tris），非本轮回归。
+
+**② 家族等价性（`.tmp/cc-survey.mjs` 重跑 → `.tmp/cc-survey-after.json` 对照 `.tmp/cc-survey-before.json`，按顶层命名家族汇总 464 → 401 行）**
+
+| 家族 | before mesh / tris | after mesh / tris | 说明 |
+|---|---|---|---|
+| station-control-shell / station-berth-shell | 各 9 / 2,402 | 各 5 / 2,402 | 5 → 1 舱壳，tris 相等（rad 0.04 同口径） |
+| station-control-dressing / station-berth-dressing | 5 / 2,876、5 / 3,456 | 4 / 2,876、4 / 3,456 | 灯板 2 → 1 |
+| station-control-holo | 6 / 1,168 | 4 / 1,168 | 3 torus → 1，余 3 为发光球 / 底座等 |
+| station-control-console-0..3（4 组 × 5） | 20 / 3,616 | — | 并入 `station-control-consoles` 5 / 3,616 |
+| station-berth-bunk-0/1（各 6） | 12 / 3,600 | — | 并入 `station-berth-bunks` 6 / 3,600 |
+| station-berth-crate-0/1 | 2 / 600 | — | 并入 `station-berth-crates` 1 / 600 |
+| medcargo-pod / cabinet / crates / arm + station-medcargo（+ 不变 medcargo-guide） | 38 / 10,302 | 23 / 10,302（11 合并桶 + 11 单位件 + GuidePath） | 每桶 tris 等于逐件之和（例：drawers 3 × 300 = 900、teal-cross 2 × 300 = 600） |
+| station-quarters-dining | 16 / 3,376 | 10 / 3,376（7 + warm/grey/strips） | 3 + 4 + 2 分桶 |
+| station-galley | 11 / 2,230 | 7 / 2,230（5 + legs/cups） | 80 = 2 × 40 tris 圆柱 |
+| station-exercise | 9 / 1,548 | 8 / 1,548（7 + rails） | 双导轨 2 × 300 |
+| station-hall-locker | 6 / 1,502 | 4 / 1,502（2 + doors/handles） | 2 × 300 各一桶 |
+| airlock-bulkhead | 7 / 1,180 | 6 / 1,180（5 + doors 24） | 两片 12 tris 薄板 |
+| **合计** | **464 行** | **401 行（−63）** | **总 tris 差 = 0；地球视图 163 行不变** |
+
+**③ 空间站十机位像素差（`node .tmp/cc-diff.mjs before after` → `screenshots/cc-verify-1/diff-before-vs-after.json`，无头 Edge canvas 解码 800×450，RGB 通道最大差）**
+
+| 机位 | 平均通道差 | 最大单像素差 | >8 像素占比 |
+|---|---|---|---|
+| station-spawn | 0.294 | 11 | 0.01% |
+| station-atrium60 | 0.243 | 41 | 0.02% |
+| station-ring90 | 0.240 | 60 | 0.01% |
+| cabin-control | 0.198 | 12 | 0.00% |
+| cabin-berth | 0.249 | 16 | 0.04% |
+| dining75 | 0.302 | 69 | 0.11% |
+| sleep285 | 0.427 | 66 | 0.13% |
+| medcargo102 | 0.317 | 53 | 0.01% |
+| exercise325 | 0.125 | 72 | 0.01% |
+| hall-locker | 0.206 | 10 | 0.00% |
+
+> 十机位平均差 ≤ 0.43 / 255、>8 像素 ≤ 0.13%，与 CB 同量级（平均 0.28–0.48、>8 ≤ 0.38%）：差异来源是站内动态件（尘埃漂移、呼吸灯 / 遥测流光、Worker 姿态帧）与最小数像素的深度精度抖动；无整块区域差异（否则会反映到 >8 占比）。地球视图本轮未改（行数 / 计数逐项相同），未做地球像素比对。
+
+**④ 观感对照（`screenshots/cc-verify-1/`：`{before,after,after-prod}-<id>.jpg` × 12 机位（earth-default、earth-default-2 + 10 个站内机位）共 36 张 + `{before,after,after-prod}-stats.json` + `diff-before-vs-after.json`）**
+
+- 人工目检 `after-cabin-control`（4 台控制台屏幕 / 橙色按键块、全息台 3 环、主屏 ARC CONTROL、舱壳）、`after-cabin-berth`（双层铺位 2 张、橙绑带、青枕头 / 折叠被、货箱）、`after-medcargo102`（诊断舱 + 十字标、器械柜三抽屉、橙 / 白货箱、检修臂双环）、`after-hall-locker`（储物柜双门 + 橙把手）与 before 一致：无缺件、无错位、无材质色差。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build`，19 s，0 报错）· `npx eslint src` **0 error / 78 warning**（与 CA / CB 基线持平）· `npx vitest run` **41 文件 527 通过** · `node scripts\visual\check-luna-exhibits.mjs` **5/5 PASS**（0 error）· dev / 生产截图、家族探针、像素差脚本 **0 error**。本阶段为纯 3D 几何合批，未改 CSS / React 交互 / 游戏逻辑，AGENTS.md 的「地月切换 / 建造放置 / 时间倍速 / 资源结算」核心路径在 BZ 已验证、本轮未重测。
+
+> 累计（dev 同口径）：空间站到站厅 calls 937（BZ 后）→ 572（CA）→ 558（CB）→ **495（CC）**（较 BZ 后 −47.2%）；空间站可见 mesh 753 → 472 → 464 → **401**；地球视图 calls 524 → 426、mesh 261 → 163（CC 未变）。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/cc-survey.mjs` → `.tmp/cc-survey-before.json` / `.tmp/cc-survey-after.json` | CC-1 / CC-2 跨上下文快照（earth / station 逐 mesh 世界坐标、材质参数、命名链、famTop） |
+| `.tmp/cc-shots.mjs`（`node .tmp/cc-shots.mjs before\|after\|after-prod [--base=http://127.0.0.1:5191]`） | 12 机位截图 + 渲染计数 → `screenshots/cc-verify-1/` |
+| `.tmp/cc-diff.mjs`（`node .tmp/cc-diff.mjs before after`）→ `screenshots/cc-verify-1/diff-before-vs-after.json` | 站内 10 机位逐像素差 |
+| `.tmp/cc-peek.mjs` / `.tmp/cc-probe-galley.mjs` | 机位调试探针（试拍在 `screenshots/cc-verify-1/peek/`，非验收产物） |
+
+### 范围 / 已知局限
+
+- **未做：地球视图 `DistantEngine` / `DistantSteering` 静态底座合并**——它们在 12 个 `SurfacePlaced` 组内各自带映射旋转，跨组烘焙世界矩阵再合桶需要改动挂载口径，收益（估计十余 mesh）与风险不对称，留待以后。
+- **视锥剔除粒度变粗**：部分机位 tris +600 ~ +2,712（≤ +1.7%）；全场景三角总数不变；换到的是每机位 calls −1 ~ −63 与几何 / 材质各 −63 份。
+- **既有视觉问题（非本轮引入、未修）**：`station-galley` 就餐角（`[1.3, 0, wz−0.19]`，wz = hallWallZ(1.3) ≈ 1.22）几乎被到站厅「蜂腰」墙 / 扶手遮挡，只剩水壶圆柱露出——探机位时发现，属布局问题，与本轮合批无关。
+- **仍待处理的热点（候选）**：空间站剩余 401 mesh 中 103 匿名件（`station-wall-kit` 4、`station-atrium-core-dressing` 4…）、`ark-upgrade` 12、`station-astro-capsule-pod` 6、50 盏点光；地球视图匿名 89 行（24 只卫星信标 SphereBasic、16 Cylinder `#c9e2f0`、16 Ring `#80c8ff` 等，来源未定位）。
+- **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CC 的 6 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CC 写成 blob 进 index，不带入他人工作树改动）。

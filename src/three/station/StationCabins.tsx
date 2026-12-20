@@ -10,9 +10,9 @@ import {
 } from '../../game/stationLayout'
 import { collisionRegistry } from '../collisionRegistry'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
-import { ASTRO, RBox, frosted, resin } from './StationAstroneerKit'
+import { ASTRO, RBox, frosted, mergedColoredRods, mergedRBoxes, resin } from './StationAstroneerKit'
 import { mergedBeveledBoxes } from '../models/Greebles'
-import { mergedColoredRods } from './StationAstroneerKit'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /**
  * P1-1 站内新增舱室（WP-6 · 审计 G1）
@@ -29,6 +29,26 @@ import { mergedColoredRods } from './StationAstroneerKit'
 
 const RAYCAST_OFF = () => null
 const WALL_H = 1.62
+
+type V3 = [number, number, number]
+
+/** 阶段 CC：把若干带旋转 / 平移的平面（PlaneGeometry）烘焙进同一几何 —— 同材质灯板 / 屏面 / 铭牌并成 1 个 mesh */
+function mergedPlanes(specs: { w: number; h: number; p: V3; rot?: V3 }[]): THREE.BufferGeometry {
+  const geos = specs.map(({ w, h, p, rot }) => {
+    const g = new THREE.PlaneGeometry(w, h)
+    if (rot) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])))
+    g.translate(p[0], p[1], p[2])
+    return g
+  })
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+/** 控制舱控制台 ×4 的静态落位（模块级常量：形状/位置单一事实源，避免每帧 filter 新数组） */
+const CONTROL_CONSOLES = STATION_CABIN_PROPS.filter((p) => p.cabin.id === 'control' && p.id.includes('console'))
+const BERTH_BUNKS = STATION_CABIN_PROPS.filter((p) => p.id.includes('bunk'))
+const BERTH_CRATES = STATION_CABIN_PROPS.filter((p) => p.id.includes('crate'))
 
 // §223 Astroneer Token：壳体暖白 / 地板柔灰 / 框架亮橙 / 点缀青绿（废弃暗舱深灰系）
 const HULL = ASTRO.warmWhite
@@ -272,6 +292,19 @@ function CabinShell({ def }: { def: CabinDef }) {
   const halfW = def.roomHalfV
   const door = def.doorHalfV
   const seg = halfW - door
+  // 阶段 CC：远端墙 + 双侧墙 + 内侧 bulkhead ×2 同为暖白圆角 —— 5 mesh 并成 1 mesh（每舱 −4）
+  const hullGeo = useMemo(
+    () =>
+      mergedRBoxes([
+        { p: [D - 0.06, WALL_H / 2, 0], s: [0.12, WALL_H, halfW * 2], rad: 0.04 },
+        { p: [D / 2, WALL_H / 2, halfW - 0.06], s: [D, WALL_H, 0.12], rad: 0.04 },
+        { p: [D / 2, WALL_H / 2, -(halfW - 0.06)], s: [D, WALL_H, 0.12], rad: 0.04 },
+        { p: [0.06, WALL_H / 2, door + seg / 2], s: [0.12, WALL_H, seg], rad: 0.04 },
+        { p: [0.06, WALL_H / 2, -(door + seg / 2)], s: [0.12, WALL_H, seg], rad: 0.04 },
+      ]),
+    [D, halfW, door, seg],
+  )
+  useDisposeOnUnmount(hullGeo)
   return (
     <group name={`station-${def.id}-shell`}>
       {/* 地板（柔灰圆角） */}
@@ -282,27 +315,10 @@ function CabinShell({ def }: { def: CabinDef }) {
       <RBox size={[D, 0.06, halfW * 2 + 0.12]} radius={0.025} position={[D / 2, WALL_H, 0]}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.1, roughness: 0.7 })} />
       </RBox>
-      {/* 远端墙（暖白） */}
-      <RBox size={[0.12, WALL_H, halfW * 2]} radius={0.04} position={[D - 0.06, WALL_H / 2, 0]}>
+      {/* 远端墙 + 双侧墙（满深，门洞只在内侧 bulkhead 留口）+ 内侧 bulkhead 两段（暖白圆角，合并为 1 mesh） */}
+      <mesh geometry={hullGeo} raycast={RAYCAST_OFF}>
         <meshStandardMaterial {...frosted(HULL)} />
-      </RBox>
-      {/* 双侧墙（满深，门洞只在内侧 bulkhead 留口） */}
-      {[1, -1].map((s) => (
-        <RBox key={s} size={[D, WALL_H, 0.12]} radius={0.04} position={[D / 2, WALL_H / 2, s * (halfW - 0.06)]}>
-          <meshStandardMaterial {...frosted(HULL)} />
-        </RBox>
-      ))}
-      {/* 内侧 bulkhead：两段留出门洞（|z| ≤ door） */}
-      {[1, -1].map((s) => (
-        <RBox
-          key={s}
-          size={[0.12, WALL_H, seg]}
-          radius={0.04}
-          position={[0.06, WALL_H / 2, s * (door + seg / 2)]}
-        >
-          <meshStandardMaterial {...frosted(HULL)} />
-        </RBox>
-      ))}
+      </mesh>
       {/* 门楣（门洞上方封板，亮橙框） */}
       <RBox size={[0.12, WALL_H - 1.5, door * 2]} radius={0.03} position={[0.06, (WALL_H + 1.5) / 2, 0]}>
         <meshStandardMaterial {...frosted(FRAME, { metalness: 0.25, roughness: 0.5 })} />
@@ -380,6 +396,17 @@ function ControlCabinDressing({ def }: { def: CabinDef }) {
   }, [halfW])
   useDisposeOnUnmount(rodGeo)
 
+  // 阶段 CC：两块天花灯板（同色同尺寸）并成 1 mesh
+  const lightGeo = useMemo(
+    () =>
+      mergedPlanes([
+        { w: 0.5, h: 0.28, p: [7.85, 1.585, 0], rot: [Math.PI / 2, 0, 0] },
+        { w: 0.5, h: 0.28, p: [8.45, 1.585, 0], rot: [Math.PI / 2, 0, 0] },
+      ]),
+    [],
+  )
+  useDisposeOnUnmount(lightGeo)
+
   return (
     <group name="station-control-dressing">
       <mesh geometry={frameGeo} raycast={RAYCAST_OFF}>
@@ -391,12 +418,9 @@ function ControlCabinDressing({ def }: { def: CabinDef }) {
       <mesh geometry={rodGeo} raycast={RAYCAST_OFF}>
         <meshStandardMaterial vertexColors metalness={0.5} roughness={0.45} />
       </mesh>
-      {[7.85, 8.45].map((x) => (
-        <mesh key={x} position={[x, 1.585, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-          <planeGeometry args={[0.5, 0.28]} />
-          <meshBasicMaterial color="#fff1d6" toneMapped={false} />
-        </mesh>
-      ))}
+      <mesh geometry={lightGeo} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color="#fff1d6" toneMapped={false} />
+      </mesh>
     </group>
   )
 }
@@ -468,6 +492,17 @@ function BerthCabinDressing({ def }: { def: CabinDef }) {
   }, [D, halfW])
   useDisposeOnUnmount(rodGeo)
 
+  // 阶段 CC：两块天花灯板（同色同尺寸）并成 1 mesh
+  const lightGeo = useMemo(
+    () =>
+      mergedPlanes([
+        { w: 0.5, h: 0.27, p: [7.85, 1.575, 0], rot: [Math.PI / 2, 0, 0] },
+        { w: 0.5, h: 0.27, p: [8.45, 1.575, 0], rot: [Math.PI / 2, 0, 0] },
+      ]),
+    [],
+  )
+  useDisposeOnUnmount(lightGeo)
+
   return (
     <group name="station-berth-dressing">
       <mesh geometry={frameGeo} raycast={RAYCAST_OFF}>
@@ -479,12 +514,9 @@ function BerthCabinDressing({ def }: { def: CabinDef }) {
       <mesh geometry={rodGeo} raycast={RAYCAST_OFF}>
         <meshStandardMaterial vertexColors metalness={0.5} roughness={0.45} />
       </mesh>
-      {[7.85, 8.45].map((x) => (
-        <mesh key={x} position={[x, 1.575, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-          <planeGeometry args={[0.5, 0.27]} />
-          <meshBasicMaterial color="#fff1d6" toneMapped={false} />
-        </mesh>
-      ))}
+      <mesh geometry={lightGeo} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color="#fff1d6" toneMapped={false} />
+      </mesh>
     </group>
   )
 }
@@ -499,7 +531,44 @@ function ControlCabin() {
   useDisposeOnUnmount(screenTex, consoleTex, plateTex)
   const holo = useRef<THREE.Group>(null)
 
-  const consoles = STATION_CABIN_PROPS.filter((p) => p.cabin.id === 'control' && p.id.includes('console'))
+  // 阶段 CC：控制台 ×4 按材质分桶合并（5 mesh/台 ×4 → 5 mesh），台位 / 参数与逐台摆放逐项一致
+  const consoleGeos = useMemo(() => {
+    const bodies: { p: V3; s: V3; rad?: number }[] = []
+    const housings: { p: V3; s: V3; rad?: number }[] = []
+    const accents: { p: V3; s: V3; rad?: number }[] = []
+    const screens: { w: number; h: number; p: V3; rot: V3 }[] = []
+    const plates: { w: number; h: number; p: V3; rot: V3 }[] = []
+    for (const p of CONTROL_CONSOLES) {
+      const lx = p.u - def.r0
+      const v = p.v
+      bodies.push({ p: [lx, 0.1, v], s: [0.34, 0.2, 0.46], rad: 0.04 })
+      housings.push({ p: [lx - 0.12, 0.28, v], s: [0.05, 0.28, 0.36], rad: 0.012 })
+      accents.push({ p: [lx + 0.05, 0.21, v], s: [0.18, 0.02, 0.3], rad: 0.008 })
+      screens.push({ w: 0.26, h: 0.17, p: [lx - 0.15, 0.28, v], rot: [0, -Math.PI / 2, -0.28] })
+      plates.push({ w: 0.12, h: 0.07, p: [lx - 0.18, 0.12, v], rot: [0, -Math.PI / 2, 0] })
+    }
+    return {
+      bodies: mergedRBoxes(bodies),
+      housings: mergedRBoxes(housings),
+      accents: mergedRBoxes(accents),
+      screens: mergedPlanes(screens),
+      plates: mergedPlanes(plates),
+    }
+  }, [def.r0])
+  useDisposeOnUnmount(consoleGeos.bodies, consoleGeos.housings, consoleGeos.accents, consoleGeos.screens, consoleGeos.plates)
+
+  // 阶段 CC：全息球外 3 道同参光环（仅绕 Y 差 45°）并成 1 mesh
+  const holoRingGeo = useMemo(() => {
+    const geos = [0, Math.PI / 2, Math.PI / 4].map((ry) => {
+      const g = new THREE.TorusGeometry(0.15, 0.005, 6, 24)
+      g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(Math.PI / 2, ry, 0)))
+      return g
+    })
+    const merged = mergeGeometries(geos, false)
+    geos.forEach((g) => g.dispose())
+    return merged ?? new THREE.BufferGeometry()
+  }, [])
+  useDisposeOnUnmount(holoRingGeo)
 
   return (
     <group name="station-control-cabin">
@@ -515,32 +584,25 @@ function ControlCabin() {
         <planeGeometry args={[1.5, 0.62]} />
         <meshBasicMaterial map={screenTex} toneMapped={false} />
       </mesh>
-      {/* 控制台 ×4（沿远端墙列开，屏面朝向舱内；暖白圆角 + 青绿发光屏） */}
-      {consoles.map((p) => {
-        const lx = p.u - def.r0
-        return (
-          <group key={p.id} name={p.id} position={[lx, 0, p.v]}>
-            <RBox size={[0.34, 0.2, 0.46]} radius={0.04} position={[0, 0.1, 0]}>
-              <meshStandardMaterial {...frosted(HULL)} />
-            </RBox>
-            <RBox size={[0.05, 0.28, 0.36]} radius={0.012} position={[-0.12, 0.28, 0]}>
-              <meshStandardMaterial {...frosted('#18242c', { metalness: 0.3, roughness: 0.6 })} />
-            </RBox>
-            <mesh position={[-0.15, 0.28, 0]} rotation={[0, -Math.PI / 2, -0.28]} raycast={RAYCAST_OFF}>
-              <planeGeometry args={[0.26, 0.17]} />
-              <meshBasicMaterial map={consoleTex} toneMapped={false} />
-            </mesh>
-            <RBox size={[0.18, 0.02, 0.3]} radius={0.008} position={[0.05, 0.21, 0]}>
-              <meshStandardMaterial {...resin(ACCENT, 0.9)} />
-            </RBox>
-            {/* 控制台编号小铭牌 */}
-            <mesh position={[-0.18, 0.12, 0]} rotation={[0, -Math.PI / 2, 0]} raycast={RAYCAST_OFF}>
-              <planeGeometry args={[0.12, 0.07]} />
-              <meshBasicMaterial color={ASTRO.navy} toneMapped={false} />
-            </mesh>
-          </group>
-        )
-      })}
+      {/* 控制台 ×4（沿远端墙列开，屏面朝向舱内；暖白圆角 + 青绿发光屏；按材质分桶合并为 5 mesh） */}
+      <group name="station-control-consoles">
+        <mesh geometry={consoleGeos.bodies} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted(HULL)} />
+        </mesh>
+        <mesh geometry={consoleGeos.housings} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted('#18242c', { metalness: 0.3, roughness: 0.6 })} />
+        </mesh>
+        <mesh geometry={consoleGeos.screens} raycast={RAYCAST_OFF}>
+          <meshBasicMaterial map={consoleTex} toneMapped={false} />
+        </mesh>
+        <mesh geometry={consoleGeos.accents} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...resin(ACCENT, 0.9)} />
+        </mesh>
+        {/* 控制台编号小铭牌 ×4 */}
+        <mesh geometry={consoleGeos.plates} raycast={RAYCAST_OFF}>
+          <meshBasicMaterial color={ASTRO.navy} toneMapped={false} />
+        </mesh>
+      </group>
       {/* 中央可达全息台座（替代中庭域外全息台的可达件） */}
       <group ref={holo} name="station-control-holo" position={[STATION_HOLO_TABLE_U - def.r0, 0, 0]}>
         <mesh position={[0, 0.08, 0]} raycast={RAYCAST_OFF}>
@@ -555,12 +617,9 @@ function ControlCabin() {
           <sphereGeometry args={[0.12, 12, 8]} />
           <meshBasicMaterial color={CYAN} wireframe transparent opacity={0.32} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
         </mesh>
-        {[0, Math.PI / 2, Math.PI / 4].map((ry) => (
-          <mesh key={ry} position={[0, 0.42, 0]} rotation={[Math.PI / 2, ry, 0]} raycast={RAYCAST_OFF}>
-            <torusGeometry args={[0.15, 0.005, 6, 24]} />
-            <meshBasicMaterial color={CYAN} transparent opacity={0.38} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-          </mesh>
-        ))}
+        <mesh geometry={holoRingGeo} position={[0, 0.42, 0]} raycast={RAYCAST_OFF}>
+          <meshBasicMaterial color={CYAN} transparent opacity={0.38} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+        </mesh>
         <pointLight position={[0, 0.5, 0]} color={CYAN} intensity={0.4} distance={1.8} decay={1.8} />
       </group>
       {/* 舱区铭牌（门洞上方，朝环廊 +X） */}
@@ -585,8 +644,46 @@ function BerthCabin() {
   const plateTex = useMemo(() => makeZonePlate('泊位舱', 'DOCK BAY', '#ffd9a0'), [])
   useDisposeOnUnmount(panelTex, windowTex, shelfTex, plateTex)
 
-  const bunks = STATION_CABIN_PROPS.filter((p) => p.id.includes('bunk'))
-  const crates = STATION_CABIN_PROPS.filter((p) => p.id.includes('crate'))
+  // 阶段 CC：铺位 ×2 按材质分桶（6 类部件 ×2 → 6 mesh）；货箱 ×2 同参 → 1 mesh
+  const bunkGeos = useMemo(() => {
+    const hull: { p: V3; s: V3; rad?: number }[] = []
+    const pillow: { p: V3; s: V3; rad?: number }[] = []
+    const blanket: { p: V3; s: V3; rad?: number }[] = []
+    const fold: { p: V3; s: V3; rad?: number }[] = []
+    const strap: { p: V3; s: V3; rad?: number }[] = []
+    const board: { p: V3; s: V3; rad?: number }[] = []
+    for (const p of BERTH_BUNKS) {
+      const lx = p.u - def.r0
+      const v = p.v
+      hull.push({ p: [lx, 0.12, v], s: [0.55, 0.12, 0.85], rad: 0.04 })
+      pillow.push({ p: [lx, 0.19, v - 0.28], s: [0.4, 0.06, 0.18], rad: 0.025 })
+      blanket.push({ p: [lx, 0.195, v + 0.06], s: [0.48, 0.035, 0.42], rad: 0.018 })
+      fold.push({ p: [lx, 0.215, v + 0.24], s: [0.46, 0.012, 0.07], rad: 0.006 })
+      strap.push({ p: [lx, 0.218, v - 0.08], s: [0.52, 0.012, 0.025], rad: 0.006 })
+      board.push({ p: [lx, 0.28, v + 0.36], s: [0.55, 0.3, 0.06], rad: 0.03 })
+    }
+    return {
+      hull: mergedRBoxes(hull),
+      pillow: mergedRBoxes(pillow),
+      blanket: mergedRBoxes(blanket),
+      fold: mergedRBoxes(fold),
+      strap: mergedRBoxes(strap),
+      board: mergedRBoxes(board),
+    }
+  }, [def.r0])
+  const crateGeo = useMemo(
+    () => mergedRBoxes(BERTH_CRATES.map((p) => ({ p: [p.u - def.r0, 0.16, p.v] as V3, s: [0.4, 0.32, 0.42] as V3, rad: 0.05 }))),
+    [def.r0],
+  )
+  useDisposeOnUnmount(
+    bunkGeos.hull,
+    bunkGeos.pillow,
+    bunkGeos.blanket,
+    bunkGeos.fold,
+    bunkGeos.strap,
+    bunkGeos.board,
+    crateGeo,
+  )
 
   return (
     <group name="station-berth-cabin">
@@ -622,42 +719,32 @@ function BerthCabin() {
           <meshStandardMaterial {...resin(ACCENT, 0.45)} />
         </RBox>
       </group>
-      {/* 铺位 ×2（+Z 侧墙；暖白圆角 + 柔灰垫） */}
-      {bunks.map((p) => (
-        <group key={p.id} name={p.id} position={[p.u - def.r0, 0, p.v]}>
-          <RBox size={[0.55, 0.12, 0.85]} radius={0.04} position={[0, 0.12, 0]}>
-            <meshStandardMaterial {...frosted(HULL)} />
-          </RBox>
-          <RBox size={[0.4, 0.06, 0.18]} radius={0.025} position={[0, 0.19, -0.28]}>
-            <meshStandardMaterial {...frosted(ASTRO.teal, { metalness: 0.1, roughness: 0.85 })} />
-          </RBox>
-          {/* 毯子 / 折边 / 约束带：铺位不再是三块空盒子 */}
-          <RBox size={[0.48, 0.035, 0.42]} radius={0.018} position={[0, 0.195, 0.06]}>
-            <meshStandardMaterial {...frosted('#778b97', { metalness: 0.05, roughness: 0.9 })} />
-          </RBox>
-          <RBox size={[0.46, 0.012, 0.07]} radius={0.006} position={[0, 0.215, 0.24]}>
-            <meshStandardMaterial {...frosted(ASTRO.teal, { metalness: 0.05, roughness: 0.85 })} />
-          </RBox>
-          <RBox size={[0.52, 0.012, 0.025]} radius={0.006} position={[0, 0.218, -0.08]}>
-            <meshStandardMaterial {...resin(ACCENT, 0.5)} />
-          </RBox>
-          <RBox size={[0.55, 0.3, 0.06]} radius={0.03} position={[0, 0.28, 0.36]}>
-            <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-          </RBox>
-        </group>
-      ))}
-      {/* 货箱 ×2（-Z 侧墙；亮橙圆角箱） */}
-      {crates.map((p) => (
-        <RBox
-          key={p.id}
-          name={p.id}
-          size={[0.4, 0.32, 0.42]}
-          radius={0.05}
-          position={[p.u - def.r0, 0.16, p.v]}
-        >
-          <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.15, roughness: 0.7 })} />
-        </RBox>
-      ))}
+      {/* 铺位 ×2（+Z 侧墙；暖白圆角 + 柔灰垫）—— 按材质分桶合并为 6 mesh */}
+      <group name="station-berth-bunks">
+        <mesh geometry={bunkGeos.hull} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted(HULL)} />
+        </mesh>
+        <mesh geometry={bunkGeos.pillow} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted(ASTRO.teal, { metalness: 0.1, roughness: 0.85 })} />
+        </mesh>
+        {/* 毯子 / 折边 / 约束带：铺位不再是三块空盒子 */}
+        <mesh geometry={bunkGeos.blanket} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted('#778b97', { metalness: 0.05, roughness: 0.9 })} />
+        </mesh>
+        <mesh geometry={bunkGeos.fold} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted(ASTRO.teal, { metalness: 0.05, roughness: 0.85 })} />
+        </mesh>
+        <mesh geometry={bunkGeos.strap} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...resin(ACCENT, 0.5)} />
+        </mesh>
+        <mesh geometry={bunkGeos.board} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
+        </mesh>
+      </group>
+      {/* 货箱 ×2（-Z 侧墙；亮橙圆角箱，同参并成 1 mesh） */}
+      <mesh name="station-berth-crates" geometry={crateGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.15, roughness: 0.7 })} />
+      </mesh>
       {/* 舱区铭牌 */}
       <mesh position={[0.1, 1.28, 0]} rotation={[0, Math.PI / 2, 0]} raycast={RAYCAST_OFF}>
         <planeGeometry args={[0.62, 0.23]} />

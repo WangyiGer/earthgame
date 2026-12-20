@@ -3,7 +3,8 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { STATION_RING } from '../../game/stationLayout'
 import { collisionRegistry } from '../collisionRegistry'
-import { ASTRO, RBox, CapsulePod, frosted } from './StationAstroneerKit'
+import { ASTRO, RBox, CapsulePod, frosted, mergedRBoxes } from './StationAstroneerKit'
+import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 
 /**
  * §202e 站内二期 · 生活分区（餐饮区 75° / 休眠舱区 285°）
@@ -71,6 +72,28 @@ function DiningNook() {
   const pos = at(angle, r)
   const yaw = faceCenterYaw(angle)
   const sign = useMemo(() => makeQuartersSign('GALLEY', '餐饮休息区 · 75', ASTRO.orange), [])
+  // 阶段 CC：桌面 + 条凳座面（frosted(warmWhite)，roughness 0.6 = 默认值）3→1；
+  // 桌脚 ×2 + 凳腿 ×2（softGrey 默认）4→1；条凳橙饰条 ×2（orange rough 0.5）2→1
+  const geos = useMemo(() => {
+    type Spec = { p: [number, number, number]; s: [number, number, number] }
+    const warm: Spec[] = [
+      { p: [0, 0.78, 0], s: [1.7, 0.06, 0.8] },
+      { p: [0, 0.45, -0.75], s: [1.5, 0.05, 0.32] },
+      { p: [0, 0.45, 0.75], s: [1.5, 0.05, 0.32] },
+    ]
+    const grey: Spec[] = [
+      { p: [-0.6, 0.375, 0], s: [0.08, 0.75, 0.6] },
+      { p: [0.6, 0.375, 0], s: [0.08, 0.75, 0.6] },
+      { p: [0, 0.21, -0.75], s: [1.3, 0.42, 0.06] },
+      { p: [0, 0.21, 0.75], s: [1.3, 0.42, 0.06] },
+    ]
+    const strips: Spec[] = [
+      { p: [0, 0.425, 0.75 + 0.155], s: [1.5, 0.016, 0.02] },
+      { p: [0, 0.425, -(0.75 + 0.155)], s: [1.5, 0.016, 0.02] },
+    ]
+    return { warm: mergedRBoxes(warm), grey: mergedRBoxes(grey), strips: mergedRBoxes(strips) }
+  }, [])
+  useDisposeOnUnmount(geos.warm, geos.grey, geos.strips)
   useEffect(() => {
     const [x, , z] = at(DINING_ANGLE, DINING_R)
     collisionRegistry.register({
@@ -89,30 +112,16 @@ function DiningNook() {
         <planeGeometry args={[3.2, 2.0]} />
         <meshBasicMaterial color="#5a4632" transparent opacity={0.55} toneMapped={false} />
       </mesh>
-      {/* 长桌：桌面 + 双柱脚 */}
-      <RBox size={[1.7, 0.06, 0.8]} position={[0, 0.78, 0]}>
+      {/* 长桌 + 条凳 ×2（阶段 CC：桌面/座面 3→1、桌脚/凳腿 4→1、橙饰条 2→1；座面前沿保留一道橙饰条点色） */}
+      <mesh name="station-dining-warm" geometry={geos.warm} raycast={() => null}>
         <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
-      </RBox>
-      <RBox size={[0.08, 0.75, 0.6]} position={[-0.6, 0.375, 0]}>
+      </mesh>
+      <mesh name="station-dining-grey" geometry={geos.grey} raycast={() => null}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-      </RBox>
-      <RBox size={[0.08, 0.75, 0.6]} position={[0.6, 0.375, 0]}>
-        <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-      </RBox>
-      {/* 条凳 ×2（桌两侧）：座面冷灰（旧版整条橙红在环廊里过于抢眼），前沿一道橙饰条点色 */}
-      {[-0.75, 0.75].map((z) => (
-        <group key={'bench' + z}>
-          <RBox size={[1.5, 0.05, 0.32]} position={[0, 0.45, z]}>
-            <meshStandardMaterial {...frosted(ASTRO.warmWhite, { roughness: 0.6 })} />
-          </RBox>
-          <RBox size={[1.5, 0.016, 0.02]} position={[0, 0.425, z + (z > 0 ? 0.155 : -0.155)]}>
-            <meshStandardMaterial {...frosted(ASTRO.orange, { roughness: 0.5 })} />
-          </RBox>
-          <RBox size={[1.3, 0.42, 0.06]} position={[0, 0.21, z]}>
-            <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-          </RBox>
-        </group>
-      ))}
+      </mesh>
+      <mesh name="station-dining-strips" geometry={geos.strips} raycast={() => null}>
+        <meshStandardMaterial {...frosted(ASTRO.orange, { roughness: 0.5 })} />
+      </mesh>
       {/* 桌面杯具 ×2 */}
       <mesh position={[-0.35, 0.86, 0.1]} raycast={() => null}>
         <cylinderGeometry args={[0.035, 0.03, 0.09, 12]} />

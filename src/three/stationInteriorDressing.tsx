@@ -14,7 +14,7 @@ import ArkUpgrade from './rocket/ArkUpgrade'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import { STATION_RING } from '../game/stationLayout'
 import ModelWrapper from './ModelWrapper'
-import { ASTRO, RBox, frosted, resin } from './station/StationAstroneerKit'
+import { ASTRO, RBox, frosted, mergedRBoxes, resin } from './station/StationAstroneerKit'
 import { collisionRegistry } from './collisionRegistry'
 import { RAYCAST_OFF, makeSignTexture } from './stationInteriorCore'
 
@@ -273,6 +273,13 @@ function HallDressing() {
       </RBox>
     </group>
   )
+  // 阶段 CC：储物柜双门（#d3d8dd rough 0.5）2→1；双橙把手（orange metal 0.2 rough 0.5）2→1
+  const lockerGeos = useMemo(() => {
+    const doors = [-0.148, 0.148].map((dx) => ({ p: [dx, 0.31, 0.058] as [number, number, number], s: [0.27, 0.54, 0.012] as [number, number, number], rad: 0.008 }))
+    const handles = [-0.03, 0.03].map((dx) => ({ p: [dx, 0.36, 0.068] as [number, number, number], s: [0.012, 0.06, 0.014] as [number, number, number], rad: 0.005 }))
+    return { doors: mergedRBoxes(doors), handles: mergedRBoxes(handles) }
+  }, [])
+  useDisposeOnUnmount(lockerGeos.doors, lockerGeos.handles)
   return (
     <group>
       {/* +Z 侧候乘座椅：面向厅内（-Z），落在装具层为座椅预留的 2.5~2.78 空档 */}
@@ -282,17 +289,13 @@ function HallDressing() {
         <RBox size={[0.6, 0.62, 0.11]} radius={0.02} position={[0, 0.31, 0]}>
           <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
         </RBox>
-        {/* 两片柜门（比柜体略浅）+ 中缝 + 门把手：否则整块白板读成「冰箱」 */}
-        {[-0.148, 0.148].map((dx) => (
-          <RBox key={dx} size={[0.27, 0.54, 0.012]} radius={0.008} position={[dx, 0.31, 0.058]}>
-            <meshStandardMaterial {...frosted('#d3d8dd', { roughness: 0.5 })} />
-          </RBox>
-        ))}
-        {[-0.03, 0.03].map((dx) => (
-          <RBox key={dx} size={[0.012, 0.06, 0.014]} radius={0.005} position={[dx, 0.36, 0.068]}>
-            <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.2, roughness: 0.5 })} />
-          </RBox>
-        ))}
+        {/* 两片柜门（比柜体略浅，合 1 mesh）+ 门把手（合 1 mesh）：否则整块白板读成「冰箱」 */}
+        <mesh name="station-hall-locker-doors" geometry={lockerGeos.doors} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted('#d3d8dd', { roughness: 0.5 })} />
+        </mesh>
+        <mesh name="station-hall-locker-handles" geometry={lockerGeos.handles} raycast={RAYCAST_OFF}>
+          <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.2, roughness: 0.5 })} />
+        </mesh>
         <mesh position={[0, 0.58, 0.061]} raycast={RAYCAST_OFF}>
           <planeGeometry args={[0.3, 0.024]} />
           <meshStandardMaterial {...resin(ASTRO.honey, 0.8)} />

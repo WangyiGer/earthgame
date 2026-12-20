@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { STATION_RING, hallWallZ as sharedHallWallZ } from '../game/stationLayout'
 import { collisionRegistry } from './collisionRegistry'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
-import { ASTRO, CapsulePod, RBox, frosted, resin } from './station/StationAstroneerKit'
+import { ASTRO, CapsulePod, RBox, frosted, mergedRBoxes, resin } from './station/StationAstroneerKit'
 
 /**
  * 站内装具层（§203 电影级密度改造 · 自适应墙面版）
@@ -568,6 +569,16 @@ function ExerciseNook() {
   const plate = useMemo(() => makeZonePlateTexture('锻炼区', 'EXERCISE'), [])
   useDisposeOnUnmount(plate)
   useEffectCollision('station-exercise', x, z, 0.6)
+  // 阶段 CC：跑台双导轨（同色同参）2 → 1 mesh
+  const railsGeo = useMemo(
+    () =>
+      mergedRBoxes([
+        { p: [-0.17, 0.12, 0.02], s: [0.018, 0.018, 0.4], rad: 0.008 },
+        { p: [0.17, 0.12, 0.02], s: [0.018, 0.018, 0.4], rad: 0.008 },
+      ]),
+    [],
+  )
+  useDisposeOnUnmount(railsGeo)
   return (
     <group name="station-exercise" position={[x, 0, z]} rotation={[0, rotY, 0]}>
       <RBox size={[0.3, 0.044, 0.46]} radius={0.015} position={[0, 0.022, 0.06]}>
@@ -580,11 +591,9 @@ function ExerciseNook() {
         <planeGeometry args={[0.2, 0.12]} />
         <meshStandardMaterial {...resin(ASTRO.teal, 0.9)} transparent opacity={0.85} />
       </mesh>
-      {[-0.17, 0.17].map((sx) => (
-        <RBox key={sx} size={[0.018, 0.018, 0.4]} radius={0.008} position={[sx, 0.12, 0.02]}>
-          <meshStandardMaterial {...frosted(IVA_BLUE, { metalness: 0.5, roughness: 0.4 })} />
-        </RBox>
-      ))}
+      <mesh name="station-exercise-rails" geometry={railsGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...frosted(IVA_BLUE, { metalness: 0.5, roughness: 0.4 })} />
+      </mesh>
       <mesh position={[0.22, 0.34, -0.16]} raycast={RAYCAST_OFF}>
         <cylinderGeometry args={[0.014, 0.014, 0.68, 8]} />
         <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.3, roughness: 0.5 })} />
@@ -610,31 +619,41 @@ function GalleyNook() {
   const wz = hallWallZ(1.3)
   const plate = useMemo(() => makeZonePlateTexture('就餐区', 'GALLEY'), [])
   useDisposeOnUnmount(plate)
+  // 阶段 CC：折叠桌四条腿（softGrey metal 0.4 rough 0.5）4 → 1 mesh；两只杯（#f4efe6 同参圆柱）2 → 1 mesh
+  const legsGeo = useMemo(
+    () =>
+      mergedRBoxes(
+        [
+          [-0.16, -0.1],
+          [0.16, -0.1],
+          [-0.16, 0.1],
+          [0.16, 0.1],
+        ].map(([lx, lz]) => ({ p: [lx, 0.057, lz] as [number, number, number], s: [0.014, 0.114, 0.014] as [number, number, number], rad: 0.006 })),
+      ),
+    [],
+  )
+  const cupsGeo = useMemo(() => {
+    const gs = [-0.06, 0.0].map((cx2) => new THREE.CylinderGeometry(0.014, 0.012, 0.024, 10).translate(cx2, 0.135, -0.04))
+    const merged = mergeGeometries(gs, false)
+    gs.forEach((g) => g.dispose())
+    return merged ?? new THREE.BufferGeometry()
+  }, [])
+  useDisposeOnUnmount(legsGeo, cupsGeo)
   return (
     <group name="station-galley" position={[1.3, 0, wz - 0.19]}>
       <RBox size={[0.36, 0.018, 0.24]} radius={0.008} position={[0, 0.115, 0]}>
         <meshStandardMaterial {...frosted(ASTRO.warmWhite, { metalness: 0.2, roughness: 0.5 })} />
       </RBox>
-      {[
-        [-0.16, -0.1],
-        [0.16, -0.1],
-        [-0.16, 0.1],
-        [0.16, 0.1],
-      ].map(([lx, lz]) => (
-        <RBox key={`${lx}${lz}`} size={[0.014, 0.114, 0.014]} radius={0.006} position={[lx, 0.057, lz]}>
-          <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.4, roughness: 0.5 })} />
-        </RBox>
-      ))}
+      <mesh name="station-galley-legs" geometry={legsGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.4, roughness: 0.5 })} />
+      </mesh>
       <mesh position={[0.1, 0.15, 0.02]} raycast={RAYCAST_OFF}>
         <cylinderGeometry args={[0.026, 0.03, 0.05, 12]} />
         <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.5, roughness: 0.35 })} />
       </mesh>
-      {[-0.06, 0.0].map((cx2) => (
-        <mesh key={cx2} position={[cx2, 0.135, -0.04]} raycast={RAYCAST_OFF}>
-          <cylinderGeometry args={[0.014, 0.012, 0.024, 10]} />
-          <meshStandardMaterial {...frosted('#f4efe6', { metalness: 0.3, roughness: 0.5 })} />
-        </mesh>
-      ))}
+      <mesh name="station-galley-cups" geometry={cupsGeo} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...frosted('#f4efe6', { metalness: 0.3, roughness: 0.5 })} />
+      </mesh>
       <RBox size={[0.15, 0.1, 0.12]} radius={0.02} position={[0.32, 0.05, 0.05]}>
         <meshStandardMaterial {...frosted(ASTRO.teal, { metalness: 0.2, roughness: 0.6 })} />
       </RBox>
