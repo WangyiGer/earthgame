@@ -124,28 +124,42 @@ const STATION_GLB_POS: [number, number, number] = [-7.38, 0, 0]
  */
 let stationEnvCache: { texture: THREE.Texture; key: string } | null = null
 
-export function StationEnvMap() {
-  const { gl, scene } = useThree()
-  useEffect(() => {
-    let texture: THREE.Texture
-    const key = 'station-env-v2'
-    if (stationEnvCache && stationEnvCache.key === key) {
-      texture = stationEnvCache.texture
-    } else {
-      const pmrem = new THREE.PMREMGenerator(gl)
-      const envScene = buildStationEnvScene()
-      texture = pmrem.fromScene(envScene, 0.03).texture
-      stationEnvCache = { texture, key }
-      pmrem.dispose()
-      envScene.traverse((o) => {
-        const m = o as THREE.Mesh
-        if (m.isMesh) {
-          ;(m.geometry as THREE.BufferGeometry).dispose()
-          ;(m.material as THREE.Material).dispose()
-        }
-      })
+/**
+ * §BE 取/烘焙站内 PMREM 环境贴图（模块单例）。
+ * 首烘是同步重帧（数百 ms + 自身几枚着色器），预热阶段（对接段）先调用一次，
+ * 到站挂载时只做查表；`StationPrewarm` 的游离场景也要挂同一张环境图，
+ * 否则 envMap 参数不一致 → 预热编出的 program cacheKey 与站内实景对不上。
+ */
+export function ensureStationEnv(gl: THREE.WebGLRenderer): THREE.Texture {
+  const key = 'station-env-v2'
+  if (stationEnvCache && stationEnvCache.key === key) return stationEnvCache.texture
+  const t0 = performance.now()
+  const pmrem = new THREE.PMREMGenerator(gl)
+  const envScene = buildStationEnvScene()
+  const texture = pmrem.fromScene(envScene, 0.03).texture
+  ;(window as unknown as { __stationEnvMs?: number }).__stationEnvMs = Math.round(performance.now() - t0)
+  stationEnvCache = { texture, key }
+  pmrem.dispose()
+  envScene.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (m.isMesh) {
+      ;(m.geometry as THREE.BufferGeometry).dispose()
+      ;(m.material as THREE.Material).dispose()
     }
-    scene.environment = texture
+  })
+  return texture
+}
+
+/**
+ * `scene` 可传（§BE 预热用）：StationVisuals 通过 createPortal 挂进一个游离 THREE.Scene 时，
+ * `useThree()` 拿到的是宿主画布的真实 scene —— 不能往那上面写 environment（会污染对接段的月面场景），
+ * 所以由调用方把目标场景显式传进来；默认仍是宿主 scene（正常站内挂载路径不变）。
+ */
+export function StationEnvMap({ scene: targetScene }: { scene?: THREE.Scene } = {}) {
+  const { gl, scene: rootScene } = useThree()
+  const scene = targetScene ?? rootScene
+  useEffect(() => {
+    scene.environment = ensureStationEnv(gl)
     // §246：0.4 → 0.8 —— 配合白甲 roughness 0.46 / 地板 0.5，反射读得出来但不至于镜面
     scene.environmentIntensity = 0.8
     return () => {

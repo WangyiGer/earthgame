@@ -73,8 +73,20 @@ export async function warmPrograms(
   scope: THREE.Object3D,
   camera: THREE.Camera,
   root?: THREE.Object3D,
+  opts?: { skipShaderErrorCheck?: boolean },
 ): Promise<void> {
   const scene = (root ?? scope) as unknown as THREE.Scene
+  /**
+   * §BE：DEV 下 three 默认 `debug.checkShaderErrors = true`，每个新 program 首次
+   * `getUniforms()/getAttributes()` 会同步调 `getProgramInfoLog()` 等驱动链接完成 ——
+   * 实测每个 120–480ms。预热本来就是为了把编译挪出玩家视野，但这一下同步等待
+   * 仍然会以 0.3–0.4s 的散点卡顿打在画面上（实测 APPROACH 段 4 次）。
+   * 预热期临时关掉错误检查（编译本身不变、cacheKey 不变），结束后恢复；
+   * 预热只是提前拿缓存，真出错的材质到实机首帧仍会被正常报出来。
+   */
+  const debug = gl.debug as { checkShaderErrors?: boolean }
+  const prevCheck = debug.checkShaderErrors
+  if (opts?.skipShaderErrorCheck) debug.checkShaderErrors = false
   let prevTarget: THREE.WebGLRenderTarget | null
   try {
     prevTarget = gl.getRenderTarget()
@@ -102,6 +114,8 @@ export async function warmPrograms(
     }
   } catch {
     // 预热失败不影响可玩性：首帧再多编一次而已
+  } finally {
+    if (opts?.skipShaderErrorCheck) debug.checkShaderErrors = prevCheck
   }
   // 还原渲染目标（不要无条件 setRenderTarget(null)：调用方可能正在某个 RT 上）
   try {

@@ -14,9 +14,13 @@ import * as THREE from 'three'
 import { useGame } from '../store/useStore'
 import { WALK_EYE } from './camera/groundHeight'
 
-const SUIT = '#2b3846'
-const SUIT_DARK = '#141d26'
-const ACCENT = '#d9622c'
+/** §BE 导出给 StationPrewarm 的预热替身（到站前编译宇航服材质的 program；颜色变化不改 program key） */
+export const PLAYER_BODY_SUIT = '#2b3846'
+export const PLAYER_BODY_SUIT_DARK = '#141d26'
+export const PLAYER_BODY_ACCENT = '#d9622c'
+const SUIT = PLAYER_BODY_SUIT
+const SUIT_DARK = PLAYER_BODY_SUIT_DARK
+const ACCENT = PLAYER_BODY_ACCENT
 
 export default function PlayerBody() {
   const camera = useThree((s) => s.camera)

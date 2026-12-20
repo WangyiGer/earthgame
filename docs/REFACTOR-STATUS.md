@@ -2155,3 +2155,78 @@ npm run build; npx eslint src; npx vitest run
 node .tmp/bb-rocket.mjs bd-rocket-2      # 548 张 + trace；期望 gaps>0.25s = 0、errors []
 node .tmp/bd-analyze.mjs bd-rocket-2     # pitch 曲线 / post-cut 冻结
 ```
+
+---
+
+## 坐火箭过场 · 阶段 BE：到站尾段卡顿根除（站内着色器预热门户 + 交会段直出画布回退收口）（2026-12-20）
+
+**起因**：BB/BC/BD 把「登舰 → 升空 → 座舱 → 交会」四段磨平后，把实拍探针一路延长到「交会 → 对接（DOCKING）→ 白幕（SCENE_TRANSITION）→ 站内抵达（FPS_ACTIVE / view=station）」，发现尾段还有两处同步编译卡顿（BE-1 实拍 `screenshots/be-rocket-1/`）：
+
+- **到站 `view=station` 首帧**：`<StationInterior/>` 首次入画同步新建 ~39 个 program（站内自己的灯表 1 dir + 47 pt、雾、PMREM、一整套自写 `onBeforeCompile` 缝线材质，与月面场景 cacheKey 全不重叠）；DEV 下 `checkShaderErrors=true` 让每个 program 在 `getProgramInfoLog` 上同步等驱动链接 → **单帧 16.9–19.7 s**（白幕「SCENE TRANSFER」冻住；`getProgramInfoLog` >40ms 共 28 次、合计 16.6 s）。
+- **交会段切入（ROCKET_APPROACH）**：**单帧 1.7–2.0 s**，之后才恢复流畅。
+
+### 定位链（探针均在 `.tmp/`，未跟踪）
+
+| 探针 | 结论 |
+| --- | --- |
+| `be-phase-lights.mjs` | COCKPIT 末与 APPROACH 的宿主可见灯表逐项一致（amb 1 / hemi 2 / dir 7 / pt 24 / spot 1）→ 排除「灯数抖动全量重编」 |
+| `be-approach-owner.mjs` | 卡顿 owner = `approachStation/approach-station-v3/navigator-station-v3`（Box/Cylinder/Torus/Cone 四个 `MeshStandardMaterial`，各 ~465–675 ms）+ `approachStation/ark-upgrade`；program cacheKey 尾段是 **`srgb` + ACES**（`0,7,25,1,0,2`）——直出画布的变体，而不是 composer 线性 RT 的 `srgb-linear` |
+| `be-render-calls.mjs` | 交会切入后 ~2.5 s 内共 **34–36 帧**是 R3F 自动 `gl.render(scene, camera)` 直出画布（`getRenderTarget()===null`，调用栈 `update ← loop`，即 `priority===0`、`<EffectComposer>` 当时不在位）→ 这些帧把交会站体材质按 srgb+ACES 同步重编，composer 回来后线性变体还要再编一次 |
+| 代码核对 | 门户 `StationPrewarm` 恰在 APPROACH 切入同帧挂载：子树里 `useGLTF('/models/SM_StationInterior.glb')`（`LunarRocket` 原先到 APPROACH 才 `preload`）与 `WindowEarth` 的 3 张地球贴图（`useTexture`，所在位置没有独立 Suspense）未命中缓存 → **Suspend 冒泡到 Canvas 级 Suspense → 整棵 Canvas 子树（含 PostFX 的 EffectComposer）被卸掉** → 主场景退回直出渲染；贴图/GLB 到位后整树重挂、composer 重建，再以线性变体现编一次 |
+
+### 设计 / 实现（BE-2）
+
+| # | 改动 | 文件 |
+| --- | --- | --- |
+| 1 | **站内着色器预热门户**：`StationPrewarm` 在 APPROACH 切入 ~20 s 富余窗口里，用 R3F `createPortal` 把 `StationVisuals`（从 `StationInterior.tsx` 抽出的纯视觉层：灯/雾/星/环境/模型/全部装饰）挂进一个**游离 THREE.Scene**（不进宿主场景图 → 47 盏点光不混进月面灯表），用同一 `WebGLRenderer` 调 `warmPrograms()`（compileAsync → 16×16 HalfFloat RT，cacheKey 与 composer 运行期一致）。快照（可见网格数 + 灯表）静默 ≥900 ms 才开编；灯表变了自动按新快照补编一轮；门户挂到 `FPS_ACTIVE`（`rocketRoute` 清空）才卸载。探针 `__stationPrewarm / __stationPrewarmScene / __stationPrewarmHist` | `src/three/StationPrewarm.tsx`（新）、`src/three/StationInterior.tsx`（导出 `StationVisuals`，默认导出改为「视觉层 + 逻辑层」） |
+| 2 | **站内 PMREM 环境单例**：`ensureStationEnv(gl)`（键 `station-env-v2`，首烘探针 `__stationEnvMs`）；`StationEnvMap({ scene })` 显式传目标场景（门户里 `useThree().scene` 是宿主 scene，不能往那上面写 environment）；`StationPrewarm` 与实景共用同一张 env → envMap 参数一致 | `src/three/stationInteriorCore.tsx` |
+| 3 | **预热期关同步错误检查**：`warmPrograms(gl, scope, camera, root?, opts?: { skipShaderErrorCheck })` —— 预热期临时 `gl.debug.checkShaderErrors = false`（编译与 cacheKey 不变），结束后在 `finally` 还原 | `src/three/warmPrograms.ts` |
+| 4 | **换景白幕编译窗口**：`<CompileWindow active={gameState==='SCENE_TRANSITION'}/>` 在白幕期同样关掉 `checkShaderErrors`（抹平坐火箭首入画的箭体外壳/基地近景 LOD 等残余 9 个 program） | `src/three/boot/CompileWindow.tsx`（新）、`src/three/SceneCanvas.tsx` |
+| 5 | **门户接线**：`prewarmStation = rocketRoute==='luna-station' && gs∈{APPROACH, DOCKING, SCENE_TRANSITION}` → 挂 `<StationPrewarm/>`；`PlayerBody` 导出 3 个服装配色，门户里放 3 个同规格替身（`WarmPlayerBody`：胶囊/盒几何 + 同参数材质）编到站后的宇航服 program | `src/three/SceneCanvas.tsx`、`src/three/PlayerBody.tsx` |
+| 6 | **§BE-2 收口 ① Suspense 隔离**：portal 内部包 `<Suspense fallback={null}>` —— 门户子树挂起只吞门户内容，不再冒泡卸掉 Canvas 子树 / PostFX | `src/three/StationPrewarm.tsx` |
+| 7 | **§BE-2 收口 ② 预取提前**：站内 5 个 GLB（主模型 + barrel_03/container_blue/power_box_01/worker）与舷窗地球 3 张贴图（`earth-day-frozen-4k.jpg` / `earth-clouds-4k-hi.jpg` / `earth-clouds-alpha-2k.png`）的 `preload` 从 APPROACH 提前到 **ROCKET_COCKPIT**（12 s 富余窗口）；交会切入时门户首帧即完整挂载（756 mesh / 47 灯），不挂起 | `src/three/LunarRocket.tsx` |
+| 8 | **§BE-2 收口 ③ 宿主场景补编**：`runWarm` 首轮门户编译后对宿主场景整场 `warmPrograms` 一次（`hostWarmed` 只跑一轮，探针 `hostMs`）—— 交会站体在座舱段不在视锥里、从未在 composer 线性路径下编过，按 APPROACH 灯表 + envMap 口径补进池里 → 交会首帧零现编 | `src/three/StationPrewarm.tsx` |
+| 9 | 官方验收脚本：GPU 无头，先月面停留 12 s 再登舰，测到站段最长帧间隔 / 到站新 key / 预热灯表对账 | `scripts/visual/check-station-prewarm.mjs`（新） |
+
+### 验收（全部通过）
+
+| 门禁 | 结果 |
+| --- | --- |
+| `npm run build` | 通过（`tsc -b && vite build`，0 TS 报错） |
+| `npx eslint src` | 0 error（80 warning 既有） |
+| `npx vitest run` | 30 文件 **422 通过**（本阶段无逻辑/纯函数改动，未新增单测） |
+| `node scripts/visual/check-station-prewarm.mjs --out=screenshots/be-rocket-2-check` | `verdict.ok=true`：`maxStall 0.39 s`（SCENE_TRANSITION 揭幕段）、`addedCount 0`（到站新增 cacheKey **0** = 站内材质全部命中预热池）、`reachedStation true`、`errors 0`；预热 1 轮 756 mesh、灯表 `dir1 pt47 hemi1 amb1` 与实景逐项一致；`bakeMs 9`（env 已由门户先烘） |
+| `node .tmp/be-stall.mjs`（全流程无截帧，`be-stall9.log`） | 8143 帧 · errors 0；**>0.25 s 帧间隔仅 3 次**：`24.43 → 0.325 s`（交会切入：门户挂载提交）、`26.31 → 0.467 s`（门户 compileAsync 的同步段）、`44.64 → 0.254 s`（换景揭幕）；到站 FPS_ACTIVE `0.188 s`；其余 ≤0.2 s。`getProgramInfoLog` >40 ms 全程仅 **3 次**（登舰补编 113 ms + 到站 40 ms + texSubImage2D 71 ms） |
+| 修复前对比（`be-stall7.log`） | 交会切入单帧 **1.758 s**；`getProgramInfoLog` 4 次 347–437 ms（合计 ~1.9 s）；BE-1 基线 39 个 program / 单帧 **16.9–19.7 s** |
+| `node .tmp/be-render-calls.mjs`（`be-render-calls2.log`） | 观测窗口内**直出画布（rt=null 透视）渲染 0 帧**（修复前 34–36 帧）→ composer 全程在位；交会段 0 新增 program 现编 |
+| `node .tmp/be-rocket.mjs be-rocket-2`（GPU 无头实拍 648 张 + trace 7604 帧） | **errors 0 · fps 82.3**（截图节流口径）；**>0.25 s 帧间隔 0 次**；program 总数 `140 → 183`（交会切入 +1.2 s 门户一次编齐 43 个）→ 到站回落 `121` → `FPS_ACTIVE` +3（到站服装）；`ROUTE luna-station` 全段（BOARDING/FLIGHT/COCKPIT/APPROACH/DOCKING/SCENE_TRANSITION/FPS_ACTIVE） |
+
+### 截图（1600×900 JPEG）
+
+| 文件 | 说明 |
+| --- | --- |
+| `screenshots/be-rocket-2/`（648 + report.json） | 本轮最终全流程实拍（交会 354–618、对接 620–892、白幕 894–912、到站 913–917） |
+| `screenshots/be-rocket-2-check/`（7 + report.json） | 官方验收脚本（`check-station-prewarm.mjs`）的判定与 7 张阶段截图 |
+| `screenshots/be-rocket-1/`（BE-1 基线实拍） | 对照用：该轮 19s 卡顿来自基线代码 |
+| `.tmp/be-stall7.log` / `.tmp/be-stall9.log` | 修复前 / 后全流程帧间隔与 GL 耗时分桶 |
+| `.tmp/be-approach-owner.log` · `.tmp/be-phase-lights.log` · `.tmp/be-render-calls2.log` | 定位链原始输出 |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/StationPrewarm.tsx`（新）、`src/three/boot/CompileWindow.tsx`（新）、`src/three/LunarRocket.tsx`、`src/three/SceneCanvas.tsx`、`src/three/StationInterior.tsx`、`src/three/stationInteriorCore.tsx`、`src/three/PlayerBody.tsx`、`src/three/warmPrograms.ts`、`scripts/visual/check-station-prewarm.mjs`（新）、`docs/REFACTOR-STATUS.md`。
+- 未改：游戏逻辑 `src/game/`、常量、时间轴 `rocketTimeline.ts`、`pitchOver.ts`、GLB/贴图、视觉基线、gallery。
+- 已知局限 / 备注：
+  - 残留 3 处 0.25–0.47 s 单帧：① 交会切入的门户挂载提交（0.33 s，正好落在切镜帧）；② 门户 `compileAsync` 的同步段（0.47 s，切入后 ~1.5 s，43 个 program 的 material 准备 + 程序创建）；③ 换景揭幕（0.25–0.39 s）。都是 JS/提交一次性开销，不是驱动同步等待；再压需要把 43 个 program 的 compile 拆帧（three 的 `compile()` 不支持分批，子集编译又会重复计灯），未做。
+  - 到站 `FPS_ACTIVE` 仍 +3 个 program（~40 ms，门户里的 PlayerBody 替身未完全命中实景灯表维度），未再追。
+  - `checkShaderErrors` 的抹平只在 DEV 有意义（生产构建默认 false）；预热在两种构建下都省去首次现编。
+  - 单次运行存在环境噪声（`be-stall8.log` 一轮在对接段多出 0.3–0.9 s 散点帧，同代码 `be-stall9.log` 不含），验收以多次运行与官方脚本为准。
+  - 工作树另有一处与本阶段无关的既有未提交改动 `src/ui/GalleryFilmPlayer.tsx`，不纳入本次提交。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node scripts/visual/check-station-prewarm.mjs --out=screenshots/be-rocket-2-check   # verdict.ok / addedCount 0
+node .tmp/be-stall.mjs > .tmp/be-stall9.log        # >0.25s 仅 3 次（0.33 / 0.47 / 0.25）、getProgramInfoLog 3 次
+node .tmp/be-render-calls.mjs                      # 直出画布 0 帧
+node .tmp/be-rocket.mjs be-rocket-2                # 648 张 + trace；gaps>0.25s = 0、errors []
+```

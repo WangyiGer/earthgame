@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { MapControls, OrbitControls, useProgress } from '@react-three/drei'
 import PostFX from './PostFX'
+import StationPrewarm from './StationPrewarm'
+import CompileWindow from './boot/CompileWindow'
 import CameraModeController from './CameraModeController'
 import ScaleProbe from './ScaleProbe'
 import PlayerBody from './PlayerBody'
@@ -514,6 +516,16 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
     gameState === 'ROCKET_DOCKING' ||
     gameState === 'SCENE_TRANSITION'
   const dpr: [number, number] = flightCloak ? [1, 1] : dprBase
+  /**
+   * §BE 到站预热窗口：坐火箭去空间站时，交会段切入（被交会白闪盖住）→ 对接段 → 换景白幕，
+   * 由 `<StationPrewarm/>` 在游离场景里把站内 ~39 个着色器程序异步编完；
+   * 到站 `FPS_ACTIVE`（releaseArrival 清 rocketRoute）才卸载 —— 真实站内材质此时已持引用。
+   */
+  const prewarmStation = useGame(
+    (s) =>
+      s.rocketRoute === 'luna-station' &&
+      (s.gameState === 'ROCKET_APPROACH' || s.gameState === 'ROCKET_DOCKING' || s.gameState === 'SCENE_TRANSITION'),
+  )
   return (
     <div className="absolute inset-0 z-0">
       <Canvas
@@ -555,6 +567,10 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
         {children}
         {/* 电影级后期（仅游戏视图：Bloom/GodRays/冷色调/扫描线，见 PostFX.tsx） */}
         <PostFX />
+        {/* §BE 到站预热门户（游离场景，不进宿主场景图；仅坐火箭去空间站的交会/对接/换景期挂载） */}
+        {prewarmStation ? <StationPrewarm /> : null}
+        {/* §BE-2 换景白幕编译窗口：整屏白幕期关掉同步着色器错误检查（见 CompileWindow.tsx） */}
+        <CompileWindow active={gameState === 'SCENE_TRANSITION'} />
         <CameraModeController />
         {/* 只在**地球宏观俯瞰**这一种组合下守不变量（缺陷也只在这里出现）：
             必须同时 gameState==='ORBIT' —— 港区第一人称在 cameraMode='ORBIT' 下

@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { useGLTF, useTexture } from '@react-three/drei'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useGame } from '../store/useStore'
 import { LUNA_ROCKET_POS, ignitionRamp, rocketLiftAt } from './lunarLaunch'
@@ -243,7 +243,7 @@ export default function LunarRocket() {
       prefetched.current.chunk = true
       import('./StationInterior').catch(() => {})
     }
-    if (!prefetched.current.glb && (gameState === 'ROCKET_APPROACH' || gameState === 'ROCKET_DOCKING')) {
+    if (!prefetched.current.glb && (gameState === 'ROCKET_COCKPIT' || gameState === 'ROCKET_APPROACH' || gameState === 'ROCKET_DOCKING')) {
       prefetched.current.glb = true
       // 站内全部 GLB：主模型 + StationDressing/StationCrew 的道具（不预取的话
       // 这些会在白幕揭开后逐个 Suspend→恢复，实测造成 3s 级的二次冻结帧）
@@ -252,6 +252,14 @@ export default function LunarRocket() {
       useGLTF.preload('/models/props/container_blue.glb')
       useGLTF.preload('/models/props/power_box_01.glb')
       useGLTF.preload('/models/props/worker.glb')
+      // §BE：舷窗地球三张贴图（StationInteriorFX 的 WindowEarth 直接 useTexture，无独立 Suspense）。
+      // 原先这一组拖到交会段才预取：StationPrewarm 门户恰在交会切入同一刻挂载去
+      // useGLTF/useTexture → 未命中缓存就 Suspend → 冒泡到 Canvas 级 Suspense，整棵子树
+      // （含 PostFX composer）被卸掉，主场景退回 R3F 直出画布渲染（srgb+ACES 变体同步重编
+      // 4 个站体材质 ~2s）。提前到座舱段（12s 富余窗口）预取，交会切入时全部已在缓存。
+      useTexture.preload('/textures/earth-day-frozen-4k.jpg')
+      useTexture.preload('/textures/earth-clouds-4k-hi.jpg')
+      useTexture.preload('/textures/earth-clouds-alpha-2k.png')
     }
     const gs = useGame.getState().gameState
     const inSequence =

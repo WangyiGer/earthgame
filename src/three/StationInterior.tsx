@@ -242,9 +242,19 @@ ${panelDecl}
 // 气闸门：AirlockDoor 旋转双叶（E 开启·碰撞联动）+ 门框装饰
 // ---------------------------------------------------------------------------
 
-export default function StationInterior() {
-  const playerMode = useGame((s) => s.playerMode)
-  const travel = useGame((s) => s.travel)
+/**
+ * §BE 站内静态视觉层（模型 / 灯光 / 雾 / 陈设 / 装具）—— 纯视觉、无逻辑副作用。
+ * ----------------------------------------------------------------
+ * 抽出来的唯一目的：到站白幕那一下会同步编译 ~39 个着色器程序（实测单帧 16.9s）。
+ * 交会/对接段由 `StationPrewarm` 把这一层经 R3F `createPortal` 挂进一个**游离的 THREE.Scene**，
+ * 用同一渲染器 `compileAsync` 预热 —— 预热产物按 cacheKey 进渲染器的全局 program 表，
+ * 到站真实挂载时直接命中，不再现编。
+ *
+ * ⚠️ 灯表必须完整留在本组件内（含 AirlockGate→AirlockDoor、InteractionDoor×2 各自的点光）：
+ * three 的 program cacheKey 含 numPointLights/numDirLights/…，预热场景与站内实景差一盏灯，
+ * 全部 39 个 key 都会失配（= 白预热）。加灯/删灯只改这里，不要挪进逻辑层。
+ */
+export function StationVisuals({ envScene }: { envScene?: THREE.Scene }) {
   const { signEarth, signLuna } = useStationAssets()
   return (
     <>
@@ -298,7 +308,7 @@ export default function StationInterior() {
           腔体深处没有直射光，门框读成一整块黑；这盏灯只照亮门洞内壁（distance 2.2，不外溢） */}
       <pointLight position={[0.12, 1.35, 0]} intensity={0.85} distance={2.2} color="#ffe7c4" />
       {/* GLB 金属材质需要 envMap 反射；RoomEnvironment 零外部依赖（three 内置） */}
-      <StationEnvMap />
+      <StationEnvMap scene={envScene} />
       {/* GLB 高精度站内模型 */}
       <StationModel />
       {/* §245 舷窗玻璃带 + 上下窗框（与着色器切出的开口对齐 y 0.40…1.52 / r 7.42） */}
@@ -308,8 +318,7 @@ export default function StationInterior() {
       <AtriumCoreDressing />
       {/* H1 动态叠加层：全息台 / 舷窗轨道视差 / 地面引导灯 / 尽头弯头 */}
       <StationInteriorFX />
-      {/* §187 就绪探针：首帧渲染后置位 __stationSceneReady，供换景白幕门控 */}
-      <StationReadyProbe />
+      {/* §187 就绪探针（逻辑层，见下）：首帧渲染后置位 __stationSceneReady，供换景白幕门控 */}
       {/* 气闸门（碰撞联动 + E 交互） */}
       <AirlockGate />
       {/* §270 气闸门套：门柱/站牌收边/警戒带/光池 */}
@@ -317,9 +326,6 @@ export default function StationInterior() {
       {/* §149 电影感：门锁状态屏 + 门区蒸汽 */}
       <DoorLockScreen />
       <SteamVent />
-      <StationExposure />
-      <StationArrivalGate />
-      <StationArrivalBlend />
       {/* §245 地球电梯：门叶朝厅内（原来 +π/2 是朝墙里，玩家只看到一块黑板），
           尺寸从 0.5×0.43（1.4 m 高的小舱门）放大到 1.1×0.9（≈3 m 客梯门），
           门洞由 StationModel 着色器在 x≈3.50 切开，门后是电梯井。 */}
@@ -429,6 +435,25 @@ export default function StationInterior() {
       <StationAstroneerKit />
       {/* P1-1 控制舱 / 泊位舱（WP-6 · G1）：环廊外凸可走入小室 + 可达全息台 */}
       <StationCabins />
+    </>
+  )
+}
+
+/**
+ * 领航员号空间站内部 = 静态视觉层（`StationVisuals`，可被预热门户单独挂载）+ 逻辑层（本组件下方）。
+ * 逻辑层组件不产灯、不产程序（FirstPersonController / RocketSequence / 抵达闸门等均为纯控制器）。
+ */
+export default function StationInterior() {
+  const playerMode = useGame((s) => s.playerMode)
+  const travel = useGame((s) => s.travel)
+  return (
+    <>
+      <StationVisuals />
+      {/* §187 就绪探针：首帧渲染后置位 __stationSceneReady，供换景白幕门控 */}
+      <StationReadyProbe />
+      <StationExposure />
+      <StationArrivalGate />
+      <StationArrivalBlend />
       <FirstPersonController area="station" />
       <RocketSequence style="shuttle" />
       {/* 站→地球：电梯上行段（4.2s 后自动切 planet=earth + view=game） */}
