@@ -3209,3 +3209,83 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - 低模阴影仍 `castShadow=true`（`enhanceModelMaterials` 统一设置）；减面后阴影面从 100.5 万降到 43.2 万，已足够，未再为低模单独关阴影。
 - 次级热点未处理，留作后续候选：`build-ground-luna` 地形 96.8k tris、`earth-sky` 53k、`luna-far-cloak` 50k、`hexapod-cargo` 46.2k（2×1.6 m 小道具）、`launch-shuttle` 45.1k、`luna-mining-district` 119 mesh / 119 draw calls（合并静态几何可减批次）。
 - 帧率在此机被 120 Hz rAF 封顶，性能收益体现为 GPU 工作量而非帧耗时；如需可见的帧耗时差，需在更弱 GPU 或更高分辨率（>2400×1350）下对比。
+---
+
+## 第一人称近景渲染负载 · 阶段 BT：运矿车 / 物资堆场按材质合并（draw calls 1183 → 1089）（2026-12-21）
+
+**起因**：BS 把 7 座高模代理的低模从 73 万面降到 15.6 万面后，登舰点第一人称视角的可见面数已腰斩（2.23 M → 1.09 M tris），但 draw calls 仍停在 ~1180。本阶段对「面数不多、批次很多」的小件组做归因（BT-1），把两个纯代码原生组件按材质桶合并（BT-2），复测 + 门禁 + 文档（BT-3）。
+
+**BT-1 归因（dev :5190，`.tmp/bt-survey.mjs` → `.tmp/bt-survey.json`；`.tmp/bt-who840.mjs`）**：
+
+| 对象 | mesh 数 | 三角形 | 材质数 | 结论 |
+|---|---|---|---|---|
+| `mining-hauler` ×2（`src/three/models/MiningHauler.tsx`） | **128**（每台 64） | 2,756（每台 1,378） | **128**（每台 64 个不同材质 uuid） | 每个 JSX 小件自带内联 `<meshStandardMaterial>`，各自建一份材质 → 每个小件一次 draw call。两辆车 128 次批次只为 2,756 个三角形 |
+| `luna-cargo-depot`（`src/three/rocket/LunaCargoDepot.tsx`） | **55** | 4,460 | 10（已共享 `mats` 对象） | 材质已复用，但几何仍是 55 个独立 `<mesh>` → 55 次 draw call |
+| `(scene-root)` 271-mesh 无名组（`Group#840`，位于 `(8,-0.38,9.5)`） | 271 | 82,556 | — | 即登月火箭 `LunarRocket` 箭体（舱门 / 起落架 / 尾焰 / 灯光动画多）→ 不动 |
+| `luna-launch-pad` | 82（其中 8 夹钳×3 + 5 摆臂×4 为点火时序动画件） | 3,358 | — | 发射台，动态件占大头 → 本次不动 |
+| `luna-mining-district` 直接子级 | 117（含运矿车 2×64；另有 Models 的挖掘机/钻机/储运站 99 mesh） | 12,592 | — | 来自 `lunarBaseModels.tsx` 的模型有动画 → 本次不动 |
+
+**BT-2 修复**（只改两个组件，语义 / 动画 / props / 根节点名 / 资源订阅全部保持原样）：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/models/MiningHauler.tsx` | 静态件（底盘大梁、保险杠、驾驶室、防滚架 12 件、灯罩 / 后视镜 / 排气管 / 侧梯 / 天线、矿斗底座与四面挡板 / 加强筋、6 个轮毂盖）改为模块级共享几何：按 8 个材质桶（dark / steel / orange / armor / armorDark / glass / tail 尾灯 / warm 灯芯）用 `mergeGeometries` 各并成 1 个 `BufferGeometry`，同屏两辆车共用同一份（`mergeBucket` 合并后 dispose 零件几何）。动态件保留独立 mesh：6 只轮（`useFrame` 自转，共用 1 个 `wheelGeo` + 1 个 `wheelMat`，卸载 dispose）、琥珀信标（emissive 呼吸）。每台 **64 → 15 mesh / 10 材质**；两辆 **128 → 30** 次 draw call。合并辅助（`place/box/cyl`）与 `greebleCore.tsx` 的 `mergedBoxes` 同口径：先旋转后平移，逐件位置 / 尺寸 / 旋转与原 JSX 一一对应。 |
+| 2 | `src/three/rocket/LunaCargoDepot.tsx` | 沿用原 `mats` 对象（8 个命名材质 + 平台 / 地面光环 2 个内联材质 = 10 个，卸载 dispose 不变）。静止件按材质合并：`collar`（汇流总管、三罐三脚支腿 ×9、连通支管、泄压阀、下钢箍、导引灯柱钢框）、`tank`（3 只罐筒）、`tankCap`（上下封头 ×6，`sphere` 先 `scale` 再平移）、`glow`（上液位环 ×3 + 导引灯带）、`dark`（视窗暗框 ×3）。仍随数值变化的件保持独立 mesh：3 根液位柱（随 `he3Fill` 改位置 / 纵向缩放，共用单位几何）、合金锭堆（底部托盘 + 捆扎钢带 → `collarTier`，锭块 → `ingot`，按 `alloyTier` 1–3 档 `useMemo` 缓存合并几何）、组件箱（`compVisible`，箱体 / 护角框 / 橙色受载条各 1 mesh，局部旋转按 `rotY` 烘焙进顶点）。**55 → 15 mesh**（全显示时）。 |
+
+**验收**
+
+**① 组件级（dev :5190，`.tmp/bt-shots.mjs`，`TAG=after` → `.tmp/bt-shots-after.log`）**：
+
+| 指标 | before | after | 变化 |
+|---|---|---|---|
+| `mining-hauler` mesh（2 辆） | 128 | **30** | −98（每台 64 → 15） |
+| `mining-hauler` 三角形 | 2,756 | 2,756 | 逐件等价（0 差） |
+| `luna-cargo-depot` mesh | 55 | **15** | −40（静态 9 桶 + 液位柱 3 + 锭堆 2 + 箱 3 件，可见档位随库存） |
+| `luna-cargo-depot` 三角形 | 4,460 | 4,460 | 逐件等价（0 差） |
+| `gl.info.render.calls`（登舰点） | 1161 | **1089** | −72（dev；含阴影 pass 与视锥剔除） |
+| `gl.info.memory.geometries` | 1102 | **964** | −138 |
+| `gl.info.programs` | 139 | 139 | 无新着色器变体 |
+| 页面错误 | 0 | 0 | — |
+
+**② 生产口径（生产构建 :5191，`.tmp/bt-breakdown.mjs`，同机位背靠背）**：
+
+| 指标 | 修复前（BS 后） | 修复后 | 变化 |
+|---|---|---|---|
+| `gl.info.render.calls` | 1183 | **1089** | **−94（−7.9%）** |
+| `gl.info.render.triangles` | 1,089,990 | 1,090,338 | +348（+0.03%，噪声级） |
+| 可见 mesh 总数 | 1127 | **987** | −140 |
+| 可见静态几何 tris | 885,240 | 885,016 | −224 |
+| shadowTris | 431,852 | 434,584 | +2,732（+0.6%） |
+| `gl.info.memory.geometries` / `textures` | 750 / 173 | **684** / 173 | −66 / 0 |
+| 帧耗时（rAF 120 帧） | 中位 8.3 / p95 12.5 / max 12.6 ms | 中位 8.3 / p95 8.4 / max 16.7 ms | 两者都被 120 Hz 封顶，**看不出差别**；收益是批次与材质 / 几何对象数 |
+| 页面错误 | 0 | 0 | — |
+
+> 为什么省下的批次少于「128+55→30+15」：原实现 183 个小 mesh 各有自己的包围球，在登舰点视角和阴影相机里会被视锥剔除掉一部分（BT-1 里实测 `mining-hauler` 可见 128 mesh 但阴影 pass 只画了 960 / 2,756 tris 的投影者）；合并后每个材质桶一个整包包围球，参与剔除的粒度变粗，阴影三角形因此 +2,732（+0.6%），吃掉了约 1/3 的批次收益。净结果仍是 **−94 draw calls / −7.9%**、可见 mesh 数 −12.4%、几何对象 −66。这里不再拆得更细（如按前后半车分 2 组）——那会换回更多 draw call，得不偿失。
+
+**③ 观感对照（`screenshots/bt-verify-1/`，dev 同机位 before/after）**：
+
+- `before-hauler.jpg` ↔ `after-hauler.jpg`：同一辆行驶中的运矿车侧后近景，矿斗挡板、橙条、轮拱、后闸板加强筋一致（车在沿 `CARRIER_PATH` 移动，机位随快照时刻略有漂移属正常）。
+- `after-hauler-front.jpg` / `after-hauler-rear.jpg`（`.tmp/bt-hauler-wide.mjs` 车头 / 车尾 3/4 远景）：驾驶室、防滚架 + 顶灯条、前大灯灯芯（亮）、后视镜、天线、保险杠橙条、六轮与轮毂盖、矿斗与矿块全部在位，与 before 结构一致。
+- `before-depot.jpg` ↔ `after-depot.jpg`：三只金色氦-3 罐（封头 / 发光液位环 / 液位柱 / 视窗框）、汇流总管与支管、八角平台与地面光环、合金锭堆（托盘 + 捆扎带）、组件箱（护角 + 橙条）、导引灯柱全部在位；`after-depot-rear.jpg` 从背面确认总管与各罐支管连接正常。
+
+**材质口径的细微归一（如实记录）**：原来同色小件各自带略不同的 roughness / metalness，合并后每桶取中值——DARK 0.55/0.6、STEEL 0.5/0.65、ORANGE 0.55/0.3、ARMOR 0.72/0.28（矿斗底座原 0.8 → 0.72）、ARMOR_DARK 0.72/0.3、玻璃 opacity 0.55（侧窗）/0.65（风挡）→ 0.60、灯芯 emissiveIntensity 0.8（顶灯条）/0.9（大灯）→ 0.85；`collar` 合并桶的 castShadow 覆盖到原不投影的细管 / 箍 / 阀（小额阴影，已在上面 shadowTris 里计入）。玻璃桶不投影，并留在 `chassis` 组内随悬挂颠簸同起落（与 before 一致）。
+
+**门禁**：`npm run build` ✓（5.1 s） · `npx eslint src` **0 error / 80 warning**（基线不变） · `npx vitest run` **40 文件 523 通过**。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/bt-survey.mjs` → `.tmp/bt-survey.json` / `.tmp/bt-survey.log` | dev 场景按命名祖先 / 直接子级统计 mesh、三角形、材质 uuid 数 |
+| `.tmp/bt-who840.mjs` | 定位 271-mesh 无名组（确认 = 登月火箭箭体） |
+| `.tmp/bt-shots.mjs` → `.tmp/bt-shots-{before,after}.log` · `screenshots/bt-verify-1/` | dev 同机位 before/after 截图 + 组件级 mesh / draw call 计数 |
+| `.tmp/bt-hauler-wide.mjs` → `screenshots/bt-verify-1/after-hauler-{front,rear}.jpg` | 运矿车车头 / 车尾 3/4 远景（合并后全身核对） |
+| `.tmp/bt-breakdown.mjs` · `.tmp/bt-breakdown-{before,after}.json` · `.tmp/bt-breakdown-after.log` | 生产口径渲染负载归因（before = BS 后的 `bs-breakdown-after.json` 副本） |
+
+### 范围 / 已知局限
+
+- 仅改 `MiningHauler.tsx` 与 `LunaCargoDepot.tsx` 两个文件；未动火箭箭体（271 mesh）、发射台（82 mesh，动态夹钳 / 摆臂为主）、`lunarBaseModels.tsx` 的矿机 / 储运站模型（有动画）。
+- 合并后按材质桶整包绘制，失去「小件级视锥剔除」，阴影面 +0.6%；换来的批次 −94 / −7.9% 与几何对象 −66。
+- 材质参数按桶归一了略不同的 roughness / metalness / opacity / emissiveIntensity（见上），肉眼对照无可见差异。
+- 帧率在 RTX 5060 上仍被 120 Hz rAF 封顶，看不到帧耗时差；收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
+- 后续候选：`luna-mining-district` 的 4 台矿机 / 2 座钻机 / 储运站等 Models 组（99 mesh，若做静态 / 动态拆分可按桶合并）；`luna-launch-pad` 8 夹钳 ×3 + 5 摆臂 ×4 可把每组内静态子件合并；`build-ground-luna` 地形 96.8k tris、`luna-surface-cloak` 939 mesh / 1.03 M tris（远景低模群，可做远处合并）。

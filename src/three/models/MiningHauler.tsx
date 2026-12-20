@@ -18,12 +18,21 @@
  *   · 矿斗：四面挡板围成敞口斗（矿块由调用方挂在斗内 y 2.35）；
  *   · 行走部：每轮外侧轮毂盖 + 轮拱挡泥板；
  *   · 车尾：红色尾灯 ×2 + 橙色反光条。
- * 几何总量仍控制在 ~70 个低面数 mesh 内（6 辆车同屏不到 450 个 draw-less 小件，
- * 远低于 1 辆 GLB 展品），不引入新贴图。
+ *
+ * 阶段 BT（draw call 合并）· 静态件按材质桶合并
+ * ----------------------------------------------------------------
+ * 原实现每个小件都是独立 <mesh> + 独立内联 material → 单车 64 mesh / 64 个材质实例
+ * = 64 次 draw call（两辆车 128 次，却只有 2,756 个三角形）。
+ * 现在把不动的件（底盘 / 驾驶室 / 防滚架 / 矿斗 / 轮毂盖…）按「材质桶」写进
+ * 模块级共享几何（mergeGeometries 合并：8 个桶 = 8 个 mesh），全场景两辆车共用同一份几何；
+ * 仍然动态的件保持独立 mesh：6 只轮子（useFrame 转，共用 1 个材质）、信标灯（emissive 呼吸）。
+ * 单车 64 → 15 mesh / 10 个材质；两辆车 128 → 30 次 draw call，外观与几何逐件等价
+ * （件的位置/尺寸/旋转与原 JSX 一一对应，仅把同色小件的 roughness/metalness 取中值统一）。
  */
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const ARMOR = '#c6ccd3'
 const ARMOR_DARK = '#8e969f'
@@ -31,6 +40,152 @@ const DARK = '#2b3640'
 const STEEL = '#59636e'
 const ORANGE = '#d9622c'
 const GLASS = '#9fd9ef'
+const TYRE = '#1b2229'
+const TAIL = '#ff5a3c'
+const WARM = '#fff6dd'
+
+type V3 = [number, number, number]
+
+/** 先按欧拉角（X→Y→Z 单轴/顺序与 mergedBoxes 一致）旋转，再平移到 p */
+function place<T extends THREE.BufferGeometry>(g: T, p: V3, r?: V3): T {
+  if (r) {
+    if (r[0]) g.rotateX(r[0])
+    if (r[1]) g.rotateY(r[1])
+    if (r[2]) g.rotateZ(r[2])
+  }
+  g.translate(p[0], p[1], p[2])
+  return g
+}
+const box = (s: V3, p: V3, r?: V3) => place(new THREE.BoxGeometry(s[0], s[1], s[2]), p, r)
+const cyl = (rTop: number, rBot: number, h: number, seg: number, p: V3, r?: V3) => place(new THREE.CylinderGeometry(rTop, rBot, h, seg), p, r)
+
+function mergeBucket(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(geos, false)
+  geos.forEach((g) => g.dispose())
+  return merged ?? new THREE.BoxGeometry(0.01, 0.01, 0.01)
+}
+
+type HaulerGeos = {
+  dark: THREE.BufferGeometry
+  steel: THREE.BufferGeometry
+  orange: THREE.BufferGeometry
+  armor: THREE.BufferGeometry
+  armorDark: THREE.BufferGeometry
+  glass: THREE.BufferGeometry
+  tail: THREE.BufferGeometry
+  warm: THREE.BufferGeometry
+}
+
+const WHEEL_Z = [-1.65, 0, 1.65]
+
+/**
+ * 静态件几何（局部坐标，底盘中心为原点）——按材质桶合并。
+ * 模块级缓存：同屏多辆车共用同一份 BufferGeometry，不再每车各建 64 份。
+ */
+let geosCache: HaulerGeos | null = null
+function getHaulerGeos(): HaulerGeos {
+  if (geosCache) return geosCache
+  /* ---- DARK #2b3640：底盘 / 保险杠 / 腰线 / 防滚架 / 灯罩 / 后视镜 / 天线 / 加强筋 ---- */
+  const dark: THREE.BufferGeometry[] = [
+    box([2.3, 0.28, 4.4], [0, 0.78, 0]), // 底盘大梁
+    box([2.5, 0.34, 0.24], [0, 0.72, 2.44]), // 前保险杠
+    box([2.5, 0.34, 0.24], [0, 0.72, -2.44]), // 后保险杠
+    // 侧腰深色警示带 ×2
+    box([0.03, 0.2, 1.5], [-1.115, 1.3, 1.5]),
+    box([0.03, 0.2, 1.5], [1.115, 1.3, 1.5]),
+    box([2.24, 0.08, 0.22], [0, 2.13, 2.3]), // 风挡雨眉
+    // 防滚架：4 立柱 + 2 纵梁
+    cyl(0.045, 0.045, 0.34, 6, [-0.92, 2.32, 0.86]),
+    cyl(0.045, 0.045, 0.34, 6, [0.92, 2.32, 0.86]),
+    cyl(0.045, 0.045, 0.34, 6, [-0.92, 2.32, 2.02]),
+    cyl(0.045, 0.045, 0.34, 6, [0.92, 2.32, 2.02]),
+    cyl(0.045, 0.045, 1.3, 6, [-0.92, 2.48, 1.44], [Math.PI / 2, 0, 0]),
+    cyl(0.045, 0.045, 1.3, 6, [0.92, 2.48, 1.44], [Math.PI / 2, 0, 0]),
+    // 前大灯灯罩 ×2
+    box([0.3, 0.2, 0.08], [-0.78, 1.62, 2.28]),
+    box([0.3, 0.2, 0.08], [0.78, 1.62, 2.28]),
+    // 后视镜：摇臂 + 镜体 ×2
+    box([0.03, 0.28, 0.04], [-1.24, 1.82, 2.18]),
+    box([0.03, 0.28, 0.04], [1.24, 1.82, 2.18]),
+    box([0.14, 0.22, 0.04], [-1.33, 1.98, 2.18]),
+    box([0.14, 0.22, 0.04], [1.33, 1.98, 2.18]),
+    cyl(0.025, 0.04, 1.1, 6, [-0.9, 2.1, 0.95], [0, 0, 0.18]), // 天线
+    // 后闸板加强筋 ×3
+    box([0.1, 0.62, 0.06], [-0.72, 1.82, -2.385]),
+    box([0.1, 0.62, 0.06], [0, 1.82, -2.385]),
+    box([0.1, 0.62, 0.06], [0.72, 1.82, -2.385]),
+  ]
+  /* ---- STEEL #59636e：裙板 / 横梁 / 排气管 / 侧梯 / 轮毂盖 ---- */
+  const steel: THREE.BufferGeometry[] = [
+    box([2.36, 0.18, 3.0], [0, 0.72, 0]), // 两侧裙板
+    // 防滚架顶部横梁 ×3
+    cyl(0.04, 0.04, 1.88, 6, [0, 2.48, 1.0], [0, 0, Math.PI / 2]),
+    cyl(0.04, 0.04, 1.88, 6, [0, 2.48, 1.5], [0, 0, Math.PI / 2]),
+    cyl(0.04, 0.04, 1.88, 6, [0, 2.48, 1.95], [0, 0, Math.PI / 2]),
+    // 排气管 ×2
+    cyl(0.07, 0.085, 1.0, 8, [-0.82, 1.95, 0.66]),
+    cyl(0.07, 0.085, 1.0, 8, [0.82, 1.95, 0.66]),
+    // 驾驶室侧梯 3 级踏步
+    box([0.1, 0.04, 0.46], [-1.17, 1.2, 1.28]),
+    box([0.1, 0.04, 0.46], [-1.17, 1.45, 1.28]),
+    box([0.1, 0.04, 0.46], [-1.17, 1.7, 1.28]),
+  ]
+  // 轮毂盖 ×6（不随轮转的静态装饰）
+  for (const z of WHEEL_Z) {
+    for (const x of [-1.41, 1.41]) {
+      steel.push(cyl(0.3, 0.34, 0.08, 10, [x, 0.75, z], [0, 0, Math.PI / 2]))
+    }
+  }
+  /* ---- ORANGE #d9622c：保险杠斜纹 ×2 / 驾驶室腰线 / 矿斗底板 ---- */
+  const orange: THREE.BufferGeometry[] = [
+    box([2.2, 0.16, 0.03], [0, 0.72, 2.57]),
+    box([2.2, 0.16, 0.03], [0, 0.72, -2.57]),
+    box([2.24, 0.12, 1.54], [0, 1.05, 1.5]),
+    box([2.44, 0.1, 2.04], [0, 1.06, -1.35]),
+  ]
+  /* ---- ARMOR #c6ccd3：驾驶室 / 矿斗底座 / 后闸板 ---- */
+  const armor: THREE.BufferGeometry[] = [
+    box([2.2, 1.25, 1.5], [0, 1.55, 1.5]), // 驾驶室
+    box([2.4, 0.5, 2.0], [0, 1.28, -1.35]), // 矿斗底座
+    box([2.28, 0.64, 0.1], [0, 1.82, -2.32]), // 后闸板
+  ]
+  /* ---- ARMOR_DARK #8e969f：挡泥板 ×2 / 矿斗侧板 ×2 / 前挡板 ---- */
+  const armorDark: THREE.BufferGeometry[] = [
+    box([0.52, 0.1, 1.5], [-1.2, 1.56, 1.66]),
+    box([0.52, 0.1, 1.5], [1.2, 1.56, 1.66]),
+    // 左右挡板上沿略外张（旋转方向与原实现一致：sign(x) * -0.14）
+    box([0.08, 0.56, 1.96], [-1.12, 1.78, -1.35], [0, 0, 0.14]),
+    box([0.08, 0.56, 1.96], [1.12, 1.78, -1.35], [0, 0, -0.14]),
+    box([2.28, 0.56, 0.08], [0, 1.78, -0.4]), // 前挡板（靠驾驶室）
+  ]
+  /* ---- GLASS #9fd9ef（透明）：侧窗 ×2 + 前风挡 ---- */
+  const glass: THREE.BufferGeometry[] = [
+    box([0.02, 0.42, 0.62], [-1.108, 1.8, 1.74]),
+    box([0.02, 0.42, 0.62], [1.108, 1.8, 1.74]),
+    place(new THREE.PlaneGeometry(1.9, 0.66), [0, 1.74, 2.265], [-0.1, 0, 0]),
+  ]
+  /* ---- TAIL 红色尾灯 ×2 / WARM 车顶灯排 + 前大灯灯芯 ×2 ---- */
+  const tail: THREE.BufferGeometry[] = [box([0.34, 0.16, 0.06], [-0.84, 1.0, -2.47]), box([0.34, 0.16, 0.06], [0.84, 1.0, -2.47])]
+  const warm: THREE.BufferGeometry[] = [
+    box([1.3, 0.08, 0.1], [0, 2.34, 2.06]), // 车顶工作灯条
+    box([0.24, 0.14, 0.02], [-0.78, 1.62, 2.325]), // 前大灯灯芯 ×2
+    box([0.24, 0.14, 0.02], [0.78, 1.62, 2.325]),
+  ]
+
+  geosCache = {
+    dark: mergeBucket(dark),
+    steel: mergeBucket(steel),
+    orange: mergeBucket(orange),
+    armor: mergeBucket(armor),
+    armorDark: mergeBucket(armorDark),
+    glass: mergeBucket(glass),
+    tail: mergeBucket(tail),
+    warm: mergeBucket(warm),
+  }
+  return geosCache
+}
+
+const noRay = () => null
 
 export default function MiningHauler({
   rolling = true,
@@ -42,8 +197,16 @@ export default function MiningHauler({
   const wheels = useRef<(THREE.Mesh | null)[]>([])
   const beacon = useRef<THREE.MeshStandardMaterial>(null)
   const chassis = useRef<THREE.Group>(null)
+  const geos = useMemo(getHaulerGeos, [])
   const wheelGeo = useMemo(() => new THREE.CylinderGeometry(0.75, 0.75, 0.42, 14), [])
-  const hubGeo = useMemo(() => new THREE.CylinderGeometry(0.3, 0.34, 0.08, 10), [])
+  const wheelMat = useMemo(() => new THREE.MeshStandardMaterial({ color: TYRE, roughness: 0.9, metalness: 0.1 }), [])
+  useEffect(
+    () => () => {
+      wheelGeo.dispose()
+      wheelMat.dispose()
+    },
+    [wheelGeo, wheelMat],
+  )
 
   useFrame((state, dt) => {
     if (rolling) {
@@ -59,203 +222,44 @@ export default function MiningHauler({
     }
   })
 
-  const wheelZ = [-1.65, 0, 1.65]
-
   return (
     <group name="mining-hauler">
+      {/* ============ 静态件：8 个材质桶各 1 个 merged mesh ============ */}
       <group ref={chassis}>
-        {/* ============ 底盘 ============ */}
-        <mesh position={[0, 0.78, 0]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.3, 0.28, 4.4]} />
-          <meshStandardMaterial color={DARK} roughness={0.6} metalness={0.55} />
+        <mesh geometry={geos.dark} castShadow raycast={noRay}>
+          <meshStandardMaterial color={DARK} roughness={0.55} metalness={0.6} />
         </mesh>
-        {/* 底盘两侧裙板（把大梁与轮轴之间的空隙封住，侧面不再露空） */}
-        <mesh position={[0, 0.72, 0]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.36, 0.18, 3.0]} />
-          <meshStandardMaterial color={STEEL} roughness={0.55} metalness={0.6} />
+        <mesh geometry={geos.steel} castShadow raycast={noRay}>
+          <meshStandardMaterial color={STEEL} roughness={0.5} metalness={0.65} />
         </mesh>
-        {/* 前保险杠 + 橙色斜纹板 */}
-        <mesh position={[0, 0.72, 2.44]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.5, 0.34, 0.24]} />
-          <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.65} />
-        </mesh>
-        <mesh position={[0, 0.72, 2.57]} raycast={() => null}>
-          <boxGeometry args={[2.2, 0.16, 0.03]} />
+        <mesh geometry={geos.orange} castShadow raycast={noRay}>
           <meshStandardMaterial color={ORANGE} roughness={0.55} metalness={0.3} />
         </mesh>
-        {/* 后保险杠 + 反光条 + 尾灯 */}
-        <mesh position={[0, 0.72, -2.44]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.5, 0.34, 0.24]} />
-          <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.65} />
-        </mesh>
-        <mesh position={[0, 0.72, -2.57]} raycast={() => null}>
-          <boxGeometry args={[2.2, 0.16, 0.03]} />
-          <meshStandardMaterial color={ORANGE} roughness={0.55} metalness={0.3} />
-        </mesh>
-        {[-0.84, 0.84].map((x, i) => (
-          <mesh key={`tail-${i}`} position={[x, 1.0, -2.47]} raycast={() => null}>
-            <boxGeometry args={[0.34, 0.16, 0.06]} />
-            <meshStandardMaterial color="#ff5a3c" emissive="#ff3b1f" emissiveIntensity={0.85} roughness={0.4} />
-          </mesh>
-        ))}
-
-        {/* ============ 驾驶室（车头 +Z 一侧） ============ */}
-        <mesh position={[0, 1.55, 1.5]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.2, 1.25, 1.5]} />
+        <mesh geometry={geos.armor} castShadow raycast={noRay}>
           <meshStandardMaterial color={ARMOR} roughness={0.72} metalness={0.28} />
         </mesh>
-        {/* 侧腰深色警示带 ×2（左右） */}
-        {[-1.115, 1.115].map((x, i) => (
-          <mesh key={`stripe-${i}`} position={[x, 1.3, 1.5]} raycast={() => null}>
-            <boxGeometry args={[0.03, 0.2, 1.5]} />
-            <meshStandardMaterial color={DARK} roughness={0.6} metalness={0.35} />
-          </mesh>
-        ))}
-        {/* 侧窗（左右各一，贴在外侧） */}
-        {[-1.108, 1.108].map((x, i) => (
-          <mesh key={`sidewin-${i}`} position={[x, 1.8, 1.74]} raycast={() => null}>
-            <boxGeometry args={[0.02, 0.42, 0.62]} />
-            <meshStandardMaterial color={GLASS} roughness={0.18} metalness={0.15} transparent opacity={0.55} />
-          </mesh>
-        ))}
-        {/* 前风挡（略后倾） */}
-        <mesh position={[0, 1.74, 2.265]} rotation={[-0.1, 0, 0]} raycast={() => null}>
-          <planeGeometry args={[1.9, 0.66]} />
-          <meshStandardMaterial color={GLASS} roughness={0.18} metalness={0.15} transparent opacity={0.65} />
+        <mesh geometry={geos.armorDark} castShadow raycast={noRay}>
+          <meshStandardMaterial color={ARMOR_DARK} roughness={0.72} metalness={0.3} />
         </mesh>
-        {/* 风挡雨眉 */}
-        <mesh position={[0, 2.13, 2.3]} raycast={() => null}>
-          <boxGeometry args={[2.24, 0.08, 0.22]} />
-          <meshStandardMaterial color={DARK} roughness={0.55} metalness={0.5} />
+        <mesh geometry={geos.tail} raycast={noRay}>
+          <meshStandardMaterial color={TAIL} emissive="#ff3b1f" emissiveIntensity={0.85} roughness={0.4} />
         </mesh>
-        {/* 橙色腰线（整圈） */}
-        <mesh position={[0, 1.05, 1.5]} raycast={() => null}>
-          <boxGeometry args={[2.24, 0.12, 1.54]} />
-          <meshStandardMaterial color={ORANGE} roughness={0.55} metalness={0.3} />
+        <mesh geometry={geos.warm} raycast={noRay}>
+          <meshStandardMaterial color={WARM} emissive="#ffedc2" emissiveIntensity={0.85} />
         </mesh>
-        {/* 轮拱挡泥板：前轮上方 */}
-        {[-1.2, 1.2].map((x, i) => (
-          <mesh key={`fender-${i}`} position={[x, 1.56, 1.66]} castShadow raycast={() => null}>
-            <boxGeometry args={[0.52, 0.1, 1.5]} />
-            <meshStandardMaterial color={ARMOR_DARK} roughness={0.7} metalness={0.35} />
-          </mesh>
-        ))}
-        {/* 防滚架：4 立柱 + 顶部纵梁 ×2 + 横梁 ×2 */}
-        {[-0.92, 0.92].map((x, i) => (
-          <mesh key={`post-${i}`} position={[x, 2.32, 0.86]} raycast={() => null}>
-            <cylinderGeometry args={[0.045, 0.045, 0.34, 6]} />
-            <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.65} />
-          </mesh>
-        ))}
-        {[-0.92, 0.92].map((x, i) => (
-          <mesh key={`post-f-${i}`} position={[x, 2.32, 2.02]} raycast={() => null}>
-            <cylinderGeometry args={[0.045, 0.045, 0.34, 6]} />
-            <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.65} />
-          </mesh>
-        ))}
-        {[-0.92, 0.92].map((x, i) => (
-          <mesh key={`rail-${i}`} position={[x, 2.48, 1.44]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
-            <cylinderGeometry args={[0.045, 0.045, 1.3, 6]} />
-            <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.65} />
-          </mesh>
-        ))}
-        {[1.0, 1.5, 1.95].map((z, i) => (
-          <mesh key={`cross-${i}`} position={[0, 2.48, z]} rotation={[0, 0, Math.PI / 2]} raycast={() => null}>
-            <cylinderGeometry args={[0.04, 0.04, 1.88, 6]} />
-            <meshStandardMaterial color={STEEL} roughness={0.5} metalness={0.6} />
-          </mesh>
-        ))}
-        {/* 车顶工作灯条（白）+ 琥珀信标 */}
-        <mesh position={[0, 2.34, 2.06]} raycast={() => null}>
-          <boxGeometry args={[1.3, 0.08, 0.1]} />
-          <meshStandardMaterial color="#fff6dd" emissive="#ffedc2" emissiveIntensity={0.8} />
-        </mesh>
-        <mesh position={[0, 2.26, 1.24]} raycast={() => null}>
+        {/* 琥珀信标（emissive 呼吸动画 → 独立材质） */}
+        <mesh position={[0, 2.26, 1.24]} raycast={noRay}>
           <cylinderGeometry args={[0.1, 0.1, 0.12, 10]} />
           <meshStandardMaterial ref={beacon} color={ORANGE} emissive={ORANGE} emissiveIntensity={0.6} />
         </mesh>
-        {/* 前大灯 ×2 + 灯罩 */}
-        {[-0.78, 0.78].map((x, i) => (
-          <group key={`head-${i}`} position={[x, 1.62, 2.28]}>
-            <mesh raycast={() => null}>
-              <boxGeometry args={[0.3, 0.2, 0.08]} />
-              <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.6} />
-            </mesh>
-            <mesh position={[0, 0, 0.045]} raycast={() => null}>
-              <boxGeometry args={[0.24, 0.14, 0.02]} />
-              <meshStandardMaterial color="#fff6dd" emissive="#ffedc2" emissiveIntensity={0.9} />
-            </mesh>
-          </group>
-        ))}
-        {/* 后视镜 ×2 */}
-        {[-1.24, 1.24].map((x, i) => (
-          <group key={`mirror-${i}`} position={[x, 1.82, 2.18]}>
-            <mesh raycast={() => null}>
-              <boxGeometry args={[0.03, 0.28, 0.04]} />
-              <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.6} />
-            </mesh>
-            <mesh position={[Math.sign(x) * 0.09, 0.16, 0]} raycast={() => null}>
-              <boxGeometry args={[0.14, 0.22, 0.04]} />
-              <meshStandardMaterial color={DARK} roughness={0.4} metalness={0.5} />
-            </mesh>
-          </group>
-        ))}
-        {/* 排气管 ×2（驾驶室后侧） */}
-        {[-0.82, 0.82].map((x, i) => (
-          <mesh key={`exhaust-${i}`} position={[x, 1.95, 0.66]} raycast={() => null}>
-            <cylinderGeometry args={[0.07, 0.085, 1.0, 8]} />
-            <meshStandardMaterial color={STEEL} roughness={0.45} metalness={0.75} />
-          </mesh>
-        ))}
-        {/* 驾驶室侧梯：3 级踏步 */}
-        {[1.2, 1.45, 1.7].map((y, i) => (
-          <mesh key={`step-${i}`} position={[-1.17, y, 1.28]} raycast={() => null}>
-            <boxGeometry args={[0.1, 0.04, 0.46]} />
-            <meshStandardMaterial color={STEEL} roughness={0.5} metalness={0.6} />
-          </mesh>
-        ))}
-        {/* 天线 */}
-        <mesh position={[-0.9, 2.1, 0.95]} rotation={[0, 0, 0.18]} raycast={() => null}>
-          <cylinderGeometry args={[0.025, 0.04, 1.1, 6]} />
-          <meshStandardMaterial color={DARK} roughness={0.5} metalness={0.7} />
+        {/* 透明玻璃单独一个桶（不投影，避免透明件写阴影贴图；放在 chassis 内随悬挂同起落） */}
+        <mesh geometry={geos.glass} raycast={noRay}>
+          <meshStandardMaterial color={GLASS} roughness={0.18} metalness={0.15} transparent opacity={0.6} />
         </mesh>
-
-        {/* ============ 矿斗：底座 + 四面挡板（敞口，矿块由调用方挂 y 2.35） ============ */}
-        <mesh position={[0, 1.28, -1.35]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.4, 0.5, 2.0]} />
-          <meshStandardMaterial color={ARMOR} roughness={0.8} metalness={0.2} />
-        </mesh>
-        <mesh position={[0, 1.06, -1.35]} raycast={() => null}>
-          <boxGeometry args={[2.44, 0.1, 2.04]} />
-          <meshStandardMaterial color={ORANGE} roughness={0.6} metalness={0.25} />
-        </mesh>
-        {/* 左右挡板（上沿略外张：两片薄板各倾斜 0.14 rad） */}
-        {[-1.12, 1.12].map((x, i) => (
-          <mesh key={`bucket-side-${i}`} position={[x, 1.78, -1.35]} rotation={[0, 0, Math.sign(x) * -0.14]} castShadow raycast={() => null}>
-            <boxGeometry args={[0.08, 0.56, 1.96]} />
-            <meshStandardMaterial color={ARMOR_DARK} roughness={0.75} metalness={0.25} />
-          </mesh>
-        ))}
-        {/* 前挡板（靠驾驶室） + 后闸板 */}
-        <mesh position={[0, 1.78, -0.4]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.28, 0.56, 0.08]} />
-          <meshStandardMaterial color={ARMOR_DARK} roughness={0.75} metalness={0.25} />
-        </mesh>
-        <mesh position={[0, 1.82, -2.32]} castShadow raycast={() => null}>
-          <boxGeometry args={[2.28, 0.64, 0.1]} />
-          <meshStandardMaterial color={ARMOR} roughness={0.78} metalness={0.2} />
-        </mesh>
-        {/* 后闸板加强筋 ×3 */}
-        {[-0.72, 0, 0.72].map((x, i) => (
-          <mesh key={`rib-${i}`} position={[x, 1.82, -2.385]} raycast={() => null}>
-            <boxGeometry args={[0.1, 0.62, 0.06]} />
-            <meshStandardMaterial color={DARK} roughness={0.6} metalness={0.45} />
-          </mesh>
-        ))}
       </group>
 
-      {/* ============ 六轮：三轴 × 双侧，轮轴沿 X ============ */}
-      {wheelZ.map((z, row) =>
+      {/* ============ 六轮：三轴 × 双侧，轮轴沿 X（每帧自转，独立 mesh 共用材质） ============ */}
+      {WHEEL_Z.map((z, row) =>
         [-1.18, 1.18].map((x, side) => (
           <mesh
             key={`${row}-${side}`}
@@ -263,27 +267,12 @@ export default function MiningHauler({
               wheels.current[row * 2 + side] = m
             }}
             geometry={wheelGeo}
+            material={wheelMat}
             position={[x, 0.75, z]}
             rotation={[0, 0, Math.PI / 2]}
             castShadow
-            raycast={() => null}
-          >
-            <meshStandardMaterial color="#1b2229" roughness={0.9} metalness={0.1} />
-          </mesh>
-        )),
-      )}
-      {/* 轮毂盖（不随轮转的静态装饰，贴在每只轮胎外侧） */}
-      {wheelZ.map((z, row) =>
-        [-1.41, 1.41].map((x, side) => (
-          <mesh
-            key={`hub-${row}-${side}`}
-            geometry={hubGeo}
-            position={[x, 0.75, z]}
-            rotation={[0, 0, Math.PI / 2]}
-            raycast={() => null}
-          >
-            <meshStandardMaterial color={STEEL} roughness={0.45} metalness={0.7} />
-          </mesh>
+            raycast={noRay}
+          />
         )),
       )}
     </group>
