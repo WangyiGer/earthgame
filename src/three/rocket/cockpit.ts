@@ -66,6 +66,19 @@ export function cockpitOwnsState(gs: string): boolean {
 }
 
 /**
+ * §BJ 回舱延续判定：由上一帧的 gameState 决定这次 enter() 是否延续上次的
+ * 座舱停留计时（hold）与视线（yaw/pitch）。
+ *
+ * 只有「EVA_WALK → ROCKET_COCKPIT」（F 出舱后 F 回舱）延续 —— 出舱只是出去转一圈，
+ * 回来仍坐在同一段滑行里：不重新计 12 s 停留、不把玩家视线掰回正前方，只重做
+ * 1.25 s 的落座过渡。其余入口路径（ROCKET_FLIGHT 移交 / 交会返回 / 新一轮发射）
+ * 一律从零开始，与旧行为一致。
+ */
+export function cockpitEnterResumes(gs: string, prevGs: string | null): boolean {
+  return gs === 'ROCKET_COCKPIT' && prevGs === 'EVA_WALK'
+}
+
+/**
  * 主发动机关机（MECO）淡出系数。
  * 移交瞬间主机被切断：尾焰要在 ~0.45s 内收干净，
  * 否则座舱里透出舷窗外还能看到"自己屁股后面还在喷火"。

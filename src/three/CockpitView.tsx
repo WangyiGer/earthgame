@@ -13,6 +13,7 @@ import {
   COCKPIT_YAW_LIMIT,
   ORBIT_ALT_KM,
   ORBIT_VEL_KMS,
+  cockpitEnterResumes,
   cockpitFrame,
   cockpitOwnsState,
   cockpitTelemetry,
@@ -63,6 +64,8 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
   const hold = useRef(0)
   const yaw = useRef(0)
   const pitch = useRef(0)
+  /** §BJ 上一帧的 gameState：判断这次 enter() 是不是「EVA 出舱 → 回舱」 */
+  const prevGs = useRef<string | null>(null)
   const prevFov = useRef<number | null>(null)
   /** §201 交会段远景：地球弧形背景远至 ~17700 单位，交会时放宽裁剪面（exit 还原） */
   const prevFar = useRef<number | null>(null)
@@ -75,7 +78,7 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
   /** 验收用：落座后相机世界坐标与座椅世界坐标的最大偏差（理论上 0） */
   const jitter = useRef(0)
 
-  const enter = () => {
+  const enter = (resume = false) => {
     const stage2 = stage2Ref.current
     if (!stage2) return
     const mount = stage2.getObjectByName(COCKPIT_MOUNT) ?? null
@@ -88,9 +91,13 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
     fromPos.copy(camera.position)
     fromQuat.copy(camera.quaternion)
     blend.current = 0
-    hold.current = 0
-    yaw.current = 0
-    pitch.current = 0
+    // §BJ 出舱回来（resume=true）：延续停留计时与视线 —— 出舱只是出去转一圈，
+    // 回来仍坐在同一段滑行里，不重新计 12 s、不把视线掰回正前方；落座过渡照做。
+    if (!resume) {
+      hold.current = 0
+      yaw.current = 0
+      pitch.current = 0
+    }
     jitter.current = 0
     ending.current = false
     active.current = true
@@ -202,8 +209,9 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
 
   useFrame((state, delta) => {
     const gs = useGame.getState().gameState
-    if (cockpitOwnsState(gs) && !active.current) enter()
+    if (cockpitOwnsState(gs) && !active.current) enter(cockpitEnterResumes(gs, prevGs.current))
     else if (!cockpitOwnsState(gs) && active.current) exit()
+    prevGs.current = gs
     if (!active.current) return
 
     // 4fps 取帧时 dt 会被夹小，收敛系数也跟着变慢，所以上限放到 0.25（与过场机位同口径）

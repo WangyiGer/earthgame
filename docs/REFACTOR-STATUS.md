@@ -2532,3 +2532,58 @@ node .tmp/be-stall.mjs > .tmp/bh-stall3.log # 全流程回归：arrived true / e
 npm run build; npx eslint src; npx vitest run
 node .tmp/bi-probe.mjs    # 6 张 + report.json：正对照 / 座舱注入 / EVA / 交会 / 到站
 ```
+---
+
+## 坐火箭过场 · 阶段 BJ：EVA 出舱往返连续性（回舱延续停留计时与视线，不重计 12 s）（2026-12-20）
+
+**起因**：BI 收尾后复查 BH 已记的局限「F 出舱再回舱后 `CockpitView.enter()` 把 hold 重置为 0」：玩家在座舱段按 F 出舱看一圈（1–2 s）再按 F 回舱，座舱停留被重新计满 12 s —— 观感上「回舱 = 滑行时间倒带」，`bh-verify` 实测回舱后 hold 0.6、`coast 5.55` 而 `hold` 回到 0，整段 COCKPIT 墙面时长从 12 s 变成 ~25.7 s。视线也被掰回正前方（`yaw / pitch = 0`），玩家出舱前转头看的地球/月面方向丢失。
+
+**设计**：只有「`EVA_WALK → ROCKET_COCKPIT`」（F 出舱后 F 回舱）算「延续」：出舱只是出去转一圈，回来仍坐在同一段滑行里 —— 保留 `hold / yaw / pitch`，只重做 1.25 s 落座过渡（`blend` 0→1）；其余入口路径（`ROCKET_FLIGHT` 移交 / `APPROACH` 段 / 新一轮发射）一律从零开始，与旧行为一致。判定抽成纯函数 `cockpitEnterResumes(gs, prevGs)`，由 `CockpitView` 记录上一帧 `gameState` 调用。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 新增纯函数 `cockpitEnterResumes(gs, prevGs)`：仅 `gs === 'ROCKET_COCKPIT' && prevGs === 'EVA_WALK'` 返回 true | `src/three/rocket/cockpit.ts` |
+| 2 | 单测 6 条：仅 EVA→COCKPIT 延续 · 首次移交（FLIGHT / BOARDING / SCENE_TRANSITION / null）不延续 · 非座舱目标态（APPROACH / EVA / FPS_ACTIVE / DOCKING / 空串）不延续 · `COCKPIT_HOLD === 12`（延续不改上限）· `cockpitOwnsState` 回归（COCKPIT/APPROACH true、含 EVA_WALK/DOCKING/FLIGHT 的 7 态 false） | `src/three/__tests__/cockpit.test.ts`（新） |
+| 3 | `CockpitView`：新增 `prevGs` ref（每帧末尾记录 `gameState`）；`enter(resume = false)` 仅 `!resume` 时归零 `hold / yaw / pitch`（`blend = 0` 与 `ending = false` 照旧 → 落座过渡照做）；`useFrame` 调 `enter(cockpitEnterResumes(gs, prevGs.current))` | `src/three/CockpitView.tsx` |
+
+### 验收（实拍探针 `.tmp/bj-probe.mjs` → `screenshots/bj-verify-1/`，1 次通过）
+
+流程：进入 COCKPIT 后 `hold ≈ 1.1` 用 `__cockpitLook(0.6, 0.1)` 设定视线 → `hold ≥ 4.8` 记录 P2 → 按 F 出舱 → 1.2 s → 按 F 回舱 → 采样 → 继续自动交会 → 到站。
+
+| 采样点 | 实测（`__cockpit` / `__flight` / `__game`） |
+|---|---|
+| `p1-look-set`（wall 13.58） | `hold 1.49 · yaw 0.60 · pitch 0.10 · blend 1 · ALT 930 m · VEL 140 m/s` |
+| `p2-before-eva`（wall 16.89） | `hold 4.80 · yaw 0.60 · pitch 0.10 · lift 138.668 · coast 4.80 · ALT 1,386 m · VEL 135` |
+| `p3-eva-enter`（wall 17.49） | `EVA_WALK` · `hold 4.81`（冻结）· `lift 138.724 · coast 4.81` |
+| `p3-eva-walk`（1.2 s 后，wall 18.70） | 逐项与出舱瞬间相同（座舱计时 / 滑行时钟 / 视线全部冻结）✓ |
+| `p4-after-return-350ms`（wall 19.14，`s2-cockpit-returned.jpg`） | `ROCKET_COCKPIT` · **`hold 5.24`（= 4.81 + 回舱后 ~0.43 s 实际增量，不是 ~0.35 的重置值）** · `yaw 0.60 · pitch 0.10` 保持 · **`blend 0.347`**（落座过渡重走）· `ALT 1,445 m`（滑行续上） |
+| `p5-after-return-1.35s`（wall 20.18，`s3-cockpit-resumed.jpg`） | `hold 6.28` 继续递增 · `blend 1` · `yaw 0.60` · `ALT 1,584 m · VEL 132` |
+| `p6-approach`（wall 27.97，`s4-approach.jpg`） | `hold 12.0`（到上限自动进交会，未多停）· `ALT 412.5 km · VEL 7.66 km/s` |
+| `p7-arrived`（`s5-station-arrived.jpg`） | `FPS_ACTIVE / view=station` · `arrived true` · `errors 0` |
+| COCKPIT 段墙面时长 | **14.01 s**（= 12 s 停留 + 1.7 s EVA 暂停 + 落座/时钟开销）；旧行为 ≈ 12 + 1.7 + 12 ≈ 25.7 s → 省 ~11.7 s |
+| 门禁 | `npm run build` ✓；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 34 文件 459 通过（+1 文件 +6 条） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bj-verify-1/`（5 张 + report.json） | `s1-cockpit-look`（设定侧视 0.6 rad）· `s2-cockpit-returned`（回舱 350 ms：落座过渡中、T+ 计时与告警窗口 T-6.8s 连续）· `s3-cockpit-resumed`（回舱 1.35 s：落座完成、视线仍在原方向、T-5.8s）· `s4-approach`（交会）· `s5-station-arrived`（到站） |
+| `.tmp/bj-probe.mjs` · `.tmp/bj-probe-1.log` · `screenshots/bj-verify-1/report.json` | 探针脚本 / 日志 / 采样快照（`summary.resumeHoldDelta 0.44 · yawBefore/After 0.6 · blendAfter 0.347 · cockpitSpan 14.01`） |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/rocket/cockpit.ts`、`src/three/CockpitView.tsx`、`src/three/__tests__/cockpit.test.ts`（新）、`docs/REFACTOR-STATUS.md`。
+- 未改：`EvaView`（出舱点 / 推力 / 软约束）、火箭弹道 `coast.ts`、座舱 HUD、`ApproachTarget`、站内场景。
+- 已知局限：
+  - 从 `ROCKET_APPROACH` 按 F 出舱再回舱（`EvaView` 回舱一律写 `ROCKET_COCKPIT`）时，因 `hold` 已到 12 会被判定延续 → 回舱后下一帧立即再次 `endCockpit()` 进交会（旧行为是回舱后重等 12 s 再进交会）。属既有状态机口径（EVA 只应在 COCKPIT 段用），本阶段未改 `EvaView`。
+  - 回舱落座过渡仍为 1.25 s（与首次移交同口径）；回舱相机从 EVA 位（舱外）收回到座椅，`blend 0.347` 那帧截图可见仍在收拢途中（`s2-cockpit-returned.jpg`）。
+  - 到站白幕偶发 18.66 s 单帧（BH 开放议题）本阶段 1 次全流程未复现；本轮未改预热相关代码。
+  - 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`、`docs/REFACTOR-STATUS.md` §BE-3 对应一行、`src/ui/GalleryFilmPlayer.tsx` —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bj-probe.mjs    # 5 张 + report.json：视线设定 / EVA 往返延续 / 交会 / 到站
+```
