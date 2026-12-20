@@ -23,7 +23,7 @@ import SolarSky from './sky/SolarSky'
 import FacilityMarkers from './FacilityMarkers'
 import MissionGuideMarker from './MissionGuideMarker'
 import FpsBuildGhost from './FpsBuildGhost'
-import TransportVehicle from './TransportVehicle'
+import { TransportFleet, type TransportVehicleProps } from './TransportVehicle'
 import LunaRingRoad from './LunaRingRoad'
 import { LUNA_RING_LANES, lunaRingPath } from './lunaBaseLayout'
 import EventFX from './EventFX'
@@ -49,6 +49,14 @@ const SHOW_STATIC_CREW = false
 /** AZ 环道两条车道的闭环折线（模块级常量：引用稳定，车辆组件按弧长参数化巡航） */
 const RING_LANE_INNER = lunaRingPath(LUNA_RING_LANES[0])
 const RING_LANE_OUTER = lunaRingPath(LUNA_RING_LANES[1])
+
+/** §BX 环道车队（模块级常量：内外车道各 2 辆、对向错开相位；4 辆由 TransportFleet 实例化渲染） */
+const RING_FLEET: TransportVehicleProps[] = [
+  { path: RING_LANE_INNER, pathSpeed: 3.6, phase: 0 },
+  { path: RING_LANE_INNER, pathSpeed: 3.6, phase: Math.PI },
+  { path: RING_LANE_OUTER, pathSpeed: 4.2, phase: Math.PI / 2 },
+  { path: RING_LANE_OUTER, pathSpeed: 4.2, phase: (Math.PI * 3) / 2 },
+]
 
 /**
  * 月面 IBL：只给 Luna 场景挂一张低强度环境反射，托起金属舱体的背光面。
@@ -375,11 +383,8 @@ function LunaScene() {
           <Suspense fallback={null}>
             {/* AZ 一环：环道（路面 + 路缘亮线 + 中央虚线；南侧绕开 SDF 作业坑） */}
             <LunaRingRoad />
-            {/* 车队沿两条车道（r 38.5 / 41.5）按弧长匀速巡航：内外车道各 2 辆、对向错开相位 */}
-            <TransportVehicle path={RING_LANE_INNER} pathSpeed={3.6} phase={0} />
-            <TransportVehicle path={RING_LANE_INNER} pathSpeed={3.6} phase={Math.PI} />
-            <TransportVehicle path={RING_LANE_OUTER} pathSpeed={4.2} phase={Math.PI / 2} />
-            <TransportVehicle path={RING_LANE_OUTER} pathSpeed={4.2} phase={(Math.PI * 3) / 2} />
+            {/* 车队沿两条车道（r 38.5 / 41.5）按弧长匀速巡航：内外车道各 2 辆、对向错开相位（§BX 实例化） */}
+            <TransportFleet vehicles={RING_FLEET} />
           </Suspense>
           <BuildGrid />
           <FpsBuildGhost />

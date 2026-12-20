@@ -1,12 +1,11 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { surface } from './materials/palette'
-import DustTrail from './luna/DustTrail'
 import { mergedBoxes, type BoxSpec } from './models/Greebles'
 import { heightAt } from './terrainMath'
 
-interface Props {
+export interface TransportVehicleProps {
   /** 巡航圆半径（无 path 时生效） */
   radius?: number
   /** 角速度（无 path 时生效） */
@@ -33,6 +32,7 @@ const WHEEL_Z = [-0.65, 0.65]
 const WHEEL_R = 0.34
 const WHEEL_Y = WHEEL_R
 const WHEEL_SPECS: [number, number][] = AXLES.flatMap((x) => WHEEL_Z.map((z) => [x, z] as [number, number]))
+const WHEELS_PER_CAR = WHEEL_SPECS.length
 
 const DARK_SPECS: BoxSpec[] = [
   // 大梁 + 底部裙边
@@ -148,153 +148,309 @@ const HEAD_SPECS: BoxSpec[] = [
 const TAIL_SPECS: BoxSpec[] = [
   { p: [-1.65, 0.88, 0.44], s: [0.025, 0.1, 0.14] },
   { p: [-1.65, 0.88, -0.44], s: [0.025, 0.1, 0.14] },
+  // §BX：车顶红色航灯并入尾灯桶（原为独立 0.05³ 小方块、颜色 #ff4a3a，统一为尾灯红 #ff3b30）
+  { p: [-1.02, 2.58, -0.42], s: [0.05, 0.05, 0.05] },
 ]
 const GEO_HEAD = mergedBoxes(HEAD_SPECS)
 const GEO_TAIL = mergedBoxes(TAIL_SPECS)
 
+/* ---------------- §BX 车队实例化 ---------------- */
+
+/** 扬尘粒子参数：与 DustTrail 默认值一致（26 粒 / 锚点 [-1.72,0.22,0] / -X 漂移） */
+const DUST_COUNT = 26
+const DUST_ANCHOR: [number, number, number] = [-1.72, 0.22, 0]
+const DUST_DRIFT_X = -1
+const DUST_LIFE = 2.2
+
+const dustRnd = (i: number, k: number) => {
+  const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453
+  return v - Math.floor(v) - 0.5
+}
+/** 每辆车 26 粒的局部基准坐标（模块级：与挂载时刻无关的确定性分布） */
+const DUST_BASE = (() => {
+  const a = new Float32Array(DUST_COUNT * 3)
+  for (let i = 0; i < DUST_COUNT; i++) {
+    a[i * 3] = DUST_ANCHOR[0] + dustRnd(i, 1) * 0.9
+    a[i * 3 + 1] = DUST_ANCHOR[1] + dustRnd(i, 2) * 0.5
+    a[i * 3 + 2] = DUST_ANCHOR[2] + dustRnd(i, 3) * 0.9
+  }
+  return a
+})()
+
+interface FleetCar {
+  track: { cum: number[]; total: number } | null
+  path: [number, number][] | null
+  pathSpeed: number
+  radius: number
+  speed: number
+  scale: number
+  phase: number
+  color: string
+}
+
+function buildTrack(path: [number, number][] | undefined) {
+  if (!path || path.length < 2) return null
+  const cum: number[] = [0]
+  for (let i = 0; i < path.length; i++) {
+    const a = path[i]
+    const b = path[(i + 1) % path.length]
+    cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]))
+  }
+  return { cum, total: cum[path.length] }
+}
+
+export interface TransportFleetProps {
+  /** 车队配置（数组引用须稳定，如模块级常量） */
+  vehicles: TransportVehicleProps[]
+}
+
 /**
- * UEG 重型运载车母版（移动单位，非 facility）：
- * 多轴巨型车头（4 轴 8 轮）+ 货柜加强筋/尾门 + 车顶设备箱与残雪 + 橙色工程警示条 +
- * 头灯/尾灯 + 车顶灯条。静态件按材质合并几何；轮组用 InstancedMesh 并随行驶滚动。
- * useFrame 沿圆路径巡航（地表/月表），车头始终朝前进方向。参考《流浪地球》运载车。
+ * §BX UEG 重型运载车队（实例化）。
+ * ------------------------------------------------------------------
+ * 原实现 4 辆车各自 11 mesh（5 静态桶 + 头灯 / 尾灯 / 车顶航灯 + 3 组轮子 InstancedMesh）
+ * + 1 个 DustTrail Points = 4 × 12 = 48 次 draw call、28+ 个重复材质实例。
+ * 车辆之间只差「整车变换 + 轮组自转相位」，共享同一套母版几何 → 车队级实例化：
+ *   · 7 个静态材质桶：每桶 1 个 InstancedMesh（实例 = 车数 4）
+ *   · 轮胎 / 轮毂 / 橙色轮心：各 1 个 InstancedMesh（实例 = 车数 × 8 轮 = 32）
+ *   · 4 条扬尘尾迹合成 1 个 Points（4 × 26 = 104 粒，世界坐标由整车矩阵变换）
+ * 每帧只写实例矩阵（4 + 32×3 组），不再有独立车的 Group / 材质。
  */
-export default function TransportVehicle({
-  radius = 4,
-  speed = 0.3,
-  scale = 0.6,
-  color = '#ffd9a0',
-  phase = 0,
-  path,
-  pathSpeed = 3.6,
-}: Props) {
-  const ref = useRef<THREE.Group>(null)
-  const tireRef = useRef<THREE.InstancedMesh>(null)
-  const rimRef = useRef<THREE.InstancedMesh>(null)
-  const hubRef = useRef<THREE.InstancedMesh>(null)
-  const dummy = useMemo(() => new THREE.Object3D(), [])
+export function TransportFleet({ vehicles }: TransportFleetProps) {
+  const n = vehicles.length
+  const wheelTotal = n * WHEELS_PER_CAR
 
-  /** 闭环路径累计弧长表（cum[i] = 第 i 个顶点处的累计里程；cum[n] = 总长） */
-  const track = useMemo(() => {
-    if (!path || path.length < 2) return null
-    const cum: number[] = [0]
-    for (let i = 0; i < path.length; i++) {
-      const a = path[i]
-      const b = path[(i + 1) % path.length]
-      cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]))
-    }
-    return { cum, total: cum[path.length] }
-  }, [path])
+  const cfg = useMemo<FleetCar[]>(
+    () =>
+      vehicles.map((v) => {
+        const track = buildTrack(v.path)
+        return {
+          track,
+          path: track ? v.path! : null,
+          pathSpeed: v.pathSpeed ?? 3.6,
+          radius: v.radius ?? 4,
+          speed: v.speed ?? 0.3,
+          scale: v.scale ?? 0.6,
+          phase: v.phase ?? 0,
+          color: v.color ?? '#ffd9a0',
+        }
+      }),
+    [vehicles],
+  )
 
-  /** 初始化轮组矩阵，避免首帧前轮子堆在原点 */
+  const dark = useRef<THREE.InstancedMesh>(null)
+  const steel = useRef<THREE.InstancedMesh>(null)
+  const warn = useRef<THREE.InstancedMesh>(null)
+  const snow = useRef<THREE.InstancedMesh>(null)
+  const glass = useRef<THREE.InstancedMesh>(null)
+  const head = useRef<THREE.InstancedMesh>(null)
+  const tail = useRef<THREE.InstancedMesh>(null)
+  const tire = useRef<THREE.InstancedMesh>(null)
+  const rim = useRef<THREE.InstancedMesh>(null)
+  const hub = useRef<THREE.InstancedMesh>(null)
+  const dust = useRef<THREE.Points>(null)
+
+  /** 每帧写矩阵时复用的临时对象（不 new） */
+  const tmp = useMemo(
+    () => ({
+      car: new THREE.Object3D(),
+      wheel: new THREE.Object3D(),
+      mat: new THREE.Matrix4(),
+      vec: new THREE.Vector3(),
+      bases: Array.from({ length: Math.max(1, n) }, () => new THREE.Matrix4()),
+      color: new THREE.Color(),
+    }),
+    [n],
+  )
+  const dustGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry()
+    const pos = new Float32Array(Math.max(1, n) * DUST_COUNT * 3)
+    const attr = new THREE.BufferAttribute(pos, 3)
+    attr.setUsage(THREE.DynamicDrawUsage)
+    g.setAttribute('position', attr)
+    return g
+  }, [n])
+  const dustMat = useMemo(
+    () =>
+      new THREE.PointsMaterial({
+        color: '#cfd2d4',
+        size: 0.26,
+        transparent: true,
+        opacity: 0.22 * 0.9,
+        depthWrite: false,
+        sizeAttenuation: true,
+      }),
+    [],
+  )
+  useEffect(
+    () => () => {
+      dustGeo.dispose()
+      dustMat.dispose()
+    },
+    [dustGeo, dustMat],
+  )
+
+  const dustT = useRef(0)
+
+  const writeFleet = useCallback(
+    (elapsed: number, dt: number) => {
+      const { car, wheel, mat, vec, bases } = tmp
+      const statics = [dark, steel, warn, snow, glass, head, tail]
+      for (let i = 0; i < n; i++) {
+        const c = cfg[i]
+        let x: number
+        let z: number
+        let heading: number
+        let travel: number
+        if (c.track && c.path) {
+          // 路径模式（AZ 环道）：按弧长匀速——绕行段是折线，等角速度会让车在直段忽快忽慢
+          const total = c.track.total || 1
+          const dist = (((elapsed * c.pathSpeed + (c.phase / (Math.PI * 2)) * total) % total) + total) % total
+          let k = 0
+          while (k < c.path.length - 1 && c.track.cum[k + 1] <= dist) k++
+          const a = c.path[k]
+          const b = c.path[(k + 1) % c.path.length]
+          const seg = c.track.cum[k + 1] - c.track.cum[k] || 1
+          const lt = (dist - c.track.cum[k]) / seg
+          x = a[0] + (b[0] - a[0]) * lt
+          z = a[1] + (b[1] - a[1]) * lt
+          // 车头 +X 指向行驶方向 (dx,dz)：Y 轴旋转 θ 后 +X → (cosθ, -sinθ) ⇒ θ = atan2(-dz, dx)
+          heading = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
+          travel = elapsed * c.pathSpeed
+        } else {
+          const t = elapsed * c.speed + c.phase
+          x = Math.cos(t) * c.radius
+          z = Math.sin(t) * c.radius
+          heading = Math.atan2(-Math.cos(t), -Math.sin(t))
+          travel = elapsed * c.speed * c.radius
+        }
+        // 整车世界矩阵 = T(x, heightAt, z) · Ry(heading) · S(scale)
+        car.position.set(x, heightAt(x, z), z)
+        car.rotation.set(0, heading, 0)
+        car.scale.setScalar(c.scale)
+        car.updateMatrix()
+        bases[i].copy(car.matrix)
+        for (const r of statics) r.current?.setMatrixAt(i, car.matrix)
+
+        // 轮组：整车矩阵 × 局部（4 轴 × 2 侧，绕 Z 轴滚动）
+        const spin = -travel / WHEEL_R
+        for (let w = 0; w < WHEELS_PER_CAR; w++) {
+          const [wx, wz] = WHEEL_SPECS[w]
+          wheel.position.set(wx, WHEEL_Y, wz)
+          wheel.rotation.set(0, 0, spin)
+          wheel.scale.set(1, 1, 1)
+          wheel.updateMatrix()
+          mat.multiplyMatrices(car.matrix, wheel.matrix)
+          const idx = i * WHEELS_PER_CAR + w
+          tire.current?.setMatrixAt(idx, mat)
+          rim.current?.setMatrixAt(idx, mat)
+          hub.current?.setMatrixAt(idx, mat)
+        }
+      }
+      for (const r of statics) if (r.current) r.current.instanceMatrix.needsUpdate = true
+      if (tire.current) tire.current.instanceMatrix.needsUpdate = true
+      if (rim.current) rim.current.instanceMatrix.needsUpdate = true
+      if (hub.current) hub.current.instanceMatrix.needsUpdate = true
+
+      // 扬尘尾迹：单 Points 承载全部车辆的粒子（局部基准 → 整车矩阵变换到世界）
+      dustT.current += dt
+      const t = dustT.current
+      const attr = dustGeo.getAttribute('position') as THREE.BufferAttribute
+      const arr = attr.array as Float32Array
+      for (let i = 0; i < n; i++) {
+        const B = bases[i]
+        for (let p = 0; p < DUST_COUNT; p++) {
+          const age = (t + p * 0.13) % DUST_LIFE
+          const k = age / DUST_LIFE
+          const j = p * 3
+          vec.set(
+            DUST_BASE[j] + DUST_DRIFT_X * k * 1.6,
+            DUST_BASE[j + 1] + 0.06 * Math.sin(t * 2 + p),
+            DUST_BASE[j + 2],
+          ).applyMatrix4(B)
+          const o = (i * DUST_COUNT + p) * 3
+          arr[o] = vec.x
+          arr[o + 1] = vec.y
+          arr[o + 2] = vec.z
+        }
+      }
+      attr.needsUpdate = true
+      dustGeo.computeBoundingSphere()
+    },
+    [cfg, n, tmp, dustGeo],
+  )
+
+  /** 初始矩阵 + 头灯实例色：挂载即写，避免首帧全部堆在原点 */
   useLayoutEffect(() => {
-    WHEEL_SPECS.forEach(([x, z], i) => {
-      dummy.position.set(x, WHEEL_Y, z)
-      dummy.rotation.set(0, 0, 0)
-      dummy.updateMatrix()
-      tireRef.current?.setMatrixAt(i, dummy.matrix)
-      rimRef.current?.setMatrixAt(i, dummy.matrix)
-      hubRef.current?.setMatrixAt(i, dummy.matrix)
-    })
-    if (tireRef.current) tireRef.current.instanceMatrix.needsUpdate = true
-    if (rimRef.current) rimRef.current.instanceMatrix.needsUpdate = true
-    if (hubRef.current) hubRef.current.instanceMatrix.needsUpdate = true
-  }, [dummy])
+    writeFleet(0, 0)
+    const m = head.current
+    if (!m) return
+    for (let i = 0; i < cfg.length; i++) m.setColorAt(i, tmp.color.set(cfg[i].color))
+    if (m.instanceColor) m.instanceColor.needsUpdate = true
+  }, [writeFleet, cfg, tmp])
 
-  useFrame((state) => {
-    if (!ref.current) return
-    const elapsed = state.clock.elapsedTime
-    let x: number
-    let z: number
-    let heading: number
-    let travel: number
-    if (track && path) {
-      // 路径模式（AZ 环道）：按弧长匀速——绕行段是折线，等角速度会让车在直段忽快忽慢
-      const total = track.total || 1
-      const dist = (((elapsed * pathSpeed + (phase / (Math.PI * 2)) * total) % total) + total) % total
-      let i = 0
-      while (i < path.length - 1 && track.cum[i + 1] <= dist) i++
-      const a = path[i]
-      const b = path[(i + 1) % path.length]
-      const seg = track.cum[i + 1] - track.cum[i] || 1
-      const lt = (dist - track.cum[i]) / seg
-      x = a[0] + (b[0] - a[0]) * lt
-      z = a[1] + (b[1] - a[1]) * lt
-      // 车头 +X 指向行驶方向 (dx,dz)：Y 轴旋转 θ 后 +X → (cosθ, -sinθ) ⇒ θ = atan2(-dz, dx)
-      heading = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
-      travel = elapsed * pathSpeed
-    } else {
-      const t = elapsed * speed + phase
-      x = Math.cos(t) * radius
-      z = Math.sin(t) * radius
-      heading = Math.atan2(-Math.cos(t), -Math.sin(t))
-      travel = elapsed * speed * radius
-    }
-    ref.current.position.set(x, heightAt(x, z), z)
-    ref.current.rotation.y = heading
-
-    // 轮组滚动：行驶里程 / 轮半径（视觉上轮毂转动即可）
-    const spin = -travel / WHEEL_R
-    WHEEL_SPECS.forEach(([x, z], i) => {
-      dummy.position.set(x, WHEEL_Y, z)
-      dummy.rotation.set(0, 0, spin)
-      dummy.updateMatrix()
-      tireRef.current?.setMatrixAt(i, dummy.matrix)
-      rimRef.current?.setMatrixAt(i, dummy.matrix)
-      hubRef.current?.setMatrixAt(i, dummy.matrix)
-    })
-    if (tireRef.current) tireRef.current.instanceMatrix.needsUpdate = true
-    if (rimRef.current) rimRef.current.instanceMatrix.needsUpdate = true
-    if (hubRef.current) hubRef.current.instanceMatrix.needsUpdate = true
+  useFrame((state, dt) => {
+    writeFleet(state.clock.elapsedTime, dt)
   })
 
   return (
-    <group ref={ref} scale={scale}>
+    <group name="transport-fleet">
       {/* 深色结构 / 货柜主体 */}
-      <mesh geometry={GEO_DARK} castShadow receiveShadow>
+      <instancedMesh ref={dark} args={[GEO_DARK, undefined, n]} castShadow receiveShadow frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial {...surface('paintDark')} flatShading />
-      </mesh>
+      </instancedMesh>
       {/* 钢构件：保险杠 / 加强筋 / 驾驶舱 / 设备箱 / 轮眉 */}
-      <mesh geometry={GEO_STEEL} castShadow receiveShadow>
+      <instancedMesh ref={steel} args={[GEO_STEEL, undefined, n]} castShadow receiveShadow frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial {...surface('steelMid')} />
-      </mesh>
+      </instancedMesh>
       {/* 橙色工程警示条 */}
-      <mesh geometry={GEO_WARN}>
+      <instancedMesh ref={warn} args={[GEO_WARN, undefined, n]} frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial color="#ff6a1a" emissive="#ff5a10" emissiveIntensity={0.55} roughness={0.5} metalness={0.35} />
-      </mesh>
+      </instancedMesh>
       {/* 车顶与顶沿积雪 */}
-      <mesh geometry={GEO_SNOW}>
+      <instancedMesh ref={snow} args={[GEO_SNOW, undefined, n]} frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial color="#dfeaf4" roughness={0.92} metalness={0.02} />
-      </mesh>
+      </instancedMesh>
       {/* 车窗玻璃 */}
-      <mesh geometry={GEO_GLASS}>
+      <instancedMesh ref={glass} args={[GEO_GLASS, undefined, n]} frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial color="#16344a" roughness={0.16} metalness={0.55} emissive="#0a2233" emissiveIntensity={0.4} />
-      </mesh>
-      {/* 头灯 / 尾灯 */}
-      <mesh geometry={GEO_HEAD}>
-        <meshBasicMaterial color={color} />
-      </mesh>
-      <mesh geometry={GEO_TAIL}>
+      </instancedMesh>
+      {/* 头灯（实例色 = 每车 color）/ 尾灯 + 车顶航灯 */}
+      <instancedMesh ref={head} args={[GEO_HEAD, undefined, n]} frustumCulled={false} raycast={() => null}>
+        <meshBasicMaterial color="#ffffff" />
+      </instancedMesh>
+      <instancedMesh ref={tail} args={[GEO_TAIL, undefined, n]} frustumCulled={false} raycast={() => null}>
         <meshBasicMaterial color="#ff3b30" />
-      </mesh>
-      {/* 车顶红色航灯 */}
-      <mesh position={[-1.02, 2.58, -0.42]}>
-        <boxGeometry args={[0.05, 0.05, 0.05]} />
-        <meshBasicMaterial color="#ff4a3a" />
-      </mesh>
+      </instancedMesh>
 
-      {/* 8 轮：轮胎 + 金属轮毂 + 橙色轮心（InstancedMesh，3 draw calls） */}
-      <instancedMesh ref={tireRef} args={[TIRE_GEO, undefined, WHEEL_SPECS.length]} castShadow raycast={() => null}>
+      {/* 8 轮 × 车数：轮胎 + 金属轮毂 + 橙色轮心（3 draw calls） */}
+      <instancedMesh ref={tire} args={[TIRE_GEO, undefined, wheelTotal]} castShadow frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial {...surface('rubber')} />
       </instancedMesh>
-      <instancedMesh ref={rimRef} args={[RIM_GEO, undefined, WHEEL_SPECS.length]} raycast={() => null}>
+      <instancedMesh ref={rim} args={[RIM_GEO, undefined, wheelTotal]} frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial {...surface('metal')} />
       </instancedMesh>
-      <instancedMesh ref={hubRef} args={[HUB_GEO, undefined, WHEEL_SPECS.length]} raycast={() => null}>
+      <instancedMesh ref={hub} args={[HUB_GEO, undefined, wheelTotal]} frustumCulled={false} raycast={() => null}>
         <meshStandardMaterial color="#ff7a22" emissive="#ff5a10" emissiveIntensity={0.3} roughness={0.5} metalness={0.4} />
       </instancedMesh>
 
-      {/* G13 运输车扬尘：车尾（-X）低速尾迹，随车速变透明，远距隐藏 */}
-      <DustTrail anchor={[-1.72, 0.22, 0]} drift={[-1, 0, 0]} label="transport-dust" />
+      {/* 车队扬尘尾迹：旧 DustTrail ×4 合并为 1 个 Points（4 × 26 = 104 粒） */}
+      <points ref={dust} name="transport-dust" geometry={dustGeo} material={dustMat} frustumCulled={false} raycast={() => null} />
     </group>
   )
+}
+
+/**
+ * UEG 重型运载车（单车）—— 兼容入口：内部委托给 `TransportFleet`（单实例车队）。
+ * 月面环道车队请直接使用 `TransportFleet`（一次挂 4 辆，共享实例化桶）。
+ * 多轴巨型车头（4 轴 8 轮）+ 货柜加强筋/尾门 + 车顶设备箱与残雪 + 橙色工程警示条 +
+ * 头灯/尾灯 + 车顶灯。静态件按材质合并几何；轮组用 InstancedMesh 并随行驶滚动。
+ * 沿路径（或圆）巡航，车头始终朝前进方向。参考《流浪地球》运载车。
+ */
+export default function TransportVehicle(props: TransportVehicleProps) {
+  const { radius, speed, scale, color, phase, path, pathSpeed } = props
+  const vehicles = useMemo(
+    () => [{ radius, speed, scale, color, phase, path, pathSpeed }],
+    [radius, speed, scale, color, phase, path, pathSpeed],
+  )
+  return <TransportFleet vehicles={vehicles} />
 }

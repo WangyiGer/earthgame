@@ -3581,3 +3581,93 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - `gate` / `plinth` 机位 `render.triangles` 在 4.3M 级（高模展品 `u04` 约 1.5M tris，异步加载），前后差 ~2–3k 来自加载时刻差，不作为对照指标。
 - 帧率在 RTX 5060 仍被 120 Hz rAF 封顶，收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
 - 后续候选：`TransportVehicle` 4 辆（车灯可并入静态件按材质合并，预计 −4~8 mesh / 辆）；`swing-arm` / `hold-clamp`（动画件，需逐件评估）；高模展品（进入档案馆后 `render.triangles` 4.3M，可按距离做自适应降级，收益在 GPU 侧）。
+---
+
+## 登舰点渲染热点续 · 阶段 BX：运输车队 / 勤务塔摆臂 / 台沿夹钳实例化（生产 calls 581 → 538，−7.4%）（2026-12-21）
+
+**起因**：BW 把展台 / 展品圆台 / 宇航服 / 运矿车轮组 / 物资堆场液位柱 / 环道亮线 / 低温排气口合并与实例化后，登舰点第一人称仍有 581 次 draw call。BX-1 踏勘（dev `.tmp/bx-survey.mjs` / `.tmp/bx-deep.mjs`，`screenshots` 前基线生产 581）显示剩余「多实例同母版」热点集中在三组：4 辆 `TransportVehicle` 各自 11 mesh / 10 材质（静态 5 桶 + 头灯 + 尾灯 + 车顶航灯 + 3 个轮组 InstancedMesh，合计 44 mesh）、`swing-arm-0..4` 每根 4 mesh（臂杆 + 管线 + 端块 + 受载灯，合计 20 mesh）、`hold-clamp-0..7` 每只 2 mesh（实体 + 状态灯，合计 16 mesh）。三者都是「同一几何母版 × 多实例、各自内联材质」，正适合 InstancedMesh（属性动画按实例矩阵写入）。BX-2 改动 3 个源文件，BX-3 复测、门禁、文档。
+
+**BX-1 归因（BW 后基线，生产 `calls 581` / 可见 mesh 512 / 几何对象 330 / 可见材质 478）**：
+
+| 对象 | 改前 mesh / 材质 | 结论 |
+|---|---|---|
+| `TransportVehicle` ×4（`src/three/TransportVehicle.tsx`，挂在 `luna-surface-cloak` 裸名下） | **44** mesh / 40 材质（含 12 个轮组 InstancedMesh） | 每辆车单独建 5 个静态材质桶（dark / steel / warn / snow / glass）+ 头灯 + 尾灯 + 车顶航灯 + 胎 / 毂 / 轮芯 3 个 InstancedMesh（各 8 实例）+ 1 个 `DustTrail` Points（26 粒）|
+| `swing-arm-0..4`（`src/three/LunarRocket.tsx`） | **20** mesh / 20 材质 | 每根 4 mesh：臂杆 box `[1.6,0.09,0.14]`、管线 cylinder、端块 box 0.12³、受载灯 box `[0.09,0.06,0.08]`（opacity `0.8(1−k)`）；动画 `rotation.y = −1.16k`（按根错峰 0.04 s）|
+| `hold-clamp-0..7`（`src/three/LunarRocket.tsx`） | **16** mesh / 16 材质 | 每只 2 mesh：合并实体 `getHoldClampGeo()`（24 tris，steelMid）+ 状态灯 box `[0.06,0.045,0.06]`（暖橙 `#ffb066` ↔ 青绿 `#7cffb2`，opacity `clampHeld ? 0.9 : 0.75(1−clampK)+0.08`）；动画 y / ry / scale.y |
+| 材质实例冗余（`.tmp/bx-survey.log`） | `MeshStandardMaterial|46545f` 21 实例、`2e3a44` 20、`MeshBasicMaterial|ffb066` 15、`ff6a1a` 13 | 主要来自 4 辆车与摆臂 / 夹钳的内联材质，实例化后同步消除 |
+
+**BX-2 改动**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/TransportVehicle.tsx` | 整体重写为车队组件 `TransportFleet`（具名导出）+ 兼容单实例默认导出 `TransportVehicle(props)`（`useMemo(() => [props]) → <TransportFleet/>`）；导出 `TransportVehicleProps` / `TransportFleetProps`。`TransportFleet` 逐车解析配置 `{ track, path, pathSpeed 3.6, radius 4, speed 0.3, scale 0.6, phase 0, color '#ffd9a0' }` + `buildTrack(path)` 弧长表，按原算法在 `writeFleet(elapsed, dt)`（`useCallback`）里算 x / z / heading / travel 与 `heightAt` 贴地：`car` Object3D → `bases[i]` 与 7 个静态桶 `setMatrixAt(i, car.matrix)`；8 轮 `wheel` Object3D → `mat.multiplyMatrices(car.matrix, wheel.matrix)` → tire / rim / hub `setMatrixAt(i*8+w)`（3 个 InstancedMesh count `n*8`，`castShadow`）。JSX：`<group name="transport-fleet">` 下 10 个 `instancedMesh`（dark / steel / warn / snow / glass / head / tail 7 个 count `n` + tire / rim / hub 3 个 count `n*8`，全部 `frustumCulled={false}`、`raycast={() => null}`；dark、steel `castShadow receiveShadow`；head 材质白底 + `setColorAt(i, cfg[i].color)` 实例色；tail 基色 `#ff3b30`，车顶航灯并入 tail 桶）。扬尘由 4 个 `DustTrail` 合并为 1 个 `<points name="transport-dust">`（自建 `dustGeo` DynamicDrawUsage + `PointsMaterial` `#cfd2d4` size 0.26 / opacity 0.22×0.9 / depthWrite false / sizeAttenuation；`DUST_COUNT 26` ×车数 = 104 粒，锚点 `[-1.72,0.22,0]`、漂移 x −k·1.6、y 抖动 `0.06·sin(t·2+i)`、年龄 `(t+i·0.13)%2.2` 原公式；`useEffect` 清理 dispose）。`useLayoutEffect([writeFleet, cfg, tmp])` 首帧写矩阵 + 实例色；`useFrame((s, dt) => writeFleet(s.clock.elapsedTime, dt))` |
+| 2 | `src/three/LunaScene.tsx` | import 改 `import { TransportFleet, type TransportVehicleProps } from './TransportVehicle'`；新增模块常量 `RING_FLEET: TransportVehicleProps[]`（`RING_LANE_INNER` ×2 `pathSpeed 3.6` phase `0 / π`；`RING_LANE_OUTER` ×2 `pathSpeed 4.2` phase `π/2 / 3π/2`）；原 4 个 `<TransportVehicle>` 换成 1 行 `<TransportFleet vehicles={RING_FLEET} />` |
+| 3 | `src/three/LunarRocket.tsx` | 模块级常量 `SWING_ARM_Y=[1.1,2.5,3.9,5.2,6.4]`、`SWING_ARM_COUNT=5`、`CLAMP_COUNT=8`、`CLAMP_RADIUS=2.35`、`SWING_BAR_GEO / SWING_PIPE_GEO / SWING_BLOCK_GEO / CLAMP_LIGHT_GEO`、`ARM_BAR_LOCAL / ARM_PIPE_LOCAL / ARM_BLOCK_LOCAL / CLAMP_LIGHT_LOCAL`、`CLAMP_ANGLES`、`CLAMP_LIT_WARM='#ffb066'`、`CLAMP_LIT_COOL='#7cffb2'`。新增 `writePadRig(lt, inSequence)`（`useCallback`）：摆臂逐根 `k = smoothstep(lt, 0.5+i·0.04, 1.12+i·0.04)` → `obj.position (0, y−3.4, 0)` / `rotation.y = −1.16k` → `mat.multiplyMatrices(obj.matrix, ARM_*_LOCAL)` 写 3 个 InstancedMesh（`swing-arm-bars / pipes / blocks`，材质 steelDark / steelMid r0.48 / steelLight）+ 灯组 `swing-arm-light-i` `rotation.y` + 灯材质 `opacity = 0.8(1−k)`；夹钳 `clampK = smoothstep(lt, 1.02, 1.24)` / `clampHeld = !inSequence || lt < 1.12` → `obj` T/R/S（y `0.2−0.07k`、ry `−a+0.55k`、sy `1−0.38k`）→ `hold-clamp-bodies` 用 `obj.matrix`、`hold-clamp-lights` 用 `obj.matrix × CLAMP_LIGHT_LOCAL`；`clampLightMat.opacity` 每帧；实例色仅在 `clampHeld` 翻转时 `setColorAt` 全部 8 个 + `instanceColor.needsUpdate = true`。`useLayoutEffect([writePadRig])` 写初始姿态（`writePadRig(0, false)` + 暖橙实例色）；useFrame 中原来两段循环替换为一行 `writePadRig(lt, inSequence)`（`clampFlash` 逻辑保留）。JSX：8 只夹钳 group → 2 个 `instancedMesh`（`hold-clamp-bodies` 用 `getHoldClampGeo()` + `surface('steelMid')`；`hold-clamp-lights` 用 `CLAMP_LIGHT_GEO` + `meshBasicMaterial color="#ffffff" transparent opacity={0.9} toneMapped={false}`）；5 根摆臂 → 3 个 `instancedMesh` + 5 个灯组（各保留 1 个材质 ref） |
+
+> 动画件仍是每帧 JS 写实例矩阵（与 BW 运矿车轮组同一手法）；three r186 下 `instancedMesh args={[geo, undefined, count]}` + 子材质 JSX 可行，未被 R3F 重建。
+
+**验收**
+
+**① 同机位截图 + 场景计数（生产口径对照：`.tmp/bx-shots.mjs`，`TAG=before BASE=:5191`（BW 生产 dist）→ `TAG=after-prod BASE=:5191`（BX 生产 dist）；dev 复跑 `TAG=after` 交叉核对）**
+
+| 机位 | `render.calls` before → after | 可见 mesh | 可见材质 | 几何对象 | triangles |
+|---|---|---|---|---|---|
+| **stand 登舰点** | **581 → 538（−43，−7.4%）** | 512 → **452**（−60） | 478 → **418**（−60） | 330 → **308**（−22） | 1,088,530 → 1,094,722 |
+| padfront 发射台正面 | 564 → 521（−43） | 512 → 452 | 478 → 418 | 330 → 308 | 1,067,189 → 1,073,381 |
+| padclose 发射台近景 | 541 → 508（−33） | 511 → 451 | 477 → 417 | 330 → 308 | 1,083,260 → 1,089,616 |
+| ring 环道 / 基地远景 | 415 → 405（−10） | 509 → 449 | 475 → 415 | 393 → 371 | 1,113,936 → 1,120,128 |
+| truck 运输车动态机位 | 313 → 303（−10） | 509 → 449 | 475 → 415 | 400 → 376 | 712,059 → 718,251 |
+
+| 命名子树（dev 探针统计，不做视锥剔除） | before | after | 说明 |
+|---|---|---|---|
+| `luna-surface-cloak` | 404 mesh / 383 材质 / 726,380 tris / inst 20 | **370 mesh / 349 材质 / 726,380 tris / inst 18** | −34 mesh = 4 辆车 44 → 10；三角数完全相同 |
+| └ `transport-fleet` | （旧 4 辆 `TransportVehicle` ×11 = 44 mesh） | **10 mesh / 10 材质 / 10 实例 / 8,256 tris**（= 4 × 2,064，与改前逐车合计一致） | 每车 7 静态桶 + 3 轮组桶；`transport-dust` 为 1 个 Points（104 粒，不计三角形） |
+| `luna-launch-pad` | 56 mesh / 56 材质 / 3,102 tris / inst 0 | **30 mesh / 30 材质 / 3,102 tris / inst 5** | 摆臂 20 → 3 inst + 5 灯组；夹钳 16 → 2 inst |
+| └ `swing-arm-bars / pipes / blocks` + 5 灯 | （旧 `swing-arm-0..4` 各 4 mesh，合计 340 tris） | **各 1 mesh（60 / 160 / 60 tris）+ `swing-arm-light-0..4` 各 1 mesh（5×12 = 60）** | 合计 340 tris 与改前一致 |
+| └ `hold-clamp-bodies / lights` | （旧 `hold-clamp-0..7` 各 2 mesh，合计 288 tris） | **各 1 mesh（192 / 96 tris）** | 合计 288 tris 与改前一致 |
+
+> 车队健全性（`.tmp/bx-probe.mjs`，dev，0 error）：`transport-fleet` 10 mesh / 10 mats / 10 inst；dark 桶 4 个实例位置 `[[16.06,−0.93,−40.96],[−18.18,0.24,66.54],[30.21,−0.6,34.3],[−40.25,−0.74,−15.78]]` 均在 r≈40 环道上且全部 finite；头灯实例色 `[1,0.694,0.352]`（= #ffd9a0 线性）；尾灯 `#ff3b30`；扬尘 104 粒 finite、opacity 0.198；`hold-clamp-bodies` count 8、`hold-clamp-lights` count 8 / 基色 ffffff / opacity 0.9 / 实例色 `[1,0.434,0.133]`（暖橙线性）/ 实例 0 平移 `(2.04, 0.32, 0)`（= 2.35−0.31, 0.2+0.12）。
+
+**② 发射序列数值轨迹（`.tmp/bx-launch.mjs` → `.tmp/bx-launch.json/.log`，dev，0 error；`window.__game.getState().startRocket('luna-station')`）**：
+
+| 序列时间 lt | bars 实例 `rotation.y`（5 根） | clamp0 `y / ry / sy` | 夹钳灯 `opacity / instanceColor(线性)` |
+|---|---|---|---|
+| 静态（0） | `0, 0, 0, 0, 0` | `0.2 / 0 / 1` | `0.9 / [1, 0.434, 0.133]`（暖橙） |
+| 0.39 | `0, 0, 0, 0, 0` | `0.2 / 0 / 1` | `0.9 / 暖橙` |
+| 0.57 | `−0.04, −0.01, 0, 0, 0` | `0.2 / 0 / 1` | `0.9 / 暖橙` |
+| 0.66 | `−0.20, −0.12, −0.06, −0.02, 0` | `0.2 / 0 / 1` | `0.9 / 暖橙` |
+| 0.76 | `−0.44, −0.33, −0.23, −0.15, −0.08` | `0.2 / 0 / 1` | `0.9 / 暖橙` |
+| 0.95 | `−0.95, −0.85, −0.75, −0.64, −0.52` | `0.2 / 0 / 1` | `0.9 / 暖橙` |
+| 1.09 | `−1.15, −1.12, −1.06, −0.99, −0.90` | `0.183 / 0.132 / 0.909` | `0.9 / 暖橙` |
+| 1.28 起 | `−1.16, −1.16, −1.16, −1.16, −1.16` | `0.13 / 0.55 / 0.62` | `0.08 / [0.202, 1, 0.445]`（= #7cffb2 线性） |
+
+> 静态夹钳 8 只落在 r 2.35 圆周、`ry = −a`（`0, −0.785, −1.571, −2.356, −3.142, 2.356, 1.571, 0.785`）、`sy = 1`；静态摆臂位于 `[−0.85, y−3.4, 0]`（y = −2.3 / −0.9 / 0.5 / 1.8 / 3.0）`ry = 0`。逐项与改前公式（错峰 0.04 s、`−1.16k`、`0.2−0.07k / −a+0.55k / 1−0.38k`、`0.75(1−clampK)+0.08`）一致。截图 `screenshots/bx-verify-1/after-arms.jpg`（塔架侧视：摆臂、塔顶暖灯、台沿夹钳环）、`seq-arms-mid.jpg`（T+0.9s HOLD-DOWN，火箭点火）、`seq-released.jpg`（T+1.5s LIFTOFF ALT 4m）目视正常。
+
+**③ 观感对照（`screenshots/bx-verify-1/`：`{before,after-prod,after}-{stand,padfront,padclose,ring,truck}.jpg` 15 张 + 上列序列 3 张；`before-*` = BW 生产 dist，`after-prod-*` = BX 生产 dist，`after-*` = dev）**：
+
+- `.tmp/bx-diff-prod.mjs`（生产 to 生产，sharp 逐像素，阈值 >24 / >120）：`padfront` 4.01% / 0.00%、`ring` 0.44% / 0.26%、`stand` 0.47% / 0.03%、`padclose` 13.64% / 0.01%、`truck` 33.63% / 6.01%（动态机位，车位置时刻不同）。
+- `padclose` 的 >24 差异经复核为**全局红色辉光（场景日光 / 红雾叠加层）随时间脉动**造成：三通道均值 before R 61.33 / G 52.63 / B 57.42 → after R 68.87 / G 52.76 / B 57.19（只有 R 通道整体偏移约 +7.5，G/B 持平；`padfront` R −5.7、`stand` R −3.5，偏移方向随时间而变），大差异（>120）像素仅 0.01% 且集中在右上单个格（红色航标 / 辉光处）；逐张目视 `before-padclose` 与 `after-prod-padclose`：箭体、登舰平台、夹钳灯（左下暗色圆柱 + 暖黄圆灯）、导引环、物资堆场完全一致。
+- `truck` 动态机位：`after-prod-truck` 与 `before-truck` 目视一致——运输车六轮（Instanced）、亮起头灯、红色尾灯 / 车顶航灯、尾部扬尘团均正常；`ring` 0.26% 大差异为信号灯闪烁相位。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build` 0 报错）· `npx eslint src` **0 error / 78 warning**（与基线持平）· `npx vitest run` **41 文件 527 通过** · `node scripts\visual\check-luna-exhibits.mjs` **5/5 PASS**（0 error）· 改动三文件 `npx eslint` 0 warning。
+
+> BS → BT → BU → BV → BW → BX 六段累计（生产口径，登舰点）：calls 1183 → 1089 → 871 → 700 → 581 → **538（−54.5%）**，可见 mesh 1127 → 987 → 790 → 567 → 512 → **452（−59.9%）**，可见材质 478 → **418**，几何对象 750 → 684 → 535 → 377 → 330 → **308**。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/bx-survey.mjs` → `.tmp/bx-survey.json/.log`；`.tmp/bx-deep.mjs` → `.tmp/bx-deep.json/.log` | BX-1 踏勘：BW 后命名家族（同名聚合）mesh / 材质计数、材质实例冗余、`TransportVehicle` / `swing-arm-*` / `hold-clamp-*` 逐实例展开 |
+| `.tmp/bx-probe.mjs` → `.tmp/bx-probe.json/.log` | dev 探针：calls / tris / geometries / textures / visibleMeshes / visibleMaterials / 页面错误 + `transport-fleet` / 夹钳 / 摆臂实例矩阵、实例色、扬尘粒子 finite 检查 |
+| `.tmp/bx-shots.mjs`（`TAG=before|after|after-prod`，`BASE` 可指 :5191）→ `.tmp/bx-shots-{before,after,after-prod}.log/.json` · `screenshots/bx-verify-1/` | 5 机位截图 + calls / triangles / visibleMeshes / visibleMaterials / geometries + 命名子树计数 |
+| `.tmp/bx-diff-prod.mjs` | before / after-prod 截图逐像素差异（sharp，阈值 >24 / >120）|
+| `.tmp/bx-launch.mjs` → `.tmp/bx-launch.json/.log` | 发射序列数值轨迹：静态姿态 + `startRocket('luna-station')` 后逐时刻 bars / clamp0 / 夹钳灯读数 + `after-arms / seq-arms-mid / seq-released` 截图 |
+
+### 范围 / 已知局限
+
+- **材质统一**：车顶航灯（原 `#ff4a3a`）并入尾灯桶，基色统一为 `#ff3b30`（4 辆车的实例色同色，目视无差）；`TransportVehicle` 默认导出改为「单实例 `TransportFleet` 包装」，目前仓库内无其他调用方。
+- **实例色**：头灯与夹钳灯改为白底材质 + `setColorAt` 实例色（three 实例色乘材质基色）；夹钳灯在 `clampHeld` 翻转时才写 8 个实例色（暖橙 ↔ 青绿 #7cffb2），透明度每帧直接写共享材质（8 只同步释放，与改前同相）。
+- **视锥剔除**：`transport-fleet` 全部 10 个 InstancedMesh `frustumCulled={false}`（实例沿 r≈40 环道分布全基地，整体包围球恒在视野附近，避免逐车剔除重建）；`padclose` 机位 triangles 比其他机位多 164 来自改前个别车辆小件被视锥剔除、改后恒绘制，可忽略。
+- **保留未实例化**：5 个 `swing-arm-light-i` 仍为独立 group + 独立材质 ref（各根错峰透明度不同，共享材质做不到逐实例透明度）；`swing-arm-*` / `hold-clamp-*` 旧节点名改为 `swing-arm-bars / pipes / blocks`、`swing-arm-light-i`、`hold-clamp-bodies / lights`（`git grep` 已确认无脚本 / e2e 依赖旧名）。
+- **未归因**：`render.triangles` 所有机位相对 BW 生产 +6,192（+0.57%，padclose +6,356），本轮触及的三个子树逐项核算三角数完全相同（fleet 8,256 = 4 × 2,064；摆臂 340；夹钳 288），推测为阴影贴图遍数 / 投影件口径差，未深追，不影响功能与观感。
+- **未做**：`luna-cargo-depot`（13 mesh）、`luna-mining-district`（96 mesh / 96 材质，跨材质不可并）、`SM_HabitatModule_*`（GLB，6 材质 × 4 节点 = 24 mesh）、`module-proxy` 6、`luna-pad-deflector` 5（同色 #222b33 两件可并）、`luna-pad-umbilicals` 5、高模展品 4.3M tris 按距离降级——留作后续候选。

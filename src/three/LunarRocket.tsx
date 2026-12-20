@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF, useTexture } from '@react-three/drei'
@@ -47,6 +47,28 @@ function getHoldClampGeo(): THREE.BufferGeometry {
   }
   return clampGeo
 }
+
+/* ---------------- §BX 发射台工装实例化（5 根勤务摆臂 + 8 只 hold-down 夹钳） ---------------- */
+/** 5 根摆臂挂点高度（塔架局部 y；摆臂组在塔架局部 [0, y - 3.4, 0]） */
+const SWING_ARM_Y = [1.1, 2.5, 3.9, 5.2, 6.4]
+const SWING_ARM_COUNT = SWING_ARM_Y.length
+const CLAMP_COUNT = 8
+const CLAMP_RADIUS = 2.35
+// 摆臂 3 个实体件几何（原为每根摆臂内联 boxGeometry / cylinderGeometry，实例化后模块级共享）
+const SWING_BAR_GEO = new THREE.BoxGeometry(1.6, 0.09, 0.14)
+const SWING_PIPE_GEO = new THREE.CylinderGeometry(0.024, 0.024, 1.45, 8)
+const SWING_BLOCK_GEO = new THREE.BoxGeometry(0.12, 0.12, 0.12)
+// 夹钳释放灯小方块（原每只夹钳内联 boxGeometry 0.06 × 0.045 × 0.06）
+const CLAMP_LIGHT_GEO = new THREE.BoxGeometry(0.06, 0.045, 0.06)
+// 相对摆臂组原点的局部矩阵：臂杆 [-0.85, 0, 0]；管线 [-0.9, -0.1, 0.06] 且绕 Z 转 90°；端块 [-1.45, 0.02, 0.06]
+const ARM_BAR_LOCAL = new THREE.Matrix4().makeTranslation(-0.85, 0, 0)
+const ARM_PIPE_LOCAL = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(-0.9, -0.1, 0.06)
+const ARM_BLOCK_LOCAL = new THREE.Matrix4().makeTranslation(-1.45, 0.02, 0.06)
+// 夹钳释放灯相对夹钳组的局部偏移 [-0.31, 0.12, 0]
+const CLAMP_LIGHT_LOCAL = new THREE.Matrix4().makeTranslation(-0.31, 0.12, 0)
+const CLAMP_ANGLES = Array.from({ length: CLAMP_COUNT }, (_, i) => (i / CLAMP_COUNT) * Math.PI * 2)
+const CLAMP_LIT_WARM = new THREE.Color('#ffb066')
+const CLAMP_LIT_COOL = new THREE.Color('#7cffb2')
 
 // §BD 俯仰程序用到的复用对象（模块级：每帧不 new）
 const PITCH_AXIS_V = new THREE.Vector3(PITCH_AXIS[0], PITCH_AXIS[1], PITCH_AXIS[2])
@@ -209,12 +231,18 @@ export default function LunarRocket() {
   const stationRef = useRef<THREE.Group>(null)
   /** G2 返航货箱 / 去程氦-3罐的挂载组（挂在二级箱体上） */
   const podsGroup = useRef<THREE.Group>(null)
-  /** 勤务塔摆臂：点火后逐根向塔侧收拢，给箭体让出起飞包络 */
-  const swingArms = useRef<(THREE.Group | null)[]>([])
+  /** 勤务塔摆臂（§BX）：臂杆 / 管线 / 端块 3 个 InstancedMesh（各 5 实例）+ 5 个受载灯小件（随各自摆臂旋转） */
+  const swingBar = useRef<THREE.InstancedMesh>(null)
+  const swingPipe = useRef<THREE.InstancedMesh>(null)
+  const swingBlock = useRef<THREE.InstancedMesh>(null)
+  const swingArmLightGroups = useRef<(THREE.Group | null)[]>([])
   const swingArmLights = useRef<(THREE.MeshBasicMaterial | null)[]>([])
-  /** 八只 hold-down 夹钳：释放时向外摆开、下压，并闪一次冷光 */
-  const holdClamps = useRef<(THREE.Group | null)[]>([])
-  const clampLights = useRef<(THREE.MeshBasicMaterial | null)[]>([])
+  /** 八只 hold-down 夹钳（§BX）：实体 + 释放灯各 1 个 InstancedMesh（8 实例，灯用实例色切换暖橙 / 青绿） */
+  const clampBody = useRef<THREE.InstancedMesh>(null)
+  const clampLight = useRef<THREE.InstancedMesh>(null)
+  const clampLightMat = useRef<THREE.MeshBasicMaterial>(null)
+  const clampHeldPrev = useRef<boolean | null>(null)
+  const padTmp = useMemo(() => ({ obj: new THREE.Object3D(), mat: new THREE.Matrix4() }), [])
   const clampFlash = useRef<THREE.PointLight>(null)
 
   /**
@@ -247,6 +275,74 @@ export default function LunarRocket() {
   const scene = useThree((s) => s.scene)
   const cargoWarm = useRef(false)
   const cargoWarmTries = useRef(0)
+
+  /**
+   * §BX 发射台工装：摆臂 3 桶 + 夹钳 2 桶的实例矩阵 / 受载灯透明度 / 夹钳灯实例色（每帧由 useFrame 调用）。
+   * 原实现 5 根摆臂 × 4 mesh + 8 只夹钳 × 2 mesh = 36 mesh（各带内联材质）→ 现 5 个 InstancedMesh + 5 个灯小件 = 10 mesh。
+   */
+  const writePadRig = useCallback(
+    (lt: number, inSequence: boolean) => {
+      const { obj, mat } = padTmp
+      // 勤务摆臂：点火后按 0.04s 间隔逐根撤收（rotation.y = -1.16k）；非发射态复位展开
+      for (let i = 0; i < SWING_ARM_COUNT; i++) {
+        const k = inSequence ? THREE.MathUtils.smoothstep(lt, 0.5 + i * 0.04, 1.12 + i * 0.04) : 0
+        const ang = -1.16 * k
+        obj.position.set(0, SWING_ARM_Y[i] - 3.4, 0)
+        obj.rotation.set(0, ang, 0)
+        obj.scale.set(1, 1, 1)
+        obj.updateMatrix()
+        mat.multiplyMatrices(obj.matrix, ARM_BAR_LOCAL)
+        swingBar.current?.setMatrixAt(i, mat)
+        mat.multiplyMatrices(obj.matrix, ARM_PIPE_LOCAL)
+        swingPipe.current?.setMatrixAt(i, mat)
+        mat.multiplyMatrices(obj.matrix, ARM_BLOCK_LOCAL)
+        swingBlock.current?.setMatrixAt(i, mat)
+        const g = swingArmLightGroups.current[i]
+        if (g) g.rotation.y = ang
+        const light = swingArmLights.current[i]
+        if (light) light.opacity = 0.8 * (1 - k)
+      }
+      if (swingBar.current) swingBar.current.instanceMatrix.needsUpdate = true
+      if (swingPipe.current) swingPipe.current.instanceMatrix.needsUpdate = true
+      if (swingBlock.current) swingBlock.current.instanceMatrix.needsUpdate = true
+
+      // hold-down 夹钳：1.02→1.24s 释放，向外摆 0.55rad、下沉 0.07、Y 压扁 0.38
+      const clampK = inSequence ? THREE.MathUtils.smoothstep(lt, 1.02, 1.24) : 0
+      const clampHeld = !inSequence || lt < 1.12
+      for (let i = 0; i < CLAMP_COUNT; i++) {
+        const a = CLAMP_ANGLES[i]
+        obj.position.set(Math.cos(a) * CLAMP_RADIUS, 0.2 - 0.07 * clampK, Math.sin(a) * CLAMP_RADIUS)
+        obj.rotation.set(0, -a + 0.55 * clampK, 0)
+        obj.scale.set(1, 1 - 0.38 * clampK, 1)
+        obj.updateMatrix()
+        clampBody.current?.setMatrixAt(i, obj.matrix)
+        mat.multiplyMatrices(obj.matrix, CLAMP_LIGHT_LOCAL)
+        clampLight.current?.setMatrixAt(i, mat)
+      }
+      if (clampBody.current) clampBody.current.instanceMatrix.needsUpdate = true
+      if (clampLight.current) clampLight.current.instanceMatrix.needsUpdate = true
+      const cm = clampLightMat.current
+      if (cm) cm.opacity = clampHeld ? 0.9 : 0.75 * (1 - clampK) + 0.08
+      // 实例色只在“释放前 / 后”切换一次（材质基色为白，实例色 = 灯色）
+      if (clampHeldPrev.current !== clampHeld && clampLight.current) {
+        clampHeldPrev.current = clampHeld
+        const c = clampHeld ? CLAMP_LIT_WARM : CLAMP_LIT_COOL
+        for (let i = 0; i < CLAMP_COUNT; i++) clampLight.current.setColorAt(i, c)
+        if (clampLight.current.instanceColor) clampLight.current.instanceColor.needsUpdate = true
+      }
+    },
+    [padTmp],
+  )
+
+  /** 挂载即写静态姿态（k = 0）+ 初始灯色暖橙：避免首帧实例矩阵为单位阵堆在塔 / 台心 */
+  useLayoutEffect(() => {
+    writePadRig(0, false)
+    if (clampLight.current && clampHeldPrev.current === null) {
+      clampHeldPrev.current = true
+      for (let i = 0; i < CLAMP_COUNT; i++) clampLight.current.setColorAt(i, CLAMP_LIT_WARM)
+      if (clampLight.current.instanceColor) clampLight.current.instanceColor.needsUpdate = true
+    }
+  }, [writePadRig])
 
   useFrame((state, delta) => {
     // §BR：状态直接读 store（不再由订阅值捕获），避免 gameState 变化重渲染整棵火箭子树
@@ -324,36 +420,8 @@ export default function LunarRocket() {
     // 舱内两段（座舱 + 交会）共用同一台舱内相机；对接段相机已出舱，滚转冻结
     const coasting = gs === 'ROCKET_COCKPIT' || gs === 'ROCKET_APPROACH'
 
-    // 勤务摆臂：点火后按 0.04s 间隔逐根撤收；非发射状态复位，
-    // 这样玩家回月面自由行动、再次登舰时塔架还是展开的。
-    for (let i = 0; i < swingArms.current.length; i++) {
-      const arm = swingArms.current[i]
-      if (!arm) continue
-      const k = inSequence
-        ? THREE.MathUtils.smoothstep(lt, 0.5 + i * 0.04, 1.12 + i * 0.04)
-        : 0
-      arm.rotation.y = -1.16 * k
-      const light = swingArmLights.current[i]
-      if (light) light.opacity = 0.8 * (1 - k)
-    }
-
-    // hold-down 夹钳：1.02→1.24s 释放，向外摆 0.55rad、下沉 0.07、
-    // 灯从“等待释放”的暖橙切成“已释放”的青绿；真正的起飞在 1.25s。
-    const clampK = inSequence ? THREE.MathUtils.smoothstep(lt, 1.02, 1.24) : 0
-    const clampHeld = !inSequence || lt < 1.12
-    for (let i = 0; i < holdClamps.current.length; i++) {
-      const clamp = holdClamps.current[i]
-      if (!clamp) continue
-      const a = (i / 8) * Math.PI * 2
-      clamp.position.y = 0.2 - 0.07 * clampK
-      clamp.rotation.y = -a + 0.55 * clampK
-      clamp.scale.y = 1 - 0.38 * clampK
-      const light = clampLights.current[i]
-      if (light) {
-        light.color.set(clampHeld ? '#ffb066' : '#7cffb2')
-        light.opacity = clampHeld ? 0.9 : 0.75 * (1 - clampK) + 0.08
-      }
-    }
+    // 勤务摆臂（逐根错峰撤收）+ hold-down 夹钳（释放摆开 / 灯变色）：§BX 实例矩阵与灯统一由 writePadRig 写
+    writePadRig(lt, inSequence)
     if (clampFlash.current) {
       const pulse = inSequence ? Math.exp(-Math.pow((lt - 1.12) / 0.095, 2)) : 0
       clampFlash.current.intensity = pulse * 16
@@ -480,64 +548,39 @@ export default function LunarRocket() {
           <ringGeometry args={[1.4, 1.62, 48]} />
           <meshBasicMaterial color="#ffb066" transparent opacity={0.5} blending={THREE.AdditiveBlending} depthWrite={false} />
         </mesh>
-        {Array.from({ length: 8 }).map((_, i) => {
-          const a = (i / 8) * Math.PI * 2
-          return (
-            <group
-              key={i}
-              name={`hold-clamp-${i}`}
-              position={[Math.cos(a) * 2.35, 0.2, Math.sin(a) * 2.35]}
-              rotation={[0, -a, 0]}
-              ref={(el) => {
-                holdClamps.current[i] = el
-              }}
-            >
-              {/* 底座 + 朝箭体的夹持颚（合并 1 mesh，释放时随整组向外摆开） */}
-              <mesh geometry={getHoldClampGeo()} raycast={() => null}>
-                <meshStandardMaterial {...surface('steelMid')} />
-              </mesh>
-              <mesh position={[-0.31, 0.12, 0]} raycast={() => null}>
-                <boxGeometry args={[0.06, 0.045, 0.06]} />
-                <meshBasicMaterial
-                  ref={(el) => {
-                    clampLights.current[i] = el
-                  }}
-                  color="#ffb066"
-                  transparent
-                  opacity={0.9}
-                  toneMapped={false}
-                />
-              </mesh>
-            </group>
-          )
-        })}
+        {/* 8 只 hold-down 夹钳（§BX：实体 / 释放灯各 1 个 InstancedMesh，16 → 2 mesh；逐只变换由 writePadRig 每帧写） */}
+        <instancedMesh ref={clampBody} name="hold-clamp-bodies" args={[getHoldClampGeo(), undefined, CLAMP_COUNT]} raycast={() => null}>
+          <meshStandardMaterial {...surface('steelMid')} />
+        </instancedMesh>
+        <instancedMesh ref={clampLight} name="hold-clamp-lights" args={[CLAMP_LIGHT_GEO, undefined, CLAMP_COUNT]} raycast={() => null}>
+          {/* 基色白 × 实例色（暖橙 → 释放后青绿）；透明度整组同步 */}
+          <meshBasicMaterial ref={clampLightMat} color="#ffffff" transparent opacity={0.9} toneMapped={false} />
+        </instancedMesh>
         {/* P1-4 导流槽 + 中央楔形挡焰偏转器（不抬高台面） */}
         <LunaPadDeflector />
         {/* 勤务塔与摆臂 */}
         <group position={[2.35, 3.4, -0.25]}>
           <ServiceTowerMast />
-          {[1.1, 2.5, 3.9, 5.2, 6.4].map((y, i) => (
+          {/* 5 根勤务摆臂（§BX：臂杆 / 低温管线 / 端块 → 3 个 InstancedMesh，5 根共 15 → 3 mesh；受载灯 5 个小件各自跟随摆臂旋转） */}
+          <instancedMesh ref={swingBar} name="swing-arm-bars" args={[SWING_BAR_GEO, undefined, SWING_ARM_COUNT]} raycast={() => null}>
+            <meshStandardMaterial {...surface('steelDark')} />
+          </instancedMesh>
+          {/* 摆臂下沿的低温管线：让摆臂不是一根光板，撤收时管线一起走 */}
+          <instancedMesh ref={swingPipe} name="swing-arm-pipes" args={[SWING_PIPE_GEO, undefined, SWING_ARM_COUNT]} raycast={() => null}>
+            <meshStandardMaterial {...surface('steelMid', { roughness: 0.48 })} />
+          </instancedMesh>
+          <instancedMesh ref={swingBlock} name="swing-arm-blocks" args={[SWING_BLOCK_GEO, undefined, SWING_ARM_COUNT]} raycast={() => null}>
+            <meshStandardMaterial {...surface('steelLight')} />
+          </instancedMesh>
+          {SWING_ARM_Y.map((y, i) => (
             <group
               key={y}
-              name={`swing-arm-${i}`}
+              name={`swing-arm-light-${i}`}
               position={[0, y - 3.4, 0]}
               ref={(el) => {
-                swingArms.current[i] = el
+                swingArmLightGroups.current[i] = el
               }}
             >
-              <mesh position={[-0.85, 0, 0]} raycast={() => null}>
-                <boxGeometry args={[1.6, 0.09, 0.14]} />
-                <meshStandardMaterial {...surface('steelDark')} />
-              </mesh>
-              {/* 摆臂下沿的低温管线：让摆臂不是一根光板，撤收时管线一起走 */}
-              <mesh position={[-0.9, -0.1, 0.06]} rotation={[0, 0, Math.PI / 2]} raycast={() => null}>
-                <cylinderGeometry args={[0.024, 0.024, 1.45, 8]} />
-                <meshStandardMaterial {...surface('steelMid', { roughness: 0.48 })} />
-              </mesh>
-              <mesh position={[-1.45, 0.02, 0.06]} raycast={() => null}>
-                <boxGeometry args={[0.12, 0.12, 0.12]} />
-                <meshStandardMaterial {...surface('steelLight')} />
-              </mesh>
               {/* 摆臂末端的受载灯：撤收前暖橙，撤收后熄灭 */}
               <mesh position={[-1.52, 0.02, 0.09]} raycast={() => null}>
                 <boxGeometry args={[0.09, 0.06, 0.08]} />
