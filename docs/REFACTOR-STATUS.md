@@ -3289,3 +3289,103 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - 材质参数按桶归一了略不同的 roughness / metalness / opacity / emissiveIntensity（见上），肉眼对照无可见差异。
 - 帧率在 RTX 5060 上仍被 120 Hz rAF 封顶，看不到帧耗时差；收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
 - 后续候选：`luna-mining-district` 的 4 台矿机 / 2 座钻机 / 储运站等 Models 组（99 mesh，若做静态 / 动态拆分可按桶合并）；`luna-launch-pad` 8 夹钳 ×3 + 5 摆臂 ×4 可把每组内静态子件合并；`build-ground-luna` 地形 96.8k tris、`luna-surface-cloak` 939 mesh / 1.03 M tris（远景低模群，可做远处合并）。
+---
+
+## 第一人称近景渲染负载 · 阶段 BU：静态 GLB / 原生小件按材质分桶合并（draw calls 1089 → 871，−20.0%）（2026-12-21）
+
+**起因**：BT 把运矿车与物资堆场合并后，登舰点第一人称视角的 draw calls 从 1183 降到 1089，但批次仍偏高。BU-1 踏勘显示：剩下的批次大头不是三角形多，而是「材质已复用、几何却仍是几十个独立 `<mesh>`」的静态 GLB 与纯代码原生小件——最典型的是月面展示馆 5 件展品（106 mesh，全部静态、仅 15 个材质）与 G9 维修臂（44 mesh，仅 9 个材质）。本阶段新增通用「静态 Mesh 按材质分桶合并」工具并接入这些热点（BU-2），复测 + 门禁 + 文档（BU-3）。
+
+**BU-1 归因（dev :5190，`.tmp/bu-survey.mjs` / `bu-survey2.mjs` / `bu-frustum.mjs` / `bu-exhibits.mjs`，均在 BT 后、calls 1089 口径下）**：
+
+| 对象 | mesh / 材质 | 三角形 | 结论 |
+|---|---|---|---|
+| `luna-gallery-exhibits`（`src/three/LunaGalleryExhibits.tsx`） | **121** mesh / 30 材质 | 47,572 | 5 件 GLB 共 **106 mesh**：`__lunaExhibits.meshes` = 20 / 25 / 19 / 18 / 24，0 skinned / 0 morph / 0 多材质 / 全 indexed / 属性签名完全一致（`color:4, position:3, normal:3, uv:2`），每件仅 2–4 个材质（15 个）；另 15 mesh 为 5 座展台（圆台 + 环带 + 环缝）。登舰点视锥内 70 mesh（其中 64 castShadow） |
+| `g9-robot-arm`（`src/three/lunaBaseProps.tsx`） | **44** mesh / 9 材质 | 5,352 | Poly Pizza 静态 GLB：`mat19×9 + mat17×17 + mat20×8 + mat5×2 + mat13×4` 共 40 件集中在 5 个材质桶，另 4 件独立 → 44 → 9 |
+| `my-scifi-heavy-rover`（同上） | 5 mesh / 1 材质 | 7,346 | `Atlas` 材质 5 件 → 1 |
+| `g9-mech-walker` 13/13 · `g10-hover-fighter` 4/4 · `command-pod` 1 · `pipes-a` 2/2 · `pipes-b` 1 | — | — | 每件材质互不相同，无桶可合（挂 `mergeStatic` 后原样返回） |
+| `module-proxy` ×3（`src/three/luna/ModuleProxy.tsx`） | **30** mesh / 30 材质 | 396 | 每座 9 块 box 各自内联 `<meshStandardMaterial>` + 1 圆盘 = 10 mesh，三座 30 mesh 只为 396 个三角形 |
+| `uhires-archive-u01..u07` 编号灯（`src/three/LunaHighArchive.tsx`） | u07 **11** mesh / 11 材质（含 7 颗灯），7 座共 28 颗灯 | — | 每座 `(index+1)` 颗小方块各自内联 `meshBasicMaterial`（同色同参数）→ 可并为 1 |
+| `luna-pad-deflector`（`src/three/models/LunaPadDeflector.tsx`） | **11** mesh / 11 材质 | 158 | 纯静态纯代码原生：楔 1 + 水冷筋 3 + 槽壁 2 + 橙边 4 + 槽底面 1 |
+| `luna-pad-umbilicals`（`src/three/models/LunaPadUmbilicals.tsx`） | **16** mesh / 16 材质 | 732 | 纯静态：3 组面板 ×（面板 / 色标条 / 快脱接头 / 线束 / 指示灯）+ 主干线槽 |
+| `hold-clamp-0..7`（`src/three/LunarRocket.tsx`） | 每只 3 mesh（8 只 24） | 36 / 只 | 底座 + 夹持颚同为 `surface('steelMid')` 且各带内联材质 → 可并为 1 几何 |
+| `swing-arm-0..4` | 每臂 4 mesh / 4 材质 | 68 / 臂 | 3 件各是不同表面（steelDark / steelMid 0.48 / steelLight）+ 受载灯 → 无桶可合，不动 |
+
+**BU-2 改动**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | **新增** `src/three/mergeStaticByMaterial.ts` | 纯 three.js 工具（不 import React / DOM）：`mergeStaticByMaterial(root, opts?) → { before, after, removed, merged, skipped }`。分桶 key = 材质 uuid + 顶点属性签名（属性名 / itemSize / normalized + indexed 标志）。流程：`root.updateMatrixWorld(true)` → `rel = invRoot × mesh.matrixWorld` → `geometry.clone().applyMatrix4(rel)` → `clearGroups` → `mergeGeometries(list, false)` → 新 `Mesh(mergedGeo, 材质)` 挂到 root（几何已在 root 局部坐标），源 mesh 从各自父节点移除。跳过：SkinnedMesh / InstancedMesh / morph / 多材质数组 / drawRange 非全量 / 插值属性 / 负行列式（镜像件会翻绕序）/ `userData.noMerge` / 不可见 / renderOrder≠0；**单成员桶保留原 mesh**；`mergeGeometries` 失败回退原样。合并 mesh 以材质名命名（无名用 `'merged-static'`，刻意不引入发光类词汇，避免影响 `applyLunarRegolithDust` 的 skip 正则）；`castShadow` / `receiveShadow` 取各成员 OR；只 dispose 中间克隆，gltf 缓存的原始几何不动 |
+| 2 | `src/three/ModelWrapper.tsx` | 新增可选 prop `mergeStatic?: boolean`（默认 false）。在归一化 + `variant==='lod'` 关阴影之后、`onReady` 之前调用（必须在 onReady 之前：月壤尘化 / 材质改写按 mesh 遍历）；`prepared` useMemo 依赖加 `mergeStatic` |
+| 3 | `src/three/LunaGalleryExhibits.tsx` | 5 件展品 `<ModelWrapper … mergeStatic>` → GLB 内 **106 → 15 mesh**（beacon 20→3 / collar 25→2 / nozzle 19→3 / tank 18→3 / hab 24→4，各 = 其材质数）；展台 15 mesh 不动。合并后的 mesh 名 = 材质名，`onReady` 照常生效：`G_BeaconLamp` 命中脉冲（`lampMat`）、`M_HabGlass` 命中玻璃自发光、`envMapIntensity 2.2` / `metalness ≤ 0.8` / `applyLunarRegolithDust` 均按材质对象改写，与合并前一致 |
+| 4 | `src/three/lunaBaseProps.tsx` | `MyScifiAssets` 4 件 + `G9G10Assets` 3 件加 `mergeStatic`：rover-hi **5 → 1**（`Atlas×5`）；g9-robot-arm **44 → 9**（`mat19×9 / mat17×17 / mat20×8 / mat5×2 / mat13×4` + 4 件独立）；command-pod / pipes-a / pipes-b / g9-mech-walker / g10-hover-fighter 无桶、保持原样。`onReady={onG9G10Ready}`（去饱和 + emissive 收敛）只遍历材质，合并后不变 |
+| 5 | `src/three/luna/ModuleProxy.tsx` | 9 块 box → `mergedBoxes` 产物，模块级缓存（`getProxyBoxGeo`，确定性伪随机与原逐块落点 / 尺寸逐一相同）；材质改为模块级共享（`PROXY_MAT` / `PAD_MAT`）；每座 **10 → 2 mesh**（3 座 30 → 6、材质 30 → 2）。导出 `moduleProxyMaterial` 保留 |
+| 6 | `src/three/LunaHighArchive.tsx` `Exhibit` | `(index+1)` 颗台座编号灯 → `mergedBoxes` 1 mesh（`numberGeo`，`useMemo([index])`）→ 7 座展台编号灯 **28 → 7 mesh**（u07 11 → 5） |
+| 7 | `src/three/models/LunaPadDeflector.tsx` | 几何模块级缓存（`getGeos`）：中央楔 1 · 水冷筋 ×3→1（`mergedRods`）· 两侧槽壁 ×2→1（`mergedBoxes`）· 橙警示边 ×4→1（`mergedBoxes`）· 槽底烧蚀面 1 → **11 → 5 mesh**，位置 / 尺寸 / 旋转与原 JSX 一一对应 |
+| 8 | `src/three/models/LunaPadUmbilicals.tsx` | 几何模块级缓存：面板本体 ×3→1 · 快脱接头 ×3→1 · 线束 ×3→1（`TorusGeometry` rotateZ(-0.35) + translate 后 `mergeGeometries`）· 指示灯 ×3→1 · 主干线槽 1 · 三色色标条 3（自发光色各不相同，保留独立 mesh，仍挂在原 `umbilical-<label>` 组下）→ **16 → 8 mesh** |
+| 9 | `src/three/LunarRocket.tsx` | `hold-clamp-0..7`：底座 + 夹持颚（同 `surface('steelMid')`）→ 模块级 `getHoldClampGeo()` 1 mesh → 每只 **3 → 2 mesh**（8 只 24 → 16），夹钳释放动画 / `clampLights` 反射不变 |
+| 10 | **新增** `src/three/__tests__/mergeStaticByMaterial.test.ts` | 4 例：① 同材质嵌套件合并后几何在 root 局部（含父 group 位移烘焙）、世界包围盒不变、索引数 72、`castShadow` 取 OR；② 不同材质 / 不同属性签名（uv2）/ 单成员不合并；③ 多材质数组 / InstancedMesh / 负缩放 / 不可见 被跳过；④ 带 `isSkinnedMesh` 的网格不参与 |
+
+**验收**
+
+**① 组件级（dev :5190，`.tmp/bu-shots.mjs`，`TAG=before|after` → `.tmp/bu-shots-{before,after}.log`，同一登舰点机位）**：
+
+| 指标 | before | after | 变化 |
+|---|---|---|---|
+| `gl.info.render.calls`（登舰点） | 1103 | **885** | **−218（−19.8%）** |
+| `gl.info.render.triangles` | 1,092,546 | 1,092,546 | 0（逐件等价） |
+| `gl.info.programs` | 140 | 139 | −1 |
+| `gl.info.memory.geometries` | 1007 | **815** | −192 |
+| 场景内 mesh 总数（含未可见） | 1238 | **1041** | −197 |
+| 场景内材质 uuid 总数 | 937 | **866** | −71 |
+| `luna-gallery-exhibits` | 121 mesh | **30** | −91（GLB 106→15，展台 15 不变） |
+| `exhibit-*` 各件 mesh | 20 / 25 / 19 / 18 / 24 | **3 / 2 / 3 / 3 / 4** | 106 → 15 |
+| `g9-robot-arm` | 44 mesh / 9 材质 | **9** / 9 | −35 |
+| `my-scifi-heavy-rover` | 5 | **1** | −4 |
+| `module-proxy`（3 座） | 30 mesh / 30 材质 | **6** / 2 | −24 / −28 |
+| `uhires-archive-u07` | 11 | **5** | −6（7 颗编号灯 → 1） |
+| `luna-pad-deflector` | 11 | **5** | −6 |
+| `luna-pad-umbilicals` | 16 | **8** | −8 |
+| `hold-clamp-0`（单只） | 3 | **2** | −1（×8 = −8） |
+| `swing-arm-0`（单臂） | 4 | 4 | 0（无桶） |
+| 页面错误 | 0 | 0 | — |
+
+**② 生产口径（生产构建 :5191，`.tmp/bt-breakdown.mjs`，`OUT=bu-breakdown-after.json` → `.tmp/bu-breakdown-after.json` / `.tmp/bu-breakdown-after.log`；before = `.tmp/bt-breakdown-after.json`，即 BT 后基线，同机位同等待时长）**：
+
+| 指标 | BU 前（BT 后） | BU 后 | 变化 |
+|---|---|---|---|
+| `gl.info.render.calls` | 1089 | **871** | **−218（−20.0%）** |
+| `gl.info.render.triangles` | 1,090,338 | 1,090,338 | 0 |
+| 可见 mesh 总数 | 987 | **790** | −197 |
+| 可见静态几何 tris | 885,016 | 885,016 | 0 |
+| shadowTris | 434,584 | 434,584 | 0（合并的桶在登舰点视角下本就整体在阴影相机内） |
+| `gl.info.memory.geometries` / `textures` | 684 / 173 | **535** / 173 | −149 / 0 |
+| 页面错误 | 0 | 0 | — |
+
+> BS → BT → BU 三段累计（生产口径，登舰点）：calls 1183 → 1089 → **871（−26.4%）**，可见 mesh 1127 → 987 → **790（−29.9%）**，`render.triangles` 2,237,352 → 1,090,338 → 1,090,338（−51.3%，BS 低模代理贡献），内存几何对象 750 → 684 → **535**。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+**③ 观感对照（`screenshots/bu-verify-1/`，dev 同机位 10 组 before/after：`ex-beacon / ex-collar / ex-nozzle / ex-tank / ex-hab / pad-front / pad-side / archive / g9 / stand`）**：
+
+- `.tmp/bu-diff.mjs`（sharp 逐像素）：8 组差异 < 0.3%（JPEG 噪声级，肉眼一致）——`ex-hab` 0.06%、`ex-nozzle`/`ex-tank` 0.08%、`ex-collar` 0.13%、`pad-front` 0.15%、`stand` 0.16%、`pad-side` 0.20%、`g9` 0.23%（维修臂合并后剪影 / 涂装 / 去饱和一致）。
+- `ex-beacon` 2.84%（大差异像素 0.27%）：信标灯芯呼吸脉冲 + 点光相位差，外加远处行驶中的运矿车位移——属场景动态，非合并差异。
+- `archive` 2.72%（大差异像素 1.75%）：左下展品在 before 拍到低模回退、after 拍到已加载完成的高模（`HighArchiveModel` 异步加载时刻差），与本次改动无关。
+- `scripts/visual/check-luna-exhibits.mjs`：**5/5 PASS**（0 error；5 件展品 onReady、网格 / 材质名齐全、圆形碰撞 blocked 1 / away 0、传送探针可用）——`__lunaExhibits.meshes` 现为 3 / 2 / 3 / 3 / 4，材质名集合不变。
+
+**门禁**：`npm run build` ✓（6.39 s）· `npx eslint src` **0 error / 80 warning**（基线不变）· `npx vitest run` **41 文件 527 通过**（523 + 新增 4 例）。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/bu-survey.mjs` · `bu-survey2.mjs` · `bu-frustum.mjs` · `bu-exhibits.mjs`（→ 同名 `.json` / `.log`） | BU-1 归因：命名子树统计 / 按命名祖先 top 桶 / 登舰点视锥球测试分桶 / 展品静态性与属性签名核验 |
+| `.tmp/bu-shots.mjs` → `.tmp/bu-shots-{before,after}.log` · `screenshots/bu-verify-1/` | dev 同机位 10 组 before/after 截图 + 分组 mesh / 材质 / draw call 计数 |
+| `.tmp/bu-diff.mjs` | before/after 截图逐像素差异（sharp，阈值 >24 / >120） |
+| `.tmp/bu-glb-count.mjs` → `.tmp/bu-glb-count.log` | 各带 `mergeStatic` 的 GLB 子树合并后 mesh 清单（`×N` = 桶成员数） |
+| `.tmp/bt-breakdown.mjs`（`BASE=5191 OUT=bu-breakdown-after.json`）→ `.tmp/bu-breakdown-after.json` / `.log` | 生产口径渲染负载归因（基线 `.tmp/bt-breakdown-after.json`） |
+
+### 范围 / 已知局限
+
+- `ModelWrapper mergeStatic` 默认关闭，只给 12 处静态 GLB 调用点开启（展示馆 5 展品 + MyScifi 4 + G9/G10 3）。**不碰**：`BaseModel` 的 22 件外部模型（LOD 双版本 `syncMaterials` 按材质名对齐、`applyIndustrialSmelterDetail` 按 mesh 名查调色板，且多数材质数≈mesh 数）；`worker.glb`（SkinnedMesh）；箭体 271 mesh（`RocketBody`）；`lunarBaseModels.tsx` 的矿机 / 钻机 / 储运站（有建好 / 生长状态与斗轮 `useFrame`）。
+- 合并后每个材质桶是一个整包，失去小件级视锥剔除；本次合并的多为中近景小件，实测 prod `triangles` 与 `shadowTris` 均为 0 变化。
+- `__lunaExhibits.meshes` 仅 DEV 调试钩子，数值由 20/25/19/18/24 → 3/2/3/3/4；`scripts/visual/check-luna-exhibits.mjs` 只断言 `> 0` 与材质名齐全，仍 PASS；`docs/showcase/README.md` 与本文档更早章节里的历史网格数描述未改（属当时记录）。
+- 帧率在 RTX 5060 仍被 120 Hz rAF 封顶，收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
+- 后续候选：`luna-mining-district` 的 Models 组（矿机 ×4 / 钻机 ×2 / 储运站：静态外壳与动态件拆分后按桶合并）；`luna-base-external/direct` 47 mesh（未细分）；`swing-arm` 5 臂的 3 个静态件可共享材质实例（不改 draw call）；箭体 271 mesh 多为不同材质，收益未知。

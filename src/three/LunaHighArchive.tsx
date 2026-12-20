@@ -103,6 +103,16 @@ function Exhibit({
   const [x, z] = exhibit.position
   const y = walkGroundLuna(x, z)
   const top = y + PLINTH_H
+  const numberGeo = useMemo(
+    () =>
+      mergedBoxes(
+        Array.from({ length: index + 1 }, (_, i) => ({
+          p: [-1.2 + i * 0.34, PLINTH_H * 0.55, PLINTH_R * 0.9] as [number, number, number],
+          s: [0.12, 0.12, 0.03] as [number, number, number],
+        })),
+      ),
+    [index],
+  )
 
   return (
     <group
@@ -127,13 +137,10 @@ function Exhibit({
           depthWrite={false}
         />
       </mesh>
-      {/* 台座编号灯（不依赖字体） */}
-      {Array.from({ length: index + 1 }).map((_, i) => (
-        <mesh key={i} position={[-1.2 + i * 0.34, PLINTH_H * 0.55, PLINTH_R * 0.9]} raycast={() => null}>
-          <boxGeometry args={[0.12, 0.12, 0.03]} />
-          <meshBasicMaterial color="#ffd9a0" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
-        </mesh>
-      ))}
+      {/* 台座编号灯（不依赖字体）——阶段 BU：(index+1) 颗小方块合并为 1 mesh */}
+      <mesh geometry={numberGeo} raycast={() => null}>
+        <meshBasicMaterial color="#ffd9a0" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
       <group position={[0, top, 0]} rotation={[0, exhibit.rotY, 0]}>
         <Suspense fallback={<HiresModel asset={exhibit.low} />}>
           {active ? <HighArchiveModel asset={exhibit.high} /> : <HiresModel asset={exhibit.low} />}

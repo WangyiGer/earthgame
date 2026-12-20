@@ -285,6 +285,7 @@ function GalleryExhibit({ spec }: { spec: GalleryExhibitSpec }) {
           assetId={spec.id}
           collision="circle"
           interactLabel={spec.label}
+          mergeStatic
           onReady={onReady}
         />
       </Suspense>

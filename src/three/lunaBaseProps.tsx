@@ -472,6 +472,7 @@ function MyScifiAssets() {
         rotY={0.2}
         assetId="my-scifi-elevator-pod"
         interactLabel="太空电梯轿厢"
+        mergeStatic
       />
       {/* 重型运输车：地勤整备区西列 [-6,79]，车头朝东北
           （rover-hi.glb = Poly Pizza #tzOLXetacM CC0 by dook，封闭驾驶舱+天线碟+独立六轮；
@@ -483,6 +484,7 @@ function MyScifiAssets() {
         rotY={0.6}
         assetId="my-scifi-heavy-rover"
         interactLabel="重型运输车"
+        mergeStatic
       />
       {/* 发动机管道组件：工业加工区西南空场 [74,-32]（储罐群与冶炼塔之间，AZ 规划迁入） */}
       <ModelWrapper
@@ -492,6 +494,7 @@ function MyScifiAssets() {
         rotY={0.25}
         assetId="my-scifi-engine-pipes-main"
         interactLabel="发动机管道组件"
+        mergeStatic
       />
       {/* 捆绑管束：堆叠在主管架顶部（offset=归一化后主管架高 0.95×3/4.26≈0.67） */}
       <ModelWrapper
@@ -503,6 +506,7 @@ function MyScifiAssets() {
         assetId="my-scifi-engine-pipes-bundle"
         interactLabel="发动机管道组件"
         collision="none"
+        mergeStatic
       />
     </>
   )
@@ -541,6 +545,7 @@ function G9G10Assets() {
         offset={[0, 0, 0]}
         assetId="g9-mech-walker"
         interactLabel="G9 工业维修机甲 · 维修工位"
+        mergeStatic
         onReady={onG9G10Ready}
       />
       {/* G9 维修臂：3.2m 竖向，臂端朝向主机甲，与主机甲同 interactLabel 成组 */}
@@ -560,6 +565,7 @@ function G9G10Assets() {
         offset={[0, 0, 0]}
         assetId="g9-robot-arm"
         interactLabel="G9 工业维修机甲 · 维修工位"
+        mergeStatic
         onReady={onG9G10Ready}
       />
       {/* G10 救援飞行器：9.0m 扁平卧式用 max 口径，机首朝东北错开火箭轴线；静态落地不抬高 */}
@@ -576,6 +582,7 @@ function G9G10Assets() {
         offset={[0, 0, 0]}
         assetId="g10-hover-fighter"
         interactLabel="G10 救援飞行器（垂直起降）"
+        mergeStatic
         onReady={onG9G10Ready}
       />
     </>

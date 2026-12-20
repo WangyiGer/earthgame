@@ -24,6 +24,7 @@ import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { collisionRegistry } from './collisionRegistry'
+import { mergeStaticByMaterial } from './mergeStaticByMaterial'
 import { heightAt } from './terrainMath'
 
 export type ModelCollision = 'circle' | 'none'
@@ -47,6 +48,11 @@ export interface ModelWrapperProps {
   offset?: [number, number, number]
   /** 加载并归一化完成：LunaBaseExternal 需要 (variant, group) 两参 */
   onReady?: (variant: ModelVariant, object: THREE.Object3D) => void
+  /**
+   * 阶段 BU：归一化之后、onReady 之前，把模型里的静态 Mesh 按材质分桶合并（省 draw call）。
+   * 仅适用于无动画 / 无按 mesh 名取值的静态资产；默认关闭。
+   */
+  mergeStatic?: boolean
   /** 兼容旧调用：额外的 args 透传（当前未使用） */
   args?: unknown
 }
@@ -68,6 +74,7 @@ export default function ModelWrapper({
   anchor = 'base',
   offset = [0, 0, 0],
   onReady,
+  mergeStatic = false,
 }: ModelWrapperProps) {
   const gltf = useGLTF(url)
   const groupRef = useRef<THREE.Group>(null)
@@ -103,8 +110,11 @@ export default function ModelWrapper({
       })
     }
 
+    // 阶段 BU：静态件按材质分桶合并（必须在 onReady 之前——月壤尘化 / 材质改写按 mesh 遍历）
+    if (mergeStatic) mergeStaticByMaterial(root)
+
     return { root, footprint: Math.max(size.x, size.z) * scale }
-  }, [gltf, targetSize, fit, anchor, variant])
+  }, [gltf, targetSize, fit, anchor, variant, mergeStatic])
 
   // 世界落点
   const world = useMemo<[number, number, number]>(() => {

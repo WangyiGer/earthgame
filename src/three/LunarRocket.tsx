@@ -35,6 +35,19 @@ const GLB = '/models/rocket/lunar_rocket.glb'
 /** 箭体底面离发射台面高度：喷管口要露在台面之上，不能埋进平台 */
 const DECK_OFFSET = 0.1
 
+/** 阶段 BU：夹钳底座 + 夹持颚（同为 steelMid 表面）合并成 1 个几何，8 只夹钳共用（3 mesh → 2 mesh/只） */
+let clampGeo: THREE.BufferGeometry | null = null
+function getHoldClampGeo(): THREE.BufferGeometry {
+  if (!clampGeo) {
+    const specs: BoxSpec[] = [
+      { p: [0, 0.05, 0], s: [0.24, 0.12, 0.24] },
+      { p: [-0.18, 0.1, 0], s: [0.2, 0.09, 0.14] },
+    ]
+    clampGeo = mergedBoxes(specs)
+  }
+  return clampGeo
+}
+
 // §BD 俯仰程序用到的复用对象（模块级：每帧不 new）
 const PITCH_AXIS_V = new THREE.Vector3(PITCH_AXIS[0], PITCH_AXIS[1], PITCH_AXIS[2])
 const UP_Y = new THREE.Vector3(0, 1, 0)
@@ -479,13 +492,8 @@ export default function LunarRocket() {
                 holdClamps.current[i] = el
               }}
             >
-              <mesh position={[0, 0.05, 0]} raycast={() => null}>
-                <boxGeometry args={[0.24, 0.12, 0.24]} />
-                <meshStandardMaterial {...surface('steelMid')} />
-              </mesh>
-              {/* 朝向箭体的夹持颚，释放时随整组向外摆开 */}
-              <mesh position={[-0.18, 0.1, 0]} raycast={() => null}>
-                <boxGeometry args={[0.2, 0.09, 0.14]} />
+              {/* 底座 + 朝箭体的夹持颚（合并 1 mesh，释放时随整组向外摆开） */}
+              <mesh geometry={getHoldClampGeo()} raycast={() => null}>
                 <meshStandardMaterial {...surface('steelMid')} />
               </mesh>
               <mesh position={[-0.31, 0.12, 0]} raycast={() => null}>
