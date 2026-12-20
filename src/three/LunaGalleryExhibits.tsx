@@ -24,6 +24,7 @@
  */
 import { Suspense, useCallback, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useFrame } from '@react-three/fiber'
 import ModelWrapper, { type ModelVariant } from './ModelWrapper'
 import { walkGroundLuna } from './terrainMath'
@@ -168,32 +169,69 @@ function measurePad(spec: GalleryExhibitSpec): PadMetrics {
   return { top, height: top - bottom }
 }
 
-/** 贴地混凝土圆台 + 展品色警示环带（纯视觉：raycast 关闭，碰撞由 ModelWrapper 提供） */
-function ExhibitPad({ spec, pad }: { spec: GalleryExhibitSpec; pad: PadMetrics }) {
-  const ringColor = useMemo(() => brightColor(spec.accent, 0.72), [spec.accent])
-  const r = spec.padRadius
+function mergeBucket(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(list, false)
+  list.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+type PadGeos = {
+  /** 5 座混凝土圆台 → 1 mesh（同材质 #565b5f） */
+  base: THREE.BufferGeometry
+  /** 5 座内圈检修环缝 → 1 mesh（同材质 #2a2e31） */
+  seam: THREE.BufferGeometry
+  /** 外圈警示环带：各展品主题色不同 → 每座 1 mesh（几何已按台面烘焙） */
+  rings: { geo: THREE.BufferGeometry; color: THREE.Color }[]
+}
+
+let padCache: PadGeos | null = null
+/**
+ * §BW：5 座展品圆台（原每座 3 mesh = 15 mesh）在模块级烘焙到 `luna-gallery-exhibits` 局部坐标：
+ * 圆台本体与内圈检修环缝各自合成 1 个几何（材质全馆统一），外圈警示环按主题色保留 5 个 mesh → 7 mesh。
+ */
+function getPadGeos(): PadGeos {
+  if (padCache) return padCache
+  const base: THREE.BufferGeometry[] = []
+  const seam: THREE.BufferGeometry[] = []
+  const rings: PadGeos['rings'] = []
+  for (const spec of GALLERY_EXHIBITS) {
+    const pad = measurePad(spec)
+    const [x, z] = spec.position
+    const r = spec.padRadius
+    base.push(new THREE.CylinderGeometry(r, r * 1.06, pad.height, 40, 1).translate(x, pad.top - pad.height / 2, z))
+    seam.push(new THREE.RingGeometry(r * 0.34, r * 0.37, 40).rotateX(-Math.PI / 2).translate(x, pad.top + 0.012, z))
+    // 台面外圈警示环带（宽度封顶 0.5 m，大基座不会变成一圈粗橙环）
+    rings.push({
+      geo: new THREE.RingGeometry(Math.max(r * 0.72, r - 0.52), r - 0.12, 64).rotateX(-Math.PI / 2).translate(x, pad.top + 0.014, z),
+      color: brightColor(spec.accent, 0.72),
+    })
+  }
+  padCache = { base: mergeBucket(base), seam: mergeBucket(seam), rings }
+  return padCache
+}
+
+/** 展品圆台组（纯视觉：raycast 关闭，碰撞由 ModelWrapper 提供） */
+function ExhibitPads() {
+  const geos = useMemo(getPadGeos, [])
   return (
-    <group position={[spec.position[0], 0, spec.position[1]]}>
-      <mesh position={[0, pad.top - pad.height / 2, 0]} castShadow receiveShadow raycast={() => null}>
-        <cylinderGeometry args={[r, r * 1.06, pad.height, 40, 1]} />
+    <group name="exhibit-pads">
+      <mesh geometry={geos.base} castShadow receiveShadow raycast={() => null}>
         <meshStandardMaterial color="#565b5f" roughness={0.94} metalness={0.05} />
       </mesh>
-      {/* 台面外圈警示环带（宽度封顶 0.5 m，大基座不会变成一圈粗橙环） */}
-      <mesh position={[0, pad.top + 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-        <ringGeometry args={[Math.max(r * 0.72, r - 0.52), r - 0.12, 64]} />
-        <meshBasicMaterial
-          color={ringColor}
-          transparent
-          opacity={0.42}
-          side={THREE.DoubleSide}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          toneMapped={false}
-        />
-      </mesh>
-      {/* 台面内圈检修环缝 */}
-      <mesh position={[0, pad.top + 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-        <ringGeometry args={[r * 0.34, r * 0.37, 40]} />
+      {geos.rings.map((ring, i) => (
+        <mesh key={i} geometry={ring.geo} raycast={() => null}>
+          <meshBasicMaterial
+            color={ring.color}
+            transparent
+            opacity={0.42}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
+      <mesh geometry={geos.seam} raycast={() => null}>
         <meshBasicMaterial color="#2a2e31" transparent opacity={0.55} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
     </group>
@@ -262,7 +300,6 @@ function GalleryExhibit({ spec }: { spec: GalleryExhibitSpec }) {
 
   return (
     <>
-      <ExhibitPad spec={spec} pad={pad} />
       {spec.pulse && (
         <pointLight
           ref={beaconLight}
@@ -296,6 +333,7 @@ function GalleryExhibit({ spec }: { spec: GalleryExhibitSpec }) {
 export default function LunaGalleryExhibits() {
   return (
     <group name="luna-gallery-exhibits">
+      <ExhibitPads />
       {GALLERY_EXHIBITS.map((spec) => (
         <GalleryExhibit key={spec.id} spec={spec} />
       ))}

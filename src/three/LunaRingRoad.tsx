@@ -12,6 +12,7 @@
  * 纯视觉层：raycast 关闭、不注册碰撞、不记入碰撞圆（车道宽度已由 layout 测试保证净空）。
  */
 import { useMemo } from 'react'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { heightAt } from './terrainMath'
 import { LUNA_HUB, lunaRingCenterline } from './lunaBaseLayout'
 import { buildRibbonGeometry } from './lunaRibbon'
@@ -27,14 +28,18 @@ const DASH_W = 0.22
 
 export default function LunaRingRoad() {
   const road = useMemo(() => buildRibbonGeometry(CENTERLINE, heightAt, { halfWidth: HALF, yOffset: 0.075, closed: true, maxSeg: 2, wear: true }), [])
-  const edgeIn = useMemo(
-    () => buildRibbonGeometry(CENTERLINE, heightAt, { halfWidth: 0.09, offset: -(HALF - 0.3), yOffset: 0.105, closed: true, maxSeg: 2 }),
-    [],
-  )
-  const edgeOut = useMemo(
-    () => buildRibbonGeometry(CENTERLINE, heightAt, { halfWidth: 0.09, offset: HALF - 0.3, yOffset: 0.105, closed: true, maxSeg: 2 }),
-    [],
-  )
+  // 内外两条路缘亮线同材质同 polygonOffset → 合成 1 个几何（§BW：4 → 3 mesh）
+  const edge = useMemo(() => {
+    const a = buildRibbonGeometry(CENTERLINE, heightAt, { halfWidth: 0.09, offset: -(HALF - 0.3), yOffset: 0.105, closed: true, maxSeg: 2 })
+    const b = buildRibbonGeometry(CENTERLINE, heightAt, { halfWidth: 0.09, offset: HALF - 0.3, yOffset: 0.105, closed: true, maxSeg: 2 })
+    const merged = mergeGeometries([a, b], false)
+    if (merged) {
+      a.dispose()
+      b.dispose()
+      return merged
+    }
+    return a // 合并失败时退回内圈线（b 丢弃，不 dispose 返回值）
+  }, [])
   const dash = useMemo(() => {
     const specs: BoxSpec[] = []
     let acc = 0
@@ -73,19 +78,8 @@ export default function LunaRingRoad() {
           polygonOffsetUnits={-2}
         />
       </mesh>
-      {/* 内外路缘亮线 */}
-      <mesh geometry={edgeIn} raycast={() => null}>
-        <meshBasicMaterial
-          color={brightColor('#ffb44a', 1.15)}
-          transparent
-          opacity={0.5}
-          depthWrite={false}
-          polygonOffset
-          polygonOffsetFactor={-4}
-          polygonOffsetUnits={-4}
-        />
-      </mesh>
-      <mesh geometry={edgeOut} raycast={() => null}>
+      {/* 内外路缘亮线（合并为 1 个几何） */}
+      <mesh geometry={edge} raycast={() => null}>
         <meshBasicMaterial
           color={brightColor('#ffb44a', 1.15)}
           transparent

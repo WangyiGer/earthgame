@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useFrame } from '@react-three/fiber'
 import { BOARD_DURATION, launchClock } from '../rocketTimeline'
 import { makeSoftTexture } from './flameTexture'
@@ -49,8 +50,34 @@ const VENTS: [number, number, number][] = [
   [0.45, 0.82, -1.18],
 ]
 
+type VentGeos = { body: THREE.BufferGeometry; cap: THREE.BufferGeometry }
+let ventCache: VentGeos | null = null
+/**
+ * §BW：两个根部排气口的钢座 + 冷光口沿各合并为 1 个几何（4 → 2 mesh）。
+ * 原 <group position={[x,y,z]} rotation={[0, ry, 0]}> 的位移 / 绕 Y 旋转烘进几何：
+ * 钢座 = Ry(ry)·v + p；口沿 = Ry(ry)·(v + (0,0.16,0)) + p。
+ */
+function getVentGeos(): VentGeos {
+  if (ventCache) return ventCache
+  const body: THREE.BufferGeometry[] = []
+  const cap: THREE.BufferGeometry[] = []
+  VENTS.slice(0, 2).forEach(([x, y, z], i) => {
+    const ry = i === 0 ? -0.8 : 0.6
+    body.push(new THREE.CylinderGeometry(0.06, 0.08, 0.28, 8).rotateY(ry).translate(x, y, z))
+    cap.push(new THREE.CylinderGeometry(0.052, 0.052, 0.03, 8).translate(0, 0.16, 0).rotateY(ry).translate(x, y, z))
+  })
+  const merge = (list: THREE.BufferGeometry[]) => {
+    const m = mergeGeometries(list, false)
+    list.forEach((g) => g.dispose())
+    return m ?? new THREE.BufferGeometry()
+  }
+  ventCache = { body: merge(body), cap: merge(cap) }
+  return ventCache
+}
+
 export default function LaunchCryoVent() {
   const soft = useMemo(() => makeSoftTexture(0.5), [])
+  const ventGeos = useMemo(getVentGeos, [])
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -158,19 +185,13 @@ export default function LaunchCryoVent() {
 
   return (
     <group name="launch-cryo-vent">
-      {/* 两个根部排气口 + 勤务塔摆臂排气口：让白雾有明确来源 */}
-      {VENTS.slice(0, 2).map(([x, y, z], i) => (
-        <group key={`vent-${i}`} position={[x, y, z]} rotation={[0, i === 0 ? -0.8 : 0.6, 0]}>
-          <mesh raycast={() => null}>
-            <cylinderGeometry args={[0.06, 0.08, 0.28, 8]} />
-            <meshStandardMaterial color="#3c4b55" metalness={0.7} roughness={0.38} />
-          </mesh>
-          <mesh position={[0, 0.16, 0]} raycast={() => null}>
-            <cylinderGeometry args={[0.052, 0.052, 0.03, 8]} />
-            <meshBasicMaterial color="#9edcff" transparent opacity={0.55} toneMapped={false} />
-          </mesh>
-        </group>
-      ))}
+      {/* 两个根部排气口（§BW：钢座 / 冷光口沿各合并为 1 mesh）：让白雾有明确来源 */}
+      <mesh geometry={ventGeos.body} raycast={() => null}>
+        <meshStandardMaterial color="#3c4b55" metalness={0.7} roughness={0.38} />
+      </mesh>
+      <mesh geometry={ventGeos.cap} raycast={() => null}>
+        <meshBasicMaterial color="#9edcff" transparent opacity={0.55} toneMapped={false} />
+      </mesh>
       <points name="launch-cryo-points" geometry={geo} material={material} frustumCulled={false} raycast={() => null} />
     </group>
   )

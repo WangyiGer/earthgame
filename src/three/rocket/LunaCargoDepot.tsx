@@ -19,6 +19,8 @@ import { surface } from '../materials/palette'
  * 1 个 merged mesh；仍随数值变化的件保持独立 mesh：3 根液位柱（随 he3Fill 改位置/缩放）、
  * 合金锭与捆扎带（随 alloyTier 0–3 档，按档位缓存合并几何）、组件箱（compVisible）。
  * 55 → 13 mesh（全显示时），材质仍是原来的 10 个，外观与几何逐件等价。
+ *
+ * 阶段 BW：3 根液位柱合并为 1 mesh（三罐同高同缩放）→ 全显示时 14 mesh。
  */
 
 type V3 = [number, number, number]
@@ -65,7 +67,7 @@ type DepotGeos = {
   glow: THREE.BufferGeometry
   /** 液位视窗暗色框 ×3（mats.dark） */
   dark: THREE.BufferGeometry
-  /** 液位柱单位几何（随 he3Fill 缩放，3 根独立 mesh 共用） */
+  /** 液位柱合并几何（§BW：3 根三罐液位柱烘进 1 个几何，整体随 he3Fill 纵向缩放） */
   liquid: THREE.BufferGeometry
 }
 
@@ -128,7 +130,7 @@ function getDepotGeos(): DepotGeos {
     tankCap: mergeBucket(tankCap),
     glow: mergeBucket(glow),
     dark: mergeBucket(dark),
-    liquid: new THREE.BoxGeometry(0.05, 0.6, 0.012),
+    liquid: mergeBucket(TANK_X.map((x) => new THREE.BoxGeometry(0.05, 0.6, 0.012).translate(x, 0, 0))),
   }
   return depotCache
 }
@@ -247,17 +249,14 @@ export default function LunaCargoDepot({ position }: { position: [number, number
       <mesh geometry={geos.glow} material={mats.glow} raycast={noRay} />
       <mesh geometry={geos.dark} material={mats.dark} raycast={noRay} />
 
-      {/* 前窗液位柱 ×3：随库存升降（位置 + 纵向缩放）→ 独立 mesh 共用单位几何 */}
-      {TANK_X.map((x) => (
-        <mesh
-          key={`level-${x}`}
-          geometry={geos.liquid}
-          material={mats.glow}
-          position={[x, TANK_ORIGIN[1] + 0.28 + 0.3 * he3Fill, TANK_ORIGIN[2] + 0.268]}
-          scale={[1, Math.max(0.06, he3Fill), 1]}
-          raycast={noRay}
-        />
-      ))}
+      {/* 前窗液位柱 ×3（§BW：合并为 1 mesh，随库存升降：位置 + 纵向缩放） */}
+      <mesh
+        geometry={geos.liquid}
+        material={mats.glow}
+        position={[0, TANK_ORIGIN[1] + 0.28 + 0.3 * he3Fill, TANK_ORIGIN[2] + 0.268]}
+        scale={[1, Math.max(0.06, he3Fill), 1]}
+        raycast={noRay}
+      />
 
       {/* 合金锭堆：底部钢托盘 + 锭块 + 捆扎钢带（按 alloyTier 1–3 档合并，各 1 mesh） */}
       {tierGeos && (

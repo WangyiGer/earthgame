@@ -11,6 +11,7 @@
 import { useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useGame } from '../store/useStore'
 import { WALK_EYE } from './camera/groundHeight'
 
@@ -21,6 +22,50 @@ export const PLAYER_BODY_ACCENT = '#d9622c'
 const SUIT = PLAYER_BODY_SUIT
 const SUIT_DARK = PLAYER_BODY_SUIT_DARK
 const ACCENT = PLAYER_BODY_ACCENT
+
+type V3 = [number, number, number]
+function capsule(radius: number, length: number, capSeg: number, radialSeg: number, p: V3, rz = 0): THREE.BufferGeometry {
+  const g = new THREE.CapsuleGeometry(radius, length, capSeg, radialSeg)
+  if (rz) g.rotateZ(rz)
+  return g.translate(p[0], p[1], p[2])
+}
+function box(s: V3, p: V3): THREE.BufferGeometry {
+  return new THREE.BoxGeometry(s[0], s[1], s[2]).translate(p[0], p[1], p[2])
+}
+function mergeBucket(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(list, false)
+  list.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+/**
+ * §BW：宇航服原来 10 个独立 <mesh>（每件一个内联材质，13 次 draw 含阴影）→ 按涂装合并为 3 个几何：
+ * 主色舱外服（骨盆 + 双臂 + 双腿）· 深色件（双肩 + 双靴）· 橙色胸口反光条。
+ * 件的位置 / 尺寸 / 旋转与原 JSX 一一对应，仅把同色件的 roughness / metalness 取中值统一
+ * （躯干/手臂/腿 0.72–0.75 → 0.73，肩/靴 0.8–0.9 → 0.85；只在低头看自己腿脚时可见）。
+ */
+type BodyGeos = { suit: THREE.BufferGeometry; dark: THREE.BufferGeometry; accent: THREE.BufferGeometry }
+let bodyCache: BodyGeos | null = null
+function getBodyGeos(): BodyGeos {
+  if (bodyCache) return bodyCache
+  bodyCache = {
+    suit: mergeBucket([
+      capsule(0.19, 0.42, 6, 12, [0, 0.92, 0]), // 骨盆 + 躯干
+      capsule(0.062, 0.42, 4, 8, [0.25, 0.9, 0], -0.08), // 右臂
+      capsule(0.062, 0.42, 4, 8, [-0.25, 0.9, 0], 0.08), // 左臂
+      capsule(0.082, 0.5, 4, 8, [0.105, 0.42, 0]), // 右腿
+      capsule(0.082, 0.5, 4, 8, [-0.105, 0.42, 0]), // 左腿
+    ]),
+    dark: mergeBucket([
+      capsule(0.075, 0.16, 4, 8, [0.19, 1.14, 0], -0.35), // 右肩
+      capsule(0.075, 0.16, 4, 8, [-0.19, 1.14, 0], 0.35), // 左肩
+      box([0.16, 0.16, 0.28], [0.105, 0.08, -0.03]), // 右靴（厚底是原片的辨识点）
+      box([0.16, 0.16, 0.28], [-0.105, 0.08, -0.03]), // 左靴
+    ]),
+    accent: box([0.22, 0.045, 0.02], [0, 1.03, -0.185]), // 胸口反光条
+  }
+  return bodyCache
+}
 
 export default function PlayerBody() {
   const camera = useThree((s) => s.camera)
@@ -49,53 +94,21 @@ export default function PlayerBody() {
     g.rotation.set(0, e.y, 0)
   })
 
+  const geos = getBodyGeos()
+
   return (
     <group ref={root} visible={false} name="player-body">
-      {/* 骨盆 + 躯干（胶囊） */}
-      <mesh position={[0, 0.92, 0]} castShadow raycast={() => null}>
-        <capsuleGeometry args={[0.19, 0.42, 6, 12]} />
-        <meshStandardMaterial color={SUIT} roughness={0.72} metalness={0.18} />
+      {/* 主色舱外服：躯干 + 双臂 + 双腿（1 mesh） */}
+      <mesh geometry={geos.suit} castShadow raycast={() => null}>
+        <meshStandardMaterial color={SUIT} roughness={0.73} metalness={0.15} />
       </mesh>
-      {/* 胸口反光条 */}
-      <mesh position={[0, 1.03, -0.185]} castShadow={false} raycast={() => null}>
-        <boxGeometry args={[0.22, 0.045, 0.02]} />
+      {/* 深色件：双肩 + 月面靴（1 mesh） */}
+      <mesh geometry={geos.dark} castShadow raycast={() => null}>
+        <meshStandardMaterial color={SUIT_DARK} roughness={0.85} metalness={0.075} />
+      </mesh>
+      {/* 胸口反光条（不投影，1 mesh） */}
+      <mesh geometry={geos.accent} castShadow={false} raycast={() => null}>
         <meshStandardMaterial color={ACCENT} emissive={ACCENT} emissiveIntensity={0.25} roughness={0.5} />
-      </mesh>
-      {/* 双肩 */}
-      <mesh position={[0.19, 1.14, 0]} rotation={[0, 0, -0.35]} castShadow raycast={() => null}>
-        <capsuleGeometry args={[0.075, 0.16, 4, 8]} />
-        <meshStandardMaterial color={SUIT_DARK} roughness={0.8} metalness={0.1} />
-      </mesh>
-      <mesh position={[-0.19, 1.14, 0]} rotation={[0, 0, 0.35]} castShadow raycast={() => null}>
-        <capsuleGeometry args={[0.075, 0.16, 4, 8]} />
-        <meshStandardMaterial color={SUIT_DARK} roughness={0.8} metalness={0.1} />
-      </mesh>
-      {/* 手臂：自然下垂，略微离开躯干 */}
-      <mesh position={[0.25, 0.9, 0]} rotation={[0, 0, -0.08]} castShadow raycast={() => null}>
-        <capsuleGeometry args={[0.062, 0.42, 4, 8]} />
-        <meshStandardMaterial color={SUIT} roughness={0.72} metalness={0.15} />
-      </mesh>
-      <mesh position={[-0.25, 0.9, 0]} rotation={[0, 0, 0.08]} castShadow raycast={() => null}>
-        <capsuleGeometry args={[0.062, 0.42, 4, 8]} />
-        <meshStandardMaterial color={SUIT} roughness={0.72} metalness={0.15} />
-      </mesh>
-      {/* 双腿 */}
-      <mesh position={[0.105, 0.42, 0]} castShadow raycast={() => null}>
-        <capsuleGeometry args={[0.082, 0.5, 4, 8]} />
-        <meshStandardMaterial color={SUIT} roughness={0.75} metalness={0.12} />
-      </mesh>
-      <mesh position={[-0.105, 0.42, 0]} castShadow raycast={() => null}>
-        <capsuleGeometry args={[0.082, 0.5, 4, 8]} />
-        <meshStandardMaterial color={SUIT} roughness={0.75} metalness={0.12} />
-      </mesh>
-      {/* 靴子：月面靴的厚底是原片的辨识点 */}
-      <mesh position={[0.105, 0.08, -0.03]} castShadow raycast={() => null}>
-        <boxGeometry args={[0.16, 0.16, 0.28]} />
-        <meshStandardMaterial color={SUIT_DARK} roughness={0.9} metalness={0.05} />
-      </mesh>
-      <mesh position={[-0.105, 0.08, -0.03]} castShadow raycast={() => null}>
-        <boxGeometry args={[0.16, 0.16, 0.28]} />
-        <meshStandardMaterial color={SUIT_DARK} roughness={0.9} metalness={0.05} />
       </mesh>
     </group>
   )

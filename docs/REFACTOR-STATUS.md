@@ -3486,3 +3486,98 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - `gate` 机位 `render.triangles` 在 before / after 间差 2M+，原因是高模展品异步加载完成时刻不同（dev 复跑时 after 侧反而更小），属加载时机差，不作为对照指标；生产 to 生产的 `bt-breakdown` 口径（同等待时长）`triangles` 仅差 −384。
 - 帧率在 RTX 5060 仍被 120 Hz rAF 封顶，收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
 - 后续候选：`luna-surface-cloak` 中 `LunaScatter` 之外的常驻小件；`luna-cargo-depot` 15 mesh；`player-body` 10 mesh；`MiningHauler` 轮组实例化；箭体 271 mesh 多为不同材质，收益未知。
+---
+
+## 登舰点渲染热点续 · 阶段 BW：展品圆台 / 档案馆展台 / 宇航服 / 运矿车轮组 / 物资堆场液位柱 / 环道亮线 / 低温排气口合并与实例化（生产 calls 679 → 581，−14.4%）（2026-12-21）
+
+**起因**：BV 把座舱内景改为按状态隐藏、连廊 / 灯柱 / 矿机 / 钻机 / 储运站 / 闸门 / 导引灯分桶合并后，登舰点第一人称仍有 679 次 draw call。BW-1 踏勘（生产归因 `.tmp/bv-breakdown-after.json` + dev 子树统计 `.tmp/bw-survey.log` / `.tmp/bw-cloak.log`）显示剩余热点集中在「每实例各自 3~15 个内联材质小件」的常驻件：档案馆展台 7 座各 4 mesh（底座 + 发光环 + 编号灯 + 闪烁信标 = 28）、展示馆展品圆台 5 座各 3 mesh（台体 + 外环 + 内环 = 15）、第一人称宇航服身体 10 mesh、两台运矿车各 6 只独立轮子（30 mesh）、物资堆场 3 根液位柱各 1 mesh、环道 2 条边线各自 1 mesh、发射台 2 个低温排气口各 2 mesh。本阶段逐项做「静态件按材质 / 分桶合并、同类件 InstancedMesh、动态件保留」」（BW-2），再复测、门禁、文档（BW-3）。
+
+**BW-1 归因（BV 后基线，生产 `calls 679` / 可见 mesh 566 / 几何对象 370）**：
+
+| 对象 | mesh / 材质 | 结论 |
+|---|---|---|
+| `luna-high-archive`（`src/three/LunaHighArchive.tsx`） | **38** mesh / 38 材质 | 7 座展台每座 4 mesh：`CylinderGeometry` 底座 24 段（castShadow）、`RingGeometry` 发光环（additive 0.62）、编号方灯（`index+1` 个 `0.12×0.12×0.03` 小方块，additive 0.9）、`BlinkDot` 闪烁信标（8 材质的共享组件但每实例 1 mesh）|
+| `luna-gallery-exhibits`（`src/three/LunaGalleryExhibits.tsx`） | **30** mesh / 30 材质 | 5 座 `ExhibitPad` 每座 3 mesh：台体 40 段圆柱（castShadow）+ 主题色外环（`brightColor(accent, 0.72)` additive 0.42）+ 暗色内环；5 件展品 GLB 合计 15 mesh 另计 |
+| `player-body`（`src/three/PlayerBody.tsx`） | **10** mesh / 10 材质 | 骨盆 + 双臂 + 双腿（4 capsule）+ 双肩 + 双靴（4 capsule/box）各 1 mesh / 1 内联材质 + 胸前发光条 1 |
+| `mining-hauler`（`src/three/models/MiningHauler.tsx`，2 辆） | **30** mesh / 20 材质 | 单车 8 静态合并件 + **6 只独立轮子**（同一 `CylinderGeometry` + 同一胎材质，每帧各自改 `rotation`） |
+| `luna-cargo-depot`（`src/three/rocket/LunaCargoDepot.tsx`） | **15** mesh / 10 材质 | 3 根 He3 液位柱各 1 个 `BoxGeometry` mesh，共用发光材质，随 `he3Fill` 等比缩放 |
+| `luna-ring-road`（`src/three/LunaRingRoad.tsx`） | **4** mesh / 4 材质 | 路面 / 标线外，内、外两条边线各 1 个 ribbon mesh（同 `buildRibbonGeometry`、同发光琥珀材质） |
+| `launch-cryo-vent`（`src/three/rocket/LaunchCryoVent.tsx`） | **4** mesh / 4 材质 | 2 个根部排气口各 1 `<group>`（钢座圆柱 + 冷光口沿圆柱） |
+
+**BW-2 改动**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/LunaHighArchive.tsx` | 新增模块级缓存 `getPlinthGeos()`：把 7 座展台烘焙到档案馆局部坐标（`y = walkGroundLuna(x, z)`）——底座 7 个 `CylinderGeometry(PLINTH_R*0.94, PLINTH_R, PLINTH_H, 24)` 平移 `(x, y+PLINTH_H/2, z)` 合成 1 桶；发光环 7 个 `RingGeometry(PLINTH_R*0.82, PLINTH_R*0.98, 48).rotateX(-π/2)` 平移 `y+PLINTH_H+0.012` 合成 1 桶；编号灯 `i+1` 个 `BoxGeometry(0.12,0.12,0.03)` 平移 `(x-1.2+i*0.34, y+PLINTH_H*0.55, z+PLINTH_R*0.9)` 合成 1 桶；闪烁信标 7 个 `SphereGeometry(0.07,8,8)` 平移 `(x, y+PLINTH_H+0.35, z+PLINTH_R*0.9)` 合成 1 桶。新增 `ArchivePlinths` 组件（`<group name="uhires-archive-plinths">` 4 个 mesh：底座 castShadow/receiveShadow、发光环 additive、编号灯 additive、信标；信标材质以 ref + `useFrame` 复刻 `BlinkDot` 的 `opacity = 0.25 + 0.75*(0.5+0.5·sin(t·2.4))`）。`Exhibit` 精简为只保留定位 `<group>` + 高 / 低模（去掉 `index` prop）；默认导出改为 `<group name="luna-high-archive"><ArchiveFloor/><ArchiveGate/><ArchivePlinths/>…</group>`。**38 → 14 mesh**（floor 1 + gate 2 + plinths 4 + 7 件展品各 1）|
+| 2 | `src/three/LunaGalleryExhibits.tsx` | 删除 `ExhibitPad`，新增模块级缓存 `getPadGeos()`：5 座台体 `CylinderGeometry(r, r*1.06, pad.height, 40, 1)` 平移 `(x, pad.top - pad.height/2, z)` 合成 1 桶（castShadow + receiveShadow）；内环 5 个 `RingGeometry(r*0.34, r*0.37, 40).rotateX(-π/2)` 平移 `pad.top+0.012` 合成 1 桶；外环 5 个 `RingGeometry(max(r*0.72, r-0.52), r-0.12, 64).rotateX(-π/2)` 平移 `pad.top+0.014` 各 1 mesh（主题色不同，颜色为 `brightColor(spec.accent, 0.72)` 的 `THREE.Color`）。新增 `ExhibitPads` 组件（`<group name="exhibit-pads">` base + 5 条外环 + seam = **7 mesh**）。`GalleryExhibit` 去掉 `<ExhibitPad>`，仍保留 `measurePad`（pointLight 与 `ModelWrapper` 的 `yOverride` 继续用 `pad.top`）。`luna-gallery-exhibits` **30 → 22 mesh**（exhibit-pads 7 + 展品 GLB 15）|
+| 3 | `src/three/PlayerBody.tsx` | 新增 `capsule(radius, length, capSeg, radialSeg, p, rz)` / `box(s, p)` / `mergeBucket` / 模块缓存 `getBodyGeos()`：suit 桶 = 骨盆 `capsule(0.19,0.42,6,12,[0,0.92,0])` + 双臂 `capsule(0.062,0.42,4,8,[±0.25,0.9,0], ∓0.08)` + 双腿 `capsule(0.082,0.5,4,8,[±0.105,0.42,0])`；dark 桶 = 双肩 `capsule(0.075,0.16,4,8,[±0.19,1.14,0], ∓0.35)` + 双靴 `box([0.16,0.16,0.28],[±0.105,0.08,-0.03])`；accent = 胸前条 `box([0.22,0.045,0.02],[0,1.03,-0.185])`。组件内 3 个 mesh：suit（castShadow，`SUIT` roughness 0.73 / metalness 0.15）、dark（castShadow，`SUIT_DARK` 0.85 / 0.075）、accent（不投影，`ACCENT` emissive 0.25 / roughness 0.5）。**10 → 3 mesh**（材质数值取原各部中值统一，见局限）|
+| 4 | `src/three/models/MiningHauler.tsx` | 六轮改 `<instancedMesh ref={wheelRef} args={[wheelGeo, wheelMat, 6]} castShadow raycast={noRay} />`：`WHEEL_X = [-1.18, 1.18]`、`WHEEL_Y = 0.75`、`WHEEL_Z` 三排；`writeWheels = useCallback(...)` 遍历 `row / side` 写 `dummy.position / rotation(a, 0, π/2) / updateMatrix → setMatrixAt(row*2+side)`（与原 `Euler(angle, 0, π/2, 'XYZ')` 等价），`instanceMatrix.needsUpdate = true`；`useLayoutEffect([writeWheels])` 挂载即写初始矩阵并 `computeBoundingSphere()`（实例分散在 ±1.18 / 三排 ±1.65，不预先算会被首帧按单位几何半径误剔除）；`useFrame` 在 `rolling` 时累加 `wheelAngle` 并 `writeWheels()`。车轮几何 / 胎材质与生命周期 dispose 原样。单车 **15 → 10 mesh**，两辆 **30 → 20 mesh** |
+| 5 | `src/three/rocket/LunaCargoDepot.tsx` | `getDepotGeos().liquid` 由单个 `BoxGeometry(0.05, 0.6, 0.012)` 改为 `mergeBucket(TANK_X.map(x => new THREE.BoxGeometry(0.05, 0.6, 0.012).translate(x, 0, 0)))`；JSX 三根液位柱合成 1 个 `<mesh geometry={geos.liquid} material={mats.glow} position={[0, TANK_ORIGIN[1]+0.28+0.3*he3Fill, TANK_ORIGIN[2]+0.268]} scale={[1, Math.max(0.06, he3Fill), 1]} raycast={noRay} />`（缩放仍随 `he3Fill`，三柱同步不变形）。**15 → 13 mesh**（液位柱 3 → 1）|
+| 6 | `src/three/LunaRingRoad.tsx` | `edgeIn` / `edgeOut` 两个 `useMemo` 合并为 `edge`：两条 `buildRibbonGeometry(CENTERLINE, heightAt, { halfWidth: 0.09, offset: ±(HALF-0.3), yOffset: 0.105, closed: true, maxSeg: 2 })` 经 `mergeGeometries([a, b], false)` 合成 1 个几何（成功后 dispose 原件，失败回退 `a`）；材质不变（`brightColor('#ffb44a', 1.15)` opacity 0.5 depthWrite false polygonOffset −4）。**4 → 3 mesh** |
+| 7 | `src/three/rocket/LaunchCryoVent.tsx` | 新增模块级缓存 `getVentGeos()`：对 `VENTS.slice(0, 2)`（`ry = −0.8 / 0.6`）——钢座 `CylinderGeometry(0.06, 0.08, 0.28, 8).rotateY(ry).translate(x, y, z)` 合成 `body`；冷光口沿 `CylinderGeometry(0.052, 0.052, 0.03, 8).translate(0, 0.16, 0).rotateY(ry).translate(x, y, z)` 合成 `cap`（等价于原 `<group position={p} rotation={[0, ry, 0]}>` 加子件位移）。JSX 换成 2 个 mesh（`#3c4b55` m0.7 / r0.38 标准材质；`#9edcff` 0.55 basic toneMapped false）。**4 → 2 mesh** |
+
+> 合并前先用 `.tmp/bw-geo-test.mjs` 逐一验证各桶几何的 index / 属性签名一致（Capsule+Box、Cylinder+Ring+Box+Sphere、Cylinder×2、Cylinder+Ring×2 均可 `mergeGeometries`）；`npx tsc -b` 曾报 `LunaGalleryExhibits.tsx` 一条 `Color` 不能赋给 `string`，已把 `rings[].color` 定为 `THREE.Color`、key 改索引；`MiningHauler` 的 `writeWheels` 改 `useCallback` 后 eslint 回到 0 error / 78 warning（基线持平）。
+
+**验收**
+
+**① 同机位截图 + 场景计数（生产口径对照：`.tmp/bw-shots.mjs`，`TAG=before BASE=:5191`（BV 生产 dist）→ `TAG=after-prod BASE=:5191`（BW 生产 dist）；dev 复跑 `TAG=after` 交叉核对）**
+
+| 机位 | `render.calls` before → after | 可见 mesh before → after | 几何对象 before → after |
+|---|---|---|---|
+| **stand 登舰点**（[4.5,17.8]→[8,9.5]） | **679 → 581（−98，−14.4%）** | 566 → **512**（−54） | 370 → **330**（−40） |
+| padfront 发射台正面 | 662 → 564（−98，−14.8%） | 566 → 512 | 370 → 330 |
+| legs 低头看自身（宇航服） | 352 → 329（−23） | 565 → 511 | 371 → 331 |
+| ex-beacon 导航信标展品 | 410 → 379（−31） | 542 → 512 | 421 → 401 |
+| ex-hab 居住舱展品 | 283 → 256（−27） | 563 → 509 | 441 → 414 |
+| ex-tank 储罐展品 | 435 → 391（−44） | 564 → 510 | 510 → 477 |
+| gate 档案馆闸门 | 334 → 258（−76，−22.8%） | 562 → 508 | 529 → 481 |
+| plinth 档案馆展台近景 | 308 → 250（−58，−18.8%） | 563 → 509 | 529 → 481 |
+| ring 环道 / 基地远景 | 493 → 400（−93，−18.9%） | 564 → 510 | 530 → 482 |
+| hauler 运矿车动态机位（跟随最靠前的一台） | 816 → 763（−53） | 539 → 509 | 565 → 538 |
+
+| 命名子树（生产 dist 探针统计，不做视锥剔除） | before | after | 说明 |
+|---|---|---|---|
+| `luna-high-archive` | 38 mesh / 38 材质 / 159,546 tris | **14 mesh / 14 材质 / 159,546 tris** | 展台 28 → 4，三角面数完全相同 |
+| └ `uhires-archive-plinths` | （旧 7 座展台 ×4 = 28 mesh） | **4 mesh / 4 材质 / 2,464 tris** | 2,464 = 旧 7 座底座 + 环 + 编号灯 + 信标三角数之和（逐类核算一致） |
+| └ `uhires-archive-u01 / u04 / u07` | 各 5 mesh（展台 4 + 展品 1），22,668 / 22,836 / 30,140 tris | **各 1 mesh**，22,352 / 22,484 / 29,752 tris | 差值 316 / 352 / 388 = 各座展台的 底座 96 + 发光环 96 + 编号灯 n×12（n=1/4/7）+ 信标 112 tris 之和；展品本体三角数不变 |
+| `luna-gallery-exhibits` | 30 mesh / 30 材质 / 47,572 tris | **22 mesh / 22 材质 / 47,572 tris** | 三角面数完全相同 |
+| └ `exhibit-pads` | （旧 5 座 `ExhibitPad` ×3 = 15 mesh） | **7 mesh / 7 材质 / 1,840 tris** | 原 15 → 7 |
+| `mining-hauler`（2 辆） | 30 mesh / 20 材质 / 2,756 tris，投影件 22 | **20 mesh / 20 材质 / 2,756 tris**，投影件 12 | 每辆 6 轮 → 1 InstancedMesh（实例 6） |
+| `player-body` | 10 mesh / 10 材质 / 1,212 tris | **3 mesh / 3 材质 / 1,212 tris** | 三角面数完全相同 |
+| `luna-cargo-depot` | 15 mesh / 10 材质 / 4,460 tris | **13 mesh / 10 材质 / 4,460 tris** | 液位柱 3 → 1 |
+| `luna-ring-road` | 4 mesh / 4 材质 / 3,664 tris | **3 mesh / 3 材质 / 3,664 tris** | 三角面数完全相同 |
+| `launch-cryo-vent` | 4 mesh / 4 材质 / 128 tris | **2 mesh / 2 材质 / 128 tris** | 三角面数完全相同 |
+| `luna-mining-district` | 106 mesh / 96 材质 / 15,348 tris | **96 mesh / 96 材质 / 15,348 tris** | −10 来自两台运矿车轮组实例化 |
+
+> dev 复跑（`:5190`，`TAG=after`）：stand calls 580 / visibleMeshes 511 / geometries 332 / 页面 0 error，与生产 581 / 512 / 330 一致；`.tmp/bw-probe.mjs`（dev → 最终生产两轮）显示 `exhibit-pads` 7 mesh、`uhires-archive-plinths` 4 mesh、`mining-hauler` 20 mesh（inst 2）、`player-body` 3 mesh、`luna-ring-road` 3 mesh、`launch-cryo-vent` 2 mesh、`luna-cargo-depot` 13 mesh；`window.__lunaExhibits` 5 件展品全部 onReady（nav-beacon 3 / docking-collar 2 / engine-nozzle 3 / he3-cryo-tank 3 / habitat-module 4）。
+
+**② 观感对照（`screenshots/bw-verify-1/`，10 组机位：`stand / padfront / legs / ex-beacon / ex-hab / ex-tank / gate / plinth / ring / hauler`；`before-*` = BV 生产 dist，`after-prod-*` = BW 生产 dist，`after-*` = dev）**：
+
+- `.tmp/bw-diff-prod.mjs`（生产 to 生产，sharp 逐像素，阈值 >24 / >120）：`legs` 0.00%、`ex-hab` 0.02%、`padfront` 0.04%、`ex-tank` 0.05%、`gate` 0.05%、`plinth` 0.05%、`ring` 0.05%、`stand` 0.14%、`ex-beacon` 0.54%（大差异 0.18%）、`hauler` 6.39%（大差异 1.98%）。
+- 大差异来源均为场景动态 / 机位差而非合并差异：`ex-beacon` 为信标闪烁相位（`sin(t·2.4)`，before 与 after 两轮相隔约 20 分钟，截图时刻相位不同）；`hauler` 机位是「跟随最靠前一台运矿车」动态定位，两张截图车轮自转相位与相机相对位置略有差异（车体世界坐标 64,79.4 vs 64,79.2），其余场景整体差 ~1~2 px 造成边缘像素差。逐张目视：展台底座 / 发光环 / 编号灯 / 信标位置与 before 一致；展品圆台台体、主题色外环、暗色内环一致；低头可见自身宇航服（深色靴子 + 躯干轮廓 + 投影）；运矿车六轮仍是六只独立可见轮子、位置正确、按行排列；环道内 / 外琥珀亮线连续无断口；低温排气口钢座与冷光口沿仍在。
+- `scripts/visual/check-luna-exhibits.mjs`：**5/5 PASS**（0 error；展品 onReady、网格 / 材质名齐全、碰撞 blocked 1 / away 0、传送探针）。
+
+**门禁**：`npm run build` ✓（9.79 s 首次 / 4.6 s 复建）· `npx eslint src` **0 error / 78 warning**（与基线持平）· `npx vitest run` **41 文件 527 通过** · `check-luna-exhibits.mjs` **5/5 PASS** · `npx tsc -b` 0 报错。
+
+> BS → BT → BU → BV → BW 五段累计（生产口径，登舰点）：calls 1183 → 1089 → 871 → 700 → **581（−50.9%）**，可见 mesh 1127 → 987 → 790 → 567 → **512（−54.6%）**，几何对象 750 → 684 → 535 → 377 → **330**，`render.triangles` 2,237,352 → 1,090,338（BU）→ 1,089,954（BV）→ 1,088,530（BW）（基本持平，合并未增减面数）。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/bw-survey.mjs` → `.tmp/bw-survey.json/.log`；`.tmp/bw-print.mjs`；`.tmp/bw-cloak.mjs` → `.tmp/bw-cloak.json/.log` | BW-1 踏勘：BV 后命名子树 mesh / 材质计数、`luna-surface-cloak` 46 个未命名 mesh 归类（4 辆 `TransportVehicle` ×11 + `Footprints` + `PadBerm`）|
+| `.tmp/bw-geo-test.mjs` | 合并可行性预检：各桶 `BufferGeometry` 的 index / 属性签名比对 |
+| `.tmp/bw-probe.mjs`（`BASE` 可指 :5190 / :5191）→ `.tmp/bw-probe.json` / `.log` | 登舰点分组 mesh / 材质计数 + calls / tris / geometries / textures + 页面错误 |
+| `.tmp/bw-shots.mjs`（`TAG=before|after|after-prod`，`BASE` 可指 :5191）→ `.tmp/bw-shots-{before,after,after-prod}.log/.json` · `screenshots/bw-verify-1/` | 10 机位截图 + calls / triangles / visibleMeshes / geometries + 命名子树计数 |
+| `.tmp/bw-diff-prod.mjs` | before / after-prod 截图逐像素差异（sharp，阈值 >24 / >120）|
+
+### 范围 / 已知局限
+
+- **未做**：`TransportVehicle`（4 辆 × 10 mesh：每辆 5 个静态件 + 3 个 InstancedMesh 轮组 + 头尾灯 + 车顶航灯，cloak 内合计 44 mesh）、`swing-arm-0..4`（20 mesh，各自材质 + 摆臂动画）、`hold-clamp-0..7`（16 mesh，夹钳动画）、`RegolithPrinter`——留作后续候选。
+- `PlayerBody` 3 桶材质做了数值统一：原各部各自内联材质（roughness ≈ 0.70~0.78 / metalness ≈ 0.1~0.2）合并后 suit 取 0.73 / 0.15，dark 取 0.85 / 0.075，accent emissive 0.25 / roughness 0.5；`legs` 机位逐像素差 0.00% 未见可见差异。
+- 合并后 `exhibit-pads` / `uhires-archive-plinths` / `launch-cryo-vent` / `luna-ring-road` 的边线几何均加 `raycast={() => null}`（与 BU/BV 合并件一致）；`check-luna-exhibits.mjs` 的展品碰撞走独立圆形碰撞注册，不受影响；`uhires-archive-u0X` 组只剩展品本体 mesh，`__highArchive` 钩子只读坐标不受影响。
+- `LunaHighArchive` 闪烁信标由共享 `BlinkDot` 改为 `ArchivePlinths` 内 1 个 Instanced 合并 mesh + 材质 ref `useFrame` 复刻同一脉动公式（7 座同相，与原先各 `BlinkDot` 同 `speed 2.4` 同相一致）。
+- `MiningHauler` 轮组 InstancedMesh 依赖 `useLayoutEffect` 写初始矩阵 + 手动 `computeBoundingSphere()`；如后续改车轮位置常量需同步 `WHEEL_X / WHEEL_Y / WHEEL_Z`。
+- `gate` / `plinth` 机位 `render.triangles` 在 4.3M 级（高模展品 `u04` 约 1.5M tris，异步加载），前后差 ~2–3k 来自加载时刻差，不作为对照指标。
+- 帧率在 RTX 5060 仍被 120 Hz rAF 封顶，收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
+- 后续候选：`TransportVehicle` 4 辆（车灯可并入静态件按材质合并，预计 −4~8 mesh / 辆）；`swing-arm` / `hold-clamp`（动画件，需逐件评估）；高模展品（进入档案馆后 `render.triangles` 4.3M，可按距离做自适应降级，收益在 GPU 侧）。

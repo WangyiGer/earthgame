@@ -28,8 +28,13 @@
  * 仍然动态的件保持独立 mesh：6 只轮子（useFrame 转，共用 1 个材质）、信标灯（emissive 呼吸）。
  * 单车 64 → 15 mesh / 10 个材质；两辆车 128 → 30 次 draw call，外观与几何逐件等价
  * （件的位置/尺寸/旋转与原 JSX 一一对应，仅把同色小件的 roughness/metalness 取中值统一）。
+ *
+ * 阶段 BW（draw call 收尾）· 六轮改 InstancedMesh
+ * ----------------------------------------------------------------
+ * 6 只轮子同几何同材质同相位自转 → 1 个 InstancedMesh（每帧写 6 个实例矩阵，绕 X 自转 + 轮轴 Y→X），
+ * 单车 15 → 10 mesh（两辆同屏 30 → 20），外观与转速不变。
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -77,6 +82,9 @@ type HaulerGeos = {
 }
 
 const WHEEL_Z = [-1.65, 0, 1.65]
+const WHEEL_X = [-1.18, 1.18]
+const WHEEL_Y = 0.75
+const WHEEL_COUNT = WHEEL_Z.length * WHEEL_X.length
 
 /**
  * 静态件几何（局部坐标，底盘中心为原点）——按材质桶合并。
@@ -194,7 +202,10 @@ export default function MiningHauler({
   rolling?: boolean
   rollSpeed?: number
 }) {
-  const wheels = useRef<(THREE.Mesh | null)[]>([])
+  // §BW：六轮由 6 个独立 mesh 改为 1 个 InstancedMesh（共用轮几何 + 轮胎材质，每帧只更新 6 个实例矩阵）
+  const wheelRef = useRef<THREE.InstancedMesh>(null)
+  const wheelAngle = useRef(0)
+  const dummy = useMemo(() => new THREE.Object3D(), [])
   const beacon = useRef<THREE.MeshStandardMaterial>(null)
   const chassis = useRef<THREE.Group>(null)
   const geos = useMemo(getHaulerGeos, [])
@@ -208,10 +219,32 @@ export default function MiningHauler({
     [wheelGeo, wheelMat],
   )
 
+  const writeWheels = useCallback(() => {
+    const mesh = wheelRef.current
+    if (!mesh) return
+    const a = wheelAngle.current
+    // 原实现：mesh.rotation = Euler(angle, 0, π/2, 'XYZ')（先把轮轴从 Y 转到 X，再绕 X 自转）
+    for (let row = 0; row < WHEEL_Z.length; row++) {
+      for (let side = 0; side < WHEEL_X.length; side++) {
+        dummy.position.set(WHEEL_X[side], WHEEL_Y, WHEEL_Z[row])
+        dummy.rotation.set(a, 0, Math.PI / 2)
+        dummy.updateMatrix()
+        mesh.setMatrixAt(row * WHEEL_X.length + side, dummy.matrix)
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true
+  }, [dummy])
+
+  useLayoutEffect(() => {
+    writeWheels()
+    // 实例分散在 ±1.18 / ±1.65：先按初始矩阵算好包围球，避免首帧按单位几何半径误剔除
+    wheelRef.current?.computeBoundingSphere()
+  }, [writeWheels])
+
   useFrame((state, dt) => {
     if (rolling) {
-      const step = rollSpeed * dt
-      for (const w of wheels.current) if (w) w.rotation.x += step
+      wheelAngle.current += rollSpeed * dt
+      writeWheels()
     }
     if (beacon.current) {
       beacon.current.emissiveIntensity = 0.4 + Math.sin(state.clock.elapsedTime * 3.2) * 0.3
@@ -258,23 +291,8 @@ export default function MiningHauler({
         </mesh>
       </group>
 
-      {/* ============ 六轮：三轴 × 双侧，轮轴沿 X（每帧自转，独立 mesh 共用材质） ============ */}
-      {WHEEL_Z.map((z, row) =>
-        [-1.18, 1.18].map((x, side) => (
-          <mesh
-            key={`${row}-${side}`}
-            ref={(m) => {
-              wheels.current[row * 2 + side] = m
-            }}
-            geometry={wheelGeo}
-            material={wheelMat}
-            position={[x, 0.75, z]}
-            rotation={[0, 0, Math.PI / 2]}
-            castShadow
-            raycast={noRay}
-          />
-        )),
-      )}
+      {/* ============ 六轮：三轴 × 双侧，轮轴沿 X（InstancedMesh 1 次 draw call，每帧原地自转） ============ */}
+      <instancedMesh ref={wheelRef} args={[wheelGeo, wheelMat, WHEEL_COUNT]} castShadow raycast={noRay} />
     </group>
   )
 }

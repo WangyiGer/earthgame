@@ -1,11 +1,12 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import HiresModel from './HiresModel'
 import { walkGroundLuna } from './terrainMath'
 import { collisionRegistry } from './collisionRegistry'
-import { BlinkDot, mergedBoxes, type BoxSpec } from './models/Greebles'
+import { mergedBoxes, type BoxSpec } from './models/Greebles'
 import { USER_HIRES_ASSETS } from './user-hires-assets'
 import type { HiresAsset } from './hires-assets'
 
@@ -90,44 +91,67 @@ function HighArchiveModel({ asset }: { asset: HiresAsset }) {
   return <HiresModel asset={asset} />
 }
 
-/** 单个展台：台座 + 发光环 + 低模/高模切换 */
-function Exhibit({
-  exhibit,
-  index,
-  active,
-}: {
-  exhibit: ArchiveExhibit
-  index: number
-  active: boolean
-}) {
-  const [x, z] = exhibit.position
-  const y = walkGroundLuna(x, z)
-  const top = y + PLINTH_H
-  const numberGeo = useMemo(
-    () =>
-      mergedBoxes(
-        Array.from({ length: index + 1 }, (_, i) => ({
-          p: [-1.2 + i * 0.34, PLINTH_H * 0.55, PLINTH_R * 0.9] as [number, number, number],
-          s: [0.12, 0.12, 0.03] as [number, number, number],
-        })),
-      ),
-    [index],
-  )
+type PlinthGeos = {
+  base: THREE.BufferGeometry
+  ring: THREE.BufferGeometry
+  number: THREE.BufferGeometry
+  beacon: THREE.BufferGeometry
+}
 
+function mergeBucket(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(list, false)
+  list.forEach((g) => g.dispose())
+  return merged ?? new THREE.BufferGeometry()
+}
+
+let plinthCache: PlinthGeos | null = null
+/**
+ * §BW：7 座展台的台座 / 发光环 / 编号灯 / 绿航灯在模块级烘焙成 4 个合并几何（28 mesh → 4）。
+ * 坐标直接烘到 `luna-high-archive` 局部（= 世界坐标：各展位 [x, walkGroundLuna, z]），
+ * 4 个材质的色值与参数全馆统一（#2a3540 台座 / #7fe9ff 台面环 / #ffd9a0 编号灯 / #39ff9e 航灯）。
+ */
+function getPlinthGeos(): PlinthGeos {
+  if (plinthCache) return plinthCache
+  const base: THREE.BufferGeometry[] = []
+  const ring: THREE.BufferGeometry[] = []
+  const number: THREE.BufferGeometry[] = []
+  const beacon: THREE.BufferGeometry[] = []
+  EXHIBITS.forEach((ex, index) => {
+    const [x, z] = ex.position
+    const y = walkGroundLuna(x, z)
+    base.push(new THREE.CylinderGeometry(PLINTH_R * 0.94, PLINTH_R, PLINTH_H, 24).translate(x, y + PLINTH_H / 2, z))
+    ring.push(new THREE.RingGeometry(PLINTH_R * 0.82, PLINTH_R * 0.98, 48).rotateX(-Math.PI / 2).translate(x, y + PLINTH_H + 0.012, z))
+    // 编号灯：(index + 1) 颗小方块排在台沿，与原 Exhibit 的 mergedBoxes 落点一一对应
+    for (let i = 0; i <= index; i++) {
+      number.push(new THREE.BoxGeometry(0.12, 0.12, 0.03).translate(x - 1.2 + i * 0.34, y + PLINTH_H * 0.55, z + PLINTH_R * 0.9))
+    }
+    beacon.push(new THREE.SphereGeometry(0.07, 8, 8).translate(x, y + PLINTH_H + 0.35, z + PLINTH_R * 0.9))
+  })
+  plinthCache = {
+    base: mergeBucket(base),
+    ring: mergeBucket(ring),
+    number: mergeBucket(number),
+    beacon: mergeBucket(beacon),
+  }
+  return plinthCache
+}
+
+/** 7 座展台共用底座件：4 个合并 mesh（台座 / 台面发光环 / 编号灯 / 绿航灯呼吸） */
+function ArchivePlinths() {
+  const geos = useMemo(getPlinthGeos, [])
+  const beaconMat = useRef<THREE.MeshBasicMaterial>(null)
+  // 原 BlinkDot(speed=2.4)：7 颗同速同相，合成 1 个材质统一呼吸
+  useFrame((s) => {
+    if (beaconMat.current) beaconMat.current.opacity = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(s.clock.elapsedTime * 2.4))
+  })
   return (
-    <group
-      position={[x, y, z]}
-      name={`uhires-archive-${exhibit.id}`}
-      userData={{ buildingId: exhibit.buildingId }}
-    >
+    <group name="uhires-archive-plinths">
       {/* 深色金属展台 */}
-      <mesh position={[0, PLINTH_H / 2, 0]} castShadow receiveShadow raycast={() => null}>
-        <cylinderGeometry args={[PLINTH_R * 0.94, PLINTH_R, PLINTH_H, 24]} />
+      <mesh geometry={geos.base} castShadow receiveShadow raycast={() => null}>
         <meshStandardMaterial color="#2a3540" metalness={0.72} roughness={0.42} />
       </mesh>
       {/* 台面发光环：档案馆的视觉识别 */}
-      <mesh position={[0, PLINTH_H + 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-        <ringGeometry args={[PLINTH_R * 0.82, PLINTH_R * 0.98, 48]} />
+      <mesh geometry={geos.ring} raycast={() => null}>
         <meshBasicMaterial
           color="#7fe9ff"
           transparent
@@ -137,16 +161,30 @@ function Exhibit({
           depthWrite={false}
         />
       </mesh>
-      {/* 台座编号灯（不依赖字体）——阶段 BU：(index+1) 颗小方块合并为 1 mesh */}
-      <mesh geometry={numberGeo} raycast={() => null}>
+      {/* 台座编号灯（不依赖字体） */}
+      <mesh geometry={geos.number} raycast={() => null}>
         <meshBasicMaterial color="#ffd9a0" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
+      {/* 台沿绿色航灯（呼吸脉动） */}
+      <mesh geometry={geos.beacon} raycast={() => null}>
+        <meshBasicMaterial ref={beaconMat} color="#39ff9e" transparent opacity={0.9} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
+/** 单个展位：只保留高模 / 低模切换（台座类静态件已移入 ArchivePlinths 合并） */
+function Exhibit({ exhibit, active }: { exhibit: ArchiveExhibit; active: boolean }) {
+  const [x, z] = exhibit.position
+  const y = walkGroundLuna(x, z)
+  const top = y + PLINTH_H
+  return (
+    <group position={[x, y, z]} name={`uhires-archive-${exhibit.id}`} userData={{ buildingId: exhibit.buildingId }}>
       <group position={[0, top, 0]} rotation={[0, exhibit.rotY, 0]}>
         <Suspense fallback={<HiresModel asset={exhibit.low} />}>
           {active ? <HighArchiveModel asset={exhibit.high} /> : <HiresModel asset={exhibit.low} />}
         </Suspense>
       </group>
-      <BlinkDot position={[0, PLINTH_H + 0.35, PLINTH_R * 0.9]} color="#39ff9e" size={0.07} speed={2.4} />
     </group>
   )
 }
@@ -165,7 +203,7 @@ export function ArchiveLights() {
   )
 }
 
-/** 入口门架：从基地一侧看过去的「档案馆」剪影（§BV：6 mesh → 3：钢构合并 1 + 发光条合并 1 + 台座 0） */
+/** 入口门架：从基地一侧看过去的「档案馆」剪影（§BV：6 mesh → 2：钢构合并 1 + 发光条合并 1） */
 function ArchiveGate() {
   const x = 72
   const z = -72
@@ -283,8 +321,9 @@ export default function LunaHighArchive() {
     <group name="luna-high-archive">
       <ArchiveFloor />
       <ArchiveGate />
-      {EXHIBITS.map((e, i) => (
-        <Exhibit key={e.id} exhibit={e} index={i} active={activeIds.includes(e.id)} />
+      <ArchivePlinths />
+      {EXHIBITS.map((e) => (
+        <Exhibit key={e.id} exhibit={e} active={activeIds.includes(e.id)} />
       ))}
     </group>
   )
