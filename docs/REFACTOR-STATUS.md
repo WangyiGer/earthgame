@@ -2295,3 +2295,80 @@ npm run build; npx eslint src; npx vitest run
 node .tmp/bf-dock.mjs bf-dock-4              # 106 帧 + report.json（trace 含站体组局部四元数探针）
 node .tmp/be-stall.mjs > .tmp/bf-stall.log   # arrived true / errors 0 / 对接段 max dt 0.104 s
 ```
+---
+
+## 坐火箭过场 · 阶段 BG：交会对准机动（偏轴滑入 + 微抖动）+ 对接港补光收口（2026-12-20）
+
+**起因**：BF 收尾后复核实拍 `screenshots/be-rocket-2` 的座舱尾段（163–353）与交会段（354–618）拼图，确认 APPROACH（约 12 s）有两个观感问题：
+
+1. **同心圆 dolly zoom**：`ApproachTarget` 把站体摆在座椅前向直线上（`g.position = seat + fwd·dist`），364→618 全程站心固定在舷窗正中，只有半径在放大 —— 像对着图纸做缩放，没有「飞船在向站靠拢」的视差与动势。
+2. **末段舱门盘洗白**：交会末段（~470 m→105 m）港面补光 `PORT_LIGHT = 14`（点光离门盘仅 1.8 单位）把白色装甲门盘照成一片平白：`be-rocket-2/618` 门盘中心 r=28px 区域亮度均值 231.6 / 标准差 2.2（p5 229.3 / p90 232 / max 235.3），舱门刻度与青蓝目标灯环完全读不出。
+3. 已记录但本阶段不动的遗留：COCKPIT 段站体半埋月平线、`ALT 720 m` 冻结、对接几何「侧身贴港」、交会切入 / 门户 compile / 白幕的 0.25–0.68 s 单帧、交会起始 12 km 张角 48°（§201 设计口径）。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 新增纯函数 `approachAlign(range, t, out?)`：输出相对座椅前向的角偏移 `yaw = yawMain + hunt`、`pitch = pitchMain + hunt`（正 yaw 偏右、正 pitch 偏上）。**对准主偏移**（对数距离衰减）：`u = clamp(ln(max(range,100)/100)/ln(120),0,1)`、`m = u²`，`yawMain = 8°·m`、`pitchMain = 4.5°·m` → 12 km 起满幅 8°/4.5°，1 km 处约 1.85°/1.04°，500 m 内 <1°，100 m 归零。**末段微抖动**（手操 RCS 的极限环感）：包络 `env = smoothstep((range−100)/420, 0, 1)`（`HUNT_FADE = 420 m`），双轴不同周期正弦 —— yaw ±0.8°（周期 3.1 s、相位 0.7）、pitch ±0.6°（周期 2.3 s、相位 2.1）；`range ≤ 100` 直接输出 +0（含 −0 检查）。常量：`ALIGN_YAW_START 8°`、`ALIGN_PITCH_START 4.5°`、`ALIGN_POWER 2`、`HUNT_YAW 0.8°`、`HUNT_PITCH 0.6°`、`HUNT_FADE 420`、`HUNT_PERIOD_YAW 3.1`、`HUNT_PERIOD_PITCH 2.3`、`HUNT_PHASE_YAW 0.7`、`HUNT_PHASE_PITCH 2.1`；`makeApproachAlign()` 供每帧复用 | `src/three/rocket/approachAlign.ts`（新） |
+| 2 | `ApproachTarget.useFrame` 接线：在 `g.position = seat + fwd·dist + right·lateral` 之后、`lookAt(seatPos, g.position, up)` 之前，`approach.mode ∈ {closing, transfer}` 时调 `approachAlign(approach.range, approach.t, align)`，非零则 `g.position += right·tan(yaw)·dist + up·tan(pitch)·dist` → 站体（与港面 / 机位）整体在舷窗里相对准星滑动；`lookAt` 仍盯座椅 → 偏移角就是站心在视野里的角偏移，与 `range` 一一对应。`docking` / `docked` 不叠加（对接段姿态与 BF 版逐帧一致）。DEV 探针新增 `window.__approachAlign = {yaw,pitch,yawMain,pitchMain}`（仅 closing/transfer，否则 null）与 `window.__approachT` | `src/three/rocket/ApproachTarget.tsx` |
+| 3 | 港面补光 `PORT_LIGHT` 14 → 4（位置 / 距离 / 衰减不动，`syncRig()` 每帧写入）。实测：门盘中心 r=28px 均值 231.6 → 227.3、标准差 2.2 → 11.4 —— 整体亮度只降 4 级（`toneMappingExposure 1.18` + 主光 / 环境光是底色），真正变化是把「平白」变成「有结构」：舱门刻度、T 形筋、青蓝目标灯环、4 瓣 / 导引灯都读得出来。注释按实测改写（旧注释「辐亮度 >4 被 ACES 拉成纯白」不准确：实测旧图并未到 255 饱和，是 232 左右的平涂） | `src/three/rocket/ApproachTarget.tsx` |
+| 4 | 单测 10 条：range≤100 归零（含 −0）· 起始主偏移 = 设定角且超起始距离夹住 · 主偏移随距离单调递减且 500 m 内 <1° · 100–180 m 偏移 <0.004 rad · NaN 安全 · 全段上界 · range=320 m 两轴有漂移且 yawMain<1° · 满幅区幅值达设计值 · 输出容器复用 · 常量自洽 | `src/three/__tests__/approachAlign.test.ts`（新） |
+
+### 量化（旧 → 新；角偏移 = 站心相对座椅前向，单位：度）
+
+| range | 旧·总偏移 | 新·主偏移 yaw/pitch | 新·微抖动包络 | 新·总偏移上限（主偏移 + hunt 幅值） |
+|---|---|---|---|---|
+| 12000 m | 0 / 0 | 8.00 / 4.50 | — | 8.57 / 5.01（实测首帧） |
+| 8000 m | 0 / 0 | 6.70 / 3.77 | — | 7.50 / 4.37 |
+| 4000 m | 0 / 0 | 4.75 / 2.67 | — | 5.55 / 3.27 |
+| 2000 m | 0 / 0 | 3.13 / 1.76 | 1 满幅 | 3.93 / 2.36 |
+| 1000 m | 0 / 0 | 1.85 / 1.04 | 1 满幅 | 2.65 / 1.64 |
+| 600 m | 0 / 0 | 1.12 / 0.63 | 1.00 | 1.92 / 1.23 |
+| 400 m | 0 / 0 | 0.67 / 0.38 | 0.77 | 1.29 / 0.84 |
+| 300 m | 0 / 0 | 0.42 / 0.24 | 0.46 | 0.79 / 0.52 |
+| 200 m | 0 / 0 | 0.17 / 0.09 | 0.15 | 0.29 / 0.18 |
+| 150 m | 0 / 0 | 0.057 / 0.032 | 0.04 | 0.087 / 0.05 |
+| 100 m | 0 / 0 | 0 / 0 | 0 | 0（严格归零） |
+
+舷窗机位 fov 66° 竖（≈693 px/rad、12.1 px/°）：8° ≈ 97 px、2.2° ≈ 27 px、0.7° ≈ 8 px —— 10 km 外站心偏右上约 100 px，1.7 km 处收到 27 px，最后 4 秒只剩 ±8 px 的轻微漂移。
+
+### 验收（实拍 + 探针 `.tmp/bg-approach.mjs` + 全流程 `.tmp/be-stall.mjs`）
+
+| 项 | 结果 |
+|---|---|
+| 实拍 `screenshots/bg-approach-1/`（43 张 + `report.json`） | 座舱尾 4 张（`ck-00..03`）+ 交会 34 张（`ap-000..033`，wall 24.36–35.85 s）+ 对接 5 张（`dk-00..04`，p 6 / 14 / 22 / 30 / 37）；trace 8154 帧、`errors 0` |
+| 交会段帧间隔（trace） | max dt 0.279 s；>0.2 s 仅 2 处：24.36 s 0.274（COCKPIT→APPROACH 切镜）、25.86 s 0.279（range 8411 门户 compile 同步段，与 BE-9 同位置）；**无新增卡顿** |
+| 对准机动（实拍采样，总偏移 yaw/pitch） | ap-001（9946 m）7.95° / 3.59° → ap-003（8411）6.50° / 3.70° → ap-005（3662）5.30° / 2.28° → ap-007（2758）3.80° / 2.75° → ap-011（1696）2.21° / 1.00° → ap-015（1032）2.70° / 1.64°（hunt 正峰）→ ap-019（627）0.70° / 0.10° → ap-022（427）0.26° / 0.63° → ap-024（329）0.69° / 0.58°（极限环）→ ap-028（200）0.21° / 0.02° → ap-033（106）0.00° / 0.00° |
+| 端界 | 全程 max 主偏移 8.00° / 4.50°、max 总偏移 8.57° / 5.01°；最后一个 APPROACH 帧（range 100.2）`al = [0,0,0,0]`；ROCKET_DOCKING 612 帧全部无对齐叠加（`__approachAlign = null`）→ 对接段几何与 BF 版逐帧一致 |
+| 构图 | `.tmp/bg-sheet-1.jpg`（ap-000..033 16 帧 4 列）：白幕 → 站体偏右上完整入画（右缘接近舷窗边未裁）→ 随距离向准星滑入 → 末段居中微漂；ap-007 站体右偏约 46 px，外环辐射条与地球弧形成透视，不再是同心圆 |
+| 对接港曝光（`python .tmp/bg-exposure.py`） | 门盘中心 r=28px：旧 `be-rocket-2/618` 均值 231.6 / std 2.2（p5 229.3 / p90 232 / max 235.3）→ 新 `bg-approach-1/ap-033` 227.3 / 11.4（p5 195.3 / p90 233 / max 242）；r=40：231.5 / 2.7 → 228.4 / 8.8。并排对照 `.tmp/bg-port-compare.png`、2× 裁剪 `.tmp/bg-crop-new-033.png`：青蓝目标灯环、舱门刻度、T 形筋读出；对接段侧位机位港面细节同步变清楚（bg-approach-1/dk-02）且无过曝 |
+| 全流程回归 `.tmp/be-stall.mjs`（`.tmp/bg-stall.log` / `bg-stall.json`） | `arrived true`、9603 帧、`errors 0`；>0.2 s 仅 2 处：24.39 s 0.292（切镜）、27.97 s 0.275（门户 compile）—— 与 BF 基线（`bf-stall2.log`：0.679 切镜 / 0.258 换景）同位置且更小；STALL WINDOW 292 ms、events>40ms 0 |
+| 门禁 | `npm run build` ✓（6.76 s）；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 32 文件 440 通过（+10） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bg-approach-1/`（43 张 + report.json） | 最终参数实拍：`ck-00..03` 座舱尾段 → `ap-000` 白幕切入 → `ap-001` 偏轴首帧（10.0 km）→ … → `ap-033`（106 m，门盘细节）→ `dk-00..04` 对接前 5 帧 |
+| `screenshots/be-rocket-2/618`、`420` | 旧版对照（同心居中 / 平白门盘） |
+| `.tmp/bg-approach.mjs` · `.tmp/bg-sim.mjs` · `.tmp/bg-sheet-1.jpg` · `.tmp/bg-sheet-cockpit.jpg` · `.tmp/bg-exposure.py` · `.tmp/bg-port-compare.png` · `.tmp/bg-crop-new-033.png` · `.tmp/bg-stall.log` · `.tmp/bg-stall.json` | 探针脚本、离线仿真、拼图与对照裁剪、帧间隔日志 |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/rocket/approachAlign.ts`（新）、`src/three/__tests__/approachAlign.test.ts`（新）、`src/three/rocket/ApproachTarget.tsx`、`docs/REFACTOR-STATUS.md`。
+- 未改：`approach.ts` 状态机 / 时长 / 距离曲线（`APPROACH_START 12000`、`APPROACH_GAIN 0.32`、`APPROACH_SPEED_MAX 2500`、`DOCK_RANGE 100`、`DOCKING_DURATION 7.0` 全部不动 → HUD 读数与「距离=读数」口径不变）、GLB / 贴图、HUD、gallery、对接段 `DockingCamera` / `dockingSway`。
+- 已知局限：
+  - 门盘整体亮度仍偏高（均值 227）：底色来自 `toneMappingExposure 1.18` + keyLight / 环境光，补光只占一部分；本阶段只收到「结构读得出来」为止，未动全局曝光（会影响全场景）。
+  - 偏移角在 1.4 km→1.0 km 一段因 hunt 正峰总偏移出现小幅回升（2.21°→2.74°），随后递减到 0 —— 设计如此（极限环），如觉得像「飘走」可把 `HUNT_YAW` 降到 0.6° 或把 `HUNT_FADE` 收到 320，未再调。
+  - COCKPIT 段站体半埋月平线 / `ALT 720 m` 冻结、对接几何「侧身贴港」、交会切入 / 门户 compile（0.27–0.28 s）/ 白幕 / 到站 +3 program 的残留单帧：仍为既有议题，本阶段未动。
+  - 交会起始 12 km 张角 48° 属 §201 设计口径（文档已注「非缺陷」）。
+  - 实拍期间游戏事件 toast「⚠ 太阳能舱阵列」挂在画面上缘（事件系统随机弹出，与 BG 无关）。
+  - 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`（§BE-3 常驻轮询）、`docs/REFACTOR-STATUS.md` 对应一行、`src/ui/GalleryFilmPlayer.tsx` —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bg-approach.mjs bg-approach-1              # 43 张 + report.json（trace 含 __approachAlign / 站体局部位置）
+python .tmp\bg-exposure.py screenshots\be-rocket-2\618-*.jpg screenshots\bg-approach-1\ap-033-*.jpg
+node .tmp/be-stall.mjs > .tmp/bg-stall.log           # arrived true / errors 0 / >0.2s 仅切镜与门户 compile
+```

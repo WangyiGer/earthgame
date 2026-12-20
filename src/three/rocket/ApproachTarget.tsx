@@ -10,6 +10,7 @@ import NavigatorStationModel from '../models/NavigatorStationModel'
 import { useGame } from '../../store/useStore'
 import { COCKPIT_MOUNT, cockpitFrame } from './cockpit'
 import { approach, approachSnapshot, metersToUnits, stepApproach } from './approach'
+import { approachAlign, makeApproachAlign } from './approachAlign'
 import { dockingSway, makeDockingSway } from './dockingSway'
 import { GlowRing, BlinkDot, RisingSparks } from '../models/Greebles'
 
@@ -78,6 +79,15 @@ const ARK_SCALE = MODEL_TO_UNITS * 10 * 1.068
 const NAV_BEACON_R = STATION_RING_DIAMETER / 2 + 56
 /** 站体缓慢自转（rad/s）：电影里领航员号是转着的巨环，也给 12 km 远景一点生命感 */
 const STATION_SPIN = 0.028
+/**
+ * §BG 港区补光强度（candela 口径，decay 1.8）。
+ * 旧值 14：点光离舱门盘（白装甲）只有 1.8 单位，把门盘照成一片没有细节的亮白 ——
+ * 实测交会末段（range≈105 m，be-rocket-2/618）门盘中心 r=28px 区域：亮度均值 231.6、
+ * 标准差 2.2（几乎是平涂），舱门刻度与目标灯环全被吃掉。收到 4 后同一区域 227.3 / 11.4：
+ * 门盘结构、青蓝目标灯环、4 瓣 / 导引灯都读得出来，锁紧环与逼近的船头仍被照亮
+ * （位置不动、构图不变；对接段侧位机位的港面细节同步变清楚，见 bg-approach-1/dk-02）。
+ */
+const PORT_LIGHT = 4
 
 /**
  * §199 材质手感调优：电影级金属机械感（太阳硬光下高光过渡 + 局部反射环境）。
@@ -107,6 +117,8 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
   const lookM = useMemo(() => new THREE.Matrix4(), [])
   /** §BF 对接微调姿：复用对象（每帧写，不分配） */
   const sway = useMemo(() => makeDockingSway(), [])
+  /** §BG 交会对准机动：复用对象（每帧写，不分配） */
+  const align = useMemo(() => makeApproachAlign(), [])
   const swayEuler = useMemo(() => new THREE.Euler(), [])
   const swayQ = useMemo(() => new THREE.Quaternion(), [])
   const framed = useRef(false)
@@ -234,7 +246,7 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
       }
       if (keyLightRef.current) keyLightRef.current.intensity = 0.62
       if (rimLightRef.current) rimLightRef.current.intensity = 0.22
-      if (portLightRef.current) portLightRef.current.intensity = 14
+      if (portLightRef.current) portLightRef.current.intensity = PORT_LIGHT
     }
     const muteRig = () => {
       if (keyLightRef.current) keyLightRef.current.intensity = 0
@@ -291,6 +303,16 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
     g.position.copy(seatPos).addScaledVector(fwd, dist)
     // 复飞时把站甩到舷窗右上方：只改距离不改横向，读作"原地缩小"而不是"擦肩而过"
     g.position.addScaledVector(right, approach.lateral).addScaledVector(up, approach.lateral * 0.55)
+    // §BG 交会对准机动：closing/transfer 段把站心按「对数距离衰减的角偏移」偏到右上方，
+    // 随距离合拢滑入准星（tan(θ)×视线距离 = 保持该角度的横向偏移）；range ≤ DOCK_RANGE
+    // 时 approachAlign 严格返回 0 → 对接段起拍构图与 BF 完全一致，不用改 lookAt 口径。
+    const aligning = approach.mode === 'closing' || approach.mode === 'transfer'
+    if (aligning) {
+      const al = approachAlign(approach.range, approach.t, align)
+      if (al.yaw !== 0 || al.pitch !== 0) {
+        g.position.addScaledVector(right, Math.tan(al.yaw) * dist).addScaledVector(up, Math.tan(al.pitch) * dist)
+      }
+    }
     // 站面 +Z 朝向飞船、环面竖直、上方向对齐舱顶（全在 stage2 局部空间里算，避免 lookAt 混用世界坐标）
     lookM.lookAt(seatPos, g.position, up)
     g.quaternion.setFromRotationMatrix(lookM)
@@ -333,6 +355,17 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
 
     if (import.meta.env.DEV) {
       ;(window as unknown as { __approach?: unknown }).__approach = approachSnapshot()
+      // §BG 验收探针：交会已持续秒数（极限环抖动的相位源）
+      ;(window as unknown as { __approachT?: number }).__approachT = +approach.t.toFixed(3)
+      // §BG 验收探针：对准角偏移（rad）；非 closing/transfer 段为 null
+      ;(window as unknown as { __approachAlign?: unknown }).__approachAlign = aligning
+        ? {
+            yaw: +align.yaw.toFixed(5),
+            pitch: +align.pitch.toFixed(5),
+            yawMain: +align.yawMain.toFixed(5),
+            pitchMain: +align.pitchMain.toFixed(5),
+          }
+        : null
     }
   })
 
