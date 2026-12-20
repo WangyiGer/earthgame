@@ -147,23 +147,7 @@ function radiusFromProfile(profile: [number, number][], y: number): number {
  * axis='y'：竖直圆柱（如发动机塔身）；profile=[y, r]，范围 y0→y1。
  * axis='x'：水平横卧圆柱（如居住舱/储罐）；profile=[x, r]，范围 y0→y1 表示沿 x 轴起止。
  */
-export function ArmorSkin({
-  profile,
-  y0,
-  y1,
-  rows = 12,
-  cols = 16,
-  axis = 'y',
-  gap = 0.12,
-  protrude = 0.07,
-  seed = 1234,
-  warnChance = 0.07,
-  holeChance = 0.12,
-  glowChance = 0.04,
-  plateColor = '#aab2bc',
-  warnColor = '#ff6a1a',
-  glowColor = '#35e0ff',
-}: {
+export interface ArmorSkinOpts {
   /** [沿轴坐标, 半径] 点列，描述表面轮廓 */
   profile: [number, number][]
   /** 沿轴起始（axis='x' 时为 x 范围） */
@@ -184,56 +168,100 @@ export function ArmorSkin({
   plateColor?: string
   warnColor?: string
   glowColor?: string
-}) {
-  const parts = useMemo(() => {
-    const armor: BoxSpec[] = []
-    const warn: BoxSpec[] = []
-    const glow: BoxSpec[] = []
-    let s = seed % 2147483647
-    if (s <= 0) s += 2147483646
-    const rand = () => {
-      s = (s * 16807) % 2147483647
-      return s / 2147483647
-    }
-    const rowH = (y1 - y0) / rows
-    for (let row = 0; row < rows; row++) {
-      const along = y0 + (row + 0.5) * rowH
-      const r = radiusFromProfile(profile, along)
-      const stagger = row % 2 ? 0.5 : 0
-      const h = rowH * (1 - gap)
-      for (let c = 0; c < cols; c++) {
-        const roll = rand()
-        if (roll < holeChance) continue
-        const a = ((c + stagger) / cols) * Math.PI * 2
-        const w = r * ((Math.PI * 2) / cols) * (1 - gap)
-        let spec: BoxSpec
-        if (axis === 'x') {
-          // 水平轴：沿 x 排列，绕 x 一周
-          spec = {
-            p: [along, Math.cos(a) * (r + protrude / 2), Math.sin(a) * (r + protrude / 2)],
-            s: [h, w, protrude],
-            r: [a - Math.PI / 2, 0, 0],
-          }
-        } else {
-          // 竖直轴：沿 y 排列，绕 y 一周
-          spec = {
-            p: [Math.cos(a) * (r + protrude / 2), along, Math.sin(a) * (r + protrude / 2)],
-            s: [protrude, h, w],
-            r: [0, -a, 0],
-          }
+}
+
+/**
+ * §BV：装甲蒙皮纯几何（不挂 React，确定性随机）—— ArmorSkin 组件与需要跨件合并的调用方共用。
+ * 返回三桶按材质分好的合并几何：armor 不透明板（必有）、warn 橙色警示板、glow 发光板（后两者可能为 null）。
+ */
+export function armorSkinParts({
+  profile,
+  y0,
+  y1,
+  rows = 12,
+  cols = 16,
+  axis = 'y',
+  gap = 0.12,
+  protrude = 0.07,
+  seed = 1234,
+  warnChance = 0.07,
+  holeChance = 0.12,
+  glowChance = 0.04,
+}: ArmorSkinOpts): { armor: THREE.BufferGeometry; warn: THREE.BufferGeometry | null; glow: THREE.BufferGeometry | null } {
+  const armor: BoxSpec[] = []
+  const warn: BoxSpec[] = []
+  const glow: BoxSpec[] = []
+  let s = seed % 2147483647
+  if (s <= 0) s += 2147483646
+  const rand = () => {
+    s = (s * 16807) % 2147483647
+    return s / 2147483647
+  }
+  const rowH = (y1 - y0) / rows
+  for (let row = 0; row < rows; row++) {
+    const along = y0 + (row + 0.5) * rowH
+    const r = radiusFromProfile(profile, along)
+    const stagger = row % 2 ? 0.5 : 0
+    const h = rowH * (1 - gap)
+    for (let c = 0; c < cols; c++) {
+      const roll = rand()
+      if (roll < holeChance) continue
+      const a = ((c + stagger) / cols) * Math.PI * 2
+      const w = r * ((Math.PI * 2) / cols) * (1 - gap)
+      let spec: BoxSpec
+      if (axis === 'x') {
+        // 水平轴：沿 x 排列，绕 x 一周
+        spec = {
+          p: [along, Math.cos(a) * (r + protrude / 2), Math.sin(a) * (r + protrude / 2)],
+          s: [h, w, protrude],
+          r: [a - Math.PI / 2, 0, 0],
         }
-        if (roll > 1 - glowChance) glow.push(spec)
-        else if (roll < holeChance + warnChance) warn.push(spec)
-        else armor.push(spec)
+      } else {
+        // 竖直轴：沿 y 排列，绕 y 一周
+        spec = {
+          p: [Math.cos(a) * (r + protrude / 2), along, Math.sin(a) * (r + protrude / 2)],
+          s: [protrude, h, w],
+          r: [0, -a, 0],
+        }
       }
+      if (roll > 1 - glowChance) glow.push(spec)
+      else if (roll < holeChance + warnChance) warn.push(spec)
+      else armor.push(spec)
     }
-    return {
-      armor: mergedBoxes(armor),
-      warn: warn.length ? mergedBoxes(warn) : null,
-      glow: glow.length ? mergedBoxes(glow) : null,
-    }
-    // profile 由调用方 useMemo 保持稳定
-  }, [profile, y0, y1, rows, cols, axis, gap, protrude, seed, warnChance, holeChance, glowChance])
+  }
+  return {
+    armor: mergedBoxes(armor),
+    warn: warn.length ? mergedBoxes(warn) : null,
+    glow: glow.length ? mergedBoxes(glow) : null,
+  }
+}
+
+/**
+ * §BV：组件本体。几何生成抽到 armorSkinParts（供 StorageDepot 跨三只罐合并同材质桶），
+ * 外观 / 随机种子 / 材质参数与原实现逐字一致。
+ */
+export function ArmorSkin({
+  profile,
+  y0,
+  y1,
+  rows = 12,
+  cols = 16,
+  axis = 'y',
+  gap = 0.12,
+  protrude = 0.07,
+  seed = 1234,
+  warnChance = 0.07,
+  holeChance = 0.12,
+  glowChance = 0.04,
+  plateColor = '#aab2bc',
+  warnColor = '#ff6a1a',
+  glowColor = '#35e0ff',
+}: ArmorSkinOpts) {
+  // profile 由调用方 useMemo 保持稳定
+  const parts = useMemo(
+    () => armorSkinParts({ profile, y0, y1, rows, cols, axis, gap, protrude, seed, warnChance, holeChance, glowChance }),
+    [profile, y0, y1, rows, cols, axis, gap, protrude, seed, warnChance, holeChance, glowChance],
+  )
 
   return (
     <group raycast={() => null}>

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { heightAt } from './terrainMath'
 import { padGroundMaps } from './rocket/rocketTextures'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /**
  * 月面基地核心区 · 圆形场坪铺装（用户「圆形图」原型，2026-11-06）
@@ -69,16 +70,16 @@ function makeGlowTexture(): THREE.Texture {
   return t
 }
 
-/** 圆形场坪边缘引导地灯：8 盏贴地发光的琥珀色光斑 + 一圈低亮发光环，月夜可见、勾勒停机坪轮廓 */
+/** 圆形场坪边缘引导地灯：8 盏贴地发光的琥珀色光斑 + 一圈低亮发光环，月夜可见、勾勒停机坪轮廓
+ *  §BV：8 张光斑面片烘焙进同一几何 → 1 mesh / 1 材质（原来 8 个 mesh 各带一个内联材质实例） */
 function PadGuideLights({ glow }: { glow: THREE.Texture }) {
-  const discGeo = useMemo(() => new THREE.PlaneGeometry(4.6, 4.6), [])
   const ringGeo = useMemo(
     () => new THREE.RingGeometry(GUIDE_RADIUS - 0.9, GUIDE_RADIUS + 0.9, 96),
     [],
   )
-  useDisposeOnUnmount(discGeo, ringGeo)
-  const markers = useMemo(() => {
-    const arr: { x: number; y: number; z: number; key: number }[] = []
+  // 8 盏光斑合并：面片先绕 X 躺平（与逐盏 mesh 的 rotation=[-π/2,0,0] 等价）再平移到各自贴地位置
+  const discGeo = useMemo(() => {
+    const geos: THREE.BufferGeometry[] = []
     for (let i = 0; i < GUIDE_COUNT; i++) {
       const a = (i / GUIDE_COUNT) * Math.PI * 2
       const x = Math.cos(a) * GUIDE_RADIUS
@@ -86,10 +87,13 @@ function PadGuideLights({ glow }: { glow: THREE.Texture }) {
       // 世界坐标（本 group 已偏移 PAD_CENTER）
       const wx = x + PAD_CENTER[0]
       const wz = z + PAD_CENTER[1]
-      arr.push({ x, y: heightAt(wx, wz) + GUIDE_Y, z, key: i })
+      geos.push(new THREE.PlaneGeometry(4.6, 4.6).rotateX(-Math.PI / 2).translate(x, heightAt(wx, wz) + GUIDE_Y, z))
     }
-    return arr
+    const merged = mergeGeometries(geos, false)
+    geos.forEach((g) => g.dispose())
+    return merged ?? new THREE.PlaneGeometry(4.6, 4.6)
   }, [])
+  useDisposeOnUnmount(discGeo, ringGeo)
   // 发光环贴合场坪中心地面（group 已偏移 PAD_CENTER，y 用世界地面高度）
   const ringY = useMemo(() => heightAt(PAD_CENTER[0], PAD_CENTER[1]) + GUIDE_Y, [])
 
@@ -112,25 +116,17 @@ function PadGuideLights({ glow }: { glow: THREE.Texture }) {
           side={THREE.DoubleSide}
         />
       </mesh>
-      {/* 8 盏边缘光斑：细节点缀 */}
-      {markers.map((m) => (
-        <mesh
-          key={m.key}
-          geometry={discGeo}
-          position={[m.x, m.y, m.z]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          raycast={() => null}
-        >
-          <meshBasicMaterial
-            map={glow}
-            transparent
-            opacity={0.95}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
+      {/* 8 盏边缘光斑（合并为单 mesh）：细节点缀 */}
+      <mesh geometry={discGeo} raycast={() => null}>
+        <meshBasicMaterial
+          map={glow}
+          transparent
+          opacity={0.95}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
     </group>
   )
 }

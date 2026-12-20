@@ -15,7 +15,7 @@ import ModuleProxy from './luna/ModuleProxy'
 import { lunaFarOn, lunaStaggerOn } from './luna/lunaFlags'
 import { publishLayoutDebug, LUNA_LANDMARKS, LUNA_OUTPOSTS, LUNA_PIPES, lunaPipePiers } from './lunaBaseLayout'
 import { BaseModel, LOD_TIERS, LodController, LunaLodManager } from './lunaBaseLod'
-import { ARCHIVE_FAR_HIDE, BASE_MODELS, Corridor, CrewFigures, G9G10Assets, HexapodCargoVehicle, LightPole, LunaModulesCluster, MODULES_FAR_HIDE, MyScifiAssets, SHOW_STATIC_CREW, modelKey } from './lunaBaseProps'
+import { ARCHIVE_FAR_HIDE, BASE_MODELS, Corridors, CrewFigures, G9G10Assets, HexapodCargoVehicle, LightPoles, LunaModulesCluster, MODULES_FAR_HIDE, MyScifiAssets, SHOW_STATIC_CREW, modelKey } from './lunaBaseProps'
 import LunaGalleryExhibits from './LunaGalleryExhibits'
 
 /**
@@ -225,16 +225,12 @@ export default function LunaBaseExternal() {
         </FarCull>
       </IdleDeferred>
 
-      {/* ================= 居住区舱间连廊（AZ：3 条，全部 r0.85 观景连廊） ================= */}
-      {LUNA_LANDMARKS.corridors.map((c, i) => (
-        <Corridor key={`corridor-${i}`} from={c.from} to={c.to} radius={0.85} windowColor="#7fe9ff" />
-      ))}
+      {/* ================= 居住区舱间连廊（AZ：3 条，全部 r0.85 观景连廊；§BV 合并为 3 draw call） ================= */}
+      <Corridors list={LUNA_LANDMARKS.corridors} radius={0.85} windowColor="#7fe9ff" />
 
       {/* ================= 环境 · 灯柱与管网 ================= */}
-      {/* 基地环形灯柱（照明 + 天际线节奏） */}
-      {LUNA_LANDMARKS.lightPoles.map(([x, z], i) => (
-        <LightPole key={`pole-${i}`} position={[x, z]} light={i < 4} />
-      ))}
+      {/* 基地环形灯柱（照明 + 天际线节奏；§BV 8 根合并为 3 draw call，前 4 根挂真实点光） */}
+      <LightPoles poles={LUNA_LANDMARKS.lightPoles} lit={4} />
       {/* 四向干管（AZ：N 居住 / E 工业 / SE 正对作业坑东侧绕行道 / W 测控；贴地分段 4m 跟随地形起伏） */}
       <mesh
         geometry={useMemo(() => {
@@ -286,4 +282,4 @@ export default function LunaBaseExternal() {
 /* ---- 拆出模块统一再导出（外部 from './LunaBaseExternal' 导入不变） ---- */
 export { LOD_TIERS, LunaLodManager, LodController, BaseModel } from './lunaBaseLod'
 export { applyFilmDesaturation, applyHabitatInteriorGlow, HabitatWarmSpill, applyIndustrialSmelterDetail, applyLunarRegolithDust, onG9G10Ready } from './lunaBaseMaterials'
-export { SHOW_STATIC_CREW, DishFoundation, BASE_MODELS, optUrl, lodOptUrl, modelKey, Corridor, LightPole, ARCHIVE_FAR_HIDE, MODULES_FAR_HIDE, LunaModulesCluster, HexapodCargoVehicle, CrewFigures, MyScifiAssets, G9G10Assets } from './lunaBaseProps'
+export { SHOW_STATIC_CREW, DishFoundation, BASE_MODELS, optUrl, lodOptUrl, modelKey, Corridors, LightPoles, ARCHIVE_FAR_HIDE, MODULES_FAR_HIDE, LunaModulesCluster, HexapodCargoVehicle, CrewFigures, MyScifiAssets, G9G10Assets } from './lunaBaseProps'

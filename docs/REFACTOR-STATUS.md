@@ -3389,3 +3389,100 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - `__lunaExhibits.meshes` 仅 DEV 调试钩子，数值由 20/25/19/18/24 → 3/2/3/3/4；`scripts/visual/check-luna-exhibits.mjs` 只断言 `> 0` 与材质名齐全，仍 PASS；`docs/showcase/README.md` 与本文档更早章节里的历史网格数描述未改（属当时记录）。
 - 帧率在 RTX 5060 仍被 120 Hz rAF 封顶，收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
 - 后续候选：`luna-mining-district` 的 Models 组（矿机 ×4 / 钻机 ×2 / 储运站：静态外壳与动态件拆分后按桶合并）；`luna-base-external/direct` 47 mesh（未细分）；`swing-arm` 5 臂的 3 个静态件可共享材质实例（不改 draw call）；箭体 271 mesh 多为不同材质，收益未知。
+---
+
+## 登舰点渲染热点收尾 · 阶段 BV：座舱内景按状态隐藏 + 连廊 / 灯柱 / 矿机 / 钻机 / 储运站 / 闸门 / 导引灯分桶合并（生产 calls 871 → 700，−19.6%）（2026-12-21）
+
+**起因**：BU 把静态 GLB 按材质分桶后，登舰点第一人称视角仍有 871 次 draw call。BV-1 踏勘（生产口径 `.tmp/bu-breakdown-after.json` 与 dev 子树统计 `.tmp/bv-survey*.json`）显示剩下的批次大头是「纯代码原生模型」与「座舱内景」：`CockpitCabin` 的 135 个内联材质小件在月面 / 登舰 / 火箭等**所有状态**每帧都在画（只是被箭体外壳挡住），`luna-mining-district` 118 mesh、`luna-base-external` 里的 3 条连廊（各 4 mesh）与 8 根灯柱（各 4 mesh）、`pad-guide-lights`（8 个光斑各自独立材质）、`uhires-archive-gate`（6 mesh）。本阶段逐项做「静态件按材质 / 分桶合并 + 动态件保留」与「不可见状态不画」（BV-2），再复测、门禁、文档（BV-3）。
+
+**BV-1 归因（BU 后基线，生产 `calls 871` / 可见 mesh 790）**：
+
+| 对象 | mesh / 材质 | 结论 |
+|---|---|---|
+| `CockpitCabin`（`src/three/rocket/CockpitCabin.tsx`） | **135** mesh / 133 内联材质（`(scene-root)` 4,182 tris） | 座舱内景：左右镜像 33+33、加强筋 8×2 等；全部 `raycast={() => null}`、全部不投影；组件内有 2 盏 pointLight。**仅在 `ROCKET_COCKPIT / ROCKET_APPROACH` 可见**，其余状态被箭体外壳完全遮住却每帧绘制 |
+| `luna-mining-district`（`src/three/models/lunarBaseModels.tsx` · `earthIndustryCivic.tsx`） | **118** mesh / 12,448 tris | 矿机 `He3Excavator` 完工 **28** mesh / 28 材质、闲置 9；`IceDrill` 完工 16 / 闲置 7；`StorageDepot` 完工 **31** mesh / 31 材质；`RegolithPrinter` 12；运矿车 ×3 各 15（BT 已合并，不动） |
+| `luna-base-external` 中的连廊 / 灯柱（`src/three/lunaBaseProps.tsx`） | 连廊 3×4 = 12；灯柱 8×4 = 32 | 连廊 = 管 + 环箍 + 舷窗发光条；灯柱 = 杆 + 悬臂 + 灯头 + 柱顶航灯，每根都是 4 个内联材质 mesh |
+| `pad-guide-lights`（`src/three/LunaLandingPad.tsx`） | 9 mesh / 9 材质 | 8 个导引光斑各 1 个独立 `meshBasicMaterial` + 1 个环 |
+| `uhires-archive-gate`（`src/three/LunaHighArchive.tsx`） | 6 mesh / 6 材质 | 两立柱 + 横梁 + 3 条发光条各自内联材质 |
+
+**BV-2 改动**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/rocket/CockpitCabin.tsx` | 新增 `body` ref 包住全部内景几何（初始 `visible={false}`）；组件内 `useFrame` 读 `useGame.getState().gameState`（不订阅 store、切换帧不重渲染），仅 `ROCKET_COCKPIT / ROCKET_APPROACH` 时 `node.visible = true`。**两盏 pointLight 留在外层常驻**（three 的灯光收集走 `traverseVisible`，灯数变化会触发全场材质重编译——§257 教训）。单独启用时 dev 登舰点 calls 885 → **729**（−156，−135 可见 mesh），COCKPIT 时内景照常恢复 |
+| 2 | `src/three/lunaBaseProps.tsx` | 删除旧 `Corridor` / `LightPole`，新增 `corridorParts(from,to,radius)` + `Corridors`（3 条连廊 → 管 `#5a6a78` / 环箍 `#39454f` / 舷窗发光条 additive 共 **3 mesh**，世界变换烘焙进几何）与 `LightPoles`（8 根灯柱 → 杆 + 灯头 + 柱顶航灯 **3 mesh**；灯头 / 航灯亮度随时间与月夜系数 `lunaNightFactor` 脉动；前 4 根各挂 1 盏 pointLight `#ffd9a0`，强度 `0 → night*10` 缓动，距离 30） |
+| 3 | `src/three/LunaBaseExternal.tsx` | 改为 `<Corridors list={LUNA_LANDMARKS.corridors} radius={0.85} windowColor="#7fe9ff" />` 与 `<LightPoles poles={LUNA_LANDMARKS.lightPoles} lit={4} />`，re-export 同步 |
+| 4 | `src/three/LunaHighArchive.tsx` | `ArchiveGate`：两根立柱 + 横梁 → `mergedBoxes` 1 mesh（castShadow）；2 竖 + 1 横发光条 → `mergedBoxes` 1 mesh → **6 → 2 mesh** |
+| 5 | `src/three/LunaLandingPad.tsx` | `PadGuideLights`：8 个 `PlaneGeometry(4.6,4.6)` 逐个 `rotateX(-π/2) + translate(贴地高度 + GUIDE_Y)` 后 `mergeGeometries` 为 1 个几何 / 1 个材质 → **9 → 2 mesh** |
+| 6 | `src/three/models/greebleArmor.tsx` | 把 `ArmorSkin` 的 useMemo 体抽出为纯函数 `armorSkinParts(opts) → { armor, warn, glow }` 并导出 `ArmorSkinOpts`；`ArmorSkin` 行为不变（内部改为调用它）——供储运站跨罐合并装甲桶复用 |
+| 7 | `src/three/models/Greebles.tsx` | 再导出 `armorSkinParts` 与 `ArmorSkinOpts` 类型 |
+| 8 | `src/three/models/earthIndustryCivic.tsx` | `StorageDepot` 重写：模块级 `getDepotGeos(done)` + `depotPlace / depotBucket`；底座滑橇 / 支架 / 端盖 → `steelDark` 桶，3 罐体 → `tanks` 桶，管线 → `pipes` 桶，3×`armorSkinParts`（seed `600 + i*83`）装甲板 / 警示板 / 发光板跨罐合并，环带 + 顶部警示块 → `warnRings` 桶，灯带 → `lampStrips` 桶；保留 3 只 `BlinkDot`。完工 **31 → 约 12 mesh**，未完工 12 → 3 |
+| 9 | `src/three/models/lunarBaseModels.tsx` | `He3Excavator` 重写：模块级 `EXCAVATOR_WHEEL`（轮环 torus / 橙警示环 / 12 齿 + 6 辐 `mergedBoxes` / 轮毂）+ `getExcavatorGeos(done)` 桶：`armor` 机身、`seam` 环缝、`warn` 机身警示条 + 座舱帽、`windowWarm` 3 窗、`windowCool` 2 窗、`crawler` 履带箱 ×2 + 完工时 8 钢轮；**保留 `<group ref={wheelRef}>` 与 `useFrame`（完工后斗轮自转 0.55 rad/s）**，`TrussBeam / 皮带 / 驾驶舱 / AntennaMast / BlinkDot` 原样；完工 **28 → 17 mesh**，闲置 9 → 8。`IceDrill` 重写：模块级 `DRILL_ICE_SPHERE`（冰晶球）+ `getDrillGeos(done)` 桶：`base` 底座、`steel` 3 脚 + 井架横撑、`column` 钻柱、`rings` 3 节环、`warnBar`、`pipe` 两段折线管、`wellhead` 井口环；完工 **16 → 9 mesh**，闲置 7 → 5。静态件 `raycast={() => null}` |
+
+**验收**
+
+**① 同机位截图 + 场景计数（生产口径对照：`.tmp/bv-shots.mjs`，`TAG=before BASE=:5191`（BU 生产 dist）→ `TAG=after-prod BASE=:5191`（BV 生产 dist）；dev 复跑 `TAG=after` 交叉核对）**
+
+| 机位 | `render.calls` before → after | 可见 mesh before → after |
+|---|---|---|
+| **stand 登舰点**（[4.5,17.8]→[8,9.5]） | **872 → 679（−193，−22.1%）** | 791 → **566**（−225） |
+| padfront 发射台正面 | 823 → 658（−165，−20.0%） | 790 → 565 |
+| pole 灯柱近景 | 535 → 485（−50） | 788 → 563 |
+| corridor 连廊 | 411 → 400（−11） | 789 → 564 |
+| storage 储运站 | 419 → 380（−39） | 760 → 539 |
+| excavator 矿机 | 384 → 357（−27） | 761 → 540 |
+| gate 档案馆闸门 | 342 → 334（−8） | 787 → 562 |
+| printer 打印机位 | 283 → 280（−3） | 760 → 539 |
+| drill 钻机 | 227 → 225（−2） | 760 → 539 |
+
+| 命名子树（探针统计，不做视锥剔除） | before | after |
+|---|---|---|
+| `luna-mining-district` | 149 mesh / 139 材质 | **106 mesh / 96 材质**（−43 / −43） |
+| `uhires-archive-gate` | 6 mesh / 6 材质 | **2 mesh / 2 材质** |
+| `pad-guide-lights` | 9 mesh / 9 材质 | **2 mesh / 2 材质** |
+| `luna-corridors` | （旧 `Corridor` ×3 = 12 mesh） | **3 mesh / 3 材质** |
+| `luna-light-poles` | （旧 `LightPole` ×8 = 32 mesh） | **3 mesh / 3 材质**（+4 盏 pointLight） |
+
+> dev 复跑（`:5190`，`TAG=after`）：stand calls 678 / visibleMeshes 565 / triangles 1,087,426，与生产 679 / 566 一致。矿机 / 钻机 / 储运站等机位 calls 降幅小于登舰点，是因为中景机位下这些模型大多在阴影视锥里只投 1 次、本体多数被视锥剔除；收益集中在「全基地都在画」的常驻件（座舱、连廊、灯柱、导引灯）。
+
+**② 生产口径（`BASE=:5191 OUT=bv-breakdown-after.json node .tmp/bt-breakdown.mjs` → `.tmp/bv-breakdown-after.json` / `.log`；before = BU 基线 `.tmp/bu-breakdown-after.json`，同机位同等待时长，120 帧）**：
+
+| 指标 | BU 后（before） | BV 后 | 变化 |
+|---|---|---|---|
+| `gl.info.render.calls` | 871 | **700** | **−171（−19.6%）** |
+| `gl.info.render.triangles` | 1,090,338 | 1,089,954 | −384（−0.04%） |
+| 可见 mesh 总数 | 790 | **567** | −223（−28.2%） |
+| 可见静态几何 tris | 885,016 | 881,170 | −3,846（−0.4%，窗带 / 环缝等小件改合并后的盒数差） |
+| shadowTris | 434,584 | 434,728 | +144（+0.03%，合并桶的阴影包围体略大） |
+| `gl.info.memory.geometries` / `textures` | 535 / 173 | **377** / 171 | −158 / −2 |
+| 页面错误 | 0 | 0 | — |
+
+> BS → BT → BU → BV 四段累计（生产口径，登舰点）：calls 1183 → 1089 → 871 → **700（−40.8%）**，可见 mesh 1127 → 987 → 790 → **567（−49.7%）**，`render.triangles` 2,237,352 → 1,090,338 → 1,090,338 → 1,089,954，内存几何对象 750 → 684 → 535 → **377**。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+**③ 观感对照（`screenshots/bv-verify-1/`，9 组机位：`stand / excavator / storage / printer / drill / corridor / pole / gate / padfront`；`before-*` = BU 生产 dist，`after-prod-*` = BV 生产 dist，`after-*` = dev）**：
+
+- `.tmp/bv-diff-prod.mjs`（生产 to 生产，sharp 逐像素）：`drill` 0.03%、`gate` 0.07%、`pole` 0.09%、`printer` 0.09%、`stand` 0.94%（大差异 0.50%）、`storage` 1.64%、`corridor` 3.28%（大差异 0.00%）、`excavator` 4.80%（大差异 0.38%）、`padfront` 6.73%（大差异 0.11%）。
+- 大差异像素来自场景动态而非合并差异：矿机斗轮 `useFrame` 持续自转（0.55 rad/s），两张截图间隔约 20 s、相位不同；导引灯 / 灯柱 / 航灯呼吸脉动；`stand` 远景里自转中的第二台矿机。逐张目视：登舰点双图一致，连廊 / 灯柱 / 矿机 / 储运站 / 闸门几何、涂装、发光条位置与 before 一致，无缺件、无错位。
+- `scripts/visual/check-luna-exhibits.mjs`：**5/5 PASS**（0 error；展品 onReady、网格 / 材质名、碰撞 blocked 1 / away 0、传送探针）。
+
+**门禁**：`npm run build` ✓（5.74 s）· `npx eslint src` **0 error / 78 warning**（基线 80，−2 来自删掉未用 import）· `npx vitest run` **41 文件 527 通过** · `check-luna-exhibits.mjs` **5/5 PASS**。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/bv-survey.mjs` · `bv-survey2.mjs`（→ 同名 `.json` / `.log`） | BV-1 归因：登舰点按命名祖先分桶 / 采矿场各 Rig、储运站、钻机、打印机逐实例 mesh 与材质计数 |
+| `.tmp/bv-probe.mjs` → `.tmp/bv-probe.log` | dev 探针：登舰点 calls / tris / visibleMeshes，并依次切 `ROCKET_COCKPIT → ROCKET_APPROACH → ROCKET_DOCKING → FPS_ACTIVE` 验证座舱内景显隐与 program 数稳定（139 / 137，0 error） |
+| `.tmp/bv-shots.mjs`（`TAG=before|after|after-prod`，`BASE` 可指 :5191）→ `.tmp/bv-shots-{before,after,after-prod}.log/.json` · `screenshots/bv-verify-1/` | 9 机位截图 + calls / triangles / visibleMeshes / 命名子树计数 |
+| `.tmp/bv-diff.mjs` · `.tmp/bv-diff-prod.mjs` | before / after 截图逐像素差异（sharp，阈值 >24 / >120） |
+| `.tmp/bt-breakdown.mjs`（`BASE=:5191 OUT=bv-breakdown-after.json`）→ `.tmp/bv-breakdown-after.json` / `.log` | 生产口径渲染负载归因（before = `.tmp/bu-breakdown-after.json`） |
+
+### 范围 / 已知局限
+
+- **未做**：`RegolithPrinter`（仅 1 实例，预计 −1~2 mesh）、`MiningHauler` 6 只轮子（可 InstancedMesh）、`luna-surface-cloak` 46 mesh（已细分：`LunaScatter` / `LunaTerrain` / `FacilityMarkers` 等，属地形类）、`luna-cargo-depot` 15、`player-body` 10——留作后续候选。
+- 重写后的矿机 / 钻机 / 储运站静态件加 `raycast={() => null}`（与 BU 的 GLB 合并件一致）；`check-luna-exhibits.mjs` 的碰撞走独立圆形碰撞注册，不受影响；若后续有 e2e 依赖射线命中这些模型需复核。
+- 外观三处极小统一：矿机座舱帽警示条 opacity 0.45 → 0.5、储运站顶部警示块 0.55 → 0.6、闸门横发光条 0.7 → 0.75（合并后同桶取统一值；逐像素对照未见可见差异）。
+- 旧导出 `Corridor` / `LightPole` 已从 `lunaBaseProps.tsx`、`LunaBaseExternal.tsx` 移除（全仓 grep 无其他引用）。
+- `gate` 机位 `render.triangles` 在 before / after 间差 2M+，原因是高模展品异步加载完成时刻不同（dev 复跑时 after 侧反而更小），属加载时机差，不作为对照指标；生产 to 生产的 `bt-breakdown` 口径（同等待时长）`triangles` 仅差 −384。
+- 帧率在 RTX 5060 仍被 120 Hz rAF 封顶，收益体现为 draw call、可见 mesh 数与 WebGL 几何对象数。
+- 后续候选：`luna-surface-cloak` 中 `LunaScatter` 之外的常驻小件；`luna-cargo-depot` 15 mesh；`player-body` 10 mesh；`MiningHauler` 轮组实例化；箭体 271 mesh 多为不同材质，收益未知。

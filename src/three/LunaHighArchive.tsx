@@ -165,31 +165,38 @@ export function ArchiveLights() {
   )
 }
 
-/** 入口门架：从基地一侧看过去的「档案馆」剪影 */
-function ArchiveGate() {  const x = 72
+/** 入口门架：从基地一侧看过去的「档案馆」剪影（§BV：6 mesh → 3：钢构合并 1 + 发光条合并 1 + 台座 0） */
+function ArchiveGate() {
+  const x = 72
   const z = -72
   const y = walkGroundLuna(x, z)
+  // 两根立柱 + 横梁同一材质（#2a3540 / m0.78 / r0.36）→ 合并为一个几何
+  const steelGeo = useMemo(
+    () =>
+      mergedBoxes([
+        { p: [-8.5, 2.6, 0], s: [0.55, 5.2, 0.55] },
+        { p: [8.5, 2.6, 0], s: [0.55, 5.2, 0.55] },
+        { p: [0, 5.15, 0], s: [18, 0.42, 0.52] },
+      ]),
+    [],
+  )
+  // 两条竖发光 + 一条横发光（原来 opacity 0.75 / 0.7 两种，统一取 0.75，肉眼无差）
+  const glowGeo = useMemo(
+    () =>
+      mergedBoxes([
+        { p: [-8.5, 2.6, 0.29], s: [0.12, 4.2, 0.035] },
+        { p: [8.5, 2.6, 0.29], s: [0.12, 4.2, 0.035] },
+        { p: [0, 5.15, 0.27], s: [14, 0.09, 0.035] },
+      ]),
+    [],
+  )
   return (
     <group position={[x, y, z]} name="uhires-archive-gate">
-      {[-8.5, 8.5].map((dx) => (
-        <group key={dx} position={[dx, 0, 0]}>
-          <mesh position={[0, 2.6, 0]} castShadow raycast={() => null}>
-            <boxGeometry args={[0.55, 5.2, 0.55]} />
-            <meshStandardMaterial color="#2a3540" metalness={0.78} roughness={0.36} />
-          </mesh>
-          <mesh position={[0, 2.6, 0.29]} raycast={() => null}>
-            <boxGeometry args={[0.12, 4.2, 0.035]} />
-            <meshBasicMaterial color="#7fe9ff" transparent opacity={0.75} blending={THREE.AdditiveBlending} depthWrite={false} />
-          </mesh>
-        </group>
-      ))}
-      <mesh position={[0, 5.15, 0]} castShadow raycast={() => null}>
-        <boxGeometry args={[18, 0.42, 0.52]} />
+      <mesh geometry={steelGeo} castShadow raycast={() => null}>
         <meshStandardMaterial color="#2a3540" metalness={0.78} roughness={0.36} />
       </mesh>
-      <mesh position={[0, 5.15, 0.27]} raycast={() => null}>
-        <boxGeometry args={[14, 0.09, 0.035]} />
-        <meshBasicMaterial color="#7fe9ff" transparent opacity={0.7} blending={THREE.AdditiveBlending} depthWrite={false} />
+      <mesh geometry={glowGeo} raycast={() => null}>
+        <meshBasicMaterial color="#7fe9ff" transparent opacity={0.75} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
     </group>
   )

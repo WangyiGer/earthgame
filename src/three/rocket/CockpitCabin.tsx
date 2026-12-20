@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import * as THREE from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useGame } from '../../store/useStore'
 import { COCKPIT_MOUNT, cockpitFrame } from './cockpit'
 
 /**
@@ -455,6 +457,8 @@ function HoseCoil({ theta }: { theta: number }) {
 
 export default function CockpitCabin() {
   const group = useRef<THREE.Group>(null)
+  /** §BV：舱内几何（全部 mesh）挂在这个内层组下，按过场状态整体切 visible */
+  const body = useRef<THREE.Group>(null)
   const pos = useMemo(() => new THREE.Vector3(), [])
   const quat = useMemo(() => new THREE.Quaternion(), [])
   const frostTex = useMemo(makeCockpitFrostTexture, [])
@@ -487,6 +491,27 @@ export default function CockpitCabin() {
     group.current.quaternion.copy(quat)
   }, [pos, quat])
 
+  /**
+   * §BV：舱内内景只在「座舱 / 交会」两态（相机已在舱内，或正从舱外飞向座位）才绘制。
+   * 其余全部状态（月面自由行动、登舰、点火升空、对接舱外机位、出舱 EVA、空间站）
+   * 二级蒙皮 rl2_* 是完整封闭外壳，座舱被整片包在里面，从外面根本看不到 ——
+   * 但此前这 135 个 mesh 每帧都在画（133 个内联材质实例 = 133 个 draw call）。
+   * 与 LunarRocket 的 skin 开关同一口径：coasting（COCKPIT | APPROACH）。
+   * · 不订阅 store（用 getState 在 useFrame 里读）：状态切换那一刻不重渲染 135 个元素，
+   *   避免在移交帧制造新的长帧；
+   * · 两盏 pointLight 留在外层常驻组里（不随内景隐藏）：灯数一变 three 会按新灯数
+   *   重编整场受光材质（§257 的教训）；
+   * · 材质/几何仍然挂载（只是 visible=false）：warmPrograms 的 scene.traverse 依旧
+   *   能把它们预热进 program cache，进舱首帧不现编。
+   */
+  useFrame(() => {
+    const node = body.current
+    if (!node) return
+    const gs = useGame.getState().gameState
+    const on = gs === 'ROCKET_COCKPIT' || gs === 'ROCKET_APPROACH'
+    if (node.visible !== on) node.visible = on
+  })
+
   /** 舱壁加强筋：给 0.78 的球面距离一个尺度参照，否则内壁读作"远处的黑幕" */
   const ribs = useMemo(() => {
     const out: { x: number; z: number; rotY: number }[] = []
@@ -502,6 +527,8 @@ export default function CockpitCabin() {
 
   return (
     <group ref={group}>
+      {/* §BV 内景几何整体成组：位置/朝向跟随外层组，可见性由上面的 useFrame 按过场状态切 */}
+      <group ref={body} visible={false}>
       {/* 舱壁：整圈缺一个扇形（开口即舷窗）。BackSide 才能看到内表面。
           §BP：贴程序化蒙皮贴图 + 低强度自发光做"舱内灯光回弹"（不加新光源） */}
       <mesh raycast={() => null}>
@@ -664,8 +691,9 @@ export default function CockpitCabin() {
           <meshStandardMaterial color={DARK} metalness={0.55} roughness={0.4} />
         </mesh>
       ))}
+      </group>
 
-      {/* 舱内照明：一盏冷白主光 + 仪表台的暖白补光。
+      {/* 舱内照明（§BV：不放进内景组 —— 灯常驻，灯数不随过场变）：一盏冷白主光 + 仪表台的暖白补光。
           补光**不能**贴着台面：点光衰减是 1/d^decay，离台面 0.2 单位、强度 0.7
           就是十几倍过曝，俯视时画面中央直接烧成一团白斑（第一版踩过）。 */}
       <pointLight position={[0, 0.34, 0.12]} color="#cfe6ff" intensity={2.0} distance={3.2} decay={1.6} />

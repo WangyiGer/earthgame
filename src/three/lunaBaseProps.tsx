@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
- * 月面基地外部 · 场景陈设：SHOW_STATIC_CREW / DishFoundation / Corridor / LightPole / LunaModulesCluster / HexapodCargoVehicle / CrewFigures / MyScifiAssets / G9G10Assets / BASE_MODELS 与资源 URL 常量
+ * 月面基地外部 · 场景陈设：SHOW_STATIC_CREW / DishFoundation / Corridors / LightPoles / LunaModulesCluster / HexapodCargoVehicle / CrewFigures / MyScifiAssets / G9G10Assets / BASE_MODELS 与资源 URL 常量
  * 自 LunaBaseExternal.tsx 拆出（2026-12-18），对外经 LunaBaseExternal.tsx 统一再导出。
  */
 
@@ -9,10 +9,11 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { heightAt, playerGroundLuna, walkGroundLuna } from './terrainMath'
 import { useGame } from '../store/useStore'
 import { lunaNightFactor, damp } from './luna/lunaPhaseLight'
-import { BlinkDot, mergedBoxes, mergedRods, brightColor, type BoxSpec } from './models/Greebles'
+import { mergedBoxes, mergedRods, brightColor, type BoxSpec } from './models/Greebles'
 import ModelWrapper from './ModelWrapper'
 import { layoutLunaBase, LUNA_LANDMARKS, type PlacedAsset } from './lunaBaseLayout'
 import { onG9G10Ready, applyLunarRegolithDust } from './lunaBaseMaterials'
@@ -175,72 +176,90 @@ export const lodOptUrl = (path: string) =>
 export /** 实例唯一键：同路径不同摆位要分开算距离 */
 const modelKey = (m: PlacedAsset, index: number) => `${m.id}#${index}`
 
-export function Corridor({
-  from,
-  to,
-  radius = 0.55,
+/* ============ 连廊（AZ：居住区舱间 3 条观景连廊） ============ */
+
+type CorridorSpec = { from: readonly [number, number]; to: readonly [number, number] }
+
+/** 单条连廊的几何（局部系：管轴沿 Y、中点即原点）先合并再变换到世界系，供 Corridors 跨条合并 */
+function corridorParts(from: readonly [number, number], to: readonly [number, number], radius: number) {
+  const dx = to[0] - from[0]
+  const dz = to[1] - from[1]
+  const len = Math.hypot(dx, dz)
+  const midX = (from[0] + to[0]) / 2
+  const midZ = (from[1] + to[1]) / 2
+  const y = (heightAt(from[0], from[1]) + heightAt(to[0], to[1])) / 2 + radius * 0.9
+  // 走廊沿 XZ 方向躺倒：从 Y 轴旋转到连线方向
+  const angle = Math.atan2(dx, dz)
+  const m = new THREE.Matrix4().compose(
+    new THREE.Vector3(midX, y, midZ),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, angle, 0, 'YXZ')),
+    new THREE.Vector3(1, 1, 1),
+  )
+  // 主管道（沿 Y 轴建，再旋转到位）
+  const pipeGeo = mergedRods([{ from: [0, -len / 2, 0], to: [0, len / 2, 0], radius }])
+  // 加劲环（每 1.4 单位一环）+ 舷窗条（管侧两条）
+  const s: BoxSpec[] = []
+  const n = Math.max(2, Math.floor(len / 1.4))
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    s.push({ p: [0, -len / 2 + t * len, 0], s: [radius * 2.25, 0.06, radius * 2.25] })
+  }
+  s.push({ p: [radius * 0.98, 0, 0], s: [0.028, len * 0.9, 0.14] })
+  s.push({ p: [-radius * 0.98, 0, 0], s: [0.028, len * 0.9, 0.14] })
+  const ringGeo = mergedBoxes(s)
+  // 舷窗发光带（管两侧各一条）
+  const glows = [radius * 1.01, -radius * 1.01].map((x) =>
+    new THREE.BoxGeometry(0.012, len * 0.88, 0.1).translate(x, 0, 0),
+  )
+  pipeGeo.applyMatrix4(m)
+  ringGeo.applyMatrix4(m)
+  for (const g of glows) g.applyMatrix4(m)
+  return { pipeGeo, ringGeo, glows }
+}
+
+/**
+ * §BV：多条连廊合并为 3 个 mesh（主管道 / 加强环+舷窗条 / 舷窗发光带）。
+ * 原来每条 4 mesh，且 4 个材质都是内联实例（3 条 = 12 draw call / 12 材质）；
+ * 连廊是静态件，跨条按材质桶合并即可（几何已烘焙世界变换）。
+ */
+export function Corridors({
+  list,
+  radius = 0.85,
   windowColor = '#7fe9ff',
 }: {
-  /** 起点世界坐标 [x, z] */
-  from: [number, number]
-  /** 终点世界坐标 [x, z] */
-  to: [number, number]
+  list: readonly CorridorSpec[]
   radius?: number
   windowColor?: string
 }) {
-  const { pos, quat, len } = useMemo(() => {
-    const dx = to[0] - from[0]
-    const dz = to[1] - from[1]
-    const len = Math.hypot(dx, dz)
-    const midX = (from[0] + to[0]) / 2
-    const midZ = (from[1] + to[1]) / 2
-    const y = (heightAt(from[0], from[1]) + heightAt(to[0], to[1])) / 2 + radius * 0.9
-    // 走廊沿 XZ 方向躺倒：从 Y 轴旋转到连线方向
-    const angle = Math.atan2(dx, dz)
-    const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, angle, 0, 'YXZ'))
-    return { pos: new THREE.Vector3(midX, y, midZ), quat, len }
-  }, [from, to, radius])
-
-  const pipeGeo = useMemo(() => {
-    const segs: { from: [number, number, number]; to: [number, number, number]; radius: number }[] = []
-    // 主管道（沿 Y 轴建，再旋转到位）
-    segs.push({ from: [0, -len / 2, 0], to: [0, len / 2, 0], radius })
-    // 加劲环（每 1.2 单位一环）
-    return mergedRods(segs)
-  }, [len, radius])
-
-  const ringSpecs = useMemo(() => {
-    const s: BoxSpec[] = []
-    const n = Math.max(2, Math.floor(len / 1.4))
-    for (let i = 0; i <= n; i++) {
-      const t = i / n
-      const y = -len / 2 + t * len
-      // 环箍（用薄环板近似）
-      s.push({ p: [0, y, 0], s: [radius * 2.25, 0.06, radius * 2.25] })
+  const geo = useMemo(() => {
+    const pipes: THREE.BufferGeometry[] = []
+    const rings: THREE.BufferGeometry[] = []
+    const glows: THREE.BufferGeometry[] = []
+    for (const c of list) {
+      const p = corridorParts(c.from, c.to, radius)
+      pipes.push(p.pipeGeo)
+      rings.push(p.ringGeo)
+      glows.push(...p.glows)
     }
-    // 舷窗条（管侧两条）
-    s.push({ p: [radius * 0.98, 0, 0], s: [0.028, len * 0.9, 0.14] })
-    s.push({ p: [-radius * 0.98, 0, 0], s: [0.028, len * 0.9, 0.14] })
-    return mergedBoxes(s)
-  }, [len, radius])
-
+    return {
+      pipe: mergeGeometries(pipes, false),
+      ring: mergeGeometries(rings, false),
+      glow: mergeGeometries(glows, false),
+    }
+  }, [list, radius])
+  if (!geo.pipe || !geo.ring || !geo.glow) return null
   return (
-    <group position={pos} quaternion={quat}>
+    <group name="luna-corridors">
       {/* 主管道 */}
-      <mesh geometry={pipeGeo} raycast={() => null}>
+      <mesh geometry={geo.pipe} raycast={() => null}>
         <meshStandardMaterial color="#5a6a78" metalness={0.72} roughness={0.42} />
       </mesh>
       {/* 加劲环 + 舷窗条 */}
-      <mesh geometry={ringSpecs} raycast={() => null}>
+      <mesh geometry={geo.ring} raycast={() => null}>
         <meshStandardMaterial color="#39454f" metalness={0.75} roughness={0.42} />
       </mesh>
       {/* 舷窗发光 */}
-      <mesh position={[radius * 1.01, 0, 0]} raycast={() => null}>
-        <boxGeometry args={[0.012, len * 0.88, 0.1]} />
-        <meshBasicMaterial color={brightColor(windowColor, 1.5)} transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} />
-      </mesh>
-      <mesh position={[-radius * 1.01, 0, 0]} raycast={() => null}>
-        <boxGeometry args={[0.012, len * 0.88, 0.1]} />
+      <mesh geometry={geo.glow} raycast={() => null}>
         <meshBasicMaterial color={brightColor(windowColor, 1.5)} transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
     </group>
@@ -249,49 +268,79 @@ export function Corridor({
 
 /* ============ 灯柱（环境照明 + G11 月夜探照灯） ============ */
 
-/** 探照灯预算：环形 9 盏灯柱里只挑前 4 盏挂真实 PointLight，其余仅自发光灯头 */
+/** 探照灯预算：环形灯柱里只挑前 4 盏挂真实 PointLight，其余仅自发光灯头 */
 const SEARCHLIGHT_TARGET = 10
 
 const SEARCHLIGHT_DISTANCE = 30
 
-export function LightPole({
-  position,
-  h = 2.2,
-  light = false,
-}: {
-  position: [number, number]
-  h?: number
-  light?: boolean
-}) {
-  const y = heightAt(position[0], position[1])
-  const phase = useGame((s) => s.phases.luna)
-  const lampMat = useRef<THREE.MeshBasicMaterial>(null)
-  const lampLight = useRef<THREE.PointLight>(null)
+/** 灯柱默认柱高（世界单位） */
+const POLE_H = 2.2
 
-  useFrame((_, dt) => {
-    const night = lunaNightFactor(phase)
-    if (lampLight.current) {
-      lampLight.current.intensity = damp(lampLight.current.intensity, night * SEARCHLIGHT_TARGET, 5, dt)
+/**
+ * §BV：环道灯柱整组合并 —— N 根灯柱从 4N 个 mesh（各带内联材质实例）收成 3 个：
+ *   ① 灯杆 + 悬臂（标准材质；N 根的位置/贴地高度烘焙进同一几何）
+ *   ② 灯头发光块（basic 材质，按月夜系数提亮）
+ *   ③ 柱顶航灯（basic 材质，呼吸闪烁；与原 BlinkDot 同公式同相位）
+ * 前 `lit` 根仍各挂一盏真实 PointLight（灯数不变：原来就是 4 盏常驻、强度 0→10 渐变）。
+ */
+export function LightPoles({
+  poles,
+  lit = 4,
+  h = POLE_H,
+}: {
+  poles: readonly (readonly [number, number])[]
+  lit?: number
+  h?: number
+}) {
+  const lampMat = useRef<THREE.MeshBasicMaterial>(null)
+  const beaconMat = useRef<THREE.MeshBasicMaterial>(null)
+  const lights = useRef<(THREE.PointLight | null)[]>([])
+
+  const { geo, bases } = useMemo(() => {
+    const solids: THREE.BufferGeometry[] = []
+    const lamps: THREE.BufferGeometry[] = []
+    const beacons: THREE.BufferGeometry[] = []
+    const bases: { x: number; y: number; z: number }[] = []
+    for (const [x, z] of poles) {
+      const y = heightAt(x, z)
+      bases.push({ x, y, z })
+      solids.push(new THREE.CylinderGeometry(0.06, 0.1, h, 8).translate(x, y + h / 2, z))
+      solids.push(new THREE.BoxGeometry(0.7, 0.06, 0.06).translate(x + 0.35, y + h - 0.12, z))
+      lamps.push(new THREE.BoxGeometry(0.12, 0.06, 0.18).translate(x + 0.68, y + h - 0.16, z))
+      beacons.push(new THREE.SphereGeometry(0.06, 8, 8).translate(x, y + h + 0.12, z))
     }
+    return {
+      geo: {
+        solid: mergeGeometries(solids, false),
+        lamp: mergeGeometries(lamps, false),
+        beacon: mergeGeometries(beacons, false),
+      },
+      bases,
+    }
+  }, [poles, h])
+
+  useFrame((state, dt) => {
+    const night = lunaNightFactor(useGame.getState().phases.luna)
     if (lampMat.current) {
       // 昼间压暗、月夜提亮：灯头“真的亮了”的视觉证据；颜色倍率 0.7 → 1.9
       lampMat.current.color.copy(brightColor('#ffd9a0', 0.7 + night * 1.2))
       lampMat.current.opacity = 0.32 + night * 0.56
     }
+    if (beaconMat.current) {
+      beaconMat.current.opacity = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 1.6))
+    }
+    for (const l of lights.current) {
+      if (l) l.intensity = damp(l.intensity, night * SEARCHLIGHT_TARGET, 5, dt)
+    }
   })
 
+  if (!geo.solid || !geo.lamp || !geo.beacon) return null
   return (
-    <group position={[position[0], y, position[1]]}>
-      <mesh position={[0, h / 2, 0]} raycast={() => null}>
-        <cylinderGeometry args={[0.06, 0.1, h, 8]} />
+    <group name="luna-light-poles">
+      <mesh geometry={geo.solid} raycast={() => null}>
         <meshStandardMaterial color="#39454f" metalness={0.75} roughness={0.42} />
       </mesh>
-      <mesh position={[0.35, h - 0.12, 0]} raycast={() => null}>
-        <boxGeometry args={[0.7, 0.06, 0.06]} />
-        <meshStandardMaterial color="#39454f" metalness={0.75} roughness={0.42} />
-      </mesh>
-      <mesh position={[0.68, h - 0.16, 0]} raycast={() => null}>
-        <boxGeometry args={[0.12, 0.06, 0.18]} />
+      <mesh geometry={geo.lamp} raycast={() => null}>
         <meshBasicMaterial
           ref={lampMat}
           color={brightColor('#ffd9a0', 0.7)}
@@ -301,17 +350,29 @@ export function LightPole({
           depthWrite={false}
         />
       </mesh>
-      {light && (
+      <mesh geometry={geo.beacon} raycast={() => null}>
+        <meshBasicMaterial
+          ref={beaconMat}
+          color="#ff6a1a"
+          transparent
+          opacity={0.9}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+      {bases.slice(0, lit).map((b, i) => (
         <pointLight
-          ref={lampLight}
-          position={[0.68, h - 0.3, 0]}
+          key={i}
+          ref={(el) => {
+            lights.current[i] = el
+          }}
+          position={[b.x + 0.68, b.y + h - 0.3, b.z]}
           color="#ffd9a0"
           intensity={0}
           distance={SEARCHLIGHT_DISTANCE}
           decay={2}
         />
-      )}
-      <BlinkDot position={[0, h + 0.12, 0]} color="#ff6a1a" size={0.06} speed={1.6} />
+      ))}
     </group>
   )
 }
