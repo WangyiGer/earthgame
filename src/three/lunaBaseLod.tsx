@@ -10,7 +10,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { walkGroundLuna } from './terrainMath'
 import ModelWrapper from './ModelWrapper'
 import { type PlacedAsset } from './lunaBaseLayout'
-import { HabitatWarmSpill, applyFilmDesaturation, applyHabitatInteriorGlow, applyIndustrialSmelterDetail, applyLunarRegolithDust } from './lunaBaseMaterials'
+import { HabitatWarmSpill, applyFilmDesaturation, applyHabitatInteriorGlow, applyIndustrialSmelterDetail, applyLunarRegolithDust, stripExportTransmissionDirt } from './lunaBaseMaterials'
 import { DishFoundation, lodOptUrl, modelKey, optUrl } from './lunaBaseProps'
 
 /** 单个模型实例的距离规格 */
@@ -208,6 +208,7 @@ function BaseModel({
    */
   const onFull = useCallback(
     (_variant: 'full' | 'lod', g: THREE.Object3D) => {
+      stripExportTransmissionDirt(g)
       applyLunarRegolithDust(g, groundY, Math.min(9, Math.max(2.5, spec.targetSize * 0.18)))
       applyFilmDesaturation(g, 0.72)
       if (isHabitat) applyHabitatInteriorGlow(g)
@@ -218,6 +219,7 @@ function BaseModel({
   )
   const onLod = useCallback(
     (_variant: 'full' | 'lod', g: THREE.Object3D) => {
+      stripExportTransmissionDirt(g)
       applyLunarRegolithDust(g, groundY, Math.min(9, Math.max(2.5, spec.targetSize * 0.18)))
       applyFilmDesaturation(g, 0.72)
       if (isHabitat) applyHabitatInteriorGlow(g)

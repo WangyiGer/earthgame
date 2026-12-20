@@ -295,6 +295,39 @@ function makeLunarDetailMaps(): LunarDetailMaps {
 
 const lunarDetailMaps = typeof document !== 'undefined' ? makeLunarDetailMaps() : null
 
+/**
+ * §BC 脏导出透射剥离（2026-12-20）
+ * ---------------------------------------------------------------
+ * `nasa-hires/vab.glb` 的 8 个材质全部带「KHR_materials_transmission=1 + ior=1 +
+ * specularFactor=0 + doubleSided」——这是导出管线的脏数据（混凝土厂房不可能是
+ * 全透射玻璃），但 three 会当真：
+ *   - 只要 VAB 在视锥内，每帧多渲染一遍全场景 opaque → MSAA HalfFloat RT + mipmap；
+ *   - `renderTransmissionPass` 对 DoubleSide 透射材质做 BackSide 二次绘制，
+ *     每帧把 8 个材质 needsUpdate 两次（version 飞速递增）；
+ *   - 该 BackSide 变体 `compileAsync` 遍历不到 → 第一次飞到发射区现编，卡 ~1.1s。
+ * 运行时实测把它归零后同机位前后画面几乎逐像素一致（透射本就只采到自身背面）。
+ *
+ * 只匹配「破导出」签名（transmission≥1 且 ior===1 且 specularIntensity===0），
+ * 真正的玻璃/透镜（ior≈1.5、有镜面）不受影响。必须在 `applyLunarRegolithDust`
+ * 之前调用，让 clone 继承 transmission=0。
+ */
+export const stripExportTransmissionDirt = (root: THREE.Object3D): void => {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    const raw = mesh.material as THREE.Material | THREE.Material[] | undefined
+    if (!raw) return
+    for (const mat of Array.isArray(raw) ? raw : [raw]) {
+      const pm = mat as THREE.MeshPhysicalMaterial
+      if (!pm.isMeshPhysicalMaterial) continue
+      if (pm.transmission >= 1 && pm.ior === 1 && pm.specularIntensity === 0) {
+        pm.transmission = 0
+        pm.needsUpdate = true
+      }
+    }
+  })
+}
+
 export const applyLunarRegolithDust = (root: THREE.Object3D, groundY: number, dustTop: number): void => {
   const cloned = new Map<THREE.Material, THREE.Material>()
   const skip = /WindowBands|WarmGlow|Beacon|Holo|Glow|Light|Lamp|Glass|Window/i

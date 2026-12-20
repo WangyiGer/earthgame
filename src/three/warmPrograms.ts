@@ -18,6 +18,15 @@
  * 两者 cacheKey 不同 = 预热白编（实测登舰补编 85 个 srgb 变体，进飞行段
  * 又逐帧现编，造成 1.5–5 s 的定格）。这里临时 setRenderTarget 到一张
  * 16×16 的 HalfFloat RT 上再 compile，cacheKey 与运行期一致。
+ *
+ * §BC 补充（2026-12-20）：**透射 + DoubleSide 材质还要补编 BackSide 变体**。
+ * 只要视锥里有 `material.transmission > 0` 的物体，three 的
+ * `renderTransmissionPass` 会对其中 `side === DoubleSide` 的材质临时
+ * `side = BackSide; needsUpdate = true` 再画一遍（flipSided 变体）；
+ * `compileAsync` 只按 scene.traverse 的当前材质状态编译，永远编不到这个变体
+ * → 第一次进视锥现编卡 ~1.1 s（BB 复测残留的两次卡顿即此，owner 为 VAB）。
+ * 这里把这类材质临时切成 BackSide 再编一遍，无论成败都还原。
+ * （VAB 的脏导出透射已在 `stripExportTransmissionDirt` 剥离；本段是通用兜底。）
  */
 import * as THREE from 'three'
 
@@ -37,6 +46,28 @@ function getWarmTarget(gl: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
   return rt
 }
 
+async function compileScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+  if (typeof gl.compileAsync === 'function') {
+    await gl.compileAsync(scene, camera)
+  } else {
+    gl.compile(scene, camera)
+  }
+}
+
+/** 找出场景里「透射 + DoubleSide」的物理材质（transmission pass 会以 BackSide 重画它们） */
+function collectTransmissiveDoubleSided(scene: THREE.Scene): Set<THREE.MeshPhysicalMaterial> {
+  const out = new Set<THREE.MeshPhysicalMaterial>()
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh || !mesh.material) return
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const pm = m as THREE.MeshPhysicalMaterial
+      if (pm.isMeshPhysicalMaterial && pm.transmission > 0 && pm.side === THREE.DoubleSide) out.add(pm)
+    }
+  })
+  return out
+}
+
 export async function warmPrograms(
   gl: THREE.WebGLRenderer,
   scope: THREE.Object3D,
@@ -52,10 +83,22 @@ export async function warmPrograms(
     prevTarget = null
   }
   try {
-    if (typeof gl.compileAsync === 'function') {
-      await gl.compileAsync(scene, camera)
-    } else {
-      gl.compile(scene, camera)
+    await compileScene(gl, scene, camera)
+    // §BC：补编透射材质的 BackSide（flipSided）变体 —— renderTransmissionPass 运行时才会用到它
+    const flipped = collectTransmissiveDoubleSided(scene)
+    if (flipped.size > 0) {
+      for (const m of flipped) {
+        m.side = THREE.BackSide
+        m.needsUpdate = true
+      }
+      try {
+        await compileScene(gl, scene, camera)
+      } finally {
+        for (const m of flipped) {
+          m.side = THREE.DoubleSide
+          m.needsUpdate = true
+        }
+      }
     }
   } catch {
     // 预热失败不影响可玩性：首帧再多编一次而已

@@ -2024,3 +2024,67 @@ node .tmp/bb-rocket.mjs screenshots/bb-rocket-final   # 349 张 + trace；--trac
 node .tmp/bb-lights3.mjs                               # 灯表变化探针（期望恒 7,24,1,2,1,0）
 node .tmp/bb-phys.mjs                                  # 材质集合探针（期望 109 个且相同）
 ```
+
+---
+
+## 坐火箭过场 · 阶段 BC：残留 2 次 ~1.1s 编译卡顿根除（VAB 脏导出透射剥离 + 透射 BackSide 变体预热）（2026-12-20）
+
+**起因**：BB 复测只剩 2 次 ~1.1s 单程序编译卡顿（`t≈5.61 dt 1.167s` 与 `t≈6.78 dt 1.135s`，均在 ROCKET_FLIGHT 段，程序 198→199→200）。本轮用「运行时程序反查 + three r186 源码 + GLB 资产」三方互证定位到发射区 **VAB（垂直总装厂房）** 的脏导出透射材质，并根除。
+
+**根因链（探针 + 源码 + 资产互证）**
+
+| # | 发现 | 证据 |
+| --- | --- | --- |
+| 1 | 两次卡顿新增的程序 key 均为 `physical,STANDARD,…,c5-film-desat-0.720`；布尔掩码 `mask1=8388688`（position+normalMapTangentSpace+envMap）、`mask2=8557571 (0x29403)`＝fog+useFog+shadow+**flipSided(12)+transmission(15)**+opaque；而预热编出的常驻变体 `mask2=8522755 (0x20C03)` 是 **doubleSided(11)**、无 transmission 位 | `screenshots/bb-rocket-final/report.json` keySnaps；`node_modules/three/build/three.module.js` `getProgramCacheKeyBooleans` |
+| 2 | 运行时反查 `gl.properties.get(mat).programs.has(key)` 的 OWNER：全部指向 **VAB**（`Vehicle_Assembly_Building_(VAB)_1…8`，`launch-vab`，world `[-88,12.5,60]`，材质 `m0…m7`） | `.tmp/bc-probe.mjs` → `.tmp/bc-probe.out.txt` |
+| 3 | 资产证据：`public/models/nasa-hires/vab.glb`（draco，5.2MB，6458 tris）**全部在用材质（8 个 m0…m7）** 都带 `KHR_materials_transmission transmissionFactor=1` + `KHR_materials_specular specularFactor=0` + `ior=1`、`doubleSided=true`、`alphaMode=OPAQUE` → GLTFLoader 生成 `MeshPhysicalMaterial{transmission:1, side:DoubleSide}`。探针扫全场景 `transmission>0` 材质 = 8 个，全部是 VAB，其它资产 0 | `.tmp/bc-vab-glb.cjs` / `bc-vab-glb2.cjs`；`.tmp/bc-vab.mjs` 修复前输出 `transmission>0 materials: 8`（全是 VAB） |
+| 4 | three r186 `renderTransmissionPass`：视锥内只要有 `material.transmission>0` 的物体，主渲染前先把全场景 opaque 渲进一张 MSAA HalfFloat RT + mipmap；随后（无 `WEBGL_multisampled_render_to_texture` 扩展时）对 `side===DoubleSide` 的透射材质 **临时 `side=BackSide; needsUpdate=true` 再画一遍**。`compileAsync/compile` 只按 traverse 当前材质状态编译，**永远编不到这个 flipSided 变体** → 飞行 ~6s VAB 第一次进视锥时现编：无 map 一族（m1/m2/m4/m5/m6）1 个程序 ≈1.1s，有 map 一族（m0/m3）再 1 个 ≈1.1s | `build/three.module.js`：`HAS_TRANSMISSION = material.transmission > 0`（getParameters）、`renderTransmissionPass` 的 `material.side = BackSide; material.needsUpdate = true` 循环 |
+| 5 | 连带代价：VAB 在视锥内时每帧多渲一遍全场景进 HalfFloat RT + mipmap 更新；flip 循环每帧把 8 个材质 `needsUpdate` 两次（runtime 探针：注视 VAB 3 秒后材质版本 `v=8 → 260`） | `.tmp/bc-vab-state.mjs` 输出（tx=1 时 `v=260`，归零 tx 后稳定不再涨） |
+
+**修复（BC-2）**
+
+| # | 修复 | 文件 |
+| --- | --- | --- |
+| 1 | 新增 `stripExportTransmissionDirt(root)`：只匹配「破导出签名」`isMeshPhysicalMaterial && transmission>=1 && ior===1 && specularIntensity===0` → `transmission=0; needsUpdate=true`；真玻璃（ior≈1.5、有镜面）不受影响。`BaseModel.onFull / onLod` 第一道工序调用（在 `applyLunarRegolithDust` 之前 → clone 继承 transmission=0） | `src/three/lunaBaseMaterials.tsx`、`src/three/lunaBaseLod.tsx` |
+| 2 | `warmPrograms` 通用兜底：首遍 `compileAsync` 后收集场景里 `transmission>0 && side===DoubleSide` 的物理材质，临时 `side=BackSide; needsUpdate=true` 再编一遍，`finally` 还原 `DoubleSide`（以后 gallery 等场景若出现真玻璃，同样不再现编卡顿） | `src/three/warmPrograms.ts` |
+| 3 | 单测 `stripExportTransmissionDirt.test.ts`（4 条）：剥离签名 + version 递增、真玻璃不动、仅满足其一/标准材质不动、材质数组 + 嵌套组 | `src/three/__tests__/stripExportTransmissionDirt.test.ts`（新） |
+
+**外观对比（同机位 1600×900）**：`screenshots/bc-vab-before-vab-front.jpg` / `bc-vab-after-vab-front.jpg`（及 `-vab-wide`）。NASA 标、国旗、风化流痕、掉漆团块、尘罩全部保留；运行时同机位「tx=1 vs tx=0」逐像素差仅 ~3%（`bc-vab-tx1-*` vs `bc-vab-tx0-*`，`bc-vab-before-after-crop.png` 局部并排）——透射本就只采到自身背面（flip 进 RT 的 BackSide），剥离后回到正常前向着色，观感一致。
+
+**验收（全部通过 · 修复后重跑）**
+
+| 门禁 | 结果 |
+| --- | --- |
+| `npm run build` | 通过（`tsc -b && vite build`，`✓ built in 11.21s`，0 TS 报错） |
+| `npx eslint src` | 0 error（80 warning 既有） |
+| `npx vitest run` | **29 文件 409 通过**（新增 `stripExportTransmissionDirt.test.ts` 4 条） |
+| `node .tmp/bb-rocket.mjs bc-rocket-final`（GPU 无头实拍 506 张 + trace 5070 帧） | **errors 0 · fps 84.3**（BB 69.3）；程序总数 `199 → 196 → 197`（仅 t=1.756 后处理切换 gone 3、t=1.791 new 1，dt 0.143s）；**>0.25s 帧间隔 0 次**（BB 为 2 次：`t=5.608 dt 1.167s 198→199`、`t=6.775 dt 1.135s 199→200`）；全程无新增 physical 程序 |
+| `node .tmp/bc-vab.mjs bc-vab-after` | `transmission>0 materials: 0`（修复前 8） |
+| 视觉基线 `node scripts/visual/capture.mjs luna` + `node scripts/visual/diff.mjs` | 其余 15 预设全 OK；`luna` CHANGED（dist 18）**属既有漂移**：stash 掉 BC 改动后同命令仍 CHANGED（dist 19，L+7.7% / C-4.1% / S+10.7%）；BC 前后 luna 截图仅差 **1.09% 像素 / dHash 1 bit**（`eccc6c2ca48c88e1` vs `eccc6c2ca48c89e1`，见 `screenshots/bc-luna-prebc.jpg` / `bc-luna-after.jpg`）；`baseline-hashes.json` 未改 |
+
+**截图（1600×900 JPEG）**
+
+| 文件 | 说明 |
+| --- | --- |
+| `screenshots/bc-vab-before-vab-front.jpg` · `bc-vab-after-vab-front.jpg` | VAB 同机位：修复前（透射）/ 修复后（剥离）——NASA 墙 + 掉漆块观感一致 |
+| `screenshots/bc-vab-before-vab-wide.jpg` · `bc-vab-after-vab-wide.jpg` | 广角机位：航天飞机 + 测控天线 + VAB |
+| `screenshots/bc-vab-before-after-crop.png` | NASA 墙局部并排（左=修复前 / 右=修复后） |
+| `screenshots/bc-vab-vis-close.jpg` · `bc-vab-hid-close.jpg` | 隐藏 VAB 网格前后（确认 NASA 墙与掉漆块同属 VAB 模型） |
+| `screenshots/bc-rocket-final/`（506 + report.json） | BC-2 最终全流程实拍（对应 BB 的 349 张 + trace） |
+
+**范围 / 已知局限**
+
+- 改动：`src/three/lunaBaseMaterials.tsx`（+`stripExportTransmissionDirt`）、`src/three/lunaBaseLod.tsx`（onFull/onLod 首行调用）、`src/three/warmPrograms.ts`（透射 BackSide 预热兜底）、`src/three/__tests__/stripExportTransmissionDirt.test.ts`（新）、`docs/REFACTOR-STATUS.md`。
+- 未改：游戏逻辑 / 常量 / GLB / 其它资产（无其它 transmission>0 材质）/ gallery / 视觉基线文件。
+- 已知局限 / 备注：
+  - `visual:diff` 的 `luna` 预设为**既有漂移**（pre-BC 同样 CHANGED），本阶段未动基线；同机位 BC 前后仅 1.09% 像素差、dHash 1 bit。
+  - 运行时实测 `tx=1` 与 `tx=0` 的 rAF 帧时均 ~8.3–8.4ms（120Hz vsync 顶满，测不出差异）；剥离透射省下的「每帧整场景重渲 + mipmap」在 GPU 侧，未单独量化。
+  - 工作树另有一处与本阶段无关的既有未提交改动 `src/ui/GalleryFilmPlayer.tsx`，不纳入本次提交。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bb-rocket.mjs bc-rocket-final          # 506 张 + trace；期望 gaps>0.25s = 0
+node .tmp/bc-vab.mjs bc-vab-after                # 期望 transmission>0 materials: 0
+node scripts/visual/capture.mjs luna; node scripts/visual/diff.mjs
+```
