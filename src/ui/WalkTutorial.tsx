@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useGame } from '../store/useStore'
 import { STORAGE_KEYS } from '../persistence'
+import { inRocketSequence } from '../game/viewMachine'
 
 /** 首次行走只教学三个必需动作，完整键位可在系统设置中查看。 */
 const FLAG = STORAGE_KEYS.walkTutorial
@@ -34,24 +35,27 @@ const ROWS_BY_VIEW: Record<TutorialView, [string, string][]> = {
 export default function WalkTutorial() {
   const cameraMode = useGame((s) => s.cameraMode)
   const view = useGame((s) => s.view)
+  const gameState = useGame((s) => s.gameState)
+  // §BI 坐火箭过场（含 EVA）期间不显示，也不消耗 8s 自动收起计时；回到月面再教学
+  const inSeq = inRocketSequence(gameState)
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(FLAG) === '1')
   const [autoHide, setAutoHide] = useState(false)
 
   useEffect(() => {
-    if (cameraMode !== 'WALK' || dismissed) return
+    if (cameraMode !== 'WALK' || dismissed || inSeq) return
     const t = window.setTimeout(() => {
       localStorage.setItem(FLAG, '1')
       setAutoHide(true)
     }, 8000)
     return () => window.clearTimeout(t)
-  }, [cameraMode, dismissed])
+  }, [cameraMode, dismissed, inSeq])
 
   const close = () => {
     localStorage.setItem(FLAG, '1')
     setDismissed(true)
   }
 
-  if (cameraMode !== 'WALK' || dismissed || autoHide) return null
+  if (cameraMode !== 'WALK' || dismissed || autoHide || inSeq) return null
   const rows = ROWS_BY_VIEW[view as TutorialView] ?? ROWS_BY_VIEW.luna
   return (
     <div

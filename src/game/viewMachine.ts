@@ -207,6 +207,24 @@ export const VIEW_TRANSITION_TABLE: Readonly<Record<ViewEvent['type'], string>> 
 }
 
 /**
+ * §BI 坐火箭过场序列（登舰 → 飞行 → 座舱 → 舱外行走 → 交会 → 对接 → 换景）。
+ * 这段是电影化镜头：不该叠着月面基地的经营 HUD / 事件预警条 / 危险染色，
+ * 事件预警与教程也延后到回到月面再出现（由 UI 与事件特效各处统一调用本函数）。
+ * 纯函数，不依赖 DOM / three。
+ */
+export function inRocketSequence(gs: GameFlowState): boolean {
+  return (
+    gs === 'ROCKET_BOARDING' ||
+    gs === 'ROCKET_FLIGHT' ||
+    gs === 'ROCKET_COCKPIT' ||
+    gs === 'EVA_WALK' ||
+    gs === 'ROCKET_APPROACH' ||
+    gs === 'ROCKET_DOCKING' ||
+    gs === 'SCENE_TRANSITION'
+  )
+}
+
+/**
  * 由当前状态推导「谁该拿到鼠标」；唯一维护点在 store 订阅里。
  * 优先级：弹窗/离线报告 → 火箭舱内 → EVA → 过场序列 → 相机过渡 → WALK → 飞船/电梯 → 暂停 → 玩家。
  */

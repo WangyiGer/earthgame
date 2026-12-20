@@ -2463,3 +2463,72 @@ node .tmp/bh-probe.mjs bh-probe-12          # COCKPIT 6 张 + report.json
 node .tmp/bh-verify.mjs                     # 5 张 + HUD/EVA/APPROACH/到站 校验（report.json）
 node .tmp/be-stall.mjs > .tmp/bh-stall3.log # 全流程回归：arrived true / errors 0
 ```
+---
+
+## 坐火箭过场 · 阶段 BI：过场期间事件 HUD / 染色叠加屏蔽 + EVA 专属提示（2026-12-20）
+
+**起因**：BH 实拍验收截图（`screenshots/bh-verify-1/s2/s3/s4`）里，座舱与出舱画面被「经营 HUD」污染：
+
+1. **设施告警条压在座舱 T+ 计时上**：`App.tsx` 行走态的 `<FacilityAlerts compact />` 容器没有 `data-walk-hide` 也不判过场态 —— `s2-cockpit-hud` / `s4-approach-hud` 顶部的「⚠ 太阳能舱阵列」就是它。
+2. **EVA 出舱整屏红晕**：`DangerVignette.evaluate` 只排除了 `ROCKET_COCKPIT / ROCKET_APPROACH / ROCKET_DOCKING` 三态，`EVA_WALK`（及登舰 / 飞行 / 换景）仍按月面危险语义亮红色四角（`s3-eva-walk`）。
+3. **EVA 套着步行 HUD**：`CameraModeLayer` 的过场退场名单没有 `EVA_WALK` —— 徽标写「行走 WALK」、提示条写「空格跳跃 · C 蹲下 · V / ESC 返回」、右下角还挂着「返回俯瞰 · V」；且 V / ESC 此时仍会调 `exitWalk()`，把 `cameraMode` 切去 ORBIT/TRANSITION，与独占相机的 `EvaView`（`inputOwner='eva'`）抢所有权。
+4. **EventFX 在过场里照常演出**：`LunaScene` 的 `fxCloak` 只在 APPROACH/DOCKING 遮挡，COCKPIT / FLIGHT / EVA 期间太阳风暴的橙红方向光（强度 1.5）与日冕红染仍会映到舷窗外景；`EventStrip` / `EventTutorial` / `WalkTutorial` 也没有过场判断。
+5. 同时记下未决遗留：到站白幕偶发 18.66 s 单帧（BH 已记；本轮 6 次诊断探针 `.tmp/bh2-probe-1…6.log` 全部未复现，仍为开放议题）。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 新增纯函数 `inRocketSequence(gs)`：`ROCKET_BOARDING / ROCKET_FLIGHT / ROCKET_COCKPIT / EVA_WALK / ROCKET_APPROACH / ROCKET_DOCKING / SCENE_TRANSITION` 7 态为 true；`CINEMATIC` 不在此列（仍走通用演出逻辑）。各 UI / 特效统一调它，不再各写一份状态名单 | `src/game/viewMachine.ts` |
+| 2 | 单测 2 条：穷举 `GameFlowState` 全部 12 个枚举值（7 true / 5 false）· `CINEMATIC` 为 false | `src/game/__tests__/viewMachine.test.ts` |
+| 3 | `EventStrip`：selector 增加 `gameState`，`inRocketSequence` 时返回 null（电影镜头期间不叠经营预警条；回到月面状态未变会自动重新出现） | `src/ui/EventStrip.tsx` |
+| 4 | `DangerVignette.evaluate`：原三态排除改为 `if (inRocketSequence(s.gameState)) return OFF` —— 覆盖登舰 / 飞行 / 座舱 / EVA / 交会 / 对接 / 换景 | `src/ui/fx/DangerVignette.tsx` |
+| 5 | `EventFX`：订阅 `gameState`，过场中 `solar / meteor / quake` 强度在源头清零（EventLights 仍在灯表里、只强度归零 → 不触发灯数变化重编）；过场结束自动恢复 | `src/three/EventFX.tsx` |
+| 6 | `EventTutorial`：过场中不触发弹出（`fired` 不置位、`gameState` 变化重跑 effect → 回到月面才弹）；已弹出时过场中也隐藏 | `src/ui/EventTutorial.tsx` |
+| 7 | `App.tsx` 行走态 `<FacilityAlerts compact />` 容器：加 `!inRocketSequence(gameState)` 条件（即实拍里压住 T+ 计时的「⚠ 太阳能舱阵列」） | `src/App.tsx` |
+| 8 | `WalkTutorial`：过场中不显示、也不消耗 8 s 自动收起计时（回到月面再教学） | `src/ui/WalkTutorial.tsx` |
+| 9 | `CameraModeLayer`：退场判定改用 `inRocketSequence`，`EVA_WALK` 例外保留准星与提示；EVA 徽标改「舱外行走 EVA」、隐藏「返回俯瞰 · V」按钮；EVA 期间 V / ESC 不再调 `toggleCameraMode` / `exitWalk`（只让浏览器释放指针锁） | `src/ui/CameraModeLayer.tsx` |
+| 10 | `WalkReticle` → `InteractPrompt` 增 `evaView`：EVA 提示条改「WASD 平移 · 空格上升 · Shift 下降 · F 回舱」（降级态追加「点击画面锁定鼠标视角」），与 `EvaView` 实际键位（WASD / Space / Shift / F）一致 | `src/ui/WalkReticle.tsx` · `src/ui/InteractPrompt.tsx` |
+
+### 验收（实拍探针 `.tmp/bi-probe.mjs` → `screenshots/bi-verify-1/`，1 次通过）
+
+探针流程：月面步行正对照（注入 预警×2 + 激活事件×1 + 设施受损）→ 清空 → 登舰 → **在 COCKPIT / EVA / APPROACH 全程保持注入状态**逐段采样 ⇒ 断言过场中全部让位。
+
+| 采样点 | 结果 |
+|---|---|
+| `p0-surface-control`（正对照，FPS_ACTIVE WALK） | `facAlerts=1` · `vignetteOn=true` · `fxKinds=["Group","Group"]`（太阳风暴 + 陨石雨演出组已挂）· `walkTutorial=1` · `eventTutorial=1` · `stripWarnText=true` —— 注入生效 ✓ |
+| `s1-cockpit-injected`（ROCKET_COCKPIT，注入仍在：`nWarn=2 nActive=1 fac0Damaged=true`） | `facAlerts=0` · `vignetteOn=false` · `stripWarnText=false` · `fxKinds=[]` · `eventTutorial=0` · `walkTutorial=0` ✓ |
+| `s2-cockpit-hud`（`s2-cockpit-hud.jpg`） | 座舱 HUD 干净：`FLIGHT DATA ALT 1,137 m VEL 138 m/s THR 0% FUEL 60%` / `VEHICLE S-II 滑行·MECO`；顶部只有 `COCKPIT · CONTROL TRANSFERRED` 与 T+ 计时，无告警条、无红晕 ✓ |
+| `s3-eva-enter / s3-eva-walk`（`s3-eva-walk.jpg`） | 徽标「舱外行走 EVA」· 提示条「WASD 平移 · 空格上升 · Shift 下降 · F 回舱」· `toggleBtn=0`（无「返回俯瞰」）· `vignetteOn=false` · `facAlerts=0` · `fxKinds=[]` ✓ |
+| `s3-eva-after-V`（EVA 中按 V） | `gs=EVA_WALK` 且 `cam=WALK` 不变（V 不再触发相机切换）✓ |
+| `s3-eva-return` | 回舱 `ROCKET_COCKPIT`：`badge=""` · `hint=""` · `toggleBtn=0`，恢复纯过场画面 ✓ |
+| `s4-approach`（`s4-approach.jpg`） | `RANGE 3.23 km RATE −1368.3 m/s ALT 412.5 km`；无红晕、无告警条、`fxKinds=[]` ✓ |
+| `s5-station-arrived`（`s5-station-arrived.jpg`） | 到站 `FPS_ACTIVE / view=station`：徽标回「行走 WALK」、`toggleBtn=1`、提示条回步行键位 —— 站内正常步行 HUD 恢复 ✓ |
+| 全流程 | `arrived true` · `errors 0` · 单次 ~70 s |
+| 门禁 | `npm run build` ✓（6.66 s）；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 33 文件 453 通过（+2，`viewMachine.test.ts` 由 46 → 48） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bi-verify-1/`（6 张 + report.json） | `p0-surface-warn`（月面正对照：红天 + 红晕 + 告警）· `s1-cockpit-warn-suppressed`（注入下座舱仍干净）· `s2-cockpit-hud`（COCKPIT HUD）· `s3-eva-walk`（舱外行走 EVA + EVA 键位提示、无红晕）· `s4-approach`（交会段干净）· `s5-station-arrived`（到站恢复步行 HUD） |
+| `.tmp/bi-probe.mjs` · `.tmp/bi-probe-1.log` · `screenshots/bi-verify-1/report.json` | 探针脚本 / 日志 / 逐采样点 DOM + store 快照 |
+| `.tmp/bh2-probe.mjs` · `.tmp/bh2-probe-1…6.log` | 到站卡顿诊断探针（BH 遗留议题，6 次全 clean、未复现） |
+
+### 范围 / 已知局限
+
+- 改动：`src/game/viewMachine.ts`、`src/game/__tests__/viewMachine.test.ts`、`src/ui/EventStrip.tsx`、`src/ui/fx/DangerVignette.tsx`、`src/three/EventFX.tsx`、`src/ui/EventTutorial.tsx`、`src/App.tsx`、`src/ui/WalkTutorial.tsx`、`src/ui/CameraModeLayer.tsx`、`src/ui/WalkReticle.tsx`、`src/ui/InteractPrompt.tsx`、`docs/REFACTOR-STATUS.md`。
+- 未改：到站卡顿相关（`StationPrewarm.tsx` / `warmPrograms.ts` / `StationInterior.tsx`）、`EvaView` / `CockpitView` 相机逻辑、火箭弹道与机位、站内场景、gallery。
+- 已知局限：
+  - **到站白幕偶发 18.66 s 单帧（开放议题，非 BI 引入）**：BH 时 9 次全流程出现 1 次；本轮 6 次诊断探针（`.tmp/bh2-probe-1…6.log`）全部未复现（每次仅 `NEW 7` = PostFX pass 正常重编；`histSigs` 全程单一、门户无 remount；BIG 仅 APPROACH 段 0.41–0.72 s 单帧）。静态推理指向 `StationPrewarm` 门户与站内实景某一 program 的 cacheKey 偶发失配（ShaderMaterial stage id 随 `WebGLShaderCache.remove` 变化等假设），尚未证实，需更高复现率或线上埋点再定位。
+  - APPROACH 起段仍有 2–4 次 0.27–0.50 s 单帧（门户 compile + `texSubImage2D`），与 BG/BH 基线同量级，本阶段未调。
+  - EVA 回舱后 `CockpitView.enter()` 会把 hold 重置为 0（座舱停留重新计 12 s），既有 `enter()` 行为未改。
+  - 过场中隐藏的 `EventStrip` / `WalkTutorial` 等回到月面后自动恢复；过场期间发生的「设施受损 / 预警」不会丢，但玩家是在回到月面后才看到（属预期）。
+  - `p0-surface-cleared` 采样时 `DangerVignette` 仍为 `is-on` —— 是月面「电力赤字 / 过热」中危 1.2 s 防抖在 store 高频更新下被不断顺延（既有行为，非本阶段引入；过场中已被源头截断）。
+  - 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`、`docs/REFACTOR-STATUS.md` §BE-3 对应一行、`src/ui/GalleryFilmPlayer.tsx` —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bi-probe.mjs    # 6 张 + report.json：正对照 / 座舱注入 / EVA / 交会 / 到站
+```

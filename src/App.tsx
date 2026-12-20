@@ -70,6 +70,7 @@ import {
   type GalleryShaperTweak,
   type GalleryShaperTweaks,
 } from './three/gallery-lights'
+import { inRocketSequence } from './game/viewMachine'
 import PolarOutpostUI from './ui/PolarOutpostUI'
 import PortViewUI from './ui/PortViewUI'
 import ElevatorRideButton from './ui/ElevatorRideButton'
@@ -601,8 +602,10 @@ export default function App() {
           {/* 地球电梯建成后：乘坐太空电梯触发（乘梯过场） */}
           {!playerMode && !cinematicActive && !rideActive && <ElevatorRideButton />}
           <PlayerHUD />
-          {/* 行走态设施告警：TopBar 隐藏后仍能在屏幕顶部看到停摆/受损 */}
-          {playerMode && planet === 'luna' && (
+          {/* 行走态设施告警：TopBar 隐藏后仍能在屏幕顶部看到停摆/受损。
+              §BI 坐火箭过场（含 EVA）期间隐藏 —— 否则「⚠ 太阳能舱阵列」会压在座舱 T+ 计时顶上
+              （该容器不在 CenterHud 的 data-walk-hide 里，此前实拍 bh-verify s2/s3/s4 全程可见）。 */}
+          {playerMode && planet === 'luna' && !inRocketSequence(gameState) && (
             <div className="pointer-events-none absolute left-1/2 top-[132px] z-30 -translate-x-1/2">
               <FacilityAlerts compact />
             </div>

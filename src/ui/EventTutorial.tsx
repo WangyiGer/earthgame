@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGame } from '../store/useStore'
 import { STORAGE_KEYS } from '../persistence'
+import { inRocketSequence } from '../game/viewMachine'
 
 /**
  * 首次突发事件引导浮层（C1 新手引导延伸 · 教学分步化）
@@ -21,6 +22,7 @@ export default function EventTutorial() {
   const started = useGame((s) => s.started)
   const view = useGame((s) => s.view)
   const mode = useGame((s) => s.mode)
+  const gameState = useGame((s) => s.gameState)
   const eventWarnings = useGame((s) => s.eventWarnings)
   const activeEvents = useGame((s) => s.activeEvents)
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(FLAG) === '1')
@@ -31,11 +33,13 @@ export default function EventTutorial() {
   useEffect(() => {
     if (!started || view !== 'game' || mode !== 'campaign') return
     if (dismissed || fired.current) return
+    // §BI 坐火箭过场期间不弹（浮层会压在座舱/对接镜头上）；回到月面后 gameState 变化会重跑本 effect 再弹
+    if (inRocketSequence(gameState)) return
     if (eventWarnings.length > 0 || activeEvents.length > 0) {
       fired.current = true
       setShow(true)
     }
-  }, [started, view, mode, dismissed, eventWarnings.length, activeEvents.length])
+  }, [started, view, mode, dismissed, gameState, eventWarnings.length, activeEvents.length])
 
   // 自动收起：14s
   useEffect(() => {
@@ -53,7 +57,7 @@ export default function EventTutorial() {
     setShow(false)
   }
 
-  if (!show) return null
+  if (!show || inRocketSequence(gameState)) return null
   return (
     <div
       data-testid="event-tutorial"

@@ -4,6 +4,7 @@ import { useGame } from '../store/useStore'
 import { EVENT_MAP, overheatStatus, planetModifiers } from '../game/events'
 import { BUILDING_MAP, METEOR_CLASSES } from '../game/constants'
 import { defenseStatus } from '../game/defense'
+import { inRocketSequence } from '../game/viewMachine'
 import { Icon } from './icons'
 import { Tag, cx } from './primitives'
 
@@ -26,10 +27,11 @@ function fmtRemain(day: number, atDay: number, speed: number): string {
  * 订阅改 useShallow 细选；字符与 emoji（◆ ⚠ ● 🔥）改 SVG Icon；hex 面色改语义 token。
  */
 export default function EventStrip() {
-  const { started, view, eventsEnabled, day, speed, eventWarnings, activeEvents, facilities } = useGame(
+  const { started, view, gameState, eventsEnabled, day, speed, eventWarnings, activeEvents, facilities } = useGame(
     useShallow((s) => ({
       started: s.started,
       view: s.view,
+      gameState: s.gameState,
       eventsEnabled: s.eventsEnabled,
       day: s.day,
       speed: s.speed,
@@ -40,6 +42,9 @@ export default function EventStrip() {
   )
 
   if (!started || view !== 'game') return null
+  // §BI 坐火箭过场（登舰 → 座舱 → EVA → 交会 → 对接 → 换景）：电影镜头期间不叠经营预警条，
+  // 否则「⚠ 太阳能舱阵列」会压住座舱 T+ 计时（实拍 bh-verify s2/s4）。回到月面后状态未变会自动重新出现。
+  if (inRocketSequence(gameState)) return null
 
   const state = useGame.getState()
   const warnings = eventsEnabled

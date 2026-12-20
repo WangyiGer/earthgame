@@ -19,6 +19,7 @@
  */
 import { useEffect } from 'react'
 import { useGame } from '../store/useStore'
+import { inRocketSequence } from '../game/viewMachine'
 import WalkReticle from './WalkReticle'
 
 /** 相机模式切换的唯一 Action：V 键、右下角按钮都只调它 */
@@ -81,6 +82,9 @@ export default function CameraModeLayer() {
       // §306 港区只有玩家视角，没有可退回的俯瞰机位：ESC 交给浏览器释放指针锁，
       // 不调用 exitWalk（否则会切到已废除的港区轨道视角）。
       if (s.view === 'port') return
+      // §BI EVA 舱外行走：相机由 EvaView 独占（inputOwner='eva'），ESC 只让浏览器释放指针锁，
+      // 不走 exitWalk —— 否则 cameraMode 被切去 ORBIT/TRANSITION 会与 EVA 机位抢所有权。
+      if (s.gameState === 'EVA_WALK') return
       e.preventDefault()
       // 阻止 bubble 阶段的既有 ESC 处理把游戏踢进 PAUSED
       e.stopImmediatePropagation()
@@ -90,6 +94,8 @@ export default function CameraModeLayer() {
       // §306 极地 / 港区：不做 ORBIT↔WALK 切换（港区只保留玩家视角）；建模展示馆同样是纯观察视图
       if (view === 'polar' || view === 'port' || view === 'gallery') return
       if (e.repeat || e.code !== 'KeyV') return
+      // §BI EVA 期间 V 不切相机模式（同 ESC：避免与 EvaView 抢相机）
+      if (useGame.getState().gameState === 'EVA_WALK') return
       e.preventDefault()
       toggleCameraMode()
     }
@@ -105,14 +111,10 @@ export default function CameraModeLayer() {
   // §BB 过场（登舰 → 飞行 → 座舱 → 交会 → 对接 → 换景）：WALK 模式的准星、
   // 「行走 WALK」徽标、WASD 提示条、「返回俯瞰」按钮全部退场 —— 这是电影过场，
   // 不该叠着第一人称操作 HUD（实拍 026/036 里它们全程压着画面）。
-  if (
-    gameState === 'ROCKET_BOARDING' ||
-    gameState === 'ROCKET_FLIGHT' ||
-    gameState === 'ROCKET_COCKPIT' ||
-    gameState === 'ROCKET_APPROACH' ||
-    gameState === 'ROCKET_DOCKING' ||
-    gameState === 'SCENE_TRANSITION'
-  ) {
+  // §BI 判定统一收口到 inRocketSequence；EVA_WALK 例外：它是可操作的舱外行走，
+  // 保留准星与提示条，但徽标改「舱外行走 EVA」、隐藏「返回俯瞰」按钮（V/ESC 也不生效）。
+  const eva = gameState === 'EVA_WALK'
+  if (inRocketSequence(gameState) && !eva) {
     return null
   }
   // 地球只保留轨道/行星视角：不提供 WALK 按钮，避免进入无地表空间的相机模式。
@@ -131,7 +133,7 @@ export default function CameraModeLayer() {
           data-testid="camera-mode"
           className="holo-panel holo-cut px-3 py-1 text-xs font-bold tracking-[0.3em] text-accent-2"
         >
-          {mode === 'ORBIT' ? '俯瞰 ORBIT' : mode === 'WALK' ? '行走 WALK' : '视角切换中'}
+          {eva ? '舱外行走 EVA' : mode === 'ORBIT' ? '俯瞰 ORBIT' : mode === 'WALK' ? '行走 WALK' : '视角切换中'}
         </div>
         {degraded && (
           <div data-testid="camera-lock-degraded" className="mt-1 text-center text-xs tracking-[0.2em] text-amber">
@@ -143,7 +145,7 @@ export default function CameraModeLayer() {
       {/* M2 新玩家引导：视线扫到右下角即可发现，不必先知道 V 键。
           注意：WALK 时按钮需保持可见（M3 P7），故不挂 data-walk-hide。
           §306 港区只有玩家视角，不渲染「进入行走 / 返回俯瞰」切换按钮。 */}
-      {view !== 'port' && (
+      {view !== 'port' && !eva && (
         <div className="pointer-events-none fixed bottom-5 right-5 z-[95] select-none text-right">
           <button
             type="button"

@@ -9,6 +9,7 @@ import {
   exitSeatPatch,
   exitWalkPatch,
   finishCameraTransitionPatch,
+  inRocketSequence,
   leavePortPatch,
   setViewPatch,
   transitionView,
@@ -311,5 +312,44 @@ describe('deriveInputOwner', () => {
   it('PAUSED → none；默认 → player', () => {
     expect(deriveInputOwner({ ...base, gameState: 'PAUSED' })).toBe('none')
     expect(deriveInputOwner(base)).toBe('player')
+  })
+})
+
+describe('inRocketSequence（§BI 过场序列判定）', () => {
+  const ALL: GameFlowState[] = [
+    'FPS_ACTIVE',
+    'PAUSED',
+    'FPS_BUILD',
+    'MACRO',
+    'ROCKET_BOARDING',
+    'ROCKET_FLIGHT',
+    'ROCKET_COCKPIT',
+    'EVA_WALK',
+    'ROCKET_APPROACH',
+    'ROCKET_DOCKING',
+    'SCENE_TRANSITION',
+    'CINEMATIC',
+  ]
+  const IN = new Set<GameFlowState>([
+    'ROCKET_BOARDING',
+    'ROCKET_FLIGHT',
+    'ROCKET_COCKPIT',
+    'EVA_WALK',
+    'ROCKET_APPROACH',
+    'ROCKET_DOCKING',
+    'SCENE_TRANSITION',
+  ])
+
+  it('7 个过场状态为 true，其余 5 个为 false（穷举全部枚举值）', () => {
+    const truthy = ALL.filter((gs) => inRocketSequence(gs))
+    expect(new Set(truthy)).toEqual(IN)
+    expect(truthy).toHaveLength(7)
+    for (const gs of ALL) {
+      expect(inRocketSequence(gs)).toBe(IN.has(gs))
+    }
+  })
+
+  it('CINEMATIC（通用演出）不在此列：仍走各自原有逻辑', () => {
+    expect(inRocketSequence('CINEMATIC')).toBe(false)
   })
 })

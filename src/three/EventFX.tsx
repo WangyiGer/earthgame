@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
+import { inRocketSequence } from '../game/viewMachine'
 
 /**
  * 灾变事件 3D 演出层（docs/04-玩法设计-v1.0 §5/§6）
@@ -412,16 +413,24 @@ export default function EventFX() {
   const activeEvents = useGame((s) => s.activeEvents)
   const eventWarnings = useGame((s) => s.eventWarnings)
   const day = useGame((s) => s.day)
+  // §BI 坐火箭过场（登舰 → 座舱 → EVA → 交会 → 对接 → 换景）：月面事件演出全部静音。
+  // 过场里月面场景虽被 LunaScene 的 fxCloak 遮住一部分，但 EventFX 的灯与日冕红染
+  // 仍会影响舷窗外景（太阳风暴 1.5 强度红光），故在源头把强度清零而不是依赖遮挡。
+  const inSequence = useGame((s) => inRocketSequence(s.gameState))
 
   const active = useMemo(() => new Set(activeEvents.map((e) => e.id)), [activeEvents])
 
-  const solar = active.has('solar_storm')
-    ? 1
-    : warningStrength(eventWarnings, 'solar_storm', day, 1.5)
-  const meteor = active.has('meteor_rain')
-    ? 1
-    : warningStrength(eventWarnings, 'meteor_rain', day, 7.5)
-  const quake = active.has('moonquake') ? 1 : warningStrength(eventWarnings, 'moonquake', day, 0.8)
+  const solar = inSequence
+    ? 0
+    : active.has('solar_storm')
+      ? 1
+      : warningStrength(eventWarnings, 'solar_storm', day, 1.5)
+  const meteor = inSequence
+    ? 0
+    : active.has('meteor_rain')
+      ? 1
+      : warningStrength(eventWarnings, 'meteor_rain', day, 7.5)
+  const quake = inSequence ? 0 : active.has('moonquake') ? 1 : warningStrength(eventWarnings, 'moonquake', day, 0.8)
 
   return (
     <group name="event-fx">

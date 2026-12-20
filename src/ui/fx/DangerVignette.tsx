@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react'
 import { useGame } from '../../store/useStore'
 import { overheatStatus } from '../../game/events'
 import { BUILDING_MAP } from '../../game/constants'
+import { inRocketSequence } from '../../game/viewMachine'
 import { isCompleted } from '../hudHelpers'
 
 type DangerLevel = 'mid' | 'high'
@@ -38,13 +39,10 @@ function evaluate(s: ReturnType<typeof useGame.getState>): DangerState {
   // 沙盒模式固定 power=0（buildState('sandbox')）且事件关闭，没有电力赤字语义；
   // 若不在这里截断，月面外景会一直挂着四角红晕，污染天空/地形判断。
   if (s.mode === 'sandbox') return OFF
-  // §201 交会/对接段：飞船航线远离基地设施，危险语义不适用（红色渐晕会污染太空背景）
-  if (
-    s.gameState === 'ROCKET_COCKPIT' ||
-    s.gameState === 'ROCKET_APPROACH' ||
-    s.gameState === 'ROCKET_DOCKING'
-  )
-    return OFF
+  // §BI 坐火箭过场（登舰 / 飞行 / 座舱 / EVA 舱外行走 / 交会 / 对接 / 换景）：
+  // 电影镜头期间危险渐晕不适用 —— 红色四角会污染座舱舷窗与太空背景
+  // （§201 只排除了交会/对接/座舱三态，bh-verify s3 显示出舱 EVA 时整屏红晕）。
+  if (inRocketSequence(s.gameState)) return OFF
 
   const meteor =
     s.eventWarnings.some((w) => w.id === 'meteor_rain') ||

@@ -9,6 +9,9 @@ const DEGRADED_HINT = 'WASD 移动 · 按住鼠标拖拽转视角 · V / ESC 返
 /** §306 港区只有玩家视角：没有「V / ESC 返回俯瞰」，鼠标靠点击画面锁定 */
 const PORT_IDLE_HINT = 'WASD 移动 · Shift 疾走 · 空格跳跃 · C 蹲下 · 点击画面锁定鼠标视角'
 const PORT_DEGRADED_HINT = 'WASD 移动 · 点击画面锁定鼠标视角'
+/** §BI EVA 舱外行走键位（EvaView：WASD 平移、空格上升、Shift 下降、F 回舱） */
+const EVA_IDLE_HINT = 'WASD 平移 · 空格上升 · Shift 下降 · F 回舱'
+const EVA_DEGRADED_HINT = 'WASD 平移 · 空格上升 · Shift 下降 · F 回舱 · 点击画面锁定鼠标视角'
 
 interface Props {
   interact: boolean
@@ -20,12 +23,14 @@ interface Props {
   info?: boolean
   /** §306 港区视图：换成不含「V / ESC 返回」的提示文案 */
   portView?: boolean
+  /** §BI EVA 舱外行走：换成太空平移键位提示（WASD / 空格 / Shift / F 回舱） */
+  evaView?: boolean
 }
 
-export default function InteractPrompt({ interact, label, degraded, hitDistance, info, portView = false }: Props) {
+export default function InteractPrompt({ interact, label, degraded, hitDistance, info, portView = false, evaView = false }: Props) {
   const flag = interact ? 'true' : 'false'
-  const idleHint = portView ? PORT_IDLE_HINT : IDLE_HINT
-  const degradedHint = portView ? PORT_DEGRADED_HINT : DEGRADED_HINT
+  const idleHint = evaView ? EVA_IDLE_HINT : portView ? PORT_IDLE_HINT : IDLE_HINT
+  const degradedHint = evaView ? EVA_DEGRADED_HINT : portView ? PORT_DEGRADED_HINT : DEGRADED_HINT
 
   return (
     <div
