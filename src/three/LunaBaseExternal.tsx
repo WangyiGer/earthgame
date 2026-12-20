@@ -13,7 +13,7 @@ import IdleDeferred from './luna/IdleDeferred'
 import ArchiveProxy from './luna/ArchiveProxy'
 import ModuleProxy from './luna/ModuleProxy'
 import { lunaFarOn, lunaStaggerOn } from './luna/lunaFlags'
-import { publishLayoutDebug, LUNA_LANDMARKS } from './lunaBaseLayout'
+import { publishLayoutDebug, LUNA_LANDMARKS, LUNA_OUTPOSTS, LUNA_PIPES, lunaPipePiers } from './lunaBaseLayout'
 import { BaseModel, LOD_TIERS, LodController, LunaLodManager } from './lunaBaseLod'
 import { ARCHIVE_FAR_HIDE, BASE_MODELS, Corridor, CrewFigures, G9G10Assets, HexapodCargoVehicle, LightPole, LunaModulesCluster, MODULES_FAR_HIDE, MyScifiAssets, SHOW_STATIC_CREW, modelKey } from './lunaBaseProps'
 import LunaGalleryExhibits from './LunaGalleryExhibits'
@@ -157,37 +157,22 @@ export default function LunaBaseExternal() {
       {/* 月壤堆脚：22 件外部资产脚下的月尘沉积（InstancedMesh 单 draw call） */}
       <RegolithDrifts />
 
-      {/* ================= 连片聚落 · 合并模块群（单 Draw Call） ================= */}
+      {/* ================= 外围前哨 · 合并模块群（单 Draw Call，AZ：三簇迁入「外围警戒带」并贴外圈月面） ================= */}
       {/* 错峰：idle 窗口再挂载；远距整组剔除（阈值见上方常量） */}
       <IdleDeferred enabled={lunaStaggerOn}>
         <Suspense fallback={null}>
-          <FarCull
-            center={[-130, 40]}
-            hideDist={MODULES_FAR_HIDE}
-            enabled={lunaFarOn}
-            name="luna-modules-c1"
-            proxy={<ModuleProxy position={[-130, 40]} rotY={0.12} scale={1.7} />}
-          >
-            <LunaModulesCluster position={[-130, 40]} rotY={0.12} scale={1.7} />
-          </FarCull>
-          <FarCull
-            center={[-120, 80]}
-            hideDist={MODULES_FAR_HIDE}
-            enabled={lunaFarOn}
-            name="luna-modules-c2"
-            proxy={<ModuleProxy position={[-120, 80]} rotY={0.85} scale={1.5} />}
-          >
-            <LunaModulesCluster position={[-120, 80]} rotY={0.85} scale={1.5} />
-          </FarCull>
-          <FarCull
-            center={[110, -160]}
-            hideDist={MODULES_FAR_HIDE}
-            enabled={lunaFarOn}
-            name="luna-modules-c3"
-            proxy={<ModuleProxy position={[110, -160]} rotY={-0.55} scale={1.6} />}
-          >
-            <LunaModulesCluster position={[110, -160]} rotY={-0.55} scale={1.6} />
-          </FarCull>
+          {LUNA_OUTPOSTS.map((o) => (
+            <FarCull
+              key={o.id}
+              center={o.at}
+              hideDist={MODULES_FAR_HIDE}
+              enabled={lunaFarOn}
+              name={`luna-${o.id}`}
+              proxy={<ModuleProxy position={o.at} rotY={o.rotY} scale={o.scale} />}
+            >
+              <LunaModulesCluster position={o.at} rotY={o.rotY} scale={o.scale} />
+            </FarCull>
+          ))}
         </Suspense>
       </IdleDeferred>
 
@@ -239,15 +224,9 @@ export default function LunaBaseExternal() {
         </FarCull>
       </IdleDeferred>
 
-      {/* ================= 舱间与工业区连接通道 ================= */}
+      {/* ================= 居住区舱间连廊（AZ：3 条，全部 r0.85 观景连廊） ================= */}
       {LUNA_LANDMARKS.corridors.map((c, i) => (
-        <Corridor
-          key={`corridor-${i}`}
-          from={c.from}
-          to={c.to}
-          radius={i < 3 ? 0.85 : 0.6}
-          windowColor={i < 3 ? '#7fe9ff' : '#ffd9a0'}
-        />
+        <Corridor key={`corridor-${i}`} from={c.from} to={c.to} radius={0.85} windowColor="#7fe9ff" />
       ))}
 
       {/* ================= 环境 · 灯柱与管网 ================= */}
@@ -255,31 +234,38 @@ export default function LunaBaseExternal() {
       {LUNA_LANDMARKS.lightPoles.map(([x, z], i) => (
         <LightPole key={`pole-${i}`} position={[x, z]} light={i < 4} />
       ))}
-      {/* 管网（能源→工业→居住，贴地长管） */}
+      {/* 四向干管（AZ：N 居住 / E 工业 / SE 正对作业坑东侧绕行道 / W 测控；贴地分段 4m 跟随地形起伏） */}
       <mesh
-        geometry={useMemo(
-          () =>
-            mergedRods([
-              // 生活区 → 内建区北缘（供能/供水干线）
-              { from: [-52, heightAt(-52, -42) + 0.35, -42], to: [-14, heightAt(-14, -18) + 0.35, -18], radius: 0.18 },
-              // 工业区 → 内建区东缘（氦-3 与合金输送）
-              { from: [40, heightAt(40, -22) + 0.35, -22], to: [22, heightAt(22, -6) + 0.35, -6], radius: 0.2 },
-              // 东西横贯主管（生活区 ↔ 工业区，从内建区北侧绕行）
-              { from: [-52, heightAt(-52, -42) + 0.35, -42], to: [110, heightAt(110, -42) + 0.35, -42], radius: 0.24 },
-            ]),
-          [],
-        )}
+        geometry={useMemo(() => {
+          const segs: { from: [number, number, number]; to: [number, number, number]; radius: number }[] = []
+          const LIFT = 0.35
+          for (const p of LUNA_PIPES) {
+            const dx = p.to[0] - p.from[0]
+            const dz = p.to[1] - p.from[1]
+            const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 4))
+            for (let i = 0; i < n; i++) {
+              const ax = p.from[0] + (dx * i) / n
+              const az = p.from[1] + (dz * i) / n
+              const bx = p.from[0] + (dx * (i + 1)) / n
+              const bz = p.from[1] + (dz * (i + 1)) / n
+              segs.push({
+                from: [ax, heightAt(ax, az) + LIFT, az],
+                to: [bx, heightAt(bx, bz) + LIFT, bz],
+                radius: p.radius,
+              })
+            }
+          }
+          return mergedRods(segs)
+        }, [])}
         raycast={() => null}
       >
         <meshStandardMaterial color="#3d4d58" metalness={0.75} roughness={0.4} />
       </mesh>
-      {/* 管道支撑墩（每 6 单位） */}
+      {/* 管道支撑墩（AZ：按 lunaPipePiers() 自动避让 berm / 环道环带） */}
       <mesh
         geometry={useMemo(() => {
           const s: BoxSpec[] = []
-          const z = -42
-          for (let i = 0; i <= 8; i++) {
-            const x = -52 + i * 20.25
+          for (const [x, z] of lunaPipePiers()) {
             s.push({ p: [x, heightAt(x, z) + 0.3, z], s: [0.45, 0.6, 0.45] })
           }
           return mergedBoxes(s)
@@ -288,8 +274,10 @@ export default function LunaBaseExternal() {
       >
         <meshStandardMaterial color="#2a3540" metalness={0.7} roughness={0.45} />
       </mesh>
-      {/* 基地边界警示灯（光环） */}
-      <GlowRing radius={LUNA_LANDMARKS.glowRingRadius} tube={0.1} color="#ff6a1a" y={heightAt(0, -6) + 0.15} opacity={0.16} />
+      {/* 场坪脚线警示灯环（AZ：r=35.5 紧贴 berm 外缘；组位置 [0,0,-6] 使圆心 = LUNA_HUB.center） */}
+      <group position={[LUNA_LANDMARKS.glowRingCenter[0], 0, LUNA_LANDMARKS.glowRingCenter[1]]}>
+        <GlowRing radius={LUNA_LANDMARKS.glowRingRadius} tube={0.1} color="#ff6a1a" y={heightAt(0, -6) + 0.15} opacity={0.16} />
+      </group>
     </group>
   )
 }

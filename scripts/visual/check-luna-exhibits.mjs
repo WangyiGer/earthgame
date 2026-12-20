@@ -33,46 +33,55 @@ const OUT = path.join(ROOT, 'screenshots', 'luna-exhibits')
 const VIEWPORT = { width: 1600, height: 900 }
 const LOCK_NOISE = /PointerLockControls: Unable to use Pointer Lock API/
 
+/**
+ * 展品落点（阶段 AZ 总平面规划后与 src/three/lunaBaseLayout.ts 的 LUNA_EXHIBIT_SPOTS 对齐）。
+ * `away` 为显式空地点（12m 偏移已废弃：新落点周边 12m 内多有别的资产/环道）。
+ */
 const EXPECTED = [
   {
     id: 'exhibit-nav-beacon',
     name: '夜航引导信标',
-    at: [13.5, 22.5],
+    at: [30, 78],
+    away: [40, 96],
     mats: ['M_BeaconTitanium', 'M_BeaconCopper', 'G_BeaconLamp'],
   },
   {
     id: 'exhibit-docking-collar',
     name: '轨道对接环试验件',
-    at: [27, 42],
+    at: [-29.5, 95],
+    away: [-12, 96],
     mats: ['M_CollarTitanium', 'M_CollarCopper'],
   },
   {
     id: 'exhibit-engine-nozzle',
     name: '主引擎喷口试车件',
-    at: [50, -10],
+    at: [50, -13.5],
+    away: [44, -6],
     mats: ['M_NozzleTitanium', 'M_NozzleIron', 'M_NozzleCopper'],
   },
   {
     id: 'exhibit-he3-cryo-tank',
     name: '氦-3 低温储罐',
-    at: [44, -27],
+    at: [50, -23],
+    away: [44, -34],
     mats: ['M_TankTitanium', 'M_TankCopper', 'M_TankAluminum'],
   },
   {
     id: 'exhibit-habitat-module',
     name: '月面实验居住舱',
-    at: [-13, -51],
+    at: [27, -78],
+    away: [2, -60],
     mats: ['M_HabPaint', 'M_HabTitanium', 'M_HabCopper', 'M_HabGlass'],
   },
 ]
 
 /** 近景机位：stand 为玩家落点，look 为展品中心；pitch 为俯仰（正 = 抬头） */
 const VIEWS = [
-  { file: '01-nav-beacon', id: 'exhibit-nav-beacon', stand: [7.5, 15.5], look: [13.5, 22.8], pitch: 0.14 },
-  { file: '02-docking-collar', id: 'exhibit-docking-collar', stand: [31, 47], look: [27, 42], pitch: -0.04 },
-  { file: '03-engine-nozzle', id: 'exhibit-engine-nozzle', stand: [52, -3], look: [50, -10], pitch: 0.0 },
-  { file: '04-he3-cryo-tank', id: 'exhibit-he3-cryo-tank', stand: [48, -19], look: [44, -27], pitch: 0.08 },
-  { file: '05-habitat-module', id: 'exhibit-habitat-module', stand: [-5, -39], look: [-13, -51.5], pitch: 0.12 },
+  { file: '01-nav-beacon', id: 'exhibit-nav-beacon', stand: [23.5, 72.5], look: [30, 78], pitch: 0.12 },
+  { file: '02-docking-collar', id: 'exhibit-docking-collar', stand: [-19.5, 88], look: [-29.5, 95], pitch: 0.04 },
+  { file: '03-engine-nozzle', id: 'exhibit-engine-nozzle', stand: [58.5, -9.5], look: [50, -13.5], pitch: 0.08 },
+  { file: '04-he3-cryo-tank', id: 'exhibit-he3-cryo-tank', stand: [57.5, -17], look: [50, -23], pitch: 0.06 },
+  { file: '05-habitat-module', id: 'exhibit-habitat-module', stand: [16, -70], look: [27, -78], pitch: 0.16 },
 ]
 
 mkdirSync(OUT, { recursive: true })
@@ -250,13 +259,13 @@ try {
     const rows = list.map((it) => ({
       id: it.id,
       center: !!probe(it.at[0], it.at[1])?.registry,
-      away: !!probe(it.at[0] + 12, it.at[1] + 12)?.registry,
+      away: !!probe(it.away[0], it.away[1])?.registry,
     }))
     return { supported: true, rows }
   }, EXPECTED)
   report.collision = coll
   const collOk = coll.supported && coll.rows.every((r) => r.center && !r.away)
-  record('圆形碰撞注册（展品中心 blocked，12m 外空地 free）', collOk, JSON.stringify(coll.rows.map((r) => `${r.id.split('-').pop()}:${r.center ? 1 : 0}/${r.away ? 1 : 0}`)))
+  record('圆形碰撞注册（展品中心 blocked，显式空地 away free）', collOk, JSON.stringify(coll.rows.map((r) => `${r.id.split('-').pop()}:${r.center ? 1 : 0}/${r.away ? 1 : 0}`)))
 
   // 5. 隐藏 HUD 后逐件近景截图
   await page.addStyleTag({ content: 'html,body{background:#03050a!important} *{visibility:hidden!important} canvas{visibility:visible!important}' })

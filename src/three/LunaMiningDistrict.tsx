@@ -15,8 +15,9 @@
  *   · 运矿车用电影还原 SM_Carrier.glb（10m  haul truck），沿矿场→储运站循环行驶，
  *     去程载矿箱、回程空载，频次与产量挂钩。
  *
- * 落点：工业区东侧开阔带（x≥110，避开 lunaBaseLayout 货架排版与既有地标），
- * 形成「采矿场（北）→ 运输公路 → 储运站/打印站（南）」的合理物流动线。
+ * 落点（阶段 AZ 总平面规划）：**自动采矿区**（x 46..104 / z 54..104）——全部坐标来自
+ * `LUNA_MINING`（单一真相源）：采矿机 4 台在北（z≈80–97），储运站/打印站在南（z≈63–64），
+ * 运矿公路沿 x=64 直线连接「采矿场（北）→ 运输公路 → 储运站（南）」。
  */
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -26,45 +27,32 @@ import { He3Excavator, IceDrill, RegolithPrinter, StorageDepot } from './models/
 import MiningHauler from './models/MiningHauler'
 import { walkGroundLuna } from './terrainMath'
 import { collisionRegistry } from './collisionRegistry'
-import { BlinkDot, brightColor, mergedBoxes, mergedRods, type BoxSpec } from './models/Greebles'
+import { BlinkDot, brightColor, mergedBoxes, type BoxSpec } from './models/Greebles'
 import DustTrail from './luna/DustTrail'
 import { BUILDING_MAP } from '../game/constants'
 import { isCompletedFacility } from '../game/workforce'
 import type { Facility } from '../game/types'
+import { LUNA_MINING } from './lunaBaseLayout'
+import { buildRibbonGeometry } from './lunaRibbon'
 
-/** 采矿场中心（矿区北缘），运矿车装矿点 */
-const MINE_BAY: [number, number] = [118, 17]
-/** 储运站（矿区南缘），卸矿点 */
-const STORAGE: [number, number] = [114, 4]
+/** 采矿场（矿区北端），运矿车装矿点（AZ：坐标统一来自 LUNA_MINING） */
+const MINE_BAY = LUNA_MINING.bay
+/** 储运站（矿区南端），卸矿点 */
+const STORAGE = LUNA_MINING.storage
 
 /** 矿区内放置的采矿机（含 1 台冰钻），坐标 + 朝向 + 视觉放大倍率 */
-const RIGS: {
-  kind: 'excavator' | 'drill'
-  pos: [number, number]
-  rotY: number
-  s: number
-}[] = [
-  { kind: 'excavator', pos: [120, 30], rotY: 0.3, s: 1.6 },
-  { kind: 'excavator', pos: [129, 37], rotY: -0.5, s: 1.5 },
-  { kind: 'excavator', pos: [112, 39], rotY: 0.9, s: 1.7 },
-  { kind: 'drill', pos: [125, 23], rotY: 0.2, s: 1.5 },
-]
+const RIGS = LUNA_MINING.rigs
 
 /** 储运/加工建筑（矿区南缘，邻近运矿终点） */
-const PROCESSORS: { kind: 'storage' | 'printer'; pos: [number, number]; rotY: number; s: number }[] = [
-  { kind: 'storage', pos: [116, 2], rotY: -0.2, s: 1.5 },
-  { kind: 'printer', pos: [110, 8], rotY: 0.1, s: 1.5 },
-]
+const PROCESSORS = LUNA_MINING.processors
 
 const MAX_CARRIERS = 3
 
-/** 运矿车环路（装矿点 → 公路 → 储运站 → 公路 → 回到装矿点） */
-const CARRIER_PATH: [number, number][] = [
-  MINE_BAY,
-  [118, 9],
-  STORAGE,
-  [118, 9],
-]
+/** 运矿车环路（装矿点 → 公路中继 → 储运站 → 中继 → 回到装矿点） */
+const CARRIER_PATH = LUNA_MINING.carrierPath
+
+/** 运矿公路线形（x=64 直线：装矿点 → 中继 → 储运站） */
+const ROAD_LINE: [number, number][] = [MINE_BAY, LUNA_MINING.mid, STORAGE]
 
 /** 合成设施对象（仅供装饰件复用 He3Excavator 等组件的 phaseInfo 逻辑） */
 function decFacility(defId: string, done: boolean): Facility {
@@ -138,41 +126,49 @@ function Processor({ kind, pos, rotY, s }: {
   )
 }
 
-/** 运矿公路（深色带 + 中央虚线），连接采矿场与储运站 */
+/** 运矿公路（贴地带状路面 + 轮迹磨耗顶点色 + 中央虚线），连接采矿场与储运站 */
 function HaulRoad() {
   const geo = useMemo(() => {
+    const road = buildRibbonGeometry(ROAD_LINE, walkGroundLuna, { halfWidth: 2.6, yOffset: 0.07, closed: false, maxSeg: 2, wear: true })
+    // 中央虚线（2.2m 间距 / 0.9m 线），沿弧长等距布设并逐段对齐切线
     const specs: BoxSpec[] = []
-    // 主路带
-    const a = MINE_BAY
-    const b: [number, number] = [118, 9]
-    const c = STORAGE
-    const segs: { from: [number, number, number]; to: [number, number, number]; radius: number }[] = [
-      { from: [a[0], walkGroundLuna(a[0], a[1]) + 0.06, a[1]], to: [b[0], walkGroundLuna(b[0], b[1]) + 0.06, b[1]], radius: 2.6 },
-      { from: [b[0], walkGroundLuna(b[0], b[1]) + 0.06, b[1]], to: [c[0], walkGroundLuna(c[0], c[1]) + 0.06, c[1]], radius: 2.6 },
-    ]
-    // 中央虚线
-    for (const seg of segs) {
-      const dx = seg.to[0] - seg.from[0]
-      const dz = seg.to[2] - seg.from[2]
-      const len = Math.hypot(dx, dz)
-      const n = Math.floor(len / 2.2)
-      for (let i = 0; i < n; i++) {
-        const t = i / n + 0.02
-        specs.push({
-          p: [seg.from[0] + dx * t, seg.from[1] + 0.04, seg.from[2] + dz * t],
-          s: [0.22, 0.02, 0.9],
-        })
+    let acc = 0
+    let next = 1.3
+    const SPACING = 2.2
+    for (let i = 0; i < ROAD_LINE.length - 1; i++) {
+      const a = ROAD_LINE[i]
+      const b = ROAD_LINE[i + 1]
+      const dx = b[0] - a[0]
+      const dz = b[1] - a[1]
+      const segLen = Math.hypot(dx, dz)
+      if (segLen < 0.05) continue
+      const ang = Math.atan2(dx, dz)
+      while (next <= acc + segLen) {
+        const t = (next - acc) / segLen
+        const x = a[0] + dx * t
+        const z = a[1] + dz * t
+        specs.push({ p: [x, walkGroundLuna(x, z) + 0.1, z], s: [0.22, 0.02, 0.9], r: [0, ang, 0] })
+        next += SPACING
       }
+      acc += segLen
     }
-    return { road: mergedRods(segs), dash: mergedBoxes(specs) }
+    return { road, dash: mergedBoxes(specs) }
   }, [])
   return (
     <group raycast={() => null}>
-      <mesh geometry={geo.road}>
-        <meshStandardMaterial color="#2c333b" metalness={0.4} roughness={0.92} />
+      <mesh geometry={geo.road} receiveShadow>
+        <meshStandardMaterial
+          color="#2c333b"
+          metalness={0.35}
+          roughness={0.94}
+          vertexColors
+          polygonOffset
+          polygonOffsetFactor={-2}
+          polygonOffsetUnits={-2}
+        />
       </mesh>
       <mesh geometry={geo.dash}>
-        <meshBasicMaterial color={brightColor('#ffd9a0', 1.4)} transparent opacity={0.5} />
+        <meshBasicMaterial color={brightColor('#ffd9a0', 1.4)} transparent opacity={0.5} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
       </mesh>
     </group>
   )

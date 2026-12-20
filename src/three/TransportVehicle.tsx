@@ -7,14 +7,22 @@ import { mergedBoxes, type BoxSpec } from './models/Greebles'
 import { heightAt } from './terrainMath'
 
 interface Props {
-  /** 巡航圆半径 */
+  /** 巡航圆半径（无 path 时生效） */
   radius?: number
-  /** 角速度 */
+  /** 角速度（无 path 时生效） */
   speed?: number
   scale?: number
   color?: string
-  /** 起始相位 */
+  /** 起始相位（无 path 时 = 角度；path 模式下 = 弧长占比 phase/2π 的初始偏移） */
   phase?: number
+  /**
+   * AZ 总平面：闭环路径（世界坐标 [x,z] 折线，末点自动连回起点）。
+   * 给出后沿路径按 `pathSpeed`（m/s）匀速巡航（环道含绕行段，弧长不均匀 → 必须按弧长参数化），
+   * 忽略 radius/speed。数组引用须稳定（模块常量或 useMemo）。
+   */
+  path?: [number, number][]
+  /** 路径巡航速度（m/s，默认 3.6） */
+  pathSpeed?: number
 }
 
 /* ---------------- 母版静态几何（模块级共享：同材质合并成单 draw call） ---------------- */
@@ -156,12 +164,26 @@ export default function TransportVehicle({
   scale = 0.6,
   color = '#ffd9a0',
   phase = 0,
+  path,
+  pathSpeed = 3.6,
 }: Props) {
   const ref = useRef<THREE.Group>(null)
   const tireRef = useRef<THREE.InstancedMesh>(null)
   const rimRef = useRef<THREE.InstancedMesh>(null)
   const hubRef = useRef<THREE.InstancedMesh>(null)
   const dummy = useMemo(() => new THREE.Object3D(), [])
+
+  /** 闭环路径累计弧长表（cum[i] = 第 i 个顶点处的累计里程；cum[n] = 总长） */
+  const track = useMemo(() => {
+    if (!path || path.length < 2) return null
+    const cum: number[] = [0]
+    for (let i = 0; i < path.length; i++) {
+      const a = path[i]
+      const b = path[(i + 1) % path.length]
+      cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1]))
+    }
+    return { cum, total: cum[path.length] }
+  }, [path])
 
   /** 初始化轮组矩阵，避免首帧前轮子堆在原点 */
   useLayoutEffect(() => {
@@ -180,14 +202,38 @@ export default function TransportVehicle({
 
   useFrame((state) => {
     if (!ref.current) return
-    const t = state.clock.elapsedTime * speed + phase
-    const x = Math.cos(t) * radius
-    const z = Math.sin(t) * radius
+    const elapsed = state.clock.elapsedTime
+    let x: number
+    let z: number
+    let heading: number
+    let travel: number
+    if (track && path) {
+      // 路径模式（AZ 环道）：按弧长匀速——绕行段是折线，等角速度会让车在直段忽快忽慢
+      const total = track.total || 1
+      const dist = (((elapsed * pathSpeed + (phase / (Math.PI * 2)) * total) % total) + total) % total
+      let i = 0
+      while (i < path.length - 1 && track.cum[i + 1] <= dist) i++
+      const a = path[i]
+      const b = path[(i + 1) % path.length]
+      const seg = track.cum[i + 1] - track.cum[i] || 1
+      const lt = (dist - track.cum[i]) / seg
+      x = a[0] + (b[0] - a[0]) * lt
+      z = a[1] + (b[1] - a[1]) * lt
+      // 车头 +X 指向行驶方向 (dx,dz)：Y 轴旋转 θ 后 +X → (cosθ, -sinθ) ⇒ θ = atan2(-dz, dx)
+      heading = Math.atan2(-(b[1] - a[1]), b[0] - a[0])
+      travel = elapsed * pathSpeed
+    } else {
+      const t = elapsed * speed + phase
+      x = Math.cos(t) * radius
+      z = Math.sin(t) * radius
+      heading = Math.atan2(-Math.cos(t), -Math.sin(t))
+      travel = elapsed * speed * radius
+    }
     ref.current.position.set(x, heightAt(x, z), z)
-    ref.current.rotation.y = -t + Math.PI / 2
+    ref.current.rotation.y = heading
 
-    // 轮组滚动：行驶弧长 / 轮半径（视觉上轮毂转动即可）
-    const spin = -(state.clock.elapsedTime * speed * radius) / WHEEL_R
+    // 轮组滚动：行驶里程 / 轮半径（视觉上轮毂转动即可）
+    const spin = -travel / WHEEL_R
     WHEEL_SPECS.forEach(([x, z], i) => {
       dummy.position.set(x, WHEEL_Y, z)
       dummy.rotation.set(0, 0, spin)

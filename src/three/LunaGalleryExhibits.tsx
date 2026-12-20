@@ -3,12 +3,13 @@
  * 月面基地外部 · 展示馆展品入世（阶段 AE，2026-12-19）
  * ---------------------------------------------------------------
  * 把建模展示馆（?view=gallery）的 5 件离线 Blender PBR 展品
- * （public/models/gallery/*.glb）接入月面基地实景，作为「前沿装备」落位：
- *   · nav-beacon      起降场夜航引导信标  @ 起降区东南缘 (13.5, 22.5)
- *   · docking-collar  轨道对接环试验件    @ 发射场东侧   (27, 42)
- *   · engine-nozzle   主引擎喷口试车件    @ 工业区西缘   (50, -10)
- *   · he3-cryo-tank   氦-3 低温储罐       @ 储罐区西侧   (44, -27)
- *   · habitat-module  月面实验居住舱      @ 生活区南缘   (-13, -51)
+ * （public/models/gallery/*.glb）接入月面基地实景，作为「前沿装备」落位
+ * （坐标 / 圆台半径统一取自 `LUNA_EXHIBIT_SPOTS`，阶段 AZ 总平面规划）：
+ *   · nav-beacon      夜航引导信标  @ 地勤整备区东侧 (30, 78)
+ *   · docking-collar  轨道对接环试验件 @ 地勤整备区西侧 (-29.5, 95)
+ *   · engine-nozzle   主引擎喷口试车件 @ 工业加工区西南 (50, -13.5)
+ *   · he3-cryo-tank   氦-3 低温储罐   @ 工业加工区西南 (50, -23)
+ *   · habitat-module  月面实验居住舱  @ 生活居住区入口广场东侧 (27, -78)
  *
  * 与 BASE_MODELS 的区别：
  *   · 展品走 `/models/gallery/` 原路径（不在 /models/opt 离线管线里），
@@ -28,6 +29,7 @@ import ModelWrapper, { type ModelVariant } from './ModelWrapper'
 import { walkGroundLuna } from './terrainMath'
 import { brightColor } from './models/Greebles'
 import { applyLunarRegolithDust } from './lunaBaseMaterials'
+import { LUNA_EXHIBIT_SPOTS } from './lunaBaseLayout'
 
 /** 台面比基座采样最高点再抬 0.18 m，避免月壤起伏吃掉台面 */
 export const EXHIBIT_PAD_LIFT = 0.18
@@ -66,12 +68,12 @@ export const GALLERY_EXHIBITS: GalleryExhibitSpec[] = [
     id: 'exhibit-nav-beacon',
     name: '夜航引导信标',
     url: '/models/gallery/nav-beacon.glb',
-    position: [13.5, 22.5],
+    position: LUNA_EXHIBIT_SPOTS['exhibit-nav-beacon'].at,
     targetSize: 6.2,
     rotY: 0.4,
     accent: '#ffb04a',
-    padRadius: 2.3,
-    label: '夜航引导信标 · 起降场',
+    padRadius: LUNA_EXHIBIT_SPOTS['exhibit-nav-beacon'].padRadius,
+    label: '夜航引导信标 · 地勤整备区',
     pulse: {
       matcher: 'G_BeaconLamp',
       height: 5.2,
@@ -86,45 +88,45 @@ export const GALLERY_EXHIBITS: GalleryExhibitSpec[] = [
     id: 'exhibit-docking-collar',
     name: '轨道对接环试验件',
     url: '/models/gallery/docking-collar.glb',
-    position: [27, 42],
+    position: LUNA_EXHIBIT_SPOTS['exhibit-docking-collar'].at,
     targetSize: 5.2,
     rotY: 0.6,
     accent: '#7fe9ff',
-    padRadius: 3.3,
-    label: '轨道对接环试验件 · 发射场',
+    padRadius: LUNA_EXHIBIT_SPOTS['exhibit-docking-collar'].padRadius,
+    label: '轨道对接环试验件 · 地勤整备区',
   },
   {
     id: 'exhibit-engine-nozzle',
     name: '主引擎喷口试车件',
     url: '/models/gallery/engine-nozzle.glb',
-    position: [50, -10],
+    position: LUNA_EXHIBIT_SPOTS['exhibit-engine-nozzle'].at,
     targetSize: 6.2,
     rotY: 2.1,
     accent: '#ffb36b',
-    padRadius: 3.7,
-    label: '主引擎喷口试车件 · 工业区',
+    padRadius: LUNA_EXHIBIT_SPOTS['exhibit-engine-nozzle'].padRadius,
+    label: '主引擎喷口试车件 · 工业加工区',
   },
   {
     id: 'exhibit-he3-cryo-tank',
     name: '氦-3 低温储罐',
     url: '/models/gallery/he3-cryo-tank.glb',
-    position: [44, -27],
+    position: LUNA_EXHIBIT_SPOTS['exhibit-he3-cryo-tank'].at,
     targetSize: 5.4,
     rotY: 0.9,
     accent: '#8fe3ff',
-    padRadius: 3.1,
-    label: '氦-3 低温储罐 · 工业区',
+    padRadius: LUNA_EXHIBIT_SPOTS['exhibit-he3-cryo-tank'].padRadius,
+    label: '氦-3 低温储罐 · 工业加工区',
   },
   {
     id: 'exhibit-habitat-module',
     name: '月面实验居住舱',
     url: '/models/gallery/habitat-module.glb',
-    position: [-13, -51],
+    position: LUNA_EXHIBIT_SPOTS['exhibit-habitat-module'].at,
     targetSize: 11,
     rotY: 0.18,
     accent: '#ff8a70',
-    padRadius: 6.6,
-    label: '月面实验居住舱 · 生活区',
+    padRadius: LUNA_EXHIBIT_SPOTS['exhibit-habitat-module'].padRadius,
+    label: '月面实验居住舱 · 生活居住区',
     glow: { matcher: 'M_HabGlass', emissive: '#ffcf9a', intensity: 0.85 },
   },
 ]

@@ -24,6 +24,8 @@ import FacilityMarkers from './FacilityMarkers'
 import MissionGuideMarker from './MissionGuideMarker'
 import FpsBuildGhost from './FpsBuildGhost'
 import TransportVehicle from './TransportVehicle'
+import LunaRingRoad from './LunaRingRoad'
+import { LUNA_RING_LANES, lunaRingPath } from './lunaBaseLayout'
 import EventFX from './EventFX'
 import MeteorTargetFX, { CrisisCameraShake } from './MeteorTargetFX'
 import LaunchFog from './rocket/LaunchFog'
@@ -43,6 +45,10 @@ import { buildLunarEnvScene } from './LunaEnv'
  * 范围仅月面场景：地球港区 / 空间站 / 展示间的人形不受此开关影响。
  */
 const SHOW_STATIC_CREW = false
+
+/** AZ 环道两条车道的闭环折线（模块级常量：引用稳定，车辆组件按弧长参数化巡航） */
+const RING_LANE_INNER = lunaRingPath(LUNA_RING_LANES[0])
+const RING_LANE_OUTER = lunaRingPath(LUNA_RING_LANES[1])
 
 /**
  * 月面 IBL：只给 Luna 场景挂一张低强度环境反射，托起金属舱体的背光面。
@@ -339,11 +345,13 @@ export default function LunaScene() {
             <LunaBaseExternal />
           </Suspense>
           <Suspense fallback={null}>
-            {/* 车队沿基地外环巡航（半径 34/38，避开出生点 r≈18 的视野中心与可建区） */}
-            <TransportVehicle radius={34} speed={0.1} phase={0} />
-            <TransportVehicle radius={34} speed={0.1} phase={Math.PI} />
-            <TransportVehicle radius={38} speed={0.085} phase={Math.PI / 2} />
-            <TransportVehicle radius={38} speed={0.085} phase={(Math.PI * 3) / 2} />
+            {/* AZ 一环：环道（路面 + 路缘亮线 + 中央虚线；南侧绕开 SDF 作业坑） */}
+            <LunaRingRoad />
+            {/* 车队沿两条车道（r 38.5 / 41.5）按弧长匀速巡航：内外车道各 2 辆、对向错开相位 */}
+            <TransportVehicle path={RING_LANE_INNER} pathSpeed={3.6} phase={0} />
+            <TransportVehicle path={RING_LANE_INNER} pathSpeed={3.6} phase={Math.PI} />
+            <TransportVehicle path={RING_LANE_OUTER} pathSpeed={4.2} phase={Math.PI / 2} />
+            <TransportVehicle path={RING_LANE_OUTER} pathSpeed={4.2} phase={(Math.PI * 3) / 2} />
           </Suspense>
           {gameState === 'FPS_BUILD' && buildDefId && (
             <Grid

@@ -39,40 +39,41 @@ const DIAMOND_R = 1.6
  * defId → 建议放置区映射表（月面）。
  * ----------------------------------------------------------------
  * 推导原则（对照 constants.ts BUILDING_MAP 的 category / placement）：
- *   · power / megastructure → 核心起降区边缘空地：发电与弹射轴线贴着核心区，
- *     蓄电池/太阳毯/变电站/质量加速器都往起降区侧放，电网半径天然覆盖；
- *   · industry / mining     → 工业加工区：打印/仓储/斗轮/炮塔归重工业带；
- *   · habitat               → 生活居住区：居住舱/穹顶城市贴生活区连廊；
+ *   · power / megastructure → 核心区外缘空地：发电贴着环道西南（world (-24,34)，距核心 46.6m
+ *     刚好出净距圈）；巨构往地勤整备区东侧预留地（world (32,70)）沿发射轴排布；
+ *   · industry / mining     → 工业加工区空场（world (60,20)，冶炼塔 B 西侧）；
+ *   · habitat               → 生活居住区入口广场（world (-4,-60)，两排舱段夹出的通道北端）；
  *   · placement:'polar'     → 极区冰盖：luna_drill 只允许 |gy|>=26 建造
  *     （LUNA_POLAR_MIN_GY），信标必须落在真正可建的格点上。
  * 网格坐标 gx/gy 经 gridToWorld 转世界 XZ（1 格 = 2m，gy=0 → z=-6）；
- * 下列落点已逐一避开 lunaBaseLayout 的 BASE_ASSETS 占位矩形与 LUNA_LANDMARKS 散件。
+ * 下列落点已按阶段 AZ 总平面（docs/月面基地总平面规划-v1.md §3.7）逐一避开
+ * BASE_ASSETS 占位矩形、LUNA_LANDMARKS 散件、净距圈与 SDF 作业坑。
  * 地球端（CH.3+ 的 earth_*）暂不映射 → 查不到落点即隐藏。
  */
 const GUIDE_SPOTS: Record<string, { zone: string; gx: number; gy: number }> = {
-  // —— 能源类：核心起降区西北空地（场坪坡脚外、六足底盘与运输车之间） ——
-  luna_solar: { zone: '核心起降区', gx: -12, gy: 20 },
-  luna_battery: { zone: '核心起降区', gx: -12, gy: 20 },
-  luna_substation: { zone: '核心起降区', gx: -12, gy: 20 },
-  luna_relay: { zone: '核心起降区', gx: -12, gy: 20 },
-  luna_shield: { zone: '核心起降区', gx: -12, gy: 20 },
-  luna_fusion: { zone: '核心起降区', gx: -12, gy: 20 },
-  // —— 工业/采矿类：工业区东北空地（冶炼塔东侧、储罐群以北的空带） ——
-  luna_printer: { zone: '工业加工区', gx: 40, gy: -17 },
-  luna_storage: { zone: '工业加工区', gx: 40, gy: -17 },
-  luna_dampener: { zone: '工业加工区', gx: 40, gy: -17 },
-  luna_shipyard: { zone: '工业加工区', gx: 40, gy: -17 },
-  luna_turret: { zone: '工业加工区', gx: 40, gy: -17 },
-  luna_drone: { zone: '工业加工区', gx: 40, gy: -17 },
-  luna_excavator: { zone: '工业加工区', gx: 40, gy: -17 },
-  luna_he3_refinery: { zone: '工业加工区', gx: 40, gy: -17 },
-  // —— 居住类：生活居住区中段空地（连廊东侧） ——
-  luna_habitat: { zone: '生活居住区', gx: -20, gy: -27 },
-  luna_dome: { zone: '生活居住区', gx: -20, gy: -27 },
-  // —— 巨构类：起降区轴线旁（质量加速器沿发射轴布置） ——
-  luna_massdriver: { zone: '核心起降区', gx: 7, gy: 23 },
-  luna_superconductor: { zone: '核心起降区', gx: 7, gy: 23 },
-  luna_engine: { zone: '核心起降区', gx: 7, gy: 23 },
+  // —— 能源类：环道西南、作业坑西侧空地（world (-24,34)） ——
+  luna_solar: { zone: '环道西南', gx: -12, gy: 20 },
+  luna_battery: { zone: '环道西南', gx: -12, gy: 20 },
+  luna_substation: { zone: '环道西南', gx: -12, gy: 20 },
+  luna_relay: { zone: '环道西南', gx: -12, gy: 20 },
+  luna_shield: { zone: '环道西南', gx: -12, gy: 20 },
+  luna_fusion: { zone: '环道西南', gx: -12, gy: 20 },
+  // —— 工业/采矿类：工业加工区空场（world (60,20)，冶炼塔 B 西侧） ——
+  luna_printer: { zone: '工业加工区', gx: 30, gy: 13 },
+  luna_storage: { zone: '工业加工区', gx: 30, gy: 13 },
+  luna_dampener: { zone: '工业加工区', gx: 30, gy: 13 },
+  luna_shipyard: { zone: '工业加工区', gx: 30, gy: 13 },
+  luna_turret: { zone: '工业加工区', gx: 30, gy: 13 },
+  luna_drone: { zone: '工业加工区', gx: 30, gy: 13 },
+  luna_excavator: { zone: '工业加工区', gx: 30, gy: 13 },
+  luna_he3_refinery: { zone: '工业加工区', gx: 30, gy: 13 },
+  // —— 居住类：生活居住区入口广场（world (-4,-60)） ——
+  luna_habitat: { zone: '生活居住区', gx: -2, gy: -27 },
+  luna_dome: { zone: '生活居住区', gx: -2, gy: -27 },
+  // —— 巨构类：地勤整备区东侧预留地（world (32,70)） ——
+  luna_massdriver: { zone: '地勤整备区', gx: 16, gy: 38 },
+  luna_superconductor: { zone: '地勤整备区', gx: 16, gy: 38 },
+  luna_engine: { zone: '地勤整备区', gx: 16, gy: 38 },
   // —— 极区限定（placement:'polar'，gy=39 ≥ 26 合法）：北极冠东缘 ——
   luna_drill: { zone: '极区冰盖', gx: 22, gy: 39 },
 }

@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LUNA_LANDMARKS, LUNA_ZONES } from '../three/lunaBaseLayout'
+import { LUNA_HUB, LUNA_LANDMARKS, LUNA_ZONES, lunaRingPath } from '../three/lunaBaseLayout'
 import { useGame } from '../store/useStore'
 import { walkPlayer, orbitPan } from '../three/walkPlayerRuntime'
 
 /**
  * 月面小地图（T2-15 · 用户：增加地图方便玩家找建筑群；Tab 切换，M 留给宏观态）
  * ----------------------------------------------------------------
- * · M 键切换（第一人称 WALK 下为主用场景；ORBIT 俯瞰本身全图可见，不自动弹）
- * · 内容：四区色块（核心起降 / 工业 / 生活 / 防御）+ 地标（火箭/六足/运输车/轿厢）
+ * · Tab 键切换（第一人称 WALK 下为主用场景；ORBIT 俯瞰本身全图可见，不自动弹）
+ * · 内容（阶段 AZ 总平面）：七区 + 两预留色块（测控 / 发射 / 居住 / 档案 / 工业 / 作业坑 / 整备 / 采矿）
+ *   + 一环环道（含南侧绕行段，SVG 线） + 地标（火箭/六足/运输车/轿厢/管道组件）
  *   + 已建设施点位 + 玩家位置与朝向锥
- * · 数据：布局真值 = lunaBaseLayout（LUNA_ZONES / LUNA_LANDMARKS）；
+ * · 数据：布局真值 = lunaBaseLayout（LUNA_ZONES / LUNA_LANDMARKS / LUNA_HUB / lunaRingPath）；
  *   玩家位姿 = walkPlayerRuntime（控制器每帧写、本组件 150ms 读）
  * · 坐标换算：世界 → 图面 y 轴翻转（世界 -z 朝北）
  */
 
-/** 图面覆盖世界范围（±200m：覆盖四区主体，远景山脉不入图） */
+/** 图面覆盖世界范围（±200m：覆盖七区 + 外围警戒带主体，远景山脉不入图） */
 const MAP_HALF_LUNA = 200
 const MAP_HALF_EARTH = 60
 
@@ -24,13 +25,28 @@ const worldToMap = (x: number, z: number) => ({
   top: ((mapHalf - z) / (mapHalf * 2)) * 100,
 })
 
-/** 分区色块用设计令牌（src/index.css @theme）；透明度用 color-mix 派生，不拼 hex 后缀 */
+/**
+ * 分区色块用设计令牌（src/index.css @theme）；透明度用 color-mix 派生，不拼 hex 后缀。
+ * 图面 260px / 400m ≈ 0.65px/m：功能区盒宽仅 21–45px，标签统一 3 字、9px 字号。
+ */
 const ZONE_STYLE: Record<string, { color: string; label: string }> = {
-  launch: { color: 'var(--color-amber)', label: '核心起降区' },
-  industry: { color: 'var(--color-accent-2)', label: '工业加工区' },
-  habitat: { color: 'var(--color-ok)', label: '生活居住区' },
+  comms: { color: 'var(--color-violet)', label: '测控区' },
+  launch: { color: 'var(--color-amber)', label: '发射区' },
+  habitat: { color: 'var(--color-ok)', label: '居住区' },
+  // 档案馆格内有「◈ 高模档案馆」地标按钮自带的文字，不再叠一层分区标签
+  archive: { color: 'var(--color-accent-2)', label: '' },
+  industry: { color: 'var(--color-accent-2)', label: '工业区' },
+  dig: { color: 'var(--color-warn)', label: '作业坑' },
+  apron: { color: 'var(--color-gold)', label: '整备区' },
+  mining: { color: 'var(--color-gold-2)', label: '采矿区' },
 }
 const withAlpha = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`
+
+/** 一环环道 SVG 路径（世界坐标 → 400×400 viewBox：x+200, 200-z） */
+const RING_SVG_PATH = (() => {
+  const pts = lunaRingPath(LUNA_HUB.ringR)
+  return pts.map(([x, z], i) => `${i === 0 ? 'M' : 'L'}${(x + MAP_HALF_LUNA).toFixed(1)},${(MAP_HALF_LUNA - z).toFixed(1)}`).join(' ') + ' Z'
+})()
 
 /** 高模档案馆弧线中点（与 LunaHighArchive 的 7 座展台同一条弧线；地图专用） */
 const ARCHIVE_AT: [number, number] = [72, -82]
@@ -155,14 +171,34 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
               }}
             >
               <span
-                className="absolute left-1 top-0.5 whitespace-nowrap text-xs tracking-[0.12em]"
-                style={{ color: withAlpha(st.color, 80) }}
+                className="absolute left-0.5 top-0.5 whitespace-nowrap text-[9px] leading-none tracking-[0.04em] pointer-events-none"
+                style={{ color: withAlpha(st.color, 85) }}
               >
                 {st.label}
               </span>
             </div>
           )
         })}
+
+        {/* 一环环道（含南侧绕行段；SVG 世界坐标叠加，非缩放描边） */}
+        {planet === 'luna' && (
+          <svg
+            viewBox={`0 0 ${MAP_HALF_LUNA * 2} ${MAP_HALF_LUNA * 2}`}
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden
+          >
+            <path
+              d={RING_SVG_PATH}
+              fill="none"
+              stroke="var(--color-gold)"
+              strokeOpacity={0.55}
+              strokeWidth={1.2}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        )}
 
         {/* 地标（仅月面；重叠时后者只显示图标） */}
         {planet === 'luna' && markerLayout.map((m) => (
@@ -173,9 +209,9 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
             className="absolute -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer hover:scale-125 transition-transform"
             style={{ left: `${m.p.left}%`, top: `${m.p.top}%` }}
           >
-            <div className="text-[12px] leading-none text-gold-2">{m.icon}</div>
+            <div className="text-[10px] leading-none text-gold-2">{m.icon}</div>
             {!m.hideLabel && (
-              <div className="mt-0.5 whitespace-nowrap text-xs tracking-[0.08em] text-ink-2">{m.label}</div>
+              <div className="mt-0.5 whitespace-nowrap text-[9px] leading-none tracking-[0.04em] text-ink-2">{m.label}</div>
             )}
           </button>
         ))}
@@ -190,8 +226,8 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
               className="absolute -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer hover:scale-125 transition-transform"
               style={{ left: `${p.left}%`, top: `${p.top}%` }}
             >
-              <div className="text-[13px] leading-none text-accent-2 drop-shadow-[0_0_4px_rgba(127,233,255,0.8)]">◈</div>
-              <div className="mt-0.5 whitespace-nowrap text-xs tracking-[0.08em] text-accent-2">高模档案馆</div>
+              <div className="text-[11px] leading-none text-accent-2 drop-shadow-[0_0_4px_rgba(127,233,255,0.8)]">◈</div>
+              <div className="mt-0.5 whitespace-nowrap text-[9px] leading-none tracking-[0.04em] text-accent-2">高模档案馆</div>
             </button>
           )
         })()}

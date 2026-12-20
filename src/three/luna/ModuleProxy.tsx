@@ -4,7 +4,7 @@
  */
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { walkGroundLuna } from '../terrainMath'
+import { playerGroundLuna } from '../terrainMath'
 
 export interface ModuleProxyProps {
   position: [number, number]
@@ -13,7 +13,8 @@ export interface ModuleProxyProps {
 }
 
 export default function ModuleProxy({ position, rotY = 0, scale = 1.6 }: ModuleProxyProps) {
-  const y = walkGroundLuna(position[0], position[1])
+  // 外围前哨位于细地形 ±110 之外：与远景月面同用 playerGroundLuna 贴地（AZ）
+  const y = playerGroundLuna(position[0], position[1])
   const boxes = useMemo(() => {
     const rnd = (i: number) => Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1
     return Array.from({ length: 9 }, (_, i) => {

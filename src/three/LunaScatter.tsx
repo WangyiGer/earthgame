@@ -28,18 +28,18 @@ import {
 } from './terrainScatter'
 import { GRID_Z_OFFSET } from './terrainMath'
 import { DIG_SITE_BOUNDS } from './digSite'
-import { LUNA_ZONES } from './lunaBaseLayout'
+import { LUNA_HUB, LUNA_RING_DETOUR, distToHub, layoutLunaBase, lunaLooseBoxes } from './lunaBaseLayout'
 import { LUNA_PLAYER_SPAWN, LUNA_ROCKET_POS } from './lunarLaunch'
 import { moonRockMaps } from './rocket/rocketTextures'
 
 /**
- * 碎石可落区：**四区矩形之外 + 细地形之内**。
- * 2026-11-07 四区改造后不再用「半径清空」——基地已经是 190×200 的矩形院子，
- * 用半径清空要么把碎石赶进厂房脚下（半径小），要么把整片月面清空（半径大，
- * 实测 90m 清空后四区外的可用月面归零，月面变成一张干净的水泥地）。
- * 改成矩形排除后，碎石会自然长在区与区之间的空档、以及基地四周的月壤环带上。
+ * 碎石可落区（阶段 AZ 总平面规划重写）：
+ *   旧版把「四区矩形」整块清空 → 七区落位后若沿用会把 190×200 的院子连片区全部剃光，
+ *   而真正需要清空的只是「核心净距圈 + 资产占位 + 散件 + 绕行环道」。
+ *   现在按**几何净空**排除：建筑脚下不长石、环路与作业坑里不长石，
+ *   区与区之间的空场与外围月壤带正常保留碎石，读起来仍是荒凉而有人工痕迹的月面。
  */
-const CLEAR_ZONES = LUNA_ZONES.filter((z) => z.id !== 'env' && z.id !== 'perimeter')
+const ASSET_PAD = 1.5
 /** 外沿收在细地形内（TERRAIN_SIZE 220 的半宽 110，留 4m 余量）：
  *  再往外是 FarPlain 扁平远景盘，用的是 heightAt 的高度会浮在盘面上方。 */
 const OUTER_RADIUS_SQ = 106 * 106
@@ -176,13 +176,31 @@ interface LunaScatterProps {
 }
 
 export default function LunaScatter({ source, kinds = KINDS }: LunaScatterProps) {
+  /** 净空矩形（资产占位 + 散件圆足迹，统一外扩 ASSET_PAD；数据取自 layoutLunaBase 单一真相源） */
+  const clearRects = useMemo(() => {
+    const rects: { x0: number; x1: number; z0: number; z1: number }[] = []
+    for (const a of layoutLunaBase()) {
+      rects.push({ x0: a.rect.x0 - ASSET_PAD, x1: a.rect.x1 + ASSET_PAD, z0: a.rect.z0 - ASSET_PAD, z1: a.rect.z1 + ASSET_PAD })
+    }
+    for (const l of lunaLooseBoxes()) {
+      rects.push({
+        x0: l.at[0] - l.half - ASSET_PAD,
+        x1: l.at[0] + l.half + ASSET_PAD,
+        z0: l.at[1] - l.half - ASSET_PAD,
+        z1: l.at[1] + l.half + ASSET_PAD,
+      })
+    }
+    return rects
+  }, [])
+
   const result = useMemo(() => {
     const terrainSource = source ? fromGeometry(source) : fromHeightGrid()
+    const hubClear = LUNA_HUB.clearR + 2
+    const laneHalf = LUNA_HUB.ringHalf + 1
     return scatter(terrainSource, kinds, {
       seed: 0x5eed1234,
       maxSlope: 0.45,
-      // 建设区 / 玩家出生点 / 火箭周围不撒碎石：
-      // 四区矩形内全部清空，四区之间的空档与基地四周形成荒凉月面。
+      // 净空几何排除：核心净距圈 / 南侧绕行环道 / 资产与散件占位 / 作业坑 / 出生点 / 火箭 / 内建区
       exclude: (x, z) => {
         if (x * x + z * z > OUTER_RADIUS_SQ) return true
         // The B-plan SDF test chunk owns this rectangle; keep scatter out so a
@@ -195,8 +213,12 @@ export default function LunaScatter({ source, kinds = KINDS }: LunaScatterProps)
         ) {
           return true
         }
-        for (const zn of CLEAR_ZONES) {
-          if (x >= zn.x0 && x <= zn.x1 && z >= zn.z0 && z <= zn.z1) return true
+        // 核心净距圈（场坪 + 环道北半圈）
+        if (distToHub(x, z) < hubClear) return true
+        // 环道南侧绕行段走廊（|x| ≤ dx + 半宽 + 1，z 自净距圈南缘到横段外缘）
+        if (Math.abs(x) <= LUNA_RING_DETOUR.x + laneHalf && z >= 30 && z <= LUNA_RING_DETOUR.z + laneHalf) return true
+        for (const r of clearRects) {
+          if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true
         }
         if (Math.abs(x) < 30 && Math.abs(z - GRID_Z_OFFSET) < 24) return true
         if (Math.hypot(x - LUNA_PLAYER_SPAWN[0], z - LUNA_PLAYER_SPAWN[2]) < 6) return true
@@ -204,7 +226,7 @@ export default function LunaScatter({ source, kinds = KINDS }: LunaScatterProps)
         return false
       },
     })
-  }, [source, kinds])
+  }, [source, kinds, clearRects])
 
   // 开发期暴露统计，供 E2E 断言（实例数 / 坡度拒绝 / 最小距离拒绝 / 耗时）
   useEffect(() => {

@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { heightAt, walkGroundLuna } from './terrainMath'
+import { heightAt, playerGroundLuna, walkGroundLuna } from './terrainMath'
 import { useGame } from '../store/useStore'
 import { lunaNightFactor, damp } from './luna/lunaPhaseLight'
 import { BlinkDot, mergedBoxes, mergedRods, brightColor, type BoxSpec } from './models/Greebles'
@@ -346,7 +346,9 @@ function LunaModulesCluster({
   scale?: number
 }) {
   const { scene } = useGLTF(LUNA_MODULES_URL)
-  const y = walkGroundLuna(position[0], position[1])
+  // 外围前哨在细地形 ±110 之外：行走面 walkGroundLuna 在外圈被钳到边缘高度，
+  // 必须与远景月面同用 playerGroundLuna 才能贴地不悬空（AZ 总平面规划）。
+  const y = playerGroundLuna(position[0], position[1])
   const model = useMemo(() => {
     const m = skeletonClone(scene)
     applyLunarRegolithDust(m, y, 2.8)
@@ -462,7 +464,7 @@ export /**
 function MyScifiAssets() {
   return (
     <>
-      {/* 太空电梯轿厢：东区车辆停放带南侧 [20,5]（归一化 5m，锥形舱体） */}
+      {/* 太空电梯轿厢：地勤整备区东列 [28,90]（归一化 5m，锥形舱体） */}
       <ModelWrapper
         url="/models/my-scifi/command-pod.glb"
         targetSize={5}
@@ -471,7 +473,7 @@ function MyScifiAssets() {
         assetId="my-scifi-elevator-pod"
         interactLabel="太空电梯轿厢"
       />
-      {/* 重型运输车：东区车辆停放带 [19,14]，车头朝东北
+      {/* 重型运输车：地勤整备区西列 [-6,79]，车头朝东北
           （rover-hi.glb = Poly Pizza #tzOLXetacM CC0 by dook，封闭驾驶舱+天线碟+独立六轮；
             旧 rover.glb Quaternius 低模保留为回滚件） */}
       <ModelWrapper
@@ -482,8 +484,7 @@ function MyScifiAssets() {
         assetId="my-scifi-heavy-rover"
         interactLabel="重型运输车"
       />
-      {/* 发动机管道组件：东区输送机架南侧空地 [26,-30]
-          （原 [30,-8] 与合并集群储罐重叠——无标签子件挡射线，实测后移位） */}
+      {/* 发动机管道组件：工业加工区西南空场 [74,-32]（储罐群与冶炼塔之间，AZ 规划迁入） */}
       <ModelWrapper
         url="/models/my-scifi/pipes-a.glb"
         targetSize={3}
@@ -529,7 +530,10 @@ function G9G10Assets() {
         targetSize={4.6}
         fit="height"
         position={LUNA_LANDMARKS.g9MechWalker}
-        rotY={-2.88}
+        rotY={Math.atan2(
+          LUNA_LANDMARKS.rocket[0] - LUNA_LANDMARKS.g9MechWalker[0],
+          LUNA_LANDMARKS.rocket[1] - LUNA_LANDMARKS.g9MechWalker[1],
+        )}
         rotX={0}
         anchor="ground"
         collision="circle"
@@ -545,7 +549,10 @@ function G9G10Assets() {
         targetSize={3.2}
         fit="height"
         position={LUNA_LANDMARKS.g9RobotArm}
-        rotY={-2.25}
+        rotY={Math.atan2(
+          LUNA_LANDMARKS.g9MechWalker[0] - LUNA_LANDMARKS.g9RobotArm[0],
+          LUNA_LANDMARKS.g9MechWalker[1] - LUNA_LANDMARKS.g9RobotArm[1],
+        )}
         rotX={0}
         anchor="ground"
         collision="circle"

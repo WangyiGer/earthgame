@@ -1800,3 +1800,81 @@ node .tmp/gallery-photo-aj.mjs; node .tmp/gallery-photo-ak.mjs       # 阶段 AJ
 node scripts/visual/capture.mjs gallery; npm run visual:baseline; npm run visual:diff
 npm run check:gallery-player; node scripts/visual/check-luna-exhibits.mjs
 ```
+
+## 月面基地 · 阶段 AZ：总平面重规划「一核 · 一环 · 四向管廊 · 七区 + 两预留」（2026-12-20）
+
+**一句话结论**：把月面基地从「四区货架排布 + 散件随手摆」重排为一份读得懂、走得通、算得清的总平面——场坪中心 (0,-6) 不动，r=40 环道（南侧绕开 SDF 作业坑）+ 4 根十字干管 + 3 条居住区连廊 + 8 根灯柱 + 7 个功能区 + 2 个预留带；所有坐标收口到 `src/three/lunaBaseLayout.ts` 单一真相源，`validateLayout` 0 告警，单测 20 条 / 全仓 405 条通过，视觉基线 luna 重建后 16/16 通过。规划全文见 `docs/月面基地总平面规划-v1.md`。
+
+| 入口 / 改动 | 语义 | 说明 |
+| --- | --- | --- |
+| `docs/月面基地总平面规划-v1.md`（新） | 规划文档：§1 现状 12 条不合理点 / §2 六条规划原则 / §3 总图数据（§3.1 核心 · §3.2 七区+三预留 · §3.3 19 件资产 at · §3.4 散件/展品/采矿/前哨 · §3.5 管廊 · §3.6 连廊 · §3.7 引导信标 · §3.8 小地图色板）/ §4 验收判据 / §5 实施清单 | 本阶段唯一「为什么这样排」的说明 |
+| `src/three/lunaBaseLayout.ts`（重写） | 总平面单一真相源：`LUNA_ZONES`（10 项：comms / launch / habitat / archive / industry / dig / apron / mining / perimeter / env）、`LUNA_TERRAIN_HALF = 110`、`LUNA_HUB`（center (0,-6) · padR 27.5 · bermR 35 · ringR 40 · ringHalf 3 · clearR 46）、`LUNA_RING_DETOUR`（x=22 · z=67 · corner=6）、`LUNA_RING_LANES = [38.5, 41.5]`、`LUNA_PIPES`（P1-N / P2-E / P3-SE / P4-W）、`LUNA_LANDMARKS`、`LUNA_MINING`、`LUNA_OUTPOSTS`（3 座）、`LUNA_EXHIBIT_SPOTS`（5 件） | `BASE_ASSETS` 19 件全部手排 `at`（`packZone` 仅作缺 at 兜底）；`filmScale` 的 isSkyline 加入 comms（深空天线不缩） |
+| 同上（纯函数） | `distToHub(x,z)`、`rectDistToPoint(rect,x,z)`、`lunaRingPath(radius)`（闭环折线；半径 < dx+0.5 钳制；aW → 2π+aE 经东竖段→SE 圆角→南横段→SW 圆角→西竖段）、`lunaRingCenterline(maxSeg=4)`（`Math.ceil` 加密）、`lunaPipePiers()`、`lunaLooseBoxes()`、`validateLayout()`（新增 out-of-terrain / hub-clearance / dig-blocked 三类告警）、`validateLandmarks()`、`publishLayoutDebug()`（`window.__lunaLayout`） | 所有坐标均可被单测与无头探针复算 |
+| `src/three/__tests__/lunaBaseLayout.test.ts`（新） | 20 条：分区（收在 ±110 / 互不重叠 / 不压内建区 / 作业区=SDF 真实边界 / 档案馆包住高模档案馆）· 19 件摆位与校验（全手排 at 且 0 告警 / 区内 / 不越地形 / 不压作业坑 / 两两不重叠 / filmScale 口径 / validateLayout 能抓三类反例）· 环道三条轨迹（闭环含绕行段 / 小半径钳制 / 38.5·41.5·40 不压坑不进场坪不穿区不贴资产 / 中心线相邻点 ≤ 4m）· 管廊/连廊/灯柱/警示环 · 展品/采矿/前哨/绕行参数自洽 | `npx vitest run` **28 文件 405 通过**（新增 1 文件 20 条） |
+| `src/three/lunaRibbon.ts`（新） | 贴地断面带工具：`densifyPolyline`、`laneWearShade`、`buildRibbonGeometry(points, heightAt, { halfWidth, offset?, yOffset, closed?, maxSeg=2, cols?, wear? })`（绕序 (a,b,d,a,d,c2)、法线 +Y；wear 时 cols ≥ 6 用顶点色画双车道轮迹） | 环道 / 运矿公路共用 |
+| `src/three/LunaRingRoad.tsx`（新） | 一环路面：`CENTERLINE = lunaRingCenterline(2)`；路面 ribbon（halfWidth 3 · yOffset 0.075 · wear · polygonOffset -2）+ 内外路缘亮线（offset ±(3−0.3) · halfWidth 0.09 · yOffset 0.105 · `brightColor('#ffb44a',1.15)` · opacity 0.5）+ 中央虚线（4.4m 间距 · 2.0 长 · 0.22 宽 · `atan2(dx,dz)` 对齐 · y+0.11）；group `luna-ring-road`，全部 `raycast={() => null}` | 只读 `lunaBaseLayout`，不持有坐标常量 |
+| `src/three/TransportVehicle.tsx` | 新增 `path?: [number,number][]`、`pathSpeed = 3.6`；`useMemo` 弧长表按弧长匀速取段插值；车头朝向 `heading = Math.atan2(-dz, dx)`（圆环模式也改为朝行驶方向）；轮速 `spin = -(travel)/WHEEL_R` | 月面环道上 4 辆车（内道 38.5 ×2 · 外道 41.5 ×2，phase 0 / π / π/2 / 3π/2，3.6 / 4.2 m/s） |
+| `src/three/LunaScene.tsx` | 模块级 `RING_LANE_INNER = lunaRingPath(38.5)`、`RING_LANE_OUTER = lunaRingPath(41.5)`；Suspense 内挂 `<LunaRingRoad />` 与 4 辆 `TransportVehicle path=…` | 环道与车流同源 |
+| `src/three/LunaMiningDistrict.tsx` | RIGS / PROCESSORS / CARRIER_PATH / ROAD_LINE 全部改读 `LUNA_MINING`；`HaulRoad` 改 ribbon（halfWidth 2.6 · yOffset 0.07 · wear · open）+ 虚线每 2.2m 一条（0.9 长 · 0.22 宽）；删除 `mergedRods` | 矿场整体收回 mining 区（x 46..104 / z 54..104），不再越出 ±110 |
+| `src/three/LunaBaseExternal.tsx` | 三簇聚落 → `LUNA_OUTPOSTS.map`（FarCull center=o.at · name `luna-${o.id}`）；连廊统一 r=0.85 / `#7fe9ff` 且端点读 `LUNA_LANDMARKS.corridors`；管线按 `LUNA_PIPES` 每 4m 分段贴地（y = heightAt + 0.35）；支撑墩用 `lunaPipePiers()`（y = heightAt + 0.3 · s [0.45,0.6,0.45]）；GlowRing 包进 `<group position={[0,0,-6]}>`；灯柱 8 根读 `LUNA_LANDMARKS.lightPoles`（前 4 根带 `light`） | 管线不再穿储罐 / 冶炼塔；警示环比场坪中心对齐 |
+| `src/three/LunaGalleryExhibits.tsx` | 5 件展品 position / padRadius 读 `LUNA_EXHIBIT_SPOTS`：nav-beacon [30,78] r2.3 · docking-collar [-29.5,95] r3.3（整备区）· engine-nozzle [50,-13.5] r3.7 · he3-cryo-tank [50,-23] r3.1（工业区）· habitat-module [27,-78] r6.0（居住区）；label 追加「· 地勤整备区 / 工业加工区 / 生活居住区」 | nav-beacon 不再落在 digSite 可挖体内 |
+| `src/three/LunaScatter.tsx` | 删除按整区清空的 `CLEAR_ZONES`；改 `useMemo` 生成 clearRects（`layoutLunaBase()` placed rect + `lunaLooseBoxes()` 外扩 1.5）+ `distToHub < clearR + 2` 净距圈 + 绕行走廊 `|x| ≤ dx+ringHalf+1 && z ∈ [30, zDet+ringHalf+1]`；保留 dig / spawn / rocket / 内建区 `|x|<30 && |z+6|<24` / OUTER 106² | 散件自动避让所有手排资产与环道；实测 scatter 210 件（尝试 857 · slope 48 · distance 56 · excluded 543 · 3.6ms） |
+| `src/three/lunaBaseProps.tsx` · `src/three/luna/ModuleProxy.tsx` | `LunaModulesCluster` 与 `ModuleProxy` 的 y 改 `playerGroundLuna`（外圈地形用内圈 `heightAt` 会悬空）；G9 机甲 / 维修臂 rotY 由 `LUNA_LANDMARKS` 推算（机甲朝 rocket · 臂朝 g9MechWalker） | 修掉「三簇聚落在细地形外悬空」 |
+| `src/three/MissionGuideMarker.tsx` | GUIDE_SPOTS 重排：能源区以 (-12,20) 为基准（zone `'环道西南'`）· 工业区 (30,13) · 居住区 (-2,-27) · 巨构区 (16,38)（zone `'地勤整备区'`）· 极区冰钻 (22,39) 不变 | 信标不再落进资产占位 |
+| `src/ui/interactCatalog.ts` | G9 / G10 / 六足 / 重型运输车 / 发动机管道组件 / 太空电梯轿厢的 category / description 改为新分区名（地勤整备区 · 工业加工区西南 等） | E 键交互目录文案同步 |
+| `src/ui/LunaMinimap.tsx` | `ZONE_STYLE` 扩到 8 项（测控区 / 发射区 / 居住区 / 工业区 / 作业坑 / 整备区 / 采矿区；archive label 置空，让「◈ 高模档案馆」按钮自带文字不叠字）；分区标签缩为 `left-0.5 top-0.5 text-[9px] tracking-[0.04em]`、去 translate 居中；地标图标 10px / 标签 9px、archive `◈` 11px；SVG 叠一环路径 `RING_SVG_PATH`（viewBox 400 → 非缩放描边 gold 0.55 · 1.2px） | 修掉小地图分区名与地标文字重叠 + 补画环道 |
+| `scripts/visual/check-luna-exhibits.mjs` | EXPECTED 增 `away`（nav [40,96] / collar [-12,96] / nozzle [44,-6] / tank [44,-34] / habitat [2,-60]）；VIEWS 改：01 stand [23.5,72.5]→look [30,78] pitch .12 · 02 stand [-19.5,88]→look [-29.5,95] .04 · 03 stand [58.5,-9.5]→look [50,-13.5] .08 · 04 stand [57.5,-17]→look [50,-23] .06 · 05 stand [16,-70]→look [27,-78] .16 | 5 件展品机位跟随新展位 |
+| `scripts/visual/baseline-hashes.json` | 仅 `luna` 一条更新：dhash `11ba9ad8ebcd4cf8` → `113890d8d8c9703c`，luma 45.44 → 28.64 / contrast 39.64 → 31.34 / saturation 40.49 → 49.81（gallery 的统计抖动已还原 HEAD，不入本次提交） | 布局大改，luna 基线必须重建 |
+| DEV 探针 | `window.__lunaLayout = { placed, warnings, zones, landmarks, hub, pipes, piers, ringPath }`（`publishLayoutDebug()` 写入）；`__lunaScatter` 仍可用 | `piers` 实测 10 枚：`[0,-62.75] [0,-56.1] [0,-36.15] [31.35,-6] [27,61.63] [27,55.25] [27,48.88] [27,42.5] [27,36.13] [-35.33,-6]` |
+
+**改造前后（12 条问题 → 处置）**
+
+| # | 改造前 | 改造后 |
+| --- | --- | --- |
+| 1 | 采矿区 x≤129 越出细地形 ±110 | 收回 `mining` 区 x 46..104 / z 54..104，公路 x=64 南北向（bay [64,92] → mid [64,78] → storage [64,64]），4 台 rig + 2 台 processors 全在区内 |
+| 2 | 三簇聚落 (-130,40)/(-120,80)/(110,-160) 不在任何区且在细地形外悬空 | `LUNA_OUTPOSTS`：nw [-134,-66] / ne [132,-134] / se [136,76]（perimeter 带内），y 全改 `playerGroundLuna` 贴地 |
+| 3 | 两只 70m 天线 (-125,-40)/(-40,-152) 在 ±110 外 | 迁入 `comms` 区：com-dish-a [-75,-73] 58×58 · com-dish-b [-75,4] 54×54，filmScale 不缩 |
+| 4 | 主东西向管线 z=-42 从 x=-52 拉到 110，横穿储罐群脚下与冶炼塔 | 改为「四向干管沿十字轴」：P1-N 北向 / P2-E 东向 / P3-SE 东南向 / P4-W 西向；支撑墩 `lunaPipePiers()` 避开 berm/环道/资产 |
+| 5 | VAB 在工业区东北 (82,48)、发射区在西南 → 总装→发射动线不存在 | VAB [-88,60] 迁入 `launch` 区，与土星五号 [-94,90] / 平台 [-79,91] / 航天飞机 [-54,57] / 龙门架 [-54,87.5] 同区同轴 |
+| 6 | 四区矩形互相重叠 / 越界 | `LUNA_ZONES` 重划为 10 项互不重叠矩形（见 §3.2），单测断言「互不重叠、不压内建区、收在 ±110」 |
+| 7 | 三条连廊挤在 z=-42，第 4 条终点无建筑 | 3 条连廊只留居住区内（[-21,-76.4]→[-21,-68.6] · [9,-70.4]→[12,-68.6] · [18,-88.4]→[18,-68.6]），端点贴舱体 |
+| 8 | 引导信标 2 处落在资产占位内 | GUIDE_SPOTS 重排到空地：(-12,20) / (30,13) / (-2,-27) / (16,38) / (22,39) |
+| 9 | 运输车环 r34/38 绕 (0,0)，且穿过 SDF 可挖块 | r=40 / 车道 38.5·41.5，圆心 (0,-6)，南侧绕行 x=±22 · z=67（圆角 6），4 辆车沿弧长匀速 |
+| 10 | 警示光环圆心 (0,0) 与场坪中心错位 6m | `GlowRing` 包 `<group position={[0,0,-6]}>`，半径 35.5 与 `hub-clearance` 校验一致 |
+| 11 | nav-beacon 展品 (13.5,22.5) 落在 digSite 内 | 5 件展品迁到 `LUNA_EXHIBIT_SPOTS`（整备区 2 / 工业区 2 / 居住区 1） |
+| 12 | 缺能源 / 采矿 / 整备 / 测控分区语义；小地图只画 3 区 | `LUNA_ZONES` 7 功能区 + 2 预留；小地图 8 项色块 + 环道 SVG + 标签重排 |
+
+**验收（全部通过）**
+
+| 门禁 | 结果 |
+| --- | --- |
+| `npm run build` | 通过（`tsc -b && vite build`，0 报错） |
+| `npm run lint` | 0 error（80 warning 既有） |
+| `npx vitest run` | **28 文件 405 通过**（`lunaBaseLayout.test.ts` 20 条新） |
+| `node scripts/visual/check-luna-exhibits.mjs` | **5/5 ALL PASS**，控制台 0 error；5 件展品 onReady（网格 20 / 25 / 19 / 18 / 24）· 圆形碰撞中心 blocked / 显式空地 free 全 1/0 |
+| `node scripts/visual/capture.mjs luna` | ok · shots=1 · errors=0 · warnings=0（61.3s）→ `screenshots/visual/luna.jpg` |
+| `npm run visual:baseline` → `npm run visual:diff` | 基线重写 16 张 → **16/16 通过**，失败 0（luna dhash 0 / L+0.0% C+0.0% S+0.0%） |
+| `.tmp/az-after.mjs`（after 俯瞰 + 探针） | `layout warnings 0` · `placed 19` · `scatter { total: 210, attempted: 857, rejectedSlope: 48, rejectedDistance: 56, rejectedExcluded: 543, ms: 3.6 }` · `errors 0` |
+
+**截图（1600×900 JPEG）**
+
+| 目录 | 文件 | 说明 |
+| --- | --- | --- |
+| `screenshots/az-before/`（10） | `00-top.jpg` · `00-top-annotated.jpg` · `01-oblique-south.jpg` · `02-oblique-north.jpg` · `03-oblique-east.jpg` · `04-oblique-west.jpg` · `05-low-habitat.jpg` · `06-low-industry.jpg` · `07-low-mining.jpg` · `layout.json` | 改造前留档（含标注图） |
+| `screenshots/az-after/`（10） | `00-top.jpg` · `01-oblique-south.jpg` · `02-oblique-north.jpg` · `03-oblique-east.jpg` · `04-oblique-west.jpg` · `05-low-apron.jpg` · `06-low-habitat.jpg` · `07-low-industry.jpg` · `08-low-mining.jpg` · `layout.json` | 改造后俯瞰四方 + 整备 / 居住 / 工业 / 采矿低机位 |
+| `screenshots/luna-exhibits/`（7） | `00-spawn.jpg` · `01-nav-beacon.jpg` · `02-docking-collar.jpg` · `03-engine-nozzle.jpg` · `04-he3-cryo-tank.jpg` · `05-habitat-module.jpg` · `report.json` | 展品验收（含含 HUD 的出生点截图，可裁小地图复核） |
+
+**范围 / 已知局限**
+
+- 改动：`docs/月面基地总平面规划-v1.md`（新）、`src/three/lunaBaseLayout.ts`、`src/three/lunaRibbon.ts`（新）、`src/three/LunaRingRoad.tsx`（新）、`src/three/__tests__/lunaBaseLayout.test.ts`（新）、`src/three/LunaBaseExternal.tsx`、`src/three/LunaGalleryExhibits.tsx`、`src/three/LunaMiningDistrict.tsx`、`src/three/LunaScatter.tsx`、`src/three/LunaScene.tsx`、`src/three/MissionGuideMarker.tsx`、`src/three/TransportVehicle.tsx`、`src/three/luna/ModuleProxy.tsx`、`src/three/lunaBaseProps.tsx`、`src/ui/LunaMinimap.tsx`、`src/ui/interactCatalog.ts`、`scripts/visual/check-luna-exhibits.mjs`、`scripts/visual/baseline-hashes.json`、`docs/REFACTOR-STATUS.md`。
+- 未改：游戏逻辑 / GLB / 贴图 / 建筑数值 `src/game/constants.ts` / 建造与挖掘逻辑 / 展示馆（gallery）。
+- 已知局限：环道南侧绕行段与整备区北缘（z=64）相邻，车辆与整备区展品最近约 4m（单测按「不进整备区矩形」口径放行）；高模档案馆地标文字仍略宽于盒宽（9px 字号可读性优先）；散件总数为确定性 210 件（未随区扩大而增配）；小地图 400m 视野内中心 34m 地标簇仍较密（5 个地标做了 17×11 的标签避让）。
+- 工作树另有一处与本阶段无关的既有未提交改动 `src/ui/GalleryFilmPlayer.tsx`（`text-[Npx]` → `text-xs`），不纳入 AZ 提交。
+- **复现命令**：
+
+```powershell
+npm run build; npm run lint; npx vitest run
+node scripts/visual/check-luna-exhibits.mjs
+node scripts/visual/capture.mjs luna; npm run visual:baseline; npm run visual:diff
+node .tmp/az-after.mjs          # after 俯瞰 9 张 + layout.json + 探针（warnings 0 / placed 19 / scatter 210 / errors 0）
+```

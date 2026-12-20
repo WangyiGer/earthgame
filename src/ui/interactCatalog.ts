@@ -69,7 +69,7 @@ export const INTERACT_CATALOG: Record<string, InteractInfo> = {
   'G9 工业维修机甲 · 维修工位': {
     label: 'G9 工业维修机甲 · 维修工位',
     title: 'G9 工业维修机甲',
-    category: '地面保障装备 · 核心起降区',
+    category: '地面保障装备 · 地勤整备区',
     description:
       '双足重载维修平台，承担行星发动机管路与发射塔架的现场检修。可换装机械臂与液压稳定支腿，在月面低重力下吊装大质量构件，是发射前最后一道工位。',
     stats: [
@@ -83,7 +83,7 @@ export const INTERACT_CATALOG: Record<string, InteractInfo> = {
   'G10 救援飞行器（垂直起降）': {
     label: 'G10 救援飞行器（垂直起降）',
     title: 'G10 救援飞行器',
-    category: '应急搜救装备 · 核心起降区',
+    category: '应急搜救装备 · 地勤整备区',
     description:
       '扁平卧式垂直起降平台，负责月面事故的快速搜救与人员转运。机身朝东北错开火箭轴线，避免起降气流干扰主发射工位。',
     stats: [
@@ -113,7 +113,7 @@ export const INTERACT_CATALOG: Record<string, InteractInfo> = {
   '六足货运底盘': {
     label: '六足货运底盘',
     title: '六足货运底盘',
-    category: '地面运输装备 · 货运区',
+    category: '地面运输装备 · 地勤整备区',
     description:
       '六足自适应底盘，用于月壤地形上的重载货箱转运；上方堆叠标准集装箱，圆形碰撞足迹保证玩家走近时不会穿模。',
     stats: [
@@ -127,14 +127,14 @@ export const INTERACT_CATALOG: Record<string, InteractInfo> = {
   '重型运输车': {
     label: '重型运输车',
     title: '重型运输车',
-    category: '地面运输装备 · 东区车辆停放带',
+    category: '地面运输装备 · 地勤整备区西列',
     description:
-      '六轮独立悬挂的封闭式运输车，配天线碟与加压驾驶舱，承担东区设备与人员长距离转运，车头朝东北停放。',
+      '六轮独立悬挂的封闭式运输车，配天线碟与加压驾驶舱，承担整备区与各作业区之间的长距离转运，车头朝东北停放。',
     stats: [
       { k: '车长', v: '7.0 m' },
       { k: '行走机构', v: '独立六轮' },
       { k: '资产授权', v: 'CC0' },
-      { k: '停放区', v: '东区车辆带' },
+      { k: '停放区', v: '地勤整备区' },
     ],
     sound: 'click',
   },
@@ -155,9 +155,9 @@ export const INTERACT_CATALOG: Record<string, InteractInfo> = {
   '发动机管道组件': {
     label: '发动机管道组件',
     title: '发动机管道组件',
-    category: '工程构件 · 东区输送机架',
+    category: '工程构件 · 工业加工区西南',
     description:
-      '行星发动机燃料与冷却管路的标准段，主管架上方堆叠捆绑管束。备件露天存放，由 G9 维修工位按批次领用更换。',
+      '行星发动机燃料与冷却管路的标准段，主管架上方堆叠捆绑管束。备件露天存放于工业加工区西南空场，由 G9 维修工位按批次领用更换。',
     stats: [
       { k: '主管架', v: '3.0 m' },
       { k: '捆绑管束', v: '2.4 m' },
@@ -169,9 +169,9 @@ export const INTERACT_CATALOG: Record<string, InteractInfo> = {
   '太空电梯轿厢': {
     label: '太空电梯轿厢',
     title: '太空电梯轿厢',
-    category: '垂直运输装备 · 东区停放带',
+    category: '垂直运输装备 · 地勤整备区东列',
     description:
-      '锥形加压乘员舱，用于地面与轨道港之间的垂直转运。当前停放于东区备用位，等待缆索接入后恢复往返班次。',
+      '锥形加压乘员舱，用于地面与轨道港之间的垂直转运。当前停放于整备区东列备用位，等待缆索接入后恢复往返班次。',
     stats: [
       { k: '舱体高度', v: '5.0 m' },
       { k: '形式', v: '锥形加压舱' },
