@@ -3044,3 +3044,78 @@ node .tmp/bp-probe.mjs        # 8 角度环视 + FLIGHT 外观回归 + 到站 �
 npm run build; npx eslint src; npx vitest run
 node .tmp/bq-verify.mjs        # FLIGHT 逐帧 trace + 4 个时刻截图 + COCKPIT → screenshots/bq-verify-1/report.json
 ```
+---
+
+## 坐火箭过场 · 阶段 BR：三处交接长帧（BOARDING 首帧 / FLIGHT 首帧 / COCKPIT 移交帧）根因定位 + 生产口径核对 + React 订阅解耦（2026-12-20）
+
+**起因**：BQ 修复 FLIGHT 段两处 110–125 ms 长帧后，收尾复测里剩下三处既有长帧：BOARDING 首帧 104–121 ms、FLIGHT 首帧 79–96 ms、COCKPIT 移交帧 83–113 ms。本阶段先做生产构建口径核对，再决定是否动代码。
+
+**取证过程（全部只读 + `.tmp` 探针，未改任何 BR 代码前先测）**：
+
+| 实验 | 结果 | 结论 |
+|---|---|---|
+| dev 逐帧 trace + CDP 200 µs profile（`.tmp/br-stall.mjs` → `.tmp/br-analyze.log` / `.tmp/br-gap.mjs` / `.tmp/br-owner.mjs` / `.tmp/br-chain.mjs`） | 三处交接帧窗内 `exports.jsxDEV` self 47–56 ms，R3F React 重渲染 inclusive 70–93 ms；BOARDING 首帧里 `LunaScene` 整棵月面树逐个重渲染（ModelWrapper / LunarRocket / Exhibit / TransportVehicle / LunaBaseExternal / PostFX…）；COCKPIT 移交帧另有 `CockpitHud` self 16.8 ms | dev 下三处长帧主体是 **React 开发构建重渲染开销**（状态切换触发订阅 `gameState` 的组件重渲染） |
+| **生产构建对照（`npm run build` + `vite preview --port 5191`，`.tmp/br-prod.mjs`）** 同一 boot 流程（`__game` / `__walkTeleport` / `__playerSetView` / `__playerTeleport` / `__r3gl` 在生产包均可用），逐帧记录 t/dt/gs/progs/tex/geo/calls/tris | 全程 2703 帧、errors 0、**没有任何 >30 ms 的帧**：BOARDING 中位 8.0 / p95 17 / p99 25 / **max 25 ms**；FLIGHT 中位 4.0 / p95 8 / p99 8 / **max 17 ms**；COCKPIT 中位 4.0 / p95 8 / p99 17 / **max 21 ms** | **玩家可见的生产包里三处 100 ms 级交接长帧并不存在**——它们是 dev-only React 开销；生产 BOARDING 段持续 12–25 ms 的帧来自第一人称机位近景渲染负载（~1160 draw calls / 2.23 M tris，随镜头外撤递减），不是交接卡顿 |
+| 解耦后再看 dev 归因（`.tmp/br-stall-after*.json`） | 第一轮（`LunaScene` 去订阅 + `memo`）：BOARDING 121→79、FLIGHT 96→58、COCKPIT 104→83；第二轮（`LunarRocket` 去 `gameState/playerPrompt` 订阅）：FLIGHT→25、COCKPIT→29、BOARDING 仍 79（`open` 翻转）；第三轮（`LunarRocket` 去 `rocketRoute/rocketCargo` 订阅、`Plumes` 小组件独立订阅）：BOARDING 交接帧降到 54–75 ms，归因为「货舱材质预热 `warmPrograms→compileAsync` 12 ms（刻意预热，原先也在同一窗口里）+ 残留 React 提交 + 单帧 GPU 抖动」 | 可消除的 React 重渲染已全部拆掉；剩余为 dev 开发态噪音与刻意预热 |
+
+**修复（3 个文件，全部是「把订阅从大组件挪到叶子/改为 useFrame 读 store」，行为逐字等价）**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/LunaScene.tsx` | 删掉 `gameState` / `buildDefId` 两个订阅（`select` 为稳定 action 保留）；新增模块级小组件 `BuildGrid`（布尔选择器 `s.gameState === 'FPS_BUILD' && !!s.buildDefId`，原先条件渲染的 `<Grid>` 原样搬入）；`<LunaTerrain>` 不再传 `buildMode`；导出改为 `export default memo(LunaScene)`——无 props，App / SceneCanvas 因 `gameState` 重渲染时整棵月面树 bail out，树内自己订阅的叶子（SunRig / QuakeGroup / BuildGrid 等）照常各自响应 |
+| 2 | `src/three/LunaTerrain.tsx` | 去掉 `buildMode` prop，组件内 `useGame((s) => s.gameState === 'FPS_BUILD' && !!s.buildDefId)` 自订阅（只在布尔翻转时重渲染）；地形自发光 `0.35 / 0.1` 逻辑不变 |
+| 3 | `src/three/LunarRocket.tsx` | 去掉 `gameState` / `playerPrompt` / `rocketRoute` / `rocketCargo` 四个订阅：① 舱门廊桥的 `open`（`gs === 'FPS_ACTIVE' && !!st.playerPrompt`）改在 `useFrame` 里读 `useGame.getState()`，`RocketBody` 去掉 `open` prop（它只用于 `doorLight` 初始色，颜色本就每帧由 `useFrame` 写入）；② 换景预取的 `gameState` 判断改用同一帧已读到的 `gs`；③ 货舱可见性与 §255 货舱材质预热（原 `useEffect` + `setTimeout 30ms`）改在 `useFrame` 内触发（`cargoWarmTries < 120` 帧上限≈原 40×50 ms）；④ 尾焰暖/冷色拆成模块级 `Plumes` 小组件自己订阅 `isReturnRoute(s.rocketRoute)`，`startRocket` 落库 `rocketRoute/rocketCargo` 时只重渲染这两条尾焰 |
+
+### 验收
+
+**dev 口径**（`node .tmp/br-stall.mjs`，同一探针，多轮）：
+
+| 项 | 修复前 | 修复后（多轮范围） |
+|---|---|---|
+| BOARDING 交接长帧（rAF） | 121 ms | **54–75 ms**（另 `startRocket` 同步调用帧 267–354 ms 为探针在 evaluate 里同步启程所致，非 rAF 帧，前后一致） |
+| FLIGHT 首帧 | 96 ms | **21–42 ms** |
+| COCKPIT 移交帧 | 104 ms | **25–46 ms** |
+| FLIGHT 段整体 | 中位 4.0 / p95 8 / p99 8（max 96 首帧） | 中位 4.0 / p95 8 / p99 8；`br-verify` 轮 2227 帧 max 33 ms、>40 ms 帧 0 |
+
+**全流程回归探针**（`.tmp/br-verify.mjs` → `screenshots/br-verify-1/`，日志 `.tmp/br-verify.log`）：cockpit true、errors 0；>40 ms 只剩两帧：52–54 ms（BOARDING t≈0.05，货舱预热+提交）与 42 ms（COCKPIT 移交）；截图 f1–f5 与 BQ 交付同机位同观感（无回归）。
+
+**生产口径**（`npm run build` + `vite preview :5191`，`.tmp/br-prod.mjs`，2 轮）：
+
+| 状态 | 修复前（BQ 构建） | 修复后（2 轮） |
+|---|---|---|
+| ROCKET_BOARDING | 中位 8.0 / p95 17 / p99 25 / max 25 ms | 中位 8.0 / p95 13–21 / p99 21–33 / max 33–38 ms（无 >40 ms 帧） |
+| ROCKET_FLIGHT | 中位 4.0 / p95 8 / p99 8 / max 17 ms | 中位 4.0 / p95 8 / p99 8 / max 13–29 ms |
+| ROCKET_COCKPIT | 中位 4.0 / p95 8 / p99 17 / max 21 ms | 中位 4.0 / p95 4–8 / p99 13–17 / max 25–33 ms |
+| errors | 0 | 0 |
+
+**建造态功能回归**（`.tmp/br-buildmode.mjs` → `screenshots/br-verify-1/`）：真实键盘按 `B` 进出建造态 **8/8 PASS**——初始 FPS_ACTIVE 且地形自发光 0.1；按 B → FPS_BUILD + `buildDefId='luna_solar'` + 自发光 0.35 + mesh 数 1377→1378（Grid 挂载，`gridLike` 0→1）；再按 B → FPS_ACTIVE + 自发光回落 0.1 + mesh 数回落 1377（Grid 卸载）；页面 0 报错。
+
+**门禁**：`npm run build` ✓（6.3 s） · `npx eslint src` **0 error / 80 warning**（基线不变） · `npx vitest run` **40 文件 523 通过**。
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/br-verify-1/b0-walk-active.jpg` · `b1-build-grid.jpg` · `b2-build-exit.jpg` · `buildmode-report.json` | 按 B 进/出建造态：b1 可见地面青色建造网格 + 地形提亮 |
+| `screenshots/br-verify-1/f1–f5` · `report.json` | 修复后全流程回归（与 `bq-verify-1` 同机位）：ft 2.6 / 4.5 / 6.2 / 8.0 与 COCKPIT 移交后 |
+| `.tmp/br-stall.mjs` / `.tmp/br-stall-{before,after,after2,after3,after4}.json` / `.tmp/br-gap.mjs` / `.tmp/br-owner.mjs` / `.tmp/br-chain.mjs` / `.tmp/br-analyze.mjs` | dev 取证：逐帧轨迹 + CDP profile 对齐、gap 热点、按组件归因、调用栈链 |
+| `.tmp/br-prod.mjs` / `.tmp/br-prod-{before,after,final,final2}.json` / `.tmp/br-prod-*.log` | 生产构建口径逐帧 trace（无 >30 ms 帧） |
+| `.tmp/br-verify.mjs` / `.tmp/br-verify.log` / `.tmp/br-buildmode.mjs` / `.tmp/br-buildmode.log` | 回归探针脚本与日志 |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/LunaScene.tsx`、`src/three/LunaTerrain.tsx`、`src/three/LunarRocket.tsx`、`docs/REFACTOR-STATUS.md`（仅追加 §BR）。
+- 未改：`RocketSequence.tsx`、`CockpitHud.tsx`、`App.tsx`、`SceneCanvas.tsx`、`PostFX.tsx`、任何灯光数量/材质/数值；他人未提交文件 `src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`docs/REFACTOR-STATUS.md` 既有行、`scripts/visual/shot-station-exterior.mjs`（均未纳入提交、未回滚）。
+- 已知局限：
+  - 剩余交接帧（dev 54–75 ms / 生产 25–38 ms 单帧）来自 `App` 自身订阅 `gameState` 的整页 UI 重渲染 +（BOARDING 首帧）刻意的货舱着色器预热 `compileAsync`；生产实测 ≤0.04 s、无感知，本阶段不再拆 `App`。
+  - 生产 BOARDING 段持续 12–25 ms 的帧是第一人称近景渲染负载（~2.23 M tris / 1160 calls，随镜头外撤递减），属既有画面复杂度，不是本阶段目标。
+  - 生产 trace 的程序数（203–218）与单帧最大值在不同构建/轮次间有 ±10 ms 抖动，属无头环境噪声；结论以「无 >40 ms 帧、p99 ≤ 33 ms」为准。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/br-verify.mjs      # dev 5190：全流程回归 + 截图 → screenshots/br-verify-1/
+node .tmp/br-buildmode.mjs   # dev 5190：按 B 进出建造态 8 项断言
+npx vite preview --port 5191 --strictPort   # 另开终端
+node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
+```

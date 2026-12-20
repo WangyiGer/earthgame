@@ -147,6 +147,27 @@ function ServiceTowerMast() {
 }
 
 /**
+ * §BR 尾焰组：只订阅「是不是返航（暖色尾焰 / 货箱）」这一个布尔量。
+ * 原先 warm 在 LunarRocket 里算：startRocket 落库 rocketRoute / rocketCargo 时
+ * 整棵箭体子树（箭体+站体+座舱）跟着重渲染一次；拆出来后只有这两条尾焰组件响应。
+ */
+function Plumes({
+  stage1,
+  stage2,
+}: {
+  stage1: React.RefObject<THREE.Group | null>
+  stage2: React.RefObject<THREE.Group | null>
+}) {
+  const warm = useGame((s) => isReturnRoute(s.rocketRoute))
+  return (
+    <>
+      <LaunchPlume rigRef={stage1} warm={warm} />
+      <VacuumPlume stageRef={stage2} warm={warm} />
+    </>
+  )
+}
+
+/**
  * 月面重型登月火箭。
  * ------------------------------------------------------------
  * 几何来自 Blender（`电影还原工坊/blender/build_lunar_rocket.py`，1:1 游戏单位），
@@ -183,22 +204,19 @@ export default function LunarRocket() {
   const clampLights = useRef<(THREE.MeshBasicMaterial | null)[]>([])
   const clampFlash = useRef<THREE.PointLight>(null)
 
-  const gameState = useGame((s) => s.gameState)
+  /**
+   * §BR：不再订阅 gameState / playerPrompt。舱门与廊桥的「开/关」只在 useFrame 里用
+   * （shift / ramp 阻尼 / 舱门灯颜色，见下方 useFrame），直接读 store 即可；
+   * 原先在渲染期订阅会让每次过场状态切换（BOARDING/FLIGHT/COCKPIT…）或提示出现/消失
+   * 都重渲染整棵箭体 + 站体 + 座舱子树（NavigatorStationModel / CockpitCabin /
+   * ApproachTarget / LunaCargoDepot… dev 实测每次 40–80 ms）。
+   */
+  /** §BR：同样不订阅 rocketRoute / rocketCargo —— 它们在 startRocket 那一刻落库，
+   *  订阅会让整棵箭体子树在登舰首帧再重渲染一次（dev 实测 79 ms）。
+   *  货舱可见性 / 预热改到 useFrame 里直接读 store；尾焰暖/冷色交给下面的 Plumes 小组件自己订阅。 */
   /** §187 换景预取标记：chunk 在座舱段、GLB 在交会段各拉一次 */
   const prefetched = useRef({ chunk: false, glb: false })
-  const rocketRoute = useGame((s) => s.rocketRoute)
-  const rocketCargo = useGame((s) => s.rocketCargo)
-  /** G2 航线视觉：返航（重载）暖色尾焰 + 货箱；去程保持淡蓝 */
-  const warm = isReturnRoute(rocketRoute)
-  const prompt = useGame((s) => s.playerPrompt)
-  const open = gameState === 'FPS_ACTIVE' && !!prompt
   const [bx, by, bz] = LUNA_ROCKET_POS
-  /** 货舱可见性：月→站看 He3；返航看合金/组件。去程的发射成本不算货。 */
-  const cargoVisible =
-    !!rocketCargo &&
-    (Math.floor(rocketCargo.he3) > 0 ||
-      (isReturnRoute(rocketRoute) &&
-        Math.floor(rocketCargo.alloy) + Math.floor(rocketCargo.components) > 0))
   /** 发射场外侧的物资堆场：与箭体错开 5 个单位，做尺度锚点与"星球产物"实体 */
   const depotX = bx + 5.4
   const depotZ = bz + 1.5
@@ -209,42 +227,46 @@ export default function LunarRocket() {
    * 到这一刻才 new；等点火后罐子第一次入画，4 个 program 现编 ≈ 5s。
    * 这里在货舱真正挂载后，对**货舱组**做一次定向编译 —— 灯光取真实场景，
    * 材质只遍历货舱组（不是整棵树），登舰过渡期就能编完。
+   * §BR：由 useEffect 改为在 useFrame 中触发（原 effect 依赖 rocketCargo 订阅）。
    */
   const gl = useThree((s) => s.gl)
   const camera = useThree((s) => s.camera)
   const scene = useThree((s) => s.scene)
   const cargoWarm = useRef(false)
-  useEffect(() => {
+  const cargoWarmTries = useRef(0)
+
+  useFrame((state, delta) => {
+    // §BR：状态直接读 store（不再由订阅值捕获），避免 gameState 变化重渲染整棵火箭子树
+    const st = useGame.getState()
+    const gs = st.gameState
+    /** 舱门/廊桥打开：FPS_ACTIVE 且正对着交互提示（与改前 `open` 判定逐字等价） */
+    const open = gs === 'FPS_ACTIVE' && !!st.playerPrompt
+    /** 货舱可见性：月→站看 He3；返航看合金/组件。去程的发射成本不算货。 */
+    const cargoVisible =
+      !!st.rocketCargo &&
+      (Math.floor(st.rocketCargo.he3) > 0 ||
+        (isReturnRoute(st.rocketRoute) &&
+          Math.floor(st.rocketCargo.alloy) + Math.floor(st.rocketCargo.components) > 0))
     if (!cargoVisible) {
       cargoWarm.current = false
-      return
-    }
-    if (cargoWarm.current) return
-    let tries = 0
-    let id = 0
-    const tick = () => {
+      cargoWarmTries.current = 0
+    } else if (!cargoWarm.current && cargoWarmTries.current++ < 120) {
+      // 最多等 120 帧（≈2s）让货舱组挂载完成，与原 setTimeout 40×50ms 的耐心一致
       const g = podsGroup.current
       if (g && g.children.length > 0) {
         cargoWarm.current = true
         void warmPrograms(gl, g, camera, scene)
-        return
       }
-      if (++tries > 40) return
-      id = window.setTimeout(tick, 50)
     }
-    id = window.setTimeout(tick, 30)
-    return () => window.clearTimeout(id)
-  }, [cargoVisible, gl, camera, scene])
-
-  useFrame((state, delta) => {
     // §187 换景预取：座舱段起预取站内场景 chunk，交会段再预取站内 GLB（2.9MB）。
     // 把 commitArrival 时的大头（chunk 拉取/执行 + GLB 下载/解析）搬进交会段
     // 20s+ 的富余窗口——实测不预取时到站换景会冻结 ~12s（三帧 3.8/3.5/4.5s）。
-    if (!prefetched.current.chunk && (gameState === 'ROCKET_COCKPIT' || gameState === 'ROCKET_APPROACH' || gameState === 'ROCKET_DOCKING')) {
+    const inCockpitStates = gs === 'ROCKET_COCKPIT' || gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING'
+    if (!prefetched.current.chunk && inCockpitStates) {
       prefetched.current.chunk = true
       import('./StationInterior').catch(() => {})
     }
-    if (!prefetched.current.glb && (gameState === 'ROCKET_COCKPIT' || gameState === 'ROCKET_APPROACH' || gameState === 'ROCKET_DOCKING')) {
+    if (!prefetched.current.glb && inCockpitStates) {
       prefetched.current.glb = true
       // 站内全部 GLB：主模型 + StationDressing/StationCrew 的道具（不预取的话
       // 这些会在白幕揭开后逐个 Suspend→恢复，实测造成 3s 级的二次冻结帧）
@@ -262,7 +284,6 @@ export default function LunarRocket() {
       useTexture.preload('/textures/earth-clouds-4k-hi.jpg')
       useTexture.preload('/textures/earth-clouds-alpha-2k.png')
     }
-    const gs = useGame.getState().gameState
     // §BH：EVA_WALK 也纳入序列态 —— 出舱时箭体保持当前滑行位姿
     // （此前一按 F 箭体就落回发射台，EVA 变成在发射台边飘着）。
     const inSequence =
@@ -551,7 +572,6 @@ export default function LunarRocket() {
         <Suspense fallback={<RocketSkeleton />}>
           <RocketBody
             parts={parts}
-            open={open}
             doorLight={doorLight}
             s1Ref={stage1}
             s2Ref={stage2}
@@ -578,11 +598,8 @@ export default function LunarRocket() {
 
       {/* 双层尾焰 + 烟雾 + 火星 + 喷口动态光。挂在一级上：分离后主发已关机，
           锚点跟着一级掉队，尾焰自然收在原来的位置而不是飘在二级屁股上。
-          G2：返航（重载）暖色 / 去程淡蓝。 */}
-      <LaunchPlume rigRef={stage1} warm={warm} />
-
-      {/* 二级真空发动机尾焰（点火后接管画面视线） */}
-      <VacuumPlume stageRef={stage2} warm={warm} />
+          G2：返航（重载）暖色 / 去程淡蓝 —— warm 由 Plumes 自己订阅 rocketRoute（§BR）。 */}
+      <Plumes stage1={stage1} stage2={stage2} />
 
       {/* 级间冷气环 / 爆炸螺栓火花 / 一级反推（全部对象池，不在分离瞬间 new） */}
       <SeparationFX stage1Ref={stage1} />
@@ -618,7 +635,6 @@ function RocketSkeleton() {
 /** GLB 主体：材质挂载 + 分两级 + 贴花 + 反光环境 + 可动件引用 */
 function RocketBody({
   parts,
-  open,
   doorLight,
   s1Ref,
   s2Ref,
@@ -626,7 +642,6 @@ function RocketBody({
   podsGroup,
 }: {
   parts: React.RefObject<Parts>
-  open: boolean
   doorLight: React.RefObject<THREE.PointLight | null>
   s1Ref: React.RefObject<THREE.Group | null>
   s2Ref: React.RefObject<THREE.Group | null>
@@ -724,8 +739,8 @@ function RocketBody({
         <mesh position={[0, LIVERY.y, 0]} material={livery} raycast={() => null}>
           <cylinderGeometry args={[1.048, 1.052, LIVERY.h, 28, 1, true, Math.PI - LIVERY.arc / 2, LIVERY.arc]} />
         </mesh>
-        {/* 舱门内侧照明 */}
-        <pointLight ref={doorLight} position={[0, 1.85, 1.5]} color={open ? '#7cffb2' : '#7fd8ff'} intensity={0.5} distance={3.4} decay={1.7} />
+        {/* 舱门内侧照明：颜色由 LunarRocket 的 useFrame 每帧按开门状态写入（§BR 不再经 props 传 open） */}
+        <pointLight ref={doorLight} position={[0, 1.85, 1.5]} color="#7fd8ff" intensity={0.5} distance={3.4} decay={1.7} />
         {/* §182 M3 姿态灯 */}
         <AttitudeLights />
       </group>

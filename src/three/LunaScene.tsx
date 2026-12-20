@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { memo, Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, Grid } from '@react-three/drei'
 import * as THREE from 'three'
@@ -225,9 +225,34 @@ function QuakeGroup({ children }: { children: ReactNode }) {
   return <group ref={ref}>{children}</group>
 }
 
-export default function LunaScene() {
-  const buildDefId = useGame((s) => s.buildDefId)
-  const gameState = useGame((s) => s.gameState)
+/**
+ * §BR 建造网格：自己订阅 store（布尔选择器），只在进出 FPS_BUILD 的建造态时挂载/卸载。
+ * 原先的 `gameState` / `buildDefId` 订阅放在 LunaScene 里，gameState 每次切换
+ * （如 ROCKET_BOARDING → ROCKET_FLIGHT → ROCKET_COCKPIT）都会重渲染整棵月面树；
+ * 配合 memo(LunaScene)，下面的重量级子树在过场状态切换时整体 bail out（dev 下实测省 ~100 ms/次）。
+ */
+function BuildGrid() {
+  const show = useGame((s) => s.gameState === 'FPS_BUILD' && !!s.buildDefId)
+  if (!show) return null
+  return (
+    <Grid
+      position={[0, 0.05, GRID_Z_OFFSET]}
+      cellSize={GRID}
+      sectionSize={GRID * 5}
+      cellColor="#163040"
+      sectionColor="#35e0ff"
+      cellThickness={0.5}
+      sectionThickness={1}
+      fadeDistance={90}
+      fadeStrength={1.2}
+      infiniteGrid
+    />
+  )
+}
+
+function LunaScene() {
+  // 唯一订阅：select 是 zustand action（引用恒定，不引起重渲染）。
+  // 不要在这里再订阅 gameState / buildDefId —— 见上方 BuildGrid 的 §BR 注释。
   const select = useGame((s) => s.select)
   /** §201 交会段 cloak：月面地表 + 天空小地球（visible 切换，不卸载，回到月面立即恢复） */
   const surfaceCloak = useRef<THREE.Group>(null)
@@ -286,7 +311,6 @@ export default function LunaScene() {
       <QuakeGroup>
         {/* 首帧主体：地形 mesh（首帧可见画面的根基，不被任何 GLB 挂起拖住） */}
         <LunaTerrain
-          buildMode={gameState === 'FPS_BUILD' && !!buildDefId}
           onGroundMove={() => {}}
           onGroundClick={() => {
             if (!isSceneClickAllowed()) return
@@ -357,20 +381,7 @@ export default function LunaScene() {
             <TransportVehicle path={RING_LANE_OUTER} pathSpeed={4.2} phase={Math.PI / 2} />
             <TransportVehicle path={RING_LANE_OUTER} pathSpeed={4.2} phase={(Math.PI * 3) / 2} />
           </Suspense>
-          {gameState === 'FPS_BUILD' && buildDefId && (
-            <Grid
-              position={[0, 0.05, GRID_Z_OFFSET]}
-              cellSize={GRID}
-              sectionSize={GRID * 5}
-              cellColor="#163040"
-              sectionColor="#35e0ff"
-              cellThickness={0.5}
-              sectionThickness={1}
-              fadeDistance={90}
-              fadeStrength={1.2}
-              infiniteGrid
-            />
-          )}
+          <BuildGrid />
           <FpsBuildGhost />
         </Deferred>
       </QuakeGroup>
@@ -411,3 +422,9 @@ export default function LunaScene() {
     </>
   )
 }
+
+/**
+ * §BR：月面树无 props，App / SceneCanvas 因 gameState 等状态重渲染时 memo 直接 bail out；
+ * 树内部自己订阅 store 的叶子组件（BuildGrid / SunRig / QuakeGroup / LunarRocket 等）仍各自响应。
+ */
+export default memo(LunaScene)

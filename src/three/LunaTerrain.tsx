@@ -8,7 +8,6 @@ import { DIG_SITE_BOUNDS } from './digSite'
 interface LunaTerrainProps {
   onGroundClick: (point: THREE.Vector3) => void
   onGroundMove: (point: THREE.Vector3 | null) => void
-  buildMode: boolean
 }
 
 /**
@@ -112,8 +111,11 @@ function patchLunar(shader: THREE.WebGLProgramParametersWithUniforms, g: LunarGr
  * 程序化月面地形：高细分平面 + 噪声/陨石坑顶点位移 + 顶点色（月尘/坑影/极区冰盖）。
  * 同时承担建造射线落点：点击与悬停事件回传世界坐标。
  */
-export default function LunaTerrain({ onGroundClick, onGroundMove, buildMode }: LunaTerrainProps) {
+export default function LunaTerrain({ onGroundClick, onGroundMove }: LunaTerrainProps) {
   const meshRef = useRef<THREE.Mesh>(null)
+  // §BR：建造模式自己订阅（布尔选择器，只在进出 FPS_BUILD 时翻转），
+  // 不再由 LunaScene 透传 prop —— 否则 gameState 每切一次都要重渲染整棵月面树。
+  const buildMode = useGame((s) => s.gameState === 'FPS_BUILD' && !!s.buildDefId)
 
   // G3/P0-2 开发期探针：用真实渲染 Mesh 的 Raycaster 取地面 Y，
   // 供 E2E 逐点比对 heightAt —— 这是「玩家不踩空 / 不陷地」的直接证据。
