@@ -12,6 +12,7 @@ import {
 } from './rocketTimeline'
 import { SEP_CLEAR, SEP_IGNITE, SEP_PREP, sepShake } from './rocket/separation'
 import { cockpitReady } from './rocket/cockpit'
+import { resetApproach } from './rocket/approach'
 
 const tmpInter = new THREE.Vector3()
 const tmpPos = new THREE.Vector3()
@@ -111,6 +112,8 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
       t0.current = state.clock.elapsedTime
       launchClock.t0 = t0.current
       launchClock.cut = null
+      // §BK 新一趟飞行从干净的交会状态机开始（上一趟对接完残留在 'docked'）
+      resetApproach()
       camera.getWorldPosition(startPos.current)
       camera.getWorldQuaternion(startQuat.current)
       // attach 保留世界变换：视觉上没有任何跳变，之后才由插值拉到挂载点。

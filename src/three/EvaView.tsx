@@ -18,7 +18,8 @@ import { useEffect, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
-import { COCKPIT_SEAT } from './rocket/cockpit'
+import { COCKPIT_SEAT, evaCanExitCabin, evaReturnState } from './rocket/cockpit'
+import { approach } from './rocket/approach'
 
 /** 一键回滚开关：置 false 后 F 出舱失效、组件不接管相机 */
 export const ENABLE_EVA = true
@@ -150,12 +151,16 @@ export default function EvaView({ stage2Ref }: { stage2Ref: RefObject<THREE.Grou
     const down = (e: KeyboardEvent) => {
       const gs = useGame.getState().gameState
       if (e.code === 'KeyF') {
-        if (gs === 'ROCKET_COCKPIT' || gs === 'ROCKET_APPROACH') {
+        // §BK 出舱只在座舱停留段（ROCKET_COCKPIT）生效。交会段（APPROACH）不再允许 F 出舱：
+        // 该段 EVA 会把站体/月面遮罩/到站预热门户全部置于错误状态（站体被隐藏、月面重新出现、
+        // 预热门户被卸载），且回舱落错状态会把交会进度重置回 12 km。
+        if (evaCanExitCabin(gs)) {
           e.preventDefault()
           useGame.getState().setGameState('EVA_WALK')
         } else if (gs === 'EVA_WALK') {
           e.preventDefault()
-          useGame.getState().setGameState('ROCKET_COCKPIT')
+          // 状态兜底：交会状态机一旦启动就回交会段，否则回座舱段（停留计时/视线延续）
+          useGame.getState().setGameState(evaReturnState(approach.mode !== 'idle'))
         }
         return
       }

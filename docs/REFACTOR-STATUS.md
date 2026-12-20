@@ -2587,3 +2587,68 @@ node .tmp/bi-probe.mjs    # 6 张 + report.json：正对照 / 座舱注入 / EVA
 npm run build; npx eslint src; npx vitest run
 node .tmp/bj-probe.mjs    # 5 张 + report.json：视线设定 / EVA 往返延续 / 交会 / 到站
 ```
+---
+
+## 坐火箭过场 · 阶段 BK：EVA 状态口径收口（交会段 F 不再出舱 · 回舱兜底回交会段 · 新飞行复位交会状态机）（2026-12-20）
+
+**起因**：BJ 收尾记录的局限「从 `ROCKET_APPROACH` 按 F 出舱再回舱，`EvaView` 回舱一律写 `ROCKET_COCKPIT`」——`hold` 已到 12 会被判定延续 → 回舱后下一帧立即再次 `endCockpit()` → `startApproach()` **把交会进度重置回 12 km**。继续排查这一分支时发现，交会段的 `EVA_WALK` 本身就会把多个系统置成错误状态：`ApproachTarget` 的 `visible` 不含 `EVA_WALK`（站体整组隐藏）、`LunaScene` 的月面遮罩 `cloaked` 只认 APPROACH/DOCKING（月面与基地重新出现）、`StationPrewarm` 的 `prewarmStation` 只认 APPROACH/DOCKING/SCENE_TRANSITION（到站预热被卸载）、`stepApproach` 冻结在半途（见 `screenshots/bk-verify-1/s4-eva-injected.jpg`：交会中注入 EVA 时站体消失、月面重现）。
+
+**设计**：
+1. **收紧出舱入口**：`evaCanExitCabin(gs)` —— 只有座舱停留段 `ROCKET_COCKPIT` 允许按 F 出舱；交会段 `ROCKET_APPROACH` 的 F 不再响应（上表四处错误状态全部不再可达）。出舱窗口 = 12 s 座舱停留（E/Enter 可提前进交会）。
+2. **回舱目标态按交会状态机判定**：`evaReturnState(approachStarted)` —— `approach.mode !== 'idle'` 回 `ROCKET_APPROACH`，否则回 `ROCKET_COCKPIT`（正常 F 往返永远走后者）。即使经调试钩子 `__evaDebug.enter()` 在交会中处于 `EVA_WALK`，按 F 也回交会段并续接收拢，不再重置。
+3. **回舱延续口径补齐**：`cockpitEnterResumes` 改为 `cockpitOwnsState(gs) && prevGs === 'EVA_WALK'` —— `EVA_WALK → ROCKET_APPROACH` 也延续（交会段与座舱段共用同一台座舱相机，回来保留落座过渡、不碰 `hold`）。
+4. **新一趟飞行复位交会状态机**：新增 `resetApproach()`（`mode='idle'`、`range=APPROACH_START` 等），`RocketSequence` 在 `ROCKET_BOARDING` 起点调用 —— 上一趟对接完成后 `mode` 停在 `'docked'`，不复位的话下一趟座舱段就会读到残留的「交会已启动」，`evaReturnState` 会误判。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 新增 `evaCanExitCabin(gs)`（仅 `ROCKET_COCKPIT` → true）与 `evaReturnState(approachStarted)`（true → `ROCKET_APPROACH`，false → `ROCKET_COCKPIT`） | `src/three/rocket/cockpit.ts` |
+| 2 | `cockpitEnterResumes(gs, prevGs)` 改为 `cockpitOwnsState(gs) && prevGs === 'EVA_WALK'`（`EVA_WALK → ROCKET_APPROACH` 也延续） | `src/three/rocket/cockpit.ts` |
+| 3 | 新增 `resetApproach()`：交会状态机复位到初始态（`idle` / 12 km / progress 0 …） | `src/three/rocket/approach.ts` |
+| 4 | `RocketSequence` 在 `ROCKET_BOARDING` 起点（`phase 0 → 1`）调用 `resetApproach()` | `src/three/RocketSequence.tsx` |
+| 5 | `EvaView` F 键处理：出舱只认 `evaCanExitCabin(gs)`（删除 `ROCKET_APPROACH` 出舱分支与来源 ref）；回舱写 `evaReturnState(approach.mode !== 'idle')` | `src/three/EvaView.tsx` |
+| 6 | 单测：`cockpit.test.ts` 6 → 11 条（+`evaCanExitCabin` 7 态穷举 · `evaReturnState` 两分支 · 正常往返闭环 · 兜底往返闭环 · `EVA_WALK → ROCKET_APPROACH` 延续）；新增 `approach.test.ts` 2 条（复位后 `idle` 且 `stepApproach` 冻结 · 模拟 `docked` 后复位） | `src/three/__tests__/cockpit.test.ts`、`src/three/__tests__/approach.test.ts`（新） |
+
+### 验收（实拍探针 `.tmp/bk-probe.mjs` → `screenshots/bk-verify-1/`，1 次通过）
+
+流程：正常登舰 → COCKPIT `hold ≈ 1.0` 按 F 出舱 / 0.45 s 后按 F 回舱 → 自动进 APPROACH → 记 range → 0.7 s 后按 F（应被拦）→ 再等 0.6 s → 调试注入 `__evaDebug.enter()` → 0.52 s → 按 F 回舱 → 继续自动交会到站。
+
+| 采样点 | 实测（`__game` / `__cockpit` / `__approach`） |
+|---|---|
+| `p1-cockpit-entry`（wall 12.19） | `ROCKET_COCKPIT` · **`amode 'idle'`**（新飞行复位生效，无上一趟残留）· `hold 0.10 · blend 0.078` |
+| `p2-before-eva` → `p3-eva-enter` | `hold 1.08` → 按 F → `EVA_WALK`，`hold 1.08` 冻结 |
+| `p4-back-in-cockpit`（wall 14.21，`s2-cockpit-returned.jpg`） | `ROCKET_COCKPIT` · **`hold 1.53`**（= 1.08 + 回舱后 ~0.45 s，续接未归零）· `blend 0.353`（落座过渡重走） |
+| `a1-approach-start`（wall 24.98） | `ROCKET_APPROACH` · `amode 'closing'` · `range 11990`（`__approach 11365`） |
+| `a2-approach-700ms`（wall 25.69） | `range 9578`（收拢中） |
+| `a3-after-F-in-approach`（wall 26.17，`s3-approach-f-blocked.jpg`） | 按 F 后**仍 `ROCKET_APPROACH`** · `range 8672`（交会未被 EVA 打断或冻结） |
+| `a4-approach-continues`（wall 29.38） | `range 2699` 继续收拢 |
+| `a5-eva-injected-in-approach`（wall 29.86，`s4-eva-injected.jpg`） | `__evaDebug.enter()` → `EVA_WALK` · `range 2693`；0.52 s 后 `a6` 仍 `2693`（冻结） |
+| `a7-return-to-approach`（wall 31.05，`s5-approach-resumed.jpg`） | 按 F → **`ROCKET_APPROACH`** · `range 2077`（从冻结值续接，**不是**重置回 ~12000）· `blend 0.484`（落座过渡重走） |
+| `a8-approach-continues-again`（wall 31.75） | `range 1545` 继续收拢 |
+| `p9-arrived`（wall 49.07，`s6-station-arrived.jpg`） | `FPS_ACTIVE / view=station` · `apMode 'docked' · apRange 20` · `arrived true` · **`errors 0`** |
+| COCKPIT 段墙面时长 | 12.78 s（12 s 停留 + ~0.35 s EVA 往返 + 落座开销） |
+| 门禁 | `npm run build` ✓（9.99 s）；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 35 文件 466 通过（+1 文件 +7 条） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bk-verify-1/`（6 张 + report.json） | `s1-eva-from-cockpit`（座舱段 F 出舱）· `s2-cockpit-returned`（回舱落座过渡中，hold 续接）· `s3-approach-f-blocked`（交会段按 F 无效：HUD 正常 `RANGE 4.86 km`，交会继续）· `s4-eva-injected`（交会中注入 EVA：站体消失/月面重现 —— 正是收紧 F 出舱的原因）· `s5-approach-resumed`（回交会段 `RANGE 2.07 km` 续接）· `s6-station-arrived`（到站） |
+| `.tmp/bk-probe.mjs` · `.tmp/bk-probe-1.log` · `screenshots/bk-verify-1/report.json` | 探针脚本 / 日志 / 采样快照（`summary`: `cockpitEntryAmode 'idle' · evaHoldBefore 1.08 → evaHoldAfter 1.53 · evaBackGs 'ROCKET_COCKPIT' · fInApproachGs 'ROCKET_APPROACH' · frozenRange [2693, 2693] · returnedGs 'ROCKET_APPROACH' · returnedRange [2077, 1545] · resetToStart false · cockpitSpan 12.78`） |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/rocket/cockpit.ts`、`src/three/rocket/approach.ts`、`src/three/RocketSequence.tsx`、`src/three/EvaView.tsx`、`src/three/__tests__/cockpit.test.ts`、`src/three/__tests__/approach.test.ts`（新）、`docs/REFACTOR-STATUS.md`。
+- 行为变化（玩家可见）：F 出舱只在座舱停留段（12 s 窗口，或按 E 提前结束之前）可用；进入交会段后 F 不再响应。座舱 HUD 未加「F 出舱」提示（既有口径，本阶段未改 HUD）。
+- 未改：`ApproachTarget`（`visible` / `lit` / `stepApproach`）、`LunaScene` 遮罩口径、`StationPrewarm` 门控、座舱相机与落座时长、EVA 出舱点/推力/软约束。
+- 已知局限：
+  - 调试钩子 `__evaDebug.enter()` 仍可在交会段强制置 `EVA_WALK`（DEV 专用，玩家不可达）；此时站体隐藏/月面重现/预热卸载（`s4-eva-injected.jpg`），但按 F 回舱已兜底回 `ROCKET_APPROACH` 并续接收拢（`a7`）。
+  - 到站白幕偶发 18.66 s 单帧（BH 开放议题）本次全流程未复现；未改预热相关代码。
+  - 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`、`docs/REFACTOR-STATUS.md` 末尾 §BE-3 对应行、`src/ui/GalleryFilmPlayer.tsx` —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bk-probe.mjs    # 6 张 + report.json：座舱段 F 往返 / 交会段 F 被拦 / 注入 EVA 回舱兜底 / 到站
+```

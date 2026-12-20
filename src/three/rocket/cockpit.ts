@@ -69,13 +69,38 @@ export function cockpitOwnsState(gs: string): boolean {
  * §BJ 回舱延续判定：由上一帧的 gameState 决定这次 enter() 是否延续上次的
  * 座舱停留计时（hold）与视线（yaw/pitch）。
  *
- * 只有「EVA_WALK → ROCKET_COCKPIT」（F 出舱后 F 回舱）延续 —— 出舱只是出去转一圈，
- * 回来仍坐在同一段滑行里：不重新计 12 s 停留、不把玩家视线掰回正前方，只重做
- * 1.25 s 的落座过渡。其余入口路径（ROCKET_FLIGHT 移交 / 交会返回 / 新一轮发射）
- * 一律从零开始，与旧行为一致。
+ * 「EVA_WALK → 座舱相机态」（F 出舱后 F 回舱）延续 —— 出舱只是出去转一圈，回来仍
+ * 坐在同一段滑行/交会里：不重新计 12 s 停留、不把玩家视线掰回正前方，只重做
+ * 1.25 s 的落座过渡。座舱相机态 = ROCKET_COCKPIT（座舱停留段）或 ROCKET_APPROACH
+ * （交会段，相机仍在座椅上，见 cockpitOwnsState）。
+ * 其余入口路径（ROCKET_FLIGHT 移交 / 新一轮发射）一律从零开始，与旧行为一致。
  */
 export function cockpitEnterResumes(gs: string, prevGs: string | null): boolean {
-  return gs === 'ROCKET_COCKPIT' && prevGs === 'EVA_WALK'
+  return cockpitOwnsState(gs) && prevGs === 'EVA_WALK'
+}
+
+/**
+ * §BK EVA 回舱目标态（按交会状态机是否已启动判定，比记「出舱来源」更稳）：
+ *   · 交会未开始（approach.mode === 'idle'）→ 'ROCKET_COCKPIT'（座舱停留段，计时/视线延续）
+ *   · 交会已开始 → 'ROCKET_APPROACH'（交会状态机在 EVA 期间冻结，回来继续收拢）
+ * 旧行为回舱一律写 ROCKET_COCKPIT：一旦在交会段处于 EVA_WALK（F 出舱条件曾含
+ * ROCKET_APPROACH / 调试注入），回舱落进座舱段（hold 已满 12）→ 下一帧再次
+ * endCockpit() → startApproach() 把交会进度重置回 12 km。F 出舱本身现只在
+ * ROCKET_COCKPIT 段生效（见 EvaView），本函数是回舱侧的状态兜底。
+ */
+export function evaReturnState(approachStarted: boolean): 'ROCKET_COCKPIT' | 'ROCKET_APPROACH' {
+  return approachStarted ? 'ROCKET_APPROACH' : 'ROCKET_COCKPIT'
+}
+
+/**
+ * §BK 按 F 出舱的允许态：只有座舱停留段（ROCKET_COCKPIT）。
+ * 交会段（ROCKET_APPROACH）不允许 —— 那一段 EVA_WALK 会让 ApproachTarget 整组隐藏
+ * （`visible` 不含 EVA_WALK）、LunaScene 解除月面遮罩（cloaked 只认 APPROACH/DOCKING）、
+ * StationPrewarm 卸载（prewarmStation 只认 APPROACH/DOCKING/SCENE_TRANSITION），
+ * 且交会状态机冻结在半途。出舱只在 12 s 座舱停留窗口内可用。
+ */
+export function evaCanExitCabin(gs: string): boolean {
+  return gs === 'ROCKET_COCKPIT'
 }
 
 /**

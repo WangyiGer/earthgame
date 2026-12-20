@@ -106,6 +106,27 @@ export const approach: ApproachState = {
 }
 
 /**
+ * §BK 把交会状态机复位到初始态（mode='idle'）。
+ * 上一次飞行对接完成后 mode 停在 'docked'，RocketSequence 在下一次登舰开始时
+ * （ROCKET_BOARDING 起点）调用本函数 —— 否则新一趟飞行在座舱段就能读到上一趟
+ * 残留的 'docked'（例如 EVA 回舱兜底 evaReturnState 会误判成「交会已启动」）。
+ */
+export function resetApproach(): void {
+  const a = approach
+  a.mode = 'idle'
+  a.range = APPROACH_START
+  a.rate = 0
+  a.lateral = 0
+  a.t = 0
+  a.attempts = 0
+  a.progress = 0
+  a.reject = 0
+  a.minRange = APPROACH_START
+  a.dockStart = 0
+  a.burn = 'none'
+}
+
+/**
  * 进入交会段：由 CockpitView 在 COCKPIT → APPROACH 那一帧调用。
  * T2-12：先经 **transfer**（玩家可推进的转移窗口），而不是直接 closing。
  * 继承一个接近动量（rate=-APPROACH_SPEED_MAX）：船带着 closing 速度进场，
