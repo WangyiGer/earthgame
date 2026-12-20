@@ -2913,3 +2913,65 @@ npm run build; npx eslint src; npx vitest run
 node .tmp/bo-verify.mjs        # 场景 A（WALK 登舰 + V/ESC 回归）+ 场景 B（ORBIT 入场）+ report.json
 node .tmp/bo-hud-probe.mjs     # 修复前对照（V 后 HUD 泄漏）
 ```
+---
+
+## 坐火箭过场 · 阶段 BP：座舱环视内景质感升级（舱壁程序化蒙皮 + 四组侧壁设备 + 自发光回弹）（2026-12-20）
+
+**起因**：BO 环视踏勘（`screenshots/bo-verify-1/a1-left-max.jpg`、`a2-right-max.jpg`、`a6-up.jpg`）发现座舱左右环视（`COCKPIT_YAW_LIMIT = ±1.85 rad ≈ ±106°`）时舱壁近乎纯色暗板——除正中一根加强筋外整面 `#1a2733` 深蓝，仰视时上半屏遮光檐底面是一大块近黑平板，可读性与层次都不符合"真实感"主线。读 `CockpitCabin.tsx`（全 312 行）与 `CockpitView.tsx` 后确认：舱体全程序化几何，只有舱壁圆柱 + 8 根加强筋 + 后隔框 + 仪表台 + 座椅 + 两盏点光；没有侧壁纹理，也没有任何侧壁设备。
+
+**设计约束**：
+- **不新增任何点光**——全场灯光数量变化会牵动所有材质的着色器程序变体（§BC 刚把编译卡顿清干净），亮度用低强度自发光模拟"舱内灯光在漆面上的漫反射回弹"。
+- 只改 `src/three/rocket/CockpitCabin.tsx` 一个文件；所有新增网格 `raycast={() => null}`，不进入 WALK 交互探测的射线求交；统一挂在舱体局部坐标系（`WallFrame` 以方位角建组：组内 +Z = 径向外朝壁、+X = 面向壁时向右），与舷窗立柱 / 加强筋用同一套 `x=R·sinθ, z=R·cosθ` 参数化。
+- 可见扇区核算：相机 yaw=+ψ 时视向方位 = 180°+ψ；左看最大（+1.85）覆盖 θ 237°–335°（肋 252/288/324），右看最大（−1.85）覆盖 θ 25°–123°（肋 36/72/108）。故侧壁设备布在 ±46°（扶手）/ ±62°（氧气瓶）/ ±90°（设备板，正好占住左右两肋间正中）/ ±120°（盘管），全部落在环视可达扇区内。
+
+### 设计 / 实现
+
+| # | 改动 | 细节 |
+|---|---|---|
+| 1 | 舱壁蒙皮贴图 `makeCabinWallTexture()` | 1024×416 CanvasTexture（周向 3.97 m / 纵向 1.6 m ≈ 258 px/m 等比，SRGB、ClampToEdge、anisotropy 8）：竖向渐变底 `#37414c→#414d5a→#343e48→#2b333b`；低频漆面斑驳 110 处 + 拉丝细纹 240 条；与 8 根加强筋**同角度**的竖向分缝（暗缝 + 亮边 + 两侧各 1 列铆钉）；上下水平腰带（yPA 0.13H / 0.86H 双线 + 铆钉列）；模板喷字 `S-II CABIN` / `SEC-04 · PL 2.4`（±54° 顶部）、`O2 SUPPLY`（±120° 顶部）、`FR-09/FR-12`（±70°）；±120° 下方琥珀斜纹警示条；**喷字按 x 镜像绘制**（BackSide 圆柱从舱内看 u 方向与画布相反，不镜像全是反字——首轮实拍踩到并修正） |
+| 2 | 舱壁材质 | `map={wallTex}` + color 白 + metalness 0.12 / roughness 0.86 + `emissive="#26333f"` 0.55；纹理在 unmount 时与霜贴图一并 dispose |
+| 3 | 自发光回弹抬暗部（不加灯） | 加强筋 `emissive #1c2731 × 0.5`；地板 `emissive #0f161d × 0.6`；天花板抬色 `#1f2831` + `emissive #1a2430 × 0.75`；遮光檐由 `DARK` 改为 `#232c35` + 自发光，并在底面加 3 道纵向细加强条（仰视不再是纯黑板） |
+| 4 | 侧壁设备 ×4 组（左右镜像，共 8 组） | `GrabRail` ±46°：竖向圆杆 0.6 m + 上下径向支座；`O2Bottle` ±62°：暗绿瓶身 `#3e5c4d` + 金属瓶肩/阀杆 + 哑光黄铜手轮（圆盘）+ 两道跨到壁面的抱箍 + **与瓶身同轴的弧面标签**（薄圆柱弧段，避免平面牌在曲面上悬空）+ 绿色条带；`SideEquipment` ±90°：背板 0.42×0.5 + 仪表面 0.36×0.42 + 左上青色副屏 + 四颗状态灯（绿/琥珀/青/绿）+ 上下标签条 + 4×3 拨动开关阵列 + 右上圆形表盘与指针 + 右下 3×3 按键区（琥珀执行键）+ 右缘拉手条；`HoseCoil` ±120°：挂板 + 两圈软管 torus + 金属喷嘴头 |
+| 5 | 首轮实拍后修三处 | ① 喷字镜像（见 #1）；② 氧气瓶阀手轮原为横向小盒，在点光下读成"两片发亮黄旗"→ 改哑光黄铜圆盘；③ 天花板略提亮 |
+
+### 验收（实拍探针 `.tmp/bp-probe.mjs` → `screenshots/bp-verify-1/`，日志 `.tmp/bp-probe.log`）
+
+| 采样点 | 实测 |
+|---|---|
+| `f0-flight-exterior` | FLIGHT 段（LIFTOFF T+2.7s · ALT 35 m）外观回归帧：箭体 / 发射塔 / 基地与 BP 前一致（舱体在壳内，不影响外观） |
+| `c0-forward` | COCKPIT blend=1 · hold 2.21 · yaw 0 / pitch 0：正前视野原样（窗外月面 + 基地、霜贴、遮光檐、仪表台读数条） |
+| `c1-left-max` / `c2-right-max` | yaw ±1.85：左/右看最大 —— 氧气瓶（含黄铜手轮）、侧壁设备板（副屏/状态灯/开关/表盘/按键）、盘管、扶手全部入画；舱壁分缝、铆钉列、`SEC-04 · PL 2.4` 喷字正向可读 |
+| `c3-left-mid` / `c4-right-mid` | yaw ±1.15：设备板 + 盘管 + 警示条 + 舷窗立柱与窗外月面同框，层次清晰 |
+| `c5-left-up` | yaw 1.15 / pitch 0.8：`S-II CABIN`、`O2 SUPPLY` 喷字正向；舱壁腰带、铆钉、天花板明暗过渡可见 |
+| `c6-down` | pitch −0.95：仪表台四条发光读数条（青/绿/青/琥珀）+ 窗外月面与基地（无过曝、无回归） |
+| `c7-up` | pitch 0.85：遮光檐底面（抬色 + 3 道细筋）+ 天花板不再是一整块死黑，两侧壁分缝/铆钉可读 |
+| `c8-station-arrived` | 交会 → 对接 → 换景 → 到站：`arrived true` |
+| 全程 | `hold` 2.21 → 5.56 连续推进（8 角度拍完未超时）；**errors 0**（无 pageerror / 控制台报错） |
+| 门禁 | `npm run build` ✓（✓ built in 5.80 s，TS 0 报错）；`npx eslint src` **0 error / 80 warning**（与 BO 基线一致，改动文件 0 warning）；`npx vitest run` 39 文件 **517 通过** |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bp-verify-1/c1-left-max.jpg` · `c2-right-max.jpg` | 环视左右最大角：氧气瓶 / 设备板 / 盘管 / 扶手（对照 `bo-verify-1/a1-left-max.jpg`、`a2-right-max.jpg` 的暗蓝平板） |
+| `screenshots/bp-verify-1/c3-left-mid.jpg` · `c4-right-mid.jpg` | 侧向中角：设备板 + 盘管 + 警示条 + 舷窗同框 |
+| `screenshots/bp-verify-1/c5-left-up.jpg` · `c7-up.jpg` | 仰视：喷字正向、遮光檐抬色加筋、天花板提亮 |
+| `screenshots/bp-verify-1/c6-down.jpg` · `c0-forward.jpg` | 俯视仪表台 / 正前视野回归 |
+| `screenshots/bp-verify-1/f0-flight-exterior.jpg` · `c8-station-arrived.jpg` | FLIGHT 外观回归 / 到站画面 |
+| `screenshots/bp-verify-1/report.json` · `.tmp/bp-probe.mjs` · `.tmp/bp-probe.log` | 探针原始数据、脚本与日志 |
+| `screenshots/bo-verify-1/a1-left-max.jpg` · `a2-right-max.jpg` · `a6-up.jpg` | 改前对照（BO 踏勘） |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/rocket/CockpitCabin.tsx`、`docs/REFACTOR-STATUS.md`（仅追加 §BP）。
+- 未改：`CockpitView.tsx`、`cockpit.ts`、`CockpitHud`、`LunarRocket.tsx`、`LunaRocket.tsx`、灯光数量、任何 DOM / HUD 组件；他人未提交文件 `src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`docs/REFACTOR-STATUS.md` §BE-3 一行、`scripts/visual/shot-station-exterior.mjs`（均未纳入提交、未回滚）。
+- 已知局限：
+  - 舱壁贴图只做 baseColor（无 normal / roughness 贴图）——在现有两盏点光 + 自发光口径下已够读，进一步加 PBR 贴图需同步评估显存与首帧上传耗时。
+  - 侧壁设备为静态陈设（无动画 / 无交互）：WALK 交互探针不与之求交（全部 `raycast={() => null}`）。
+  - `c7-up` 正上方天花板仍是较大面积的低对比暗面（只靠自发光与顶灯照亮渐变），属真实座舱顶面观感，未再加顶面桁条以免增加 draw call。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bp-probe.mjs        # 8 角度环视 + FLIGHT 外观回归 + 到站 → screenshots/bp-verify-1/report.json
+```
