@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { useGame } from '../store/useStore'
-import { cockpitTelemetry, type CockpitTelemetry } from '../three/rocket/cockpit'
+import { cockpitKeyHints, cockpitTelemetry, type CockpitTelemetry } from '../three/rocket/cockpit'
 import { approachSnapshot, DOCK_RANGE } from '../three/rocket/approach'
+import { ENABLE_EVA } from '../three/EvaView'
 
 /**
  * 座舱 HUD（阶段 C 基础遥测 + 阶段 D 交会/对接）
@@ -45,8 +46,13 @@ export default function CockpitHud() {
 
   const live = COCKPIT_STATES.includes(gameState)
 
-  useEffect(() => {
+  // useLayoutEffect + 立即采样：进入 COCKPIT 的那一帧就用 3D 侧刚写入的遥测渲染，
+  // 否则首帧读到的还是上一段的陈旧快照（blending=false → §BL 键位提示条会在落座
+  // 前闪一下再消失）。
+  useLayoutEffect(() => {
     if (!live) return
+    setT({ ...cockpitTelemetry })
+    setA(approachSnapshot())
     const iv = window.setInterval(() => {
       setT({ ...cockpitTelemetry })
       setA(approachSnapshot())
@@ -62,6 +68,8 @@ export default function CockpitHud() {
   const rejected = approaching && a.reject > 0
   /** T2-12 转移段：玩家可手动推进/反推的窗口 */
   const transfer = approaching && a.mode === 'transfer'
+  /** §BL 座舱段键位提示（F 出舱行走 / E 跳过等待），落座完成后出现 */
+  const keyHints = cockpitKeyHints(gameState, t.blending, ENABLE_EVA)
 
   const fuelPct = Math.max(0, Math.min(1, t.fuel)) * 100
   const title = docking
@@ -224,6 +232,21 @@ export default function CockpitHud() {
           {docking ? 'AUTOPILOT' : approaching ? 'RENDEZVOUS CONTROL' : t.locked ? 'POINTER LOCKED' : 'INTERACTION REQUIRED'}
         </div>
         <div className="text-xs text-ink-dim mt-0.5 tracking-[0.06em]">{hint}</div>
+        {keyHints.length > 0 && (
+          <div
+            data-testid="cockpit-key-hints"
+            className="mt-1.5 pt-1.5 border-t border-accent/13 flex items-center justify-center gap-3 text-[11px] tracking-[0.16em] text-ink-dim"
+          >
+            {keyHints.map((k) => (
+              <span key={k.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-sm border border-accent-2/45 text-[10px] font-bold leading-none text-accent-2">
+                  {k.key}
+                </span>
+                {k.label}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 未锁定时的呼吸提示：指针锁必须由用户手势触发，不能自动请求 */}

@@ -2652,3 +2652,58 @@ node .tmp/bj-probe.mjs    # 5 张 + report.json：视线设定 / EVA 往返延�
 npm run build; npx eslint src; npx vitest run
 node .tmp/bk-probe.mjs    # 6 张 + report.json：座舱段 F 往返 / 交会段 F 被拦 / 注入 EVA 回舱兜底 / 到站
 ```
+---
+
+## 坐火箭过场 · 阶段 BL：座舱段键位提示条（F 出舱行走 · E 跳过等待 · 直接交会）+ 进入座舱首帧遥测同步（2026-12-20）
+
+**起因**：BK 收紧出舱口径后遗留「座舱 HUD 未加『F 出舱』提示」；同时「E 提前结束座舱停留、直接进交会」也一直没有键位提示 —— 玩家在 12 s 座舱停留里既不知道能出舱，也不知道能跳过等待。实现提示条时又发现：`CockpitHud` 用 `useEffect` + 100 ms 轮询取遥测，进入 `ROCKET_COCKPIT` 的首帧读到的还是上一段（`ROCKET_FLIGHT`）的陈旧快照 `blending=false` → 按 `blending` 控制显隐的提示条会在落座前闪一下再消失。
+
+**设计**：
+1. **纯函数 `cockpitKeyHints(gs, blending, evaEnabled)`**（`src/three/rocket/cockpit.ts`）：仅 `ROCKET_COCKPIT` 且落座完成（`!blending`）返回键位数组 —— `ENABLE_EVA` 为真时 `[F 出舱行走, E 跳过等待 · 直接交会]`，否则只剩 `E`；交会 / 对接 / 其余状态返回空数组（那几段底部已有 RENDEZVOUS CONTROL / AUTOPILOT 状态条且无键位可操作）。
+2. **HUD 第三行键位条**（`src/ui/CockpitHud.tsx`）：底部状态条内加 `data-testid="cockpit-key-hints"`，键帽 + 说明，颜色复用既有设计令牌（`accent-2` / `ink-dim` / `border-accent-2/45`），不写裸 hex。
+3. **首帧遥测同步**（`src/ui/CockpitHud.tsx`）：轮询 effect 改用 `useLayoutEffect`，`live` 变 true 时先立即 `setT / setA` 采样一次再起 100 ms 定时器 —— 进入座舱的第一帧就用 3D 侧刚写入的 `cockpitTelemetry`（`blending=true`）渲染，提示条不在落座过渡中闪现。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 新增 `CockpitKeyHint` 类型与纯函数 `cockpitKeyHints(gs, blending, evaEnabled)`（判定口径见上） | `src/three/rocket/cockpit.ts` |
+| 2 | `CockpitHud`：`useEffect` → `useLayoutEffect` + 立即采样；底部状态条内渲染 `cockpit-key-hints`（仅 `keyHints.length > 0` 时出现，`key={k.key}`）；`ENABLE_EVA` 从 `EvaView` 导入作开关口径 | `src/ui/CockpitHud.tsx` |
+| 3 | 单测 +4 条（`cockpit.test.ts` 11 → 15）：COCKPIT 落座完成两条键位 · 落座过渡中为空 · 交会/对接/其余 7 态为空 · `evaEnabled=false` 只剩 E | `src/three/__tests__/cockpit.test.ts` |
+
+### 验收（实拍探针 `.tmp/bl-probe.mjs` → `screenshots/bl-verify-1/`，1 次通过；首轮曾测出落座前闪现 → 修 `useLayoutEffect` 后复测通过）
+
+流程：登舰 → 进 `ROCKET_COCKPIT` 采样 → 落座完成（`blend=1`）截图并读键位条 DOM → 按 `E` → 采样状态与提示条 → 交会 → 对接 → 到站。
+
+| 采样点 | 实测（`__game` / `__cockpit` / DOM） |
+|---|---|
+| `p0-cockpit-entry`（wall 12.20） | `ROCKET_COCKPIT` · `hold 0.10 · blend 0.082` · **`hints null`（落座过渡中不闪提示条；修前此帧为 2 行文案）** |
+| `p1-key-hints-visible`（wall 13.46，`s1-cockpit-key-hints.jpg`） | `blend 1` · `hold 1.37` · `hints "F 出舱行走 E 跳过等待 · 直接交会"` · `hintRows 2`（与底部 `INTERACTION REQUIRED / 点击画面接管视线 · 自动交会` 同框） |
+| `p2-after-E-skip`（wall 14.13，`s2-approach-after-skip.jpg`） | 按 `E` 后 320 ms：**`ROCKET_APPROACH`** · `amode 'closing'` · `hold 1.43`（跳过剩余 ~10.6 s 停留）· **`hints null`** |
+| `p3-approach`（wall 15.51，`s3-approach.jpg`） | 交会段 `hints null`（提示条不出现） |
+| `p4-arrived`（wall 37.01，`s4-station-arrived.jpg`） | `FPS_ACTIVE / view=station` · `arrived true` · **`errors 0`** |
+| 门禁 | `npm run build` ✓；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 35 文件 470 通过（+4 条） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bl-verify-1/`（4 张 + report.json） | `s1-cockpit-key-hints`（座舱段落座后：底部状态条三行 = 状态 / 操作提示 / **F 出舱行走 · E 跳过等待 · 直接交会**；T+ 00:11.8、ALT 906 m、VEL 140 m/s、交会窗口 T-10.7s）· `s2-approach-after-skip`（按 E 后切入交会）· `s3-approach`（交会段无键位条）· `s4-station-arrived`（到站） |
+| `.tmp/bl-probe.mjs` · `.tmp/bl-probe-2.log` · `screenshots/bl-verify-1/report.json` | 探针脚本 / 通过轮日志 / 采样快照（`summary`: `hintsAtEntry null · hintsDuringBlend null · hintsWhenVisible "F 出舱行走 E 跳过等待 · 直接交会" · hintRows 2 · skippedAtHold 1.37 · gsAfterE 'ROCKET_APPROACH' · hintsAfterE null · hintsInApproach null · arrived true`；首轮 `.tmp/bl-probe-1.log` 记录了落座前闪现的问题帧） |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/rocket/cockpit.ts`、`src/ui/CockpitHud.tsx`、`src/three/__tests__/cockpit.test.ts`、`docs/REFACTOR-STATUS.md`。
+- 未改：`CockpitView`（E/Enter 键逻辑与 12 s 停留）、`EvaView`（出舱点/推力/软约束）、`ApproachTarget`、`StationPrewarm`、座舱相机与落座时长。
+- 已知局限：
+  - 键位条只在 `ROCKET_COCKPIT` 且 `blending=false` 时显示；落座过渡 1.25 s 内不显示键位（与「落座中 · 座舱系统自检」一致）。
+  - 指针锁定（`POINTER LOCKED`）与键位条互相独立：未锁定时仍显示 `CLICK TO TAKE CONTROL` 呼吸提示。
+  - 冒烟探针未验证真实鼠标点击（无头环境指针锁不可用），`E` 跳过走键盘事件已验证。
+  - 到站白幕偶发 18.66 s 单帧（BH 开放议题）本次全流程未复现；未改预热相关代码。
+  - 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`、`docs/REFACTOR-STATUS.md` 末尾 §BE-3 对应行、`src/ui/GalleryFilmPlayer.tsx` —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bl-probe.mjs    # 4 张 + report.json：落座后键位条 / 按 E 跳过等待 / 交会无键位条 / 到站
+```

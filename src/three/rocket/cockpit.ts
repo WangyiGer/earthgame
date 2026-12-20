@@ -103,6 +103,26 @@ export function evaCanExitCabin(gs: string): boolean {
   return gs === 'ROCKET_COCKPIT'
 }
 
+/** §BL 座舱段底部键位提示条（键帽 + 说明） */
+export interface CockpitKeyHint {
+  key: string
+  label: string
+}
+
+/**
+ * §BL 座舱段（`ROCKET_COCKPIT`）底部键位提示，落座过渡完成后才出现：
+ *   · F 出舱行走（仅 ENABLE_EVA 时；出舱窗口 = 12 s 座舱停留，进交会段后 F 失效，见 evaCanExitCabin）
+ *   · E 跳过等待 · 直接交会（CockpitView.onActionKey：COCKPIT 段 E/Enter → endCockpit()）
+ * 交会 / 对接段返回空数组（那一段底部已有 RENDEZVOUS CONTROL / AUTOPILOT 状态条，且无键位可操作）。
+ */
+export function cockpitKeyHints(gs: string, blending: boolean, evaEnabled: boolean): CockpitKeyHint[] {
+  if (gs !== 'ROCKET_COCKPIT' || blending) return []
+  const out: CockpitKeyHint[] = []
+  if (evaEnabled) out.push({ key: 'F', label: '出舱行走' })
+  out.push({ key: 'E', label: '跳过等待 · 直接交会' })
+  return out
+}
+
 /**
  * 主发动机关机（MECO）淡出系数。
  * 移交瞬间主机被切断：尾焰要在 ~0.45s 内收干净，

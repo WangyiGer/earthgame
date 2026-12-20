@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   COCKPIT_HOLD,
   cockpitEnterResumes,
+  cockpitKeyHints,
   cockpitOwnsState,
   evaCanExitCabin,
   evaReturnState,
@@ -60,6 +61,29 @@ describe('evaCanExitCabin / evaReturnState（§BK EVA 状态口径）', () => {
     const back = evaReturnState(true)
     expect(back).toBe('ROCKET_APPROACH')
     expect(cockpitEnterResumes(back, 'EVA_WALK')).toBe(true)
+  })
+})
+
+describe('cockpitKeyHints（§BL 座舱段键位提示）', () => {
+  it('COCKPIT 且落座完成：F 出舱行走 + E 跳过等待 · 直接交会', () => {
+    expect(cockpitKeyHints('ROCKET_COCKPIT', false, true)).toEqual([
+      { key: 'F', label: '出舱行走' },
+      { key: 'E', label: '跳过等待 · 直接交会' },
+    ])
+  })
+
+  it('落座过渡中（blending）不显示', () => {
+    expect(cockpitKeyHints('ROCKET_COCKPIT', true, true)).toEqual([])
+  })
+
+  it('交会 / 对接 / 其余状态不显示', () => {
+    for (const gs of ['ROCKET_APPROACH', 'ROCKET_DOCKING', 'ROCKET_FLIGHT', 'ROCKET_BOARDING', 'SCENE_TRANSITION', 'EVA_WALK', 'FPS_ACTIVE']) {
+      expect(cockpitKeyHints(gs, false, true)).toEqual([])
+    }
+  })
+
+  it('ENABLE_EVA 关闭时只剩 E 提示', () => {
+    expect(cockpitKeyHints('ROCKET_COCKPIT', false, false)).toEqual([{ key: 'E', label: '跳过等待 · 直接交会' }])
   })
 })
 
