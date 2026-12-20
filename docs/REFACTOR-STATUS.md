@@ -3119,3 +3119,93 @@ node .tmp/br-buildmode.mjs   # dev 5190：按 B 进出建造态 8 项断言
 npx vite preview --port 5191 --strictPort   # 另开终端
 node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 ```
+---
+
+## 第一人称近景渲染负载 · 阶段 BS：高模档案馆低模代理重制（7 座 73 万面 → 15.6 万面）（2026-12-21）
+
+**起因**：BR 生产口径核对时发现 BOARDING 段持续 12–25 ms 的帧来自第一人称登舰点近景（~1160 draw calls / 2.23 M tris）。本阶段对这份渲染负载做归因（BS-1），修掉最大热点（BS-2），复测 + 门禁 + 文档（BS-3）。
+
+**BS-1 归因（生产构建 :5191，`.tmp/bs-breakdown.mjs` → `.tmp/bs-breakdown-before.json` / `.tmp/bs-who.mjs`）**：
+
+| 项 | 数值 |
+|---|---|
+| 机位 | 登舰点 `(4.5,17.8)` 朝火箭，fov 70，dpr 1，1600×900 |
+| `gl.info.render` | calls **1161** / triangles **2,234,968** |
+| 帧耗时（rAF，120 帧） | 中位 8.3 / p95 12.5 / max 12.6 ms（headless rAF 120 Hz 封顶） |
+| 可见静态几何 | 1,458,769 tris / 1125 mesh / shadowTris **1,005,461** |
+| 最大热点 | `luna-surface-cloak > … > luna-archive-far > luna-high-archive > uhires-archive-u01..u07` 7 座「远景低模代理」合计 **730,067 tris**，全部 `castShadow=true` → 主 pass + 阴影 pass 约 **146 万三角形（渲染量 ~65%）** |
+| 次级项 | `build-ground-luna` 96,800 tris · `earth-sky` 53,024 · `luna-far-cloak` 50,176 · `hexapod-cargo` 46,248 · `launch-shuttle` 45,144 · `luna-mining-district` 12,592 tris / **119 mesh（119 draw calls）** |
+
+- **根因**：旧低模是 `simplify ratio 0.07` 的产物（每座 3.4–13.9 万面），但低模只在远距离出现——档案馆 ≥26 m（`HIGH_DIST=26`）、建筑级 LOD ≥34–36 m、极地前哨 ≥34 m——画面上只有约 100–300 px 高；旧脚本还调 `normals()`（逐面法线 + unweld，顶点数 ×3）。原生成脚本 `scripts/build-user-hires-lod.mjs` 已不在仓库。
+- 7 座展台在登舰点距相机 90–120 m，全部处于 low 分支 → 无论远近，玩家站在基地里几乎一直在画 73 万面 + 同样多的阴影面。
+
+**BS-2 修复**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `scripts/build-user-hires-lod.mjs`（新增，归还丢失的生成脚本） | 读高模 → 清 NORMAL/TEXCOORD/顶点色与旧贴图材质 → `dedup → weld(0) → simplify(ratio 0.015, error 0.01)`（meshoptimizer）→ 40° 折痕角法线（`three` `toCreasedNormals`）→ 再 `weld` 重建索引（否则 Draco 跳过非索引 primitive，文件反而 1.5 MB）→ `prune` → KHR_draco 写出。材质沿用现有低模的纯色参数（base `[0.48,0.51,0.54]` 等，metal 0.18 / rough 0.78，无贴图无 UV）。CLI：`--ratio --error --flat --only --out --suffix --crease`，可复现/可回退旧口径（`--ratio=0.07 --flat` + 旧 `normals()` 口径为逐面法线）。 |
+| 2 | `public/models/user-hires-lod/u01..u07.glb` | 7 座全部重制：合计 **730,067 → 156,314 tris（−78.6%）**、3.24 → **0.92 MB**（详见下表）。三处消费者无需改代码：档案馆（≥26 m）、`UserHiresBuilding`（≥34–36 m）、极地前哨 `PolarOutpost`（≥34 m）都自动吃到新代理。 |
+| 3 | `docs/高模接入-20261127.md` · `docs/models-manifest-20261212.csv` | 远景代理段落改为新管线/新参数；manifest 7 行大小与时间戳同步。 |
+
+| 资产 | 高模 tris | 旧低模 tris / 大小 | 新低模 tris / 大小 | 占比 |
+|---|---|---|---|---|
+| u01 | 1,490,168 | 104,274 / 489 KB | **22,352 / 119 KB** | 1.50% |
+| u02 | 1,497,096 | 104,816 / 417 KB | **22,460 / 120 KB** | 1.50% |
+| u03 | 1,493,784 | 104,562 / 476 KB | **22,380 / 132 KB** | 1.50% |
+| u04 | 1,499,456 | 104,946 / 467 KB | **22,484 / 124 KB** | 1.50% |
+| u05 | 492,884 | 34,487 / 175 KB | **7,382 / 56 KB** | 1.50% |
+| u06 | 1,976,816 | 138,198 / 637 KB | **29,504 / 187 KB** | 1.49% |
+| u07 | 1,988,503 | 138,784 / 661 KB | **29,752 / 203 KB** | 1.50% |
+| 合计 | — | 730,067 / 3.24 MB | **156,314 / 0.92 MB** | −78.6% |
+
+### 验收
+
+**渲染负载（生产构建 :5191，同一探针 before/after 背靠背）**：
+
+| 指标 | 修复前 | 修复后 | 变化 |
+|---|---|---|---|
+| `gl.info.render.triangles`（登舰点视角，`.tmp/bs-frames.mjs`） | 2,237,352 | **1,089,846** | **−51.3%** |
+| 可见静态几何 tris（`.tmp/bs-breakdown.mjs`） | 1,458,769 | **885,240** | −39.3% |
+| shadowTris | 1,005,461 | **431,852** | −57.1% |
+| draw calls | 1182 | 1182 | 持平（只减面，不增批次） |
+| 7 座代理（按命名祖先 `node_0`+`mesh_0` 聚合） | 730,067 | 156,314 | −78.6% |
+
+**帧耗时（诚实记录）**：`.tmp/bs-frames.mjs` 在 DPR 1（1600×900）与 DPR 1.5（2400×1350，DSF=2 被截到 1.5）下 before/after 均为 rAF 120 Hz 封顶（中位 8.3 / p95 12.5 / p99 12.6 ms，max 16–21 ms），此机 RTX 5060 上两种构型都跑满刷新率，**帧率看不到差别**；收益是 GPU 顶点/阴影工作量减半（低端 GPU、4K、更多高模同屏时留出的余量）。`EXT_disjoint_timer_query_webgl2` 在该 ANGLE 后端返回的 GPU 耗时 <0.7 ms 且噪声大，未用作口径。
+
+**LOD 切换功能（dev :5190，`.tmp/bs-high-switch.mjs` → `.tmp/bs-high-switch.log`）**：
+
+| 站位 | `__highArchive.activeIds` | u01 展台几何 | 结论 |
+|---|---|---|---|
+| 距 u01 30 m（>26 m） | `[]` | 22,352 tris（新低模，无贴图，castShadow） | 低模分支加载新代理 ✓ |
+| 距 u01 18 m（≤26 m） | `["u01","u02"]` | 1,490,168 tris（高模，带贴图） | 切高模 ✓ |
+| 回到 30 m | `[]` | 22,352 tris | 回低模 ✓ |
+
+页面错误 0、失败请求 0。
+
+**观感对照（`.tmp/bs-archive-shot.mjs`，`screenshots/bs-verify-1/`）**：
+
+- `before-v5-30m-u01.jpg` ↔ `cand-r015-v5-30m-u01.jpg`（30 m、恰在 26 m 切换线外侧看 u01 低模，屏幕上模型约 110–200 px 高）：轮廓、天线碟、筒仓顶、卧罐全部保留；筒仓穹顶在 before 更圆润、候选略平一点点，明暗层次一致。
+- `before-v1-stand-124m.jpg` ↔ 修复后 `after-stand-walk.jpg`（登舰点远景，7 座代理在 90–120 m 外为小剪影）：肉眼无差别。
+- `before-v7-polar-40m.jpg` ↔ `cand-r015-v7-polar-40m.jpg`（基地步道 40 m 外，极地前哨阵列方向）：无差别。
+- `before-v4-20m-high.jpg` / `before-v6-18m-u01.jpg`：高模分支不受影响。
+
+**门禁**：`npm run build` ✓（6.2 s，dist 同步新资产） · `npx eslint src` **0 error / 80 warning**（基线不变） · `npx vitest run` **40 文件 523 通过**。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `scripts/build-user-hires-lod.mjs` | 低模代理重建脚本（可复现；默认 ratio 0.015 / error 0.01 / crease 40°） |
+| `.tmp/bs-lod-orig/u01..u07.glb` | 旧低模备份（before 对照，不入库） |
+| `.tmp/bs-inspect.mjs` | 读 glb 打印材质/扩展/三角面（新旧文件核对） |
+| `.tmp/bs-breakdown.mjs` · `.tmp/bs-breakdown-{before,after}.json` · `.tmp/bs-who.mjs` | 生产口径渲染负载归因（before/after） |
+| `.tmp/bs-frames.mjs` · `.tmp/bs-frames-{1,2}-{before,after}.json` | DPR 1 / 1.5 下 rAF 帧间隔 before/after 对照 |
+| `.tmp/bs-archive-shot.mjs` · `.tmp/bs-high-switch.mjs` · `.tmp/bs-high-switch.log` | 档案馆/极地观感截图脚本 + dev LOD 切换探针与日志 |
+| `screenshots/bs-verify-1/` | `before-*` / `after-stand-walk.jpg` / `cand-r015-*` 截图 |
+
+### 范围 / 已知局限
+
+- 仅改远景低模代理资产（+ 重建脚本与两处文档）；未改任何 `src/` 代码、未动高模、未改 `HIGH_DIST/HIGH_MAX` 等 LOD 阈值。
+- 低模阴影仍 `castShadow=true`（`enhanceModelMaterials` 统一设置）；减面后阴影面从 100.5 万降到 43.2 万，已足够，未再为低模单独关阴影。
+- 次级热点未处理，留作后续候选：`build-ground-luna` 地形 96.8k tris、`earth-sky` 53k、`luna-far-cloak` 50k、`hexapod-cargo` 46.2k（2×1.6 m 小道具）、`launch-shuttle` 45.1k、`luna-mining-district` 119 mesh / 119 draw calls（合并静态几何可减批次）。
+- 帧率在此机被 120 Hz rAF 封顶，性能收益体现为 GPU 工作量而非帧耗时；如需可见的帧耗时差，需在更弱 GPU 或更高分辨率（>2400×1350）下对比。
