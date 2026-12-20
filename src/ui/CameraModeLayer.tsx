@@ -64,16 +64,20 @@ export default function CameraModeLayer() {
   // M3：WALK 下隐藏经营 HUD，只做 DOM 副作用，不碰 App.tsx 的渲染条件。
   // 两个类名同时挂载，兼容 SPEC §2 的 body-walk-mode 与 e2e §3 的 walk-mode
   // 两种口径；退出 WALK（含 TRANSITION）立即移除，cleanup 保证组件卸载不残留。
+  // §BO 坐火箭过场（EVA 除外）同样保持隐藏：过场里 cameraMode 正常是登舰前的 WALK，
+  // 但若入场时不是 WALK，不挂类会让小地图 / 电台字幕条等 data-walk-hide HUD 叠回
+  // 座舱电影画面 —— 与 §BI「过场不叠经营 HUD」同一口径（EVA 是可行走态，保留原判据）。
   useEffect(() => {
     const body = document.body
-    const on = mode === 'WALK'
+    const seqCinematic = inRocketSequence(gameState) && gameState !== 'EVA_WALK'
+    const on = mode === 'WALK' || seqCinematic
     body.classList.toggle('walk-mode', on)
     body.classList.toggle('body-walk-mode', on)
     return () => {
       body.classList.remove('walk-mode')
       body.classList.remove('body-walk-mode')
     }
-  }, [mode, view])
+  }, [mode, view, gameState])
 
   useEffect(() => {
     const onEscapeCapture = (e: KeyboardEvent) => {
@@ -82,9 +86,11 @@ export default function CameraModeLayer() {
       // §306 港区只有玩家视角，没有可退回的俯瞰机位：ESC 交给浏览器释放指针锁，
       // 不调用 exitWalk（否则会切到已废除的港区轨道视角）。
       if (s.view === 'port') return
-      // §BI EVA 舱外行走：相机由 EvaView 独占（inputOwner='eva'），ESC 只让浏览器释放指针锁，
-      // 不走 exitWalk —— 否则 cameraMode 被切去 ORBIT/TRANSITION 会与 EVA 机位抢所有权。
-      if (s.gameState === 'EVA_WALK') return
+      // §BI/§BO 坐火箭过场（登舰 → 座舱 → EVA → 交会 → 对接 → 换景）：镜头归导演，
+      // cameraMode 仍是登舰前的 WALK。ESC 只让浏览器释放指针锁，不走 exitWalk ——
+      // 否则 cameraMode 被打进 TRANSITION→ORBIT（实测 600ms 后落位 ORBIT 并打开轨道控制），
+      // body.walk-mode 被摘掉，小地图 / 电台字幕条叠回座舱画面；EVA 同理（相机由 EvaView 独占）。
+      if (inRocketSequence(s.gameState)) return
       e.preventDefault()
       // 阻止 bubble 阶段的既有 ESC 处理把游戏踢进 PAUSED
       e.stopImmediatePropagation()
@@ -94,8 +100,9 @@ export default function CameraModeLayer() {
       // §306 极地 / 港区：不做 ORBIT↔WALK 切换（港区只保留玩家视角）；建模展示馆同样是纯观察视图
       if (view === 'polar' || view === 'port' || view === 'gallery') return
       if (e.repeat || e.code !== 'KeyV') return
-      // §BI EVA 期间 V 不切相机模式（同 ESC：避免与 EvaView 抢相机）
-      if (useGame.getState().gameState === 'EVA_WALK') return
+      // §BI/§BO 坐火箭过场（含 EVA）期间 V 不切相机模式（同 ESC：镜头归导演，
+      // 避免 exitWalk 摘掉 walk-mode 让月面 HUD 叠回画面 / 与过场抢相机所有权）
+      if (inRocketSequence(useGame.getState().gameState)) return
       e.preventDefault()
       toggleCameraMode()
     }

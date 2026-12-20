@@ -19,9 +19,15 @@ export function supplyLevel(state: GameState, p: PlanetId): number {
 }
 export const supplyMult = (state: GameState, p: PlanetId): number => supplyLevel(state, p)
 
-/** 断供累积是否已达损毁阈值（工业/采矿耐久累积，维修变必需）。 */
-export const shouldDamage = (state: GameState, p: PlanetId): boolean =>
-  (state.stress?.[p] ?? 0) >= STRESS_DAMAGE_DAYS
+/** 耐久损毁是否在本 tick 触发：断供天数「跨越」损毁阈值的那一步，且已过开局保护期
+ *  （开局保护与事件系统的 EVENT_FIRST_DAY 同口径：新档第 12 游戏天就入夜，按 CH.1 清单建的储能只够 2 夜，
+ *  不设保护的话新玩家开局约 40 秒就会看到采矿场 / 打印站 / 钻机全部「断供损毁」，等于开局即惩罚）。
+ *  按跨越触发而不是按状态触发：持续断供期间设施本来就不运转，若每 tick 重复击穿，
+ *  玩家花拨款抢修好的设施下一个 tick 又坏，维修就成了无底洞（2026-12-20 模拟台实测）。 */
+export const STRESS_DAMAGE_GRACE_DAYS = 28
+export function crossesDamageThreshold(prevStress: number, nextStress: number, day: number): boolean {
+  return prevStress < STRESS_DAMAGE_DAYS && nextStress >= STRESS_DAMAGE_DAYS && day >= STRESS_DAMAGE_GRACE_DAYS
+}
 
 // ---- B 环境·月尘：沉积缓降光伏效率（有下限），吹扫复位 ----
 export const DUST_PER_DAY = 0.01

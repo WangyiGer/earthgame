@@ -2843,3 +2843,73 @@ node .tmp/be-stall.mjs        # 全流程帧间隔（修前 .tmp/bm-stall-1.log�
 npm run build; npx eslint src; npx vitest run
 node .tmp/bn-probe.mjs        # 6 张截图 + report.json：贴地远景 / COCKPIT 四帧 / 到站 / 帧间隔
 ```
+---
+
+## 坐火箭过场 · 阶段 BO：过场中按 V / ESC 不再泄漏月面 HUD（状态机守卫 + 键位屏蔽 + 小地图 / 电台字幕条件渲染）（2026-12-20）
+
+**起因**：BO 座舱环视踏勘（`screenshots/bo-verify-1/` 7 个角度）发现座舱画面左下角叠着「LUNA BASE MAP · TAB」小地图面板与一条被裁切的电台字幕气泡（`d1-chen`「月壤打印站的第一炉合金出炉时……声音是对的。」）。读 `CameraModeLayer` / `viewMachine` / `App` 后定位到两条路径：
+
+- **真实玩家路径（V / ESC）**：月面 WALK 登舰后，过场 7 态（`ROCKET_BOARDING` → `ROCKET_FLIGHT` → `ROCKET_COCKPIT` → `ROCKET_APPROACH` → `ROCKET_DOCKING` → `SCENE_TRANSITION`，含 `EVA_WALK`）里 `cameraMode` 仍是登舰前的 `WALK`，月面 HUD 只靠 `body.walk-mode [data-walk-hide]{display:none !important}` 隐藏。`CameraModeLayer` 的 ESC 捕获监听 / V 键监听只排除了 `EVA_WALK` → 玩家在过场里按 V 或 ESC 会调 `exitWalk()` → `exitWalkPatch` 只看 `cameraMode === 'WALK'` → 返回 `TRANSITION(→ORBIT)` → body 类被摘掉，小地图 / 电台字幕条等 `data-walk-hide` HUD 立刻叠回座舱画面；600 ms 后 `finishCameraTransition` 落位 `ORBIT` 并打开 `orbitControlsEnabled=true`（与过场导演机位抢口径；到站后靠 `exitSeat` 才自愈回 WALK）。
+- **非 WALK 入场**（`startRocket` 时 `cameraMode` 为 `ORBIT`，BO 踏勘探针直接调用的路径）：body 从未挂 `walk-mode`，同样泄漏；且 `App.tsx` 的 `<LunaMinimap>` / `<RadioPanel>` 没有像 §BI 的 `FacilityAlerts` 那样按 `inRocketSequence` 条件渲染，只靠 body 类隐藏。
+
+**实证（修复前 `.tmp/bo-hud-probe.mjs` → `screenshots/bo-hud-1/`）**：`1a-walk-ready` cam=WALK · body=`walk-mode body-walk-mode` · minimap=hidden → `startRocket('luna-station')` → `1b` COCKPIT 同上 → **按 V** → `1c`（+350 ms）cam=`TRANSITION`(→ORBIT) · body=`""` · minimap=`shown(16,454 300×334)` · radio=`block`；`1d`（+1450 ms）cam=`ORBIT` · orbitControlsEnabled=`true`；`1e` 到站 cam 自愈回 `WALK`。截图 `screenshots/bo-hud-1/1c-cockpit-after-v-350ms.jpg`：小地图 + 电台气泡叠在座舱画面上。
+
+**设计**：
+1. **纯函数守卫（`viewMachine`）**：`enterWalkPatch` / `exitWalkPatch` 对 `inRocketSequence(gameState)`（7 态）一律返回 `null` —— 过场期间镜头归导演，ORBIT↔WALK 切换整体拒绝；`VIEW_TRANSITION_TABLE` 说明同步。过场外的 WALK 退出 / ORBIT 进入不受影响。
+2. **键位屏蔽（`CameraModeLayer`）**：ESC 捕获监听与 V 键监听的例外由 `EVA_WALK` 扩为 `inRocketSequence(gameState)` → 过场中 V / ESC 不再调 `exitWalk`（ESC 交还浏览器释放指针锁；V 不再 preventDefault 也无副作用）。正常月面 / 站内 WALK 的 V 与 ESC 原样保留。
+3. **HUD 隐藏口径补全（`CameraModeLayer` body 类）**：`walk-mode` / `body-walk-mode` 挂载条件由 `mode === 'WALK'` 扩成 `mode === 'WALK' || (inRocketSequence(gameState) && gameState !== 'EVA_WALK')` —— 即使入场时 cameraMode 不是 WALK，过场期间 `data-walk-hide` HUD（小地图、电台字幕、PlayerHUD、CenterHud…）也保持隐藏，与正常 WALK 登舰同一口径；EVA 维持原判据。
+4. **条件渲染兜底（`App.tsx`）**：月面 `<LunaMinimap>` 与 `<RadioPanel>` 增加 `!inRocketSequence(gameState)`，与 §BI 的 `FacilityAlerts` 同一写法；过场期间小地图不挂载（其 Tab 键监听随卸载一起停用）。
+5. **单测**：`viewMachine.test.ts` 新增 §BO 17 条（7 态 × enter / exit 拒绝 + 过场外正常 + `transitionView` 派发同样受守卫），51 → 68 条。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | `enterWalkPatch` / `exitWalkPatch` 增加 `inRocketSequence` 守卫；`VIEW_TRANSITION_TABLE` 文本同步 | `src/game/viewMachine.ts` |
+| 2 | body `walk-mode` 挂载条件补 `seqCinematic`（过场非 EVA 也隐藏）；ESC 捕获监听 / V 键监听例外扩为 `inRocketSequence` | `src/ui/CameraModeLayer.tsx` |
+| 3 | `<LunaMinimap>`（月面）与 `<RadioPanel>` 条件渲染加 `!inRocketSequence(gameState)` | `src/App.tsx` |
+| 4 | §BO 单测 17 条（`viewMachine.test.ts` 51 → 68） | `src/game/__tests__/viewMachine.test.ts` |
+
+### 验收（实拍探针 `.tmp/bo-verify.mjs` → `screenshots/bo-verify-2/`，日志 `.tmp/bo-verify.log`）
+
+| 采样点 | 实测 |
+|---|---|
+| `a0-walk-ready` | 月面 WALK 就绪：cam=WALK · body=`walk-mode body-walk-mode` · minimap=hidden · radio=none（正常基线） |
+| `a0b-v-to-orbit` / `a0c-v-back-walk` | **回归**：过场外按 V 正常 WALK → ORBIT → WALK（body 类随模式摘挂、ORBIT 下 minimap 显示 = 原有行为） |
+| `a1-boarding-after-v` | `ROCKET_BOARDING` 中按 V（+350 ms）：gs 仍 BOARDING · cam=**WALK** · body 仍 `walk-mode body-walk-mode` · minimap=**absent** · radio=none |
+| `a2-flight-after-esc` | `ROCKET_FLIGHT` 中按 ESC（+350 ms）：gs 仍 FLIGHT（未暂停、未退出）· cam=**WALK** · minimap=absent · radio=none |
+| `a3-cockpit-before-keys` / `a4-cockpit-after-v` / `a5-cockpit-after-esc` / `a6-cockpit-later` | COCKPIT：按 V、按 ESC 前后 + 900 ms 全程 gs=COCKPIT · owner=`cockpit` · cam=**WALK** · minimap=absent · radio=none · `__cockpit.hold` 1.92 → 2.40 → 2.87 → 3.83 连续推进（过场未被打断） |
+| `a7-station-arrived` | 交会 → 对接 → 换景 → 到站：`FPS_ACTIVE / view=station` · cam=WALK · `arrived true` |
+| `b0-orbit-ready` → `b1-orbit-entry-cockpit` | **非 WALK 入场**：ORBIT 下直接 `startRocket('luna-station')` → COCKPIT：body=**`walk-mode body-walk-mode`**（新口径生效）· minimap=absent · radio=none |
+| `b2-orbit-entry-after-v` / `b3-orbit-entry-after-esc` | 同场景按 V / ESC：cam 保持 ORBIT 不变 · minimap=absent |
+| 场景 B 到站 | `arrived true`；两场景 **errors 0** |
+| 门禁 | `npm run build` ✓（13.65 s）；`npx eslint`（改动 4 文件）**0 error**（仅 `CameraModeLayer.tsx` 既有 `react-refresh/only-export-components` 1 warning）；`npx vitest run` 39 文件 **517 通过**（上游新增 5 个测试文件后新基线） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bo-verify-2/a4-cockpit-after-v.jpg` | 修复后：COCKPIT 按 V 之后 —— 画面只剩座舱遥测，无小地图 / 电台字幕 |
+| `screenshots/bo-verify-2/a5-cockpit-after-esc.jpg` | 修复后：COCKPIT 按 ESC 之后 —— 同上，过场未被打断 |
+| `screenshots/bo-verify-2/a3-cockpit-before-keys.jpg` · `a6-cockpit-later.jpg` · `a7-station-arrived.jpg` | COCKPIT 按 V/ESC 前、+900 ms 后、到站画面 |
+| `screenshots/bo-verify-2/b1-orbit-entry-cockpit.jpg` · `b2-orbit-entry-after-v.jpg` | 非 WALK 入场（ORBIT 直接登舰）的 COCKPIT 与按 V 之后：同样无 HUD 泄漏 |
+| `screenshots/bo-verify-2/report.json` · `.tmp/bo-verify.mjs` · `.tmp/bo-verify.log` | 探针原始数据、探针脚本与日志 |
+| `screenshots/bo-hud-1/1c-cockpit-after-v-350ms.jpg` · `report.json` · `.tmp/bo-hud-probe.mjs` | 修复前对照：V 后小地图 `shown(16,454 300×334)` + 电台字幕 `block` 叠在座舱上 |
+| `screenshots/bo-verify-1/` | BO 座舱环视踏勘 7 角度（a0–a6）与 report.json（发现源） |
+
+### 范围 / 已知局限
+
+- 改动：`src/game/viewMachine.ts`、`src/ui/CameraModeLayer.tsx`、`src/App.tsx`、`src/game/__tests__/viewMachine.test.ts`、`docs/REFACTOR-STATUS.md`。
+- 未改：`CockpitView` / `cockpit.ts` / `RocketSequence` 过场导演逻辑、`LunaMinimap.tsx` 本体、`RadioPanel.tsx` 本体、`PlayerController.tsx`；他人未提交文件 `src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`docs/REFACTOR-STATUS.md` §BE-3 一行与 `scripts/visual/shot-station-exterior.mjs`（均未纳入提交、未回滚）。
+- 本次推送同时把本地历史里上游两提交（`03b5677` 战役可通关性修复、`cbef9f8` 新手引导对齐实测）带到远端（远端 tree 由 BN → 本地 HEAD tree 完整对齐）；其内容未改。
+- 已知局限：
+  - 过场中 ESC 不再有任何页面内动作（只让浏览器释放指针锁）—— 符合「过场不可打断」口径；若后续要支持跳过过场，应走上层显式入口而不是 `exitWalk`。
+  - 非 WALK 入场（ORBIT 直接 `startRocket`）是防御路径（正常玩家从 WALK 登舰）；该路径下到站后的相机模式仍取决于各自流程既有的 `exitSeat` / `enterWalk` 逻辑，本阶段未动。
+  - 过场中 body 的 `walk-mode` 类现在由 `mode` 或 `gameState` 任一驱动，过场 7 态每次切换都会重跑一次 class toggle（纯 DOM 操作，无渲染开销）。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bo-verify.mjs        # 场景 A（WALK 登舰 + V/ESC 回归）+ 场景 B（ORBIT 入场）+ report.json
+node .tmp/bo-hud-probe.mjs     # 修复前对照（V 后 HUD 泄漏）
+```

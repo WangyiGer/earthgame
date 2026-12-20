@@ -54,14 +54,16 @@ export const CHAPTER_PLANS: ChapterPlan[] = [
     steps: [
       {
         id: 'c1-battery',
-        title: '建成蓄电池组',
-        hint: '月球昼夜各 14 天，蓄电池把月昼电力存到月夜。',
+        title: '建成蓄电池组 ×2',
+        // 数值来自模拟台首夜实测（2026-12-20）：只建 1 块，14 天月夜里停摆 10 天；
+        // 2 块 + 再铺 2 块太阳能毯只停摆约 1 天；3 块 + 3 块太阳能毯可满产过夜。
+        hint: '每块蓄电池存 100 电力，月夜长达 14 天：夜间用电（MW）× 14 就是需要的储能。先遣基地夜里约 12MW，建完打印站和钻机约 21MW。',
         kind: 'complete',
         defId: 'luna_battery',
-        target: 1,
+        target: 2,
         reward: { credits: 80 },
         highlightBuild: ['luna_battery'],
-        tip: '在左侧建造菜单选择「蓄电池组」，在月面点击放置',
+        tip: '建 2 块「蓄电池组」，再铺 2 块「太阳能毯」把月昼余电存满——第 12 天左右入夜',
       },
       {
         id: 'c1-printer',
@@ -133,17 +135,41 @@ export const CHAPTER_PLANS: ChapterPlan[] = [
     intro: '地球收到第一船氦-3。现在，竖起第一座行星发动机。',
     reward: { credits: 700, alloy: 300, components: 60 },
     cinematic: 'chapter',
+    // 顺序即引导顺序：地球开局零工位、零电力——先地下城（工位）、再机组（电力），
+    // 之后工业才运转。此前把冶炼带排在第一步，照提示走的玩家地球工业必然先断电一次。
     steps: [
+      {
+        id: 'c3-gate',
+        title: '建成地下城集结区',
+        hint: '地球工队从这里进驻：提供 16 个工位，施工队和设施运转都要工位。居住类设施不占施工队，零工位也能开建。',
+        kind: 'complete',
+        defId: 'earth_underground',
+        target: 1,
+        reward: { credits: 150 },
+        highlightBuild: ['earth_underground'],
+        tip: '切到 EARTH，先放置「地下城集结区」——地球开局没有工位，其它设施排了队也开不了工',
+      },
+      {
+        id: 'c3-reactor',
+        title: '建成聚变发电机组',
+        hint: '地球电网必须自给：发动机与工厂都要电。机组并网前，工业建了也不运转。',
+        kind: 'complete',
+        defId: 'earth_reactor',
+        target: 1,
+        reward: { credits: 250, components: 15 },
+        highlightBuild: ['earth_reactor'],
+        tip: '放置「聚变发电机组」——地球没有太阳能，靠它供电',
+      },
       {
         id: 'c3-smelter',
         title: '地球铺开冶炼带 ×2',
-        hint: '切换地球视角，合金是巨构的骨料。',
+        hint: '合金是巨构的骨料。',
         kind: 'complete',
         defId: 'earth_smelter',
         target: 2,
         reward: { credits: 250 },
         highlightBuild: ['earth_smelter'],
-        tip: '顶栏切到 EARTH，在地表放置两座「合金冶炼带」',
+        tip: '在地表放置两座「合金冶炼带」',
       },
       {
         id: 'c3-factory',
@@ -155,17 +181,6 @@ export const CHAPTER_PLANS: ChapterPlan[] = [
         reward: { credits: 300, components: 20 },
         highlightBuild: ['earth_factory'],
         tip: '放置「组件工厂」（2 阶段）',
-      },
-      {
-        id: 'c3-reactor',
-        title: '建成聚变发电机组',
-        hint: '地球电网必须自给：发动机与工厂都要电。',
-        kind: 'complete',
-        defId: 'earth_reactor',
-        target: 1,
-        reward: { credits: 250, components: 15 },
-        highlightBuild: ['earth_reactor'],
-        tip: '放置「聚变发电机组」——地球没有太阳能，靠它供电',
       },
       {
         id: 'c3-engine',

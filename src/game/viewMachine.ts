@@ -106,6 +106,10 @@ export function setViewPatch(_s: ViewMachineState, view: View): ViewMachinePatch
 /** 事件：ORBIT → TRANSITION(WALK)；合法条件见 canEnterWalk */
 export function enterWalkPatch(s: ViewMachineState): ViewMachinePatch | null {
   if (!canEnterWalk(s)) return null
+  // §BO 坐火箭过场（登舰 → 座舱 → 交会 → 对接 → 换景）：镜头归导演，不接受 ORBIT↔WALK 切换。
+  // 过场里 cameraMode 仍是登舰前的 WALK，若被 V/ESC 等入口改成 TRANSITION/ORBIT，
+  // body.walk-mode 会摘掉（月面 HUD 叠回电影画面）且相机归属和过场导演抢控制权。
+  if (inRocketSequence(s.gameState)) return null
   return {
     cameraMode: 'TRANSITION',
     cameraTransitionTo: 'WALK',
@@ -122,6 +126,10 @@ export function enterWalkPatch(s: ViewMachineState): ViewMachinePatch | null {
 /** 事件：WALK → TRANSITION(ORBIT) */
 export function exitWalkPatch(s: ViewMachineState): ViewMachinePatch | null {
   if (s.cameraMode !== 'WALK') return null
+  // §BO 过场期间（含 EVA_WALK）WALK 只是「登舰前的遗留模式」，不是可退出的行走态：
+  // 退出会把 cameraMode 打到 TRANSITION→ORBIT（600ms 后落位 ORBIT 并打开轨道控制），
+  // 同时 body.walk-mode 被摘掉 → 小地图 / 电台字幕条等 data-walk-hide HUD 叠回座舱画面。
+  if (inRocketSequence(s.gameState)) return null
   return { cameraMode: 'TRANSITION', cameraTransitionTo: 'ORBIT', orbitControlsEnabled: false }
 }
 
@@ -198,8 +206,8 @@ export function transitionView(s: ViewMachineState, event: ViewEvent): ViewMachi
 /** 合法转移表（文档 + 单测遍历用）：事件 → 合法前置 cameraMode（setView / leavePort 不限） */
 export const VIEW_TRANSITION_TABLE: Readonly<Record<ViewEvent['type'], string>> = {
   setView: 'any',
-  enterWalk: 'cameraMode=ORBIT && !(planet=earth && view!=port)',
-  exitWalk: 'cameraMode=WALK',
+  enterWalk: 'cameraMode=ORBIT && !(planet=earth && view!=port) && !inRocketSequence(gameState)',
+  exitWalk: 'cameraMode=WALK && !inRocketSequence(gameState)',
   leavePortToEarthOrbit: 'any (港区专用)',
   enterSeat: 'preSeatMode==null',
   exitSeat: 'preSeatMode!=null',

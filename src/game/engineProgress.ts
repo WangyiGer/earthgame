@@ -3,12 +3,23 @@
  * 自 engine.tsx 拆出（2026-12-18），对外经 engine.tsx 统一再导出。
  */
 
-import { BUILDING_MAP, EMERGENCY_CREDITS, EMERGENCY_ALLOY, EMERGENCY_CREDITS_BELOW, EMERGENCY_ALLOY_BELOW } from './constants'
-import { PLAN_MAP, chapterComplete, missionView } from './objectives'
+import {
+  BUILD_COMPONENTS_PER_STAGE,
+  BUILDING_MAP,
+  EMERGENCY_ALLOY,
+  EMERGENCY_ALLOY_BELOW,
+  EMERGENCY_COOLDOWN_DAYS,
+  EMERGENCY_COMPONENTS,
+  EMERGENCY_CREDITS,
+  EMERGENCY_CREDITS_BELOW,
+  EMERGENCY_HEADROOM,
+} from './constants'
+import { plannedRepairCost } from './repair'
+import { PLAN_MAP, chapterComplete, effectiveChapter, missionView } from './objectives'
 import { badEndingAtStop } from './pressure'
 import { crewBalance, isFacilityComplete as isComplete } from './workforce'
 import type { CinematicTrigger, GameState, ResourceKey } from './types'
-import { countComplete, grant, rewardText } from './engineKit'
+import { grant, rewardText } from './engineKit'
 
 export /** 里程碑：首座发动机点火 / 章节级停转与万机旗标 */
 function tickMilestones(
@@ -126,30 +137,92 @@ function tickMissions(state: GameState, events: string[], cinematics: CinematicT
   }
 }
 
-export /** 防死锁：章节卡住且资源见底、又没有收入设施时发放一次应急补给 */
+/** 完工且未受损的指定设施是否存在（判「链路是否在流动」：设施存在 ≠ 在流动） */
+function hasLive(state: GameState, defIds: string[]): boolean {
+  return state.facilities.some(
+    (f) => defIds.includes(f.defId) && !f.damaged && isComplete(f, BUILDING_MAP[f.defId]),
+  )
+}
+
+/** 营收链：质量加速器 + 氦-3 采集（缺任何一环，拨款收入就是 0） */
+const INCOME_CHAIN = ['luna_massdriver', 'luna_excavator', 'luna_he3_refinery']
+
+/** 营收链受损设施的最低修复拨款合计（计划维修口径）；链路完好或从未开建返回 0 */
+function incomeChainRepairCredits(state: GameState): number {
+  let need = 0
+  for (const f of state.facilities) {
+    if (!f.damaged || !INCOME_CHAIN.includes(f.defId)) continue
+    need += plannedRepairCost(BUILDING_MAP[f.defId]).credits
+  }
+  return need
+}
+
+/** 是否有施工任务正因缺组件停摆（一个施工日的用量都凑不出） */
+function hasBuildStarvedOfParts(state: GameState): boolean {
+  const defByUid = new Map(state.facilities.map((f) => [f.uid, BUILDING_MAP[f.defId]] as const))
+  return state.buildQueue.some((task) => {
+    if (task.actionType !== 'build' || task.status === 'paused') return false
+    const def = defByUid.get(task.facilityUid)
+    const perDay = ((def?.cost.components ?? 0) * BUILD_COMPONENTS_PER_STAGE)
+    return perDay > 0 && state.resources.components < perDay
+  })
+}
+
+export /** 防死锁：章节卡住、资源见底、又没有在流动的收入 / 产线时发放应急补给（同章 28 游戏天冷却） */
 function tickEmergency(state: GameState, events: string[]) {
   if (state.mode === 'sandbox' || !state.started) return
   const plan = PLAN_MAP[state.chapter]
   if (!plan) return
-  if (state.missions.emergencyGranted.includes(state.chapter)) return
   if (chapterComplete(state)) return
+  const ms = state.missions
+  // 同章冷却：旧档没有 emergencyDay → 沿用旧口径（本章已发过就不再发）
+  if (
+    ms.emergencyGranted.includes(state.chapter) &&
+    (ms.emergencyDay === undefined || state.day - ms.emergencyDay < EMERGENCY_COOLDOWN_DAYS)
+  ) {
+    return
+  }
 
-  const hasIncome = countComplete(state, 'luna_massdriver') > 0
-  const hasAlloyMaker =
-    countComplete(state, 'luna_printer') > 0 ||
-    countComplete(state, 'earth_smelter') > 0 ||
-    countComplete(state, 'luna_shipyard') > 0
-  const creditsLow = state.resources.credits < EMERGENCY_CREDITS_BELOW && !hasIncome
-  const alloyLow = state.resources.alloy < EMERGENCY_ALLOY_BELOW && !hasAlloyMaker && !hasIncome
-  if (!creditsLow && !alloyLow) return
+  // 收入看「是否在流动」而不是「是否存在」：加速器或采矿场受损时设施仍在，拨款收入却是 0，
+  // 旧口径会把它当成有收入而不发补给，玩家见底后连最便宜的维修都付不起。
+  const liveIncome =
+    hasLive(state, ['luna_massdriver']) && hasLive(state, ['luna_excavator', 'luna_he3_refinery'])
+  const liveAlloy = hasLive(state, ['luna_printer', 'earth_smelter', 'luna_shipyard'])
+  const liveParts = hasLive(state, ['luna_shipyard', 'earth_factory'])
+  // 营收链断了：连计划维修（最便宜的恢复路径）都付不起同样算见底
+  const chainRepair = liveIncome ? 0 : incomeChainRepairCredits(state)
+  // 营收链从未开建（CH.2 起）：唯一收入来源就是质量加速器，凑不够它的造价就永远没有收入——
+  // 定额 300 的补给会让拨款在 100～400 之间无限震荡，必须补到够下单。
+  const driverDef = BUILDING_MAP.luna_massdriver
+  const driverUnbuilt = !state.facilities.some((f) => f.defId === driverDef.id)
+  const credits = Math.floor(state.resources.credits)
+  const recoveryFloor = Math.max(
+    EMERGENCY_CREDITS_BELOW,
+    chainRepair,
+    !liveIncome && driverUnbuilt && effectiveChapter(state) >= driverDef.unlockChapter
+      ? (driverDef.cost.credits ?? 0) + EMERGENCY_HEADROOM
+      : 0,
+  )
+  // 见底 = 付不起最便宜的前进路径
+  const creditsLow = !liveIncome && credits < recoveryFloor
+  const alloyLow = state.resources.alloy < EMERGENCY_ALLOY_BELOW && !liveAlloy && !liveIncome
+  // 组件轴：没有任何产线、工程又因缺组件停摆——首条产线自己也要组件，不兜底就是永久死锁
+  const partsLow = !liveParts && hasBuildStarvedOfParts(state)
+  if (!creditsLow && !alloyLow && !partsLow) return
 
   state.missions = {
-    ...state.missions,
-    emergencyGranted: [...state.missions.emergencyGranted, state.chapter],
+    ...ms,
+    emergencyGranted: ms.emergencyGranted.includes(state.chapter)
+      ? ms.emergencyGranted
+      : [...ms.emergencyGranted, state.chapter],
+    emergencyDay: state.day,
   }
   const reward: Partial<Record<ResourceKey, number>> = {}
-  if (creditsLow) reward.credits = EMERGENCY_CREDITS
+  if (creditsLow) reward.credits = Math.max(EMERGENCY_CREDITS, recoveryFloor - credits)
   if (alloyLow) reward.alloy = EMERGENCY_ALLOY
+  if (partsLow) reward.components = EMERGENCY_COMPONENTS
   const applied = grant(state, reward)
-  events.push(`UEG 应急补给已空投：${rewardText(applied) || '仓储已满，补给未入账'}（本章仅一次）`)
+  events.push(
+    `UEG 应急补给已空投：${rewardText(applied) || '仓储已满，补给未入账'}（同章 ${EMERGENCY_COOLDOWN_DAYS} 天冷却）`,
+  )
 }

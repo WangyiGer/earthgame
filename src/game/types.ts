@@ -129,6 +129,8 @@ export interface Milestones {
 export interface Missions {
   done: string[]
   emergencyGranted: number[]
+  /** 上次应急补给的游戏天：同章冷却判定（旧档缺省 = 沿用「本章已发过就不再发」） */
+  emergencyDay?: number
 }
 
 /** 地月物流在途货舱（月球质量加速器 → 地球） */

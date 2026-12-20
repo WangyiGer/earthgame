@@ -20,7 +20,8 @@ describe('engine 分支覆盖', () => {
   it('章节推进 CH.1→2', () => {
     const s = mkState({
       chapter: 1,
-      facilities: [fac('luna_battery'), fac('luna_printer'), fac('luna_drill', 'luna', { gy: 30 }), fac('luna_excavator')],
+      // CH.1 蓄电池目标 ×2（首夜储能实测）
+      facilities: [fac('luna_battery'), fac('luna_battery'), fac('luna_printer'), fac('luna_drill', 'luna', { gy: 30 }), fac('luna_excavator')],
       resources: { ...mkState().resources, he3: 20 },
     })
     const r = tick(s, 0.1)

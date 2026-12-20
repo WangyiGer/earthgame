@@ -188,11 +188,18 @@ export const EVENT_FIRST_DAY = 5
 export const EVENT_GAP_MIN = 8
 export const EVENT_GAP_MAX = 14
 
-/** 应急补给：某章卡住且资源见底时发放（每章一次） */
+/** 应急补给：某章卡住且资源见底时发放。同章两次补给至少间隔一个昼夜周期（28 游戏天）——
+ *  「每章一次」在链路反复受损时会耗尽，玩家拨款见底又修不起营收设施就永久锁档（2026-12-20 模拟台实测）。 */
 export const EMERGENCY_CREDITS = 300
 export const EMERGENCY_ALLOY = 150
 export const EMERGENCY_CREDITS_BELOW = 100
 export const EMERGENCY_ALLOY_BELOW = 60
+export const EMERGENCY_COOLDOWN_DAYS = 28
+/** 应急补给余量：补到「够付最便宜的前进路径」之后再多的零头 */
+export const EMERGENCY_HEADROOM = 50
+/** 应急补给·组件：没有任何组件产线、且已有施工任务因缺组件停摆时发放（够质量加速器 32 / 船坞 18 开工）。
+ *  开局 60 组件是死锁敏感资源（T3-09 R5）：被火箭发射或科技买空后，首条产线自己也要组件。 */
+export const EMERGENCY_COMPONENTS = 40
 
 export const RESOURCE_META: Record<
   ResourceKey,
@@ -227,12 +234,12 @@ export const BUILDINGS: BuildingDef[] = [
   {
     id: 'luna_solar', name: '太阳能毯阵列', enName: 'SOLAR BLANKET', planet: 'luna', tier: 0,
     category: 'power', size: [3, 3], cost: { credits: 50 }, power: -12, crewUse: 0,
-    desc: '卷轴展开的超薄光伏毯，仅月昼发电。', unlockChapter: 1,
+    desc: '卷轴展开的超薄光伏毯，每块 12MW，仅月昼发电。', unlockChapter: 1,
   },
   {
     id: 'luna_battery', name: '蓄电池组', enName: 'BATTERY BANK', planet: 'luna', tier: 0,
     category: 'power', size: [2, 2], cost: { credits: 80 }, power: 0, crewUse: 0,
-    capacity: { power: 100 }, desc: '半埋月壤的储能块，月夜放电。', unlockChapter: 1,
+    capacity: { power: 100 }, desc: '半埋月壤的储能块，每块存 100 电力，月夜放电。', unlockChapter: 1,
   },
   {
     id: 'luna_habitat', name: '居住舱', enName: 'HABITAT MODULE', planet: 'luna', tier: 0,

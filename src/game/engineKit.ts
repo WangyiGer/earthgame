@@ -4,6 +4,7 @@
  */
 
 import { BUILDING_MAP, LUNA_HALF, STORE_CAP, SHIP_HE3_PER_DRIVER_PER_DAY, SHIP_HE3_RESERVE, SHIP_CREDITS_PER_HE3, SHIP_ALLOY_PER_HE3, SHIP_TRAVEL_DAYS, THRUST_PER_ENGINE, THRUST_SPOOL_RATE, EARTH_GRID_BUFFER } from './constants'
+import { getThrustMultiplier } from './tech'
 import { choiceThrustMult } from './choices'
 import { logisticsMult } from './logistics'
 import { overheatStatus } from './events'
@@ -142,7 +143,8 @@ function updateThrust(
     if (f.defId !== 'earth_engine' && f.defId !== 'earth_steering') continue
     if (activeMap[f.uid]) activeEngines += 1
   }
-  const target = activeEngines * THRUST_PER_ENGINE
+  // T3 earth_engine_boost：行星发动机推力输出 +25%，推力上限同步提高（仍封顶 100）
+  const target = activeEngines * THRUST_PER_ENGINE * getThrustMultiplier(state.techTree)
   const oh = overheatStatus(state)
   // §174 停转窗口选择的永久后果：保发动机+15% / 保地下城−25%（未选择=1）
   const rate = THRUST_SPOOL_RATE * (oh.active ? 0.5 : 1) * choiceThrustMult(state.milestones.choice)

@@ -8,10 +8,11 @@ import { effectiveChapter } from './objectives'
 import { choiceCrewMult } from './choices'
 import { adjacencyMult } from './synergy'
 import { transmissionEff } from './grid'
-import { supplyMult, shouldDamage, dustEff, DUST_PER_DAY, DUST_MAX, moraleMult, MORALE_MAX, radiationMult, microMeteorImpact } from './pressure'
+import { supplyMult, crossesDamageThreshold, dustEff, DUST_PER_DAY, DUST_MAX, moraleMult, MORALE_MAX, radiationMult, microMeteorImpact } from './pressure'
 import { EVENT_MAP, activeEventIds, availableEvents, pickEvent, shieldActive, windStorageActive } from './events'
 import { pickMeteorClass, pickMeteorTarget, pickSolarDamageTarget, resolveMeteorShower } from './defense'
 import { crewBalance, facilityLevelMul as levelMul, isFacilityComplete as isComplete } from './workforce'
+import { getMineMultiplier } from './tech'
 import type { EventWarning, GameState, PlanetId, ResourceKey } from './types'
 import { RES_LABEL, consumablesOk, isDaytime } from './engineKit'
 
@@ -130,10 +131,12 @@ export function settlePlanet(
     }
   }
 
-  // §179 M1 断供链：累积断供天（供电健康归零）；月尘沉积；长期断供工业耐久损毁
+  // §179 M1 断供链：累积「真实断供」天（供电健康归零）。
+  // 只有储能也补不上缺口（powered=false）才计时——月夜光伏为零，电池缓冲期内 supply<demand 是常态；
+  // 若按 supply<demand 计，光伏基地一入夜就进降效/损毁链，蓄电池形同虚设（2026-12-20 模拟台实测修复）。
   const stress = { ...(state.stress ?? { luna: 0, earth: 0 }) }
-  const starved = supply < demand
-  stress[p] = starved ? (stress[p] ?? 0) + dtDays : 0
+  const prevStress = stress[p] ?? 0
+  stress[p] = powered ? 0 : prevStress + dtDays
   state.stress = stress
   if (p === 'luna') {
     state.dust = Math.min(DUST_MAX, (state.dust ?? 0) + dtDays * DUST_PER_DAY)
@@ -143,7 +146,9 @@ export function settlePlanet(
     // §189 M1-B 微陨石：可预报的耐久打击（25 天，每周期一次）
     microMeteorImpact(state, events)
   }
-  if (shouldDamage(state, p)) {
+  // 沙盒不失败：耐久损毁是失败压力的一环，纯沙盒只降效/停摆、不损毁（与微陨石 / 坏结局同口径）。
+  // 每次断供只在跨越阈值时击穿一次，抢修好的设施不会原地再坏。
+  if (state.mode !== 'sandbox' && crossesDamageThreshold(prevStress, stress[p], state.day)) {
     for (const f of state.facilities) {
       if (f.planet !== p || f.damaged || !isComplete(f, BUILDING_MAP[f.defId])) continue
       const cat = BUILDING_MAP[f.defId]?.category
@@ -162,12 +167,12 @@ export function settlePlanet(
     if (!isComplete(f, def)) continue
     activeMap[f.uid] = false
     if (f.damaged) continue
-    // §179 断供阶梯：亏电时按 0.7→0 降效/停摆（电池缓冲期内 powered=true 不降效）
+    // §179 断供阶梯：真实断电（powered=false）时按 0.7→0 降效/停摆；电池缓冲期内（powered=true）不降效
     if (!powered && supplyMult(state, p) <= 0) continue
     // §176 邻接加成 + §177 电网半径：位置成为真实决策（无匹配邻接/近电源=1，不碰基线）
     const baseMul = levelMul(f.level) * crew.ratio * adjacencyMult(f, state.facilities) * transmissionEff(f, state.facilities)
-    // 电厂（power<0）满发不随断供降效；工业/采矿随断供阶梯 0.7→0
-    const mul = def.power < 0 ? baseMul : baseMul * supplyMult(state, p)
+    // 电厂（power<0）满发不随断供降效；工业/采矿仅在真实断电时随断供阶梯 0.7→0 降效
+    const mul = def.power < 0 || powered ? baseMul : baseMul * supplyMult(state, p)
     const miningMul = def.category === 'mining' ? mod.mining : 1
     if (def.consume) {
       // 原料检查前置：缺料整机停摆，产出不再照常入账（否则白嫖产出）
@@ -187,7 +192,9 @@ export function settlePlanet(
     if (def.produce) {
       for (const [k, v] of Object.entries(def.produce)) {
         if (k === 'crew') continue // crew 是容量型，已在 crewBalance 汇总
-        delta[k as ResourceKey] = (delta[k as ResourceKey] ?? 0) + (v as number) * mul * rate * miningMul
+        // T3 luna_auto_drone：月面无人值守采掘（氦-3 / 水冰 / 合金）产出 +25%；地球侧不受益
+        const autoMine = p === 'luna' && (k === 'he3' || k === 'water' || k === 'alloy') ? getMineMultiplier(state.techTree) : 1
+        delta[k as ResourceKey] = (delta[k as ResourceKey] ?? 0) + (v as number) * mul * rate * miningMul * autoMine
       }
     }
   }

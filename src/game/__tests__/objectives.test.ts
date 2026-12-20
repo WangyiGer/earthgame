@@ -10,11 +10,30 @@ describe('objectives', () => {
     expect(PLAN_MAP[1].steps.length).toBeGreaterThan(0)
   })
   it('completeCount/stepValue/stepSatisfied', () => {
-    const s = mkState({ facilities: [fac('luna_battery')] })
-    expect(completeCount(s, 'luna_battery')).toBe(1)
+    const s = mkState({ facilities: [fac('luna_battery'), fac('luna_battery')] })
+    expect(completeCount(s, 'luna_battery')).toBe(2)
     const step = PLAN_MAP[1].steps[0]
-    expect(stepValue(s, step)).toBe(1)
+    expect(stepValue(s, step)).toBe(2)
     expect(stepSatisfied(s, step)).toBe(true)
+  })
+  it('CH.1 蓄电池目标 ×2：只建 1 块不算完成（1 块撑不过 14 天月夜）', () => {
+    const step = PLAN_MAP[1].steps[0]
+    expect(step.defId).toBe('luna_battery')
+    expect(step.target).toBe(2)
+    expect(stepSatisfied(mkState({ facilities: [fac('luna_battery')] }), step)).toBe(false)
+  })
+  it('CH.3 引导顺序：地下城（工位）→ 机组（电力）→ 冶炼带 → 组件工厂 → 发动机', () => {
+    expect(PLAN_MAP[3].steps.map((s) => s.defId)).toEqual([
+      'earth_underground',
+      'earth_reactor',
+      'earth_smelter',
+      'earth_factory',
+      'earth_engine',
+      undefined, // 总推力检查点
+    ])
+    // 步骤 id 不重复（missions.done 以 id 记账）
+    const ids = CHAPTER_PLANS.flatMap((p) => p.steps.map((s) => s.id))
+    expect(new Set(ids).size).toBe(ids.length)
   })
   it('missionView/newlySatisfied/chapterComplete', () => {
     const s = mkState({ facilities: [fac('luna_battery')] })

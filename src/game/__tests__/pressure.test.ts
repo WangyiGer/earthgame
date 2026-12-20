@@ -36,7 +36,8 @@ describe('M1 断供链', () => {
     expect(supplyLevel(s, 'luna')).toBe(0)
   })
   it('长期断供→工业耐久累积损毁（维修变必需）', () => {
-    let s = starved()
+    // 开局保护期（STRESS_DAMAGE_GRACE_DAYS = 28）内不损毁，从第 40 天起算
+    let s = { ...starved(), day: 40 }
     for (let i = 0; i < 30; i++) s = tick(s, 0.5).state
     const printer = s.facilities.find((f) => f.defId === 'luna_printer')
     expect(printer?.damaged).toBe(true)

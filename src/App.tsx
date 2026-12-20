@@ -431,7 +431,7 @@ export default function App() {
       <SoundBridge />
       {/* §167 电台叙事桥：章节/里程碑 → 角色台词 */}
       <RadioBridge />
-      {!rideActive && <RadioPanel />}
+      {!rideActive && !inRocketSequence(gameState) && <RadioPanel />}
       {/* §174 停转窗口两难选择（永久后果+牺牲） */}
       <ChoicePanel />
       {/* M1 相机模式：V/ESC 输入 + 顶部模式徽标 */}
@@ -611,8 +611,10 @@ export default function App() {
             </div>
           )}
           {/* T2-15：月面小地图（第一人称下 M 键切换，四区+地标+设施+玩家朝向）；
-              地球宏观视角不显示港区小地图（地球无地表第一人称，view='port' 港区另有自己的 HUD） */}
-          {playerMode && planet === 'luna' && <LunaMinimap planet={planet} />}
+              地球宏观视角不显示港区小地图（地球无地表第一人称，view='port' 港区另有自己的 HUD）。
+              §BO 坐火箭过场期间不渲染 —— 与 FacilityAlerts 同口径；此前只靠 body.walk-mode
+              隐藏，过场中 cameraMode 一旦不是 WALK（V/ESC 或非 WALK 入场）小地图就叠回座舱画面。 */}
+          {playerMode && planet === 'luna' && !inRocketSequence(gameState) && <LunaMinimap planet={planet} />}
           {/* T2-19：系统面板（产量统计 / 设置） */}
           <SystemPanel />
           {/* T2-18：首次 WALK 教学浮层 + 新家园纪元结算画面 */}

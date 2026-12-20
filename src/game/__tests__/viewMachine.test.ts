@@ -146,6 +146,47 @@ describe('viewMachine · exitWalk', () => {
   })
 })
 
+describe('viewMachine · 过场期拒绝 enterWalk / exitWalk（§BO）', () => {
+  const SEQ: GameFlowState[] = [
+    'ROCKET_BOARDING',
+    'ROCKET_FLIGHT',
+    'ROCKET_COCKPIT',
+    'EVA_WALK',
+    'ROCKET_APPROACH',
+    'ROCKET_DOCKING',
+    'SCENE_TRANSITION',
+  ]
+
+  it.each(SEQ)('%s：ORBIT 下 enterWalk 被拒绝（镜头归导演）', (gs) => {
+    expect(enterWalkPatch(makeState({ gameState: gs, cameraMode: 'ORBIT' }))).toBeNull()
+  })
+
+  it.each(SEQ)('%s：WALK 下 exitWalk 被拒绝（不摘 walk-mode / 不打进 TRANSITION→ORBIT）', (gs) => {
+    expect(exitWalkPatch(makeState({ gameState: gs, cameraMode: 'WALK' }))).toBeNull()
+  })
+
+  it('过场外的 WALK 仍可正常退出（到站后 / 月面行走不受影响）', () => {
+    expect(exitWalkPatch(makeState({ cameraMode: 'WALK', gameState: 'FPS_ACTIVE' }))).toEqual({
+      cameraMode: 'TRANSITION',
+      cameraTransitionTo: 'ORBIT',
+      orbitControlsEnabled: false,
+    })
+  })
+
+  it('过场外的 ORBIT 仍可正常进入行走（V 键 / 进入行走按钮不受影响）', () => {
+    expect(enterWalkPatch(makeState({ cameraMode: 'ORBIT', gameState: 'FPS_ACTIVE' }))).not.toBeNull()
+    expect(enterWalkPatch(makeState({ cameraMode: 'ORBIT', gameState: 'PAUSED' }))).not.toBeNull()
+  })
+
+  it('transitionView 派发同样受守卫约束（exitWalk / enterWalk 返回 null）', () => {
+    const s = makeState({ cameraMode: 'WALK', gameState: 'ROCKET_COCKPIT' })
+    expect(transitionView(s, { type: 'exitWalk' })).toBeNull()
+    expect(
+      transitionView(makeState({ cameraMode: 'ORBIT', gameState: 'ROCKET_FLIGHT' }), { type: 'enterWalk' }),
+    ).toBeNull()
+  })
+})
+
 describe('viewMachine · leavePortToEarthOrbit', () => {
   it('直接收回地球轨道的一致态（不依赖 600ms 过渡）', () => {
     const p = leavePortPatch()

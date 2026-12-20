@@ -11,12 +11,41 @@ describe('计划维修 · 成本与工期', () => {
   it('计划维修比紧急维修便宜，但按等级占工期/施工队', () => {
     const planned = plannedRepairCost(printer)
     const emergency = emergencyRepairCost(printer)
-    expect(planned.alloy).toBeLessThan(emergency.alloy)
+    // 打印站造价不含合金：两种维修都不收合金（「不贵于」；拨款上严格更便宜）
+    expect(planned.alloy).toBeLessThanOrEqual(emergency.alloy)
     expect(planned.credits).toBeLessThan(emergency.credits)
     expect(plannedRepairDays(printer)).toBe(1)
     expect(plannedRepairWorkers(printer)).toBe(1)
     expect(plannedRepairDays(BUILDING_MAP.luna_fusion)).toBe(2)
     expect(plannedRepairWorkers(BUILDING_MAP.luna_engine)).toBe(3)
+  })
+})
+
+describe('维修报价 · 封顶', () => {
+  it('紧急维修永远不比拆除重建贵，也不要求建筑本身不需要的材料', () => {
+    // 修复前：太阳能毯 50₵，紧急维修却要 120₵ + 30 合金
+    expect(emergencyRepairCost(BUILDING_MAP.luna_solar)).toEqual({ credits: 50, alloy: 0 })
+    expect(emergencyRepairCost(BUILDING_MAP.luna_battery)).toEqual({ credits: 80, alloy: 0 })
+    for (const def of Object.values(BUILDING_MAP)) {
+      const cost = emergencyRepairCost(def)
+      expect(cost.credits, `${def.id} 拨款`).toBeLessThanOrEqual(def.cost.credits ?? 0)
+      expect(cost.alloy, `${def.id} 合金`).toBeLessThanOrEqual(def.cost.alloy ?? 0)
+    }
+  })
+  it('计划维修不超过紧急维修，也不超过造价的一半', () => {
+    expect(plannedRepairCost(BUILDING_MAP.luna_solar)).toEqual({ credits: 25, alloy: 0 })
+    for (const def of Object.values(BUILDING_MAP)) {
+      const planned = plannedRepairCost(def)
+      const emergency = emergencyRepairCost(def)
+      expect(planned.credits, `${def.id} 拨款 ≤ 紧急`).toBeLessThanOrEqual(emergency.credits)
+      expect(planned.alloy, `${def.id} 合金 ≤ 紧急`).toBeLessThanOrEqual(emergency.alloy)
+      expect(planned.credits, `${def.id} 拨款 ≤ 半价`).toBeLessThanOrEqual(Math.ceil((def.cost.credits ?? 0) / 2))
+    }
+  })
+  it('贵建筑的报价不变（下限与比例仍在起作用）', () => {
+    expect(emergencyRepairCost(BUILDING_MAP.luna_massdriver)).toEqual({ credits: 300, alloy: 70 })
+    expect(plannedRepairCost(BUILDING_MAP.luna_massdriver)).toEqual({ credits: 150, alloy: 30 })
+    expect(emergencyRepairCost(BUILDING_MAP.luna_excavator)).toEqual({ credits: 120, alloy: 30 })
   })
 })
 

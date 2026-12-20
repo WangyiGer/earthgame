@@ -48,9 +48,16 @@ export interface BuildTaskViewInput {
   resources: Pick<GameState['resources'], 'alloy' | 'components'>
 }
 
-/** L0=1 / L1=2 / L2=3 个施工队 */
+/** 居住类设施（产出工位）由入驻者自建，不占施工队 */
+export const isCrewProvider = (def: BuildingDef | undefined): boolean => (def?.produce?.crew ?? 0) > 0
+
+/** 施工队需求：L0=1 / L1=2 / L2=3；居住类设施 = 0。
+ *  没有这条豁免会出两处死锁（2026-12-20 模拟台实测）：
+ *  ① 地球开局没有任何设施 → 工位 0 → 第一座「地下城集结区」自己也要工位，地球上永远建不了东西，战役卡死在 CH.3；
+ *  ② 工位刚好满员（供给 = 需求）时，排队中的居住舱拿不到工位，越建越死。 */
 export function workersRequiredFor(defId: string): number {
   const def = BUILDING_MAP[defId]
+  if (isCrewProvider(def)) return 0
   return 1 + (def?.tier ?? 0)
 }
 
@@ -84,6 +91,11 @@ export function planBuildAssignments(state: BuildTaskViewInput): Record<string, 
     // 受损设施的建造/升级任务先让位给维修队；否则会把工位占住，维修永远排不上。
     const facility = facilityByUid.get(task.facilityUid)
     if (facility?.damaged && task.actionType !== 'repair') continue
+    // 居住类设施自建不占施工队：存量任务里记的 workersRequired 是旧口径，这里按定义重算
+    if (task.actionType === 'build' && isCrewProvider(BUILDING_MAP[facility?.defId ?? ''])) {
+      assigned[task.id] = 0
+      continue
+    }
     const need = Math.max(1, task.workersRequired)
     if (free[task.planet] < need) continue
     assigned[task.id] = need
@@ -142,14 +154,16 @@ export function tickBuildQueue(
   for (let i = 0; i < queue.length; i++) {
     const task = queue[i]
     if (task.status === 'paused') continue
-    const assigned = assignments[task.id] ?? 0
-    if (assigned < task.workersRequired) continue
 
     const fi = index.get(task.facilityUid)
     if (fi === undefined) continue
     const facility = facilities[fi]
     const def = BUILDING_MAP[facility.defId]
     if (!def) continue
+    // 工位门槛：居住类设施的建造任务不占施工队（与 planBuildAssignments 同口径）
+    const assigned = assignments[task.id] ?? 0
+    const crewNeed = task.actionType === 'build' ? workersRequiredFor(def.id) : task.workersRequired
+    if (assigned < crewNeed) continue
     // 建造/升级：目标设施受损 → 任务留在原位暂停，维修后下一帧自动恢复。
     // 维修任务：必须允许在 damaged=true 的设施上推进，这正是它的工作对象。
     if (facility.damaged && task.actionType !== 'repair') continue
@@ -235,14 +249,15 @@ export function buildTaskViews(state: BuildTaskViewInput): BuildTaskView[] {
     const missingAlloy = Math.max(0, need.alloy - state.resources.alloy)
     const missingComponents = Math.max(0, need.components - state.resources.components)
     const assigned = assignments[task.id] ?? 0
+    const crewNeed = task.actionType === 'build' ? workersRequiredFor(def.id) : task.workersRequired
     let status: BuildTaskUiStatus = 'active'
     if (task.status === 'paused') status = 'paused'
     else if (task.actionType === 'repair') {
       if (!facility.damaged) status = 'paused'
-      else if (assigned < task.workersRequired) status = 'awaiting_workers'
+      else if (assigned < crewNeed) status = 'awaiting_workers'
       else status = 'repairing'
     } else if (facility.damaged) status = 'awaiting_repair'
-    else if (assigned < task.workersRequired) status = 'awaiting_workers'
+    else if (assigned < crewNeed) status = 'awaiting_workers'
     else if (missingAlloy > 0 || missingComponents > 0) status = 'awaiting_materials'
 
     return [
@@ -252,7 +267,7 @@ export function buildTaskViews(state: BuildTaskViewInput): BuildTaskView[] {
         enName: def.enName,
         progress: Math.min(1, task.workDone / Math.max(task.workRequired, 1e-6)),
         assignedWorkers: assigned,
-        missingWorkers: Math.max(0, task.workersRequired - assigned),
+        missingWorkers: Math.max(0, crewNeed - assigned),
         status,
         missingAlloy,
         missingComponents,

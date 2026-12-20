@@ -225,7 +225,7 @@ export function demolishFacility(prev: GameState, uid: string): GameState {
   }
 }
 
-/** 维修受损设施（紧急维修，瞬时口径）：耗 max(30, 造价合金35%) + max(120₵, 拨款50%) */
+/** 维修受损设施（紧急维修，瞬时口径）：报价见 repair.ts（下限 30 合金 / 120₵，且不超过建筑自身造价） */
 export function repairFacility(prev: GameState, uid: string): GameState {
   const f = prev.facilities.find((x) => x.uid === uid)
   if (!f || !f.damaged) return prev
