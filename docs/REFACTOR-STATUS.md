@@ -3671,3 +3671,90 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **保留未实例化**：5 个 `swing-arm-light-i` 仍为独立 group + 独立材质 ref（各根错峰透明度不同，共享材质做不到逐实例透明度）；`swing-arm-*` / `hold-clamp-*` 旧节点名改为 `swing-arm-bars / pipes / blocks`、`swing-arm-light-i`、`hold-clamp-bodies / lights`（`git grep` 已确认无脚本 / e2e 依赖旧名）。
 - **未归因**：`render.triangles` 所有机位相对 BW 生产 +6,192（+0.57%，padclose +6,356），本轮触及的三个子树逐项核算三角数完全相同（fleet 8,256 = 4 × 2,064；摆臂 340；夹钳 288），推测为阴影贴图遍数 / 投影件口径差，未深追，不影响功能与观感。
 - **未做**：`luna-cargo-depot`（13 mesh）、`luna-mining-district`（96 mesh / 96 材质，跨材质不可并）、`SM_HabitatModule_*`（GLB，6 材质 × 4 节点 = 24 mesh）、`module-proxy` 6、`luna-pad-deflector` 5（同色 #222b33 两件可并）、`luna-pad-umbilicals` 5、高模展品 4.3M tris 按距离降级——留作后续候选。
+---
+
+## 月面基地外围渲染热点续 · 阶段 BY：运矿车队实例化 / 档案馆远景代理合并 / 展品圆台外环顶点色合并（生产 calls：登舰点 538 → 523，采集区机位 −13~−15）（2026-12-21）
+
+**起因**：BX 把运输车队 / 摆臂 / 夹钳实例化后，登舰点第一人称仍有 538 次 draw call。BY-1 踏勘（dev `.tmp/by-survey.mjs` / `.tmp/by-frustum.mjs`，451 个可见 mesh / 417 材质 / 537 calls）把剩余「多实例同母版 / 同材质多 mesh」热点按命名祖先排序，锁定三组自包含、低风险目标：① 采矿区两辆 `MiningHauler` 各自 10 mesh + 10 材质 + 独立 `DustTrail`（合计 20 mesh / 20 材质 / 12 投影件 + 2 Points），且 `LUNA_MINING.carrierPath` 只有 4 个点（缺末段回程，车每圈瞬移 14 m、载矿奇偶段错位）；② 远景低模代理 `ArchiveProxy` 每次渲染 `new MeshStandardMaterial`，7 座馆体 = 14 mesh + 地面圆 = 15 mesh / 14 份几何；③ 展品圆台组 `exhibit-pads` 5 条主题色外环各 1 mesh（7 mesh / 7 材质，其实只差一个颜色）。`SM_HabitatModule` 三克隆、`module-proxy`、`luna-cargo-depot` 等与 LOD / FarCull 强耦合或已合并到位，本轮不动。BY-2 改动 5 个源文件 + 1 个测试，BY-3 复测、门禁、文档。
+
+**BY-1 归因（BX 后基线，生产 `stand calls 538` / 可见 mesh 452 / 可见材质 418 / 几何对象 308 / 投影件 204）**：
+
+| 对象 | 改前 mesh / 材质 | 结论 |
+|---|---|---|
+| `mining-hauler` ×2 + `carrier-dust` ×2（`src/three/LunaMiningDistrict.tsx` 的 `CarrierRig` 渲染 `MiningHauler`） | **20** mesh / 20 材质 / 12 投影件 + 2 Points（各 26 粒） | 每车：9 个静态材质桶（dark 348 / steel 424 / orange 48 / armor 36 / armorDark 60 / tail 24 / warm 36 / beacon 40 / glass 26 tris，合计 1,042）+ 轮组 InstancedMesh ×6（336）+ 矿斗（144）+ `DustTrail`；车辆之间只差整车变换与矿斗载 / 空 |
+| `archive-proxy`（`src/three/luna/ArchiveProxy.tsx`，`LunaBaseExternal` FarCull 远景代理） | **15** mesh / 2 材质 / 14 份 Cylinder·Sphere 几何 / 1,830 tris | 7 座馆体（圆柱 + 半球穹顶）× 逐座 JSX + 地面参考圆；材质在组件体内 `new`，每次渲染新建 |
+| `exhibit-pads`（`src/three/LunaGalleryExhibits.tsx` 的 `ExhibitPads`） | **7** mesh / 7 材质 / 1,840 tris | base 800 + seam 400 + 5 条 Rings（各 128 tris，颜色 = `brightColor(accent, 0.72)`，加色混合 / 透明 0.42） |
+| `carrierPath`（`src/three/lunaBaseLayout.ts` L429） | 4 点 `[[64,92],[64,78],[64,64],[64,78]]` | 注释写「装矿点 → 中继 → 储运站 → 中继 → 回装矿点」但缺第 5 点：第 3 段（mid→mid）零长度，wrap 时从 z=78 瞬移到 z=92；且 `si % 2 === 0` 载矿把「储运站→中继」也算成去程 |
+
+**BY-2 改动**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/models/MiningHauler.tsx` | 新增具名导出 `HaulerFleet({ path, count, speed, loadScale, rolling, rollSpeed })` 与 `MAX_HAULERS = 3`（默认导出 `MiningHauler` 单车组件保留不动，作兼容入口；`getHaulerGeos()` 8 个静态桶几何与单车共用）。模块常量：`FLEET_WHEEL_GEO`（Cylinder 0.75/0.75/0.42/14）、`FLEET_BEACON_GEO`（Cylinder 0.1/0.1/0.12/10 **已烘焙底盘偏移 y 2.26 / z 1.24**）、`FLEET_ORE_GEO`（Dodecahedron 0.95,1）、`DUST_BASE`（26 粒 `rnd(i,k)` 公式，锚点 `[0,0.4,-5.2]`）。`writeFleet(elapsed, dt)`：逐车 `t = (elapsed·speed + i/count) % 1` → 段内线性插值 → `walkGroundLuna` 贴地 → `heading = atan2(dx, dz)` → 逐帧 `rot += wrap(heading − rot)·0.15`（`rots` ref 初值 0，与原 `CarrierRig` 一致）→ `car` 整车矩阵存入 `bases[i]`；静态 9 桶（8 桶 + 信标）用底盘颠簸矩阵 `T(x, y + 0.06 + 0.012·sin(t·2.1), z)·Ry(rot)`；矿斗 = `bases[i] · T(0, 2.35, −1.55) · S(载矿 ? loadScale : 0.0001)`，**载矿判定 `si·2 < segCount`（前半圈去程载矿）**；六轮 = `bases[i] · T(WHEEL_X, 0.75, WHEEL_Z[row]) · Euler(a, 0, π/2)`（`a += rollSpeed·dt`）；每帧写 `count = n`（桶 / 矿斗 / 信标）、`count = n·6`（轮）、`beaconMat.emissiveIntensity = 0.4 + 0.3·sin(t·3.2)`；扬尘 `dustT += dt`，`n×26` 粒世界坐标 = 整车矩阵 ×（`DUST_BASE` + 漂移 `(0, 0.06·sin(2t+i), −k·1.6)`），`setDrawRange(0, n·26)`，`PointsMaterial` `#cfd2d4` size 0.26 / opacity 0.198 / depthWrite false。**视锥剔除**：`loopSphere`（路径包围盒中心 + max 半径 + 9 m 余量）挂到 11 个实例网格的 `boundingSphere` 与 `dustGeo.boundingSphere`（three 的 `Frustum.intersectsObject` 对 `InstancedMesh` 只在 `boundingSphere === null` 时算一次，实例每帧移动会过期；不写 `frustumCulled={false}`——首版实测那样会让矿区在镜头背后时也照发 12 次 draw call，archivefar +8）。JSX：`<group name="mining-hauler">` 下 11 个 `instancedMesh`（`args={[geo, undefined, MAX_HAULERS]}` + 子材质 JSX；dark / steel / orange / armor / armorDark / wheel / ore `castShadow`）+ 1 个 `<points name="carrier-dust">` |
+| 2 | `src/three/LunaMiningDistrict.tsx` | 删除 `CarrierRig` 与对应 import（`useRef` / `useFrame` / `THREE` / `DustTrail` / 默认 `MiningHauler`）；`luna-cargo-depot` 等其余组件不动。JSX：`<HaulerFleet path={CARRIER_PATH} count={carriers} speed={carrierSpeed} loadScale={carrierLoad} rolling rollSpeed={2.2} />` |
+| 3 | `src/three/lunaBaseLayout.ts` | `LUNA_MINING.carrierPath` 补回末段：`[[64,92],[64,78],[64,64],[64,78],[64,92]]`（闭合 4 段 56 m；每圈不再瞬移） |
+| 4 | `src/three/luna/ArchiveProxy.tsx` | 重写：模块常量 `PROXY_MAT`（唯一材质，修掉每次渲染 `new`）+ `getProxyGeos()` 模块缓存（7 圆柱合并 1 几何、7 半球合并 1 几何）；JSX 3 mesh（`geos.cyl` / `geos.dome` 共用 `PROXY_MAT`，`receiveShadow`；地面参考圆保留 1 mesh） |
+| 5 | `src/three/LunaGalleryExhibits.tsx` | `getPadGeos()`：5 条外环逐环写入 `color` 顶点属性（`brightColor(accent, 0.72)` 的线性 r/g/b）后 `mergeBucket` 成 1 个几何；`PadGeos.rings` 改为单几何；`ExhibitPads` 外环改为 1 个 `<mesh>` + `meshBasicMaterial color="#ffffff" vertexColors transparent opacity 0.42 side DoubleSide depthWrite={false} blending AdditiveBlending toneMapped={false}`（与逐环 `color` 加色等价）→ `exhibit-pads` 7 → 3 mesh |
+| 6 | `src/three/__tests__/lunaBaseLayout.test.ts` | 采矿区用例追加环路闭合断言：5 点、首尾重合、段数为偶数（4）、相邻点距离 > 1 m（防再退回瞬移路径） |
+
+**验收**
+
+**① 同机位截图 + 场景计数（生产口径对照：`.tmp/by-shots.mjs`，`TAG=before BASE=:5191`（BX 生产 dist，用 `git stash push -- <BY 的 6 个文件>` 后重建）→ `TAG=after-prod BASE=:5191`（BY 生产 dist）；dev 复跑 `TAG=after` 交叉核对：全部静态机位数值与 after-prod 逐项相同、0 error）**
+
+| 机位 | `render.calls` before → after | 可见 mesh | 可见材质 | 投影件 | 几何对象 | triangles |
+|---|---|---|---|---|---|---|
+| **stand 登舰点** | **538 → 523（−15，−2.8%）** | 452 → **437**（−15） | 418 → **403**（−15） | 204 → **197**（−7） | 308 → **304** | 1,094,722 → 1,095,746 |
+| padfront 发射台正面 | 521 → 506（−15） | 452 → 437 | 418 → 403 | 205 → 198 | 308 → 304 | 1,073,381 → 1,074,405 |
+| padclose 发射台近景 | 508 → 494（−14） | 451 → 437 | 417 → 403 | 210 → 204 | 308 → 304 | 1,089,616 → 1,090,784 |
+| ring 环道 / 基地远景 | 405 → 391（−14） | 449 → 435 | 415 → 401 | 205 → 199 | 371 → 367 | 1,120,128 → 1,121,296 |
+| archivefar 档案馆方向远眺 | 334 → 328（−6） | 449 → 435 | 415 → 401 | 182 → 176 | 372 → 368 | 1,000,458 → 1,002,650 |
+| haulroad 采矿区公路口 | 325 → 312（−13） | 450 → 423（−27） | 405 → 390 | 161 → 154 | 417 → 411 | 472,325 → 475,053 |
+| haulspot 运矿公路蹲守机位 | 333 → 320（−13） | 449 → 423（−26） | 404 → 390 | 159 → 153 | 430 → 424 | 469,530 → 472,378 |
+| hauler 运矿车近景（固定机位等车驶到 z≈78） | 334 → 320（−14） | 450 → 423（−27） | 405 → 390 | 160 → 153 | 435 → 429 | 469,794 → 472,378 |
+| truck 运输车动态机位 | 310 → 301（−9） | 449 → 435 | 415 → 401 | 187 → 181 | 435 → 429 | 733,093 → 724,245 |
+
+> 动态机位（truck / hauler / haulspot / haulroad）的车位置随拍摄时刻略有不同（hauler：before 车在 z=79.6、after z=79.8，均 ry=3.14；truck：z −43.2 vs −43.3），calls 为近似对照。`render.programs` 各机位 208 → 218（+10，一次性编译缓存：实例化投影件带来的深度 / 距离材质 program 变体 + 顶点色加色材质，未逐项归因；非每帧成本）。
+
+| 命名子树（同一次渲染统计，不做视锥剔除） | before | after | 说明 |
+|---|---|---|---|
+| `mining-hauler` | 2 节点 / **20 mesh / 20 材质 / 12 投影件** / 2 个轮组 InstancedMesh（各 6） / 2,756 tris（两车矿斗恰好皆空载） | **1 节点 / 11 mesh（全部 InstancedMesh）/ 12 材质 / 7 投影件** / 3,044 tris（= 2 ×（1,042 桶 + 336 轮 + 144 矿斗）；空载矿斗缩放 0.0001 仍计入，+288） | 桶三角数逐项一致：dark 348 / steel 424 / orange 48 / armor 36 / armorDark 60 / tail 24 / warm 36 / beacon 40 / glass 26 = 1,042 |
+| `carrier-dust` | 2 节点 / 2 Points / 26 + 26 粒 / 2 材质 | **1 节点 / 1 Points / 52 粒（drawRange [0,52]）/ 1 材质**（opacity 0.198） | 粒子基准分布、漂移、寿命 2.2 s 公式不变 |
+| └ `luna-mining-district` | 76 mesh / 12,592 tris / 2 投影件 | **74 mesh / 12,304 tris / 0 投影件** | 2 个矿斗 mesh 移入车队子树（其余矿区组件未动） |
+| `archive-proxy`（haulroad / haulspot / hauler 机位） | 15 mesh / 2 材质 / 14 几何 / 1,830 tris | **3 mesh / 2 材质 / 2 几何 / 1,830 tris** | 圆柱 7 → 1、穹顶 7 → 1、地面圆 1；三角数完全相同 |
+| `exhibit-pads` | 7 mesh / 7 材质 / 1,840 tris / 1 投影件 | **3 mesh / 3 材质 / 1,840 tris / 1 投影件** | base 800 + seam 400 + rings 640（5 × 128）；顶点色 + `vertexColors` 加色材质 1 |
+
+**② 车队健全性（`.tmp/by-probe-fleet.mjs` → `.tmp/by-probe-fleet.json/.log`，dev，0 error）**：
+
+- 结构：`mining-hauler` 下 11 个 InstancedMesh（9 桶 count=2、轮组 count=12、矿斗 count=2：`#6e5940`）+ `carrier-dust` Points（52 粒，drawRange [0,52]，opacity 0.198）；`exhibit-pads` 3 mesh（`#565b5f` 800、`#ffffff` vertexColors=true blending=2 640、`#2a2e31` 400）。材质数 12。
+- 轨迹（36 次采样 × ~250 ms）：两车 z 在 64…92 间往返连续；0 号车 `z: 90.2 → 91.3 → 91.7 → 90.7 → … → 64.3 → 65.3 → …`，在装矿点（≈92）与储运站（≈64）两端以 0.15/帧 平滑转向（ry 0 ↔ 3.14 约 2~3 个采样完成），**wrap 处无瞬移**；1 号车同曲线反相（相位差半圈）。
+- 节奏：环路 56 m、`speed = 0.05·throughput`（默认 0.05 圈/秒 → 20 s/圈，均速 2.8 m/s；改前 3 段 42 m + 每圈 14 m 瞬移，同为 20 s/圈）。
+
+**③ 观感对照（`screenshots/by-verify-1/`：`{before,after-prod,after}-{stand,padfront,padclose,ring,archivefar,haulroad,haulspot,hauler,truck}.jpg` 共 27 张；`before-*` = BX 生产 dist，`after-prod-*` = BY 生产 dist，`after-*` = dev）**：
+
+- `.tmp/by-diff-prod.mjs`（生产 to 生产，sharp 逐像素，阈值 >24 / >120）：
+  - 静态远景：`stand` 0.35% / 0.02%、`ring` 0.43% / 0.26%、`padfront` 3.87% / 0.01%、`padclose` 13.18% / 0.01%、`archivefar` 9.01% / 0.00%。
+  - >24 差异复核为**全局红色辉光随时间脉动**（与 BX 记录同一现象）：三通道均值 `padclose` R 68.9 vs 61.4（G 52.8 vs 52.7、B 57.2 vs 57.5 持平）、`archivefar` R 52.3 vs 58.8（G/B 持平）、`padfront` R 46.4 vs 52.1、`stand` R 46.1 vs 49.8；大差异（>120）均 ≤ 0.26%。
+  - 动态机位：`hauler` 10.38% / 6.26%、`haulspot` 13.87% / 8.78%、`haulroad` 16.94% / 3.87%、`truck` 46.16% / 11.66%——运矿车 / 运输车 / 扬尘粒子相位随拍摄时刻不同（hauler 车沿路偏差 0.2 m、truck 0.7 m），非结构差异。
+  - 目视：`before-hauler` vs `after-prod-hauler`——同一辆运矿车在运矿公路上（矿斗载矿、防滚架、前风挡、六轮、尾部扬尘团），位置 / 朝向一致；`after-prod-haulspot` 同时可见两辆车（左：满载矿斗 + 扬尘尾迹；右：回程空载）；`before-haulroad` vs `after-prod-haulroad` 储运站穹顶、展品环、矿车一致；`ring` / `archivefar` 与改前目视无差。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build` 0 报错）· `npx eslint src` **0 error / 78 warning**（与基线持平）· `npx vitest run` **41 文件 527 通过**（含新增环路闭合断言）· `node scripts\visual\check-luna-exhibits.mjs` **5/5 PASS**（0 error）· dev / 生产截图脚本 0 error。
+
+> BS → BT → BU → BV → BW → BX → BY 七段累计（生产口径，登舰点）：calls 1183 → 1089 → 871 → 700 → 581 → 538 → **523（−55.8%）**，可见 mesh 1127 → 987 → 790 → 567 → 512 → 452 → **437（−61.2%）**，可见材质 478 → 418 → **403**，几何对象 750 → … → 308 → **304**。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/by-survey.mjs` → `.tmp/by-survey.json/.log`；`.tmp/by-frustum.mjs` → `.tmp/by-frustum.json/.log` | BY-1 踏勘：登舰点 451 个可见 mesh 按命名祖先 / 材质签名归类、真实视锥内 mesh 计数 |
+| `.tmp/by-shots.mjs`（`TAG=before|after|after-prod`，`BASE` 可指 :5191）→ `.tmp/by-shots-{before,after,after-prod}.log/.json` · `screenshots/by-verify-1/` | 9 机位截图（含 haulspot / hauler 固定蹲守机位）+ calls / triangles / visibleMeshes / visibleMaterials / shadowCasters / geometries / programs + 全部命名家族计数 + 命名子树（`mining-hauler` / `carrier-dust` / `archive-proxy` / `exhibit-pads` 等） |
+| `.tmp/by-diff-prod.mjs` → `.tmp/by-diff-prod.log` | before / after-prod 截图逐像素差异 + 各通道均值（sharp，阈值 >24 / >120） |
+| `.tmp/by-probe-fleet.mjs` → `.tmp/by-probe-fleet.json/.log` | dev 探针：车队实例结构（count / 三角数 / 材质 / drawRange）、36 次轨迹采样（z / ry）、`exhibit-pads` 3 mesh 属性、页面错误 |
+| `.tmp/by-calls-stability.mjs` → `.tmp/by-calls-stability-after.log` | 逐帧采样 `render.calls / triangles`（45 帧）：BY 生产同机位完全稳定（stand 537、ring 405、archivefar 342 为加包络球前版本）；用于确认单次快照口径可靠 |
+
+### 范围 / 已知局限
+
+- **运矿车行为变化（有意）**：环路补回末段后每圈 56 m（原 42 m + 14 m 瞬移），同为 0.05 圈/秒（20 s/圈），直线速度 2.1 → 2.8 m/s；载矿由 `si % 2 === 0` 改为前半圈（去程）载矿——与注释「去程载矿、回程空载」一致；空载矿斗用缩放 0.0001 隐藏（仍提交 144 tris/车，不写 0 以免法线退化）。
+- **视锥剔除**：`HaulerFleet` 以「环路包络球」（半径 = 路径半长 + 9 m）作为 11 个实例网格与扬尘几何的包围球；整队在球与视锥相交时全量绘制（保守），不会出现个别车被错剔。首版用 `frustumCulled={false}` 时 archivefar / truck 反向 +8 / +12 calls，已废弃。
+- **`ArchiveProxy`**：`PROXY_MAT` 为模块级共享材质（原 15 mesh 共用 1 个渲染期新建材质 → 现 2 mesh 共用 1 个模块材质 + 地面圆自带材质，共 2 材质）；`center` prop 仅影响地面参考圆（合并几何按默认 `LAYOUT` 烘焙，与改前一致）。
+- **未动 / 后续候选**：`SM_HabitatModule_*`（GLB 六克隆，受 LOD 变体 / 材质覆写 `applyFilmDesaturation` / `applyHabitatInteriorGlow` / `applyLunarRegolithDust` / 逐实例 castShadow 耦合，潜在 −18 主调用 / −12 投影调用）、`SM_SolarBlanket_*`、`luna-cargo-depot` collar ×3（可再 −2）、`luna-pad-deflector` 同色两件、`module-proxy`（仅 2 只在视锥内）、高模展品 4.3M tris 按距离降级；`transport-fleet` 仍为 `frustumCulled={false}`（BX 遗留，环道 r≈40 包围球基本恒在视野附近）。
+- **未提交内容**：工作树保留他人 4 项未提交改动（`docs/REFACTOR-STATUS.md` 中 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 BY 的 6 个源文件与文档节。

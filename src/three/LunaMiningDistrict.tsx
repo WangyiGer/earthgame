@@ -19,16 +19,13 @@
  * `LUNA_MINING`（单一真相源）：采矿机 4 台在北（z≈80–97），储运站/打印站在南（z≈63–64），
  * 运矿公路沿 x=64 直线连接「采矿场（北）→ 运输公路 → 储运站（南）」。
  */
-import { useEffect, useMemo, useRef } from 'react'
-import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo } from 'react'
 import { useGame } from '../store/useStore'
 import { He3Excavator, IceDrill, RegolithPrinter, StorageDepot } from './models/Models'
-import MiningHauler from './models/MiningHauler'
+import { HaulerFleet } from './models/MiningHauler'
 import { walkGroundLuna } from './terrainMath'
 import { collisionRegistry } from './collisionRegistry'
 import { BlinkDot, brightColor, mergedBoxes, type BoxSpec } from './models/Greebles'
-import DustTrail from './luna/DustTrail'
 import { BUILDING_MAP } from '../game/constants'
 import { isCompletedFacility } from '../game/workforce'
 import type { Facility } from '../game/types'
@@ -174,57 +171,8 @@ function HaulRoad() {
   )
 }
 
-/** 自动运矿车（代码原生 MiningHauler，沿环路行驶；去程载矿、回程空载） */
-function CarrierRig({
-  offset,
-  speed,
-  loadScale,
-}: {
-  offset: number
-  speed: number
-  loadScale: number
-}) {
-  const groupRef = useRef<THREE.Group>(null)
-  const containerRef = useRef<THREE.Mesh>(null)
-
-  useFrame((state) => {
-    const g = groupRef.current
-    if (!g) return
-    const t = (state.clock.elapsedTime * speed + offset) % 1
-    const segCount = CARRIER_PATH.length - 1
-    const fp = t * segCount
-    const si = Math.min(segCount - 1, Math.floor(fp))
-    const lt = fp - si
-    const p0 = CARRIER_PATH[si]
-    const p1 = CARRIER_PATH[si + 1]
-    const x = p0[0] + (p1[0] - p0[0]) * lt
-    const z = p0[1] + (p1[1] - p0[1]) * lt
-    const y = walkGroundLuna(x, z)
-    const heading = Math.atan2(p1[0] - p0[0], p1[1] - p0[1])
-    g.position.set(x, y, z)
-    // 平滑转向
-    const cur = g.rotation.y
-    let diff = heading - cur
-    while (diff > Math.PI) diff -= Math.PI * 2
-    while (diff < -Math.PI) diff += Math.PI * 2
-    g.rotation.y = cur + diff * 0.15
-    // 去程（偶数段：装矿点→储运站）载矿；回程（奇数段）空载
-    if (containerRef.current) containerRef.current.visible = si % 2 === 0
-  })
-
-  return (
-    <group ref={groupRef}>
-      <MiningHauler rolling rollSpeed={2.2} />
-      {/* 矿石：去程载矿、回程空载，由 useFrame 按路段切换可见性 */}
-      <mesh ref={containerRef} position={[0, 2.35, -1.55]} scale={loadScale} castShadow raycast={() => null}>
-        <dodecahedronGeometry args={[0.95, 1]} />
-        <meshStandardMaterial color="#6e5940" metalness={0.15} roughness={0.92} />
-      </mesh>
-      {/* G13 运矿车扬尘：车尾（-Z）低速尾迹，随车速变透明，远距隐藏 */}
-      <DustTrail anchor={[0, 0.4, -5.2]} drift={[0, 0, -1]} label="carrier-dust" />
-    </group>
-  )
-}
+/* §BY：原 CarrierRig（每辆车一个 Group：MiningHauler 10 mesh + 矿斗 + DustTrail Points）
+ * 已并入 `HaulerFleet`（models/MiningHauler.tsx）—— 车队级实例化，运动学/载矿/扬尘逐帧等价。 */
 
 export default function LunaMiningDistrict() {
   const { rigsActive, carriers, throughput } = useMiningLogic()
@@ -263,10 +211,8 @@ export default function LunaMiningDistrict() {
         <Processor key={`proc-${i}`} kind={p.kind} pos={p.pos} rotY={p.rotY} s={p.s} />
       ))}
 
-      {/* 自动化运矿车：环路循环，数量/速度/载货随产量提升 */}
-      {Array.from({ length: carriers }).map((_, i) => (
-        <CarrierRig key={`carrier-${i}`} offset={i / Math.max(1, carriers)} speed={carrierSpeed} loadScale={carrierLoad} />
-      ))}
+      {/* 自动化运矿车（§BY 车队实例化）：环路循环，数量/速度/载货随产量提升 */}
+      <HaulerFleet path={CARRIER_PATH} count={carriers} speed={carrierSpeed} loadScale={carrierLoad} rolling rollSpeed={2.2} />
     </group>
   )
 }

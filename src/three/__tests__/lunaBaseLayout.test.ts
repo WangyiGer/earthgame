@@ -348,6 +348,14 @@ describe('AZ · 展品 / 采矿 / 前哨', () => {
       expect(Math.abs(c.x - LUNA_MINING.roadX), c.id).toBeGreaterThanOrEqual(c.r + 2.6)
     }
     for (const [x] of LUNA_MINING.carrierPath) expect(x).toBe(LUNA_MINING.roadX)
+    // §BY 环路闭合：首尾重合、无零长度段、段数为偶数（去程 / 回程各占一半，HaulerFleet 按前半圈判定载矿）
+    const cp = LUNA_MINING.carrierPath
+    expect(cp.length).toBe(5)
+    expect(cp[0]).toEqual(cp[cp.length - 1])
+    expect((cp.length - 1) % 2).toBe(0)
+    for (let i = 0; i < cp.length - 1; i++) {
+      expect(Math.hypot(cp[i + 1][0] - cp[i][0], cp[i + 1][1] - cp[i][1])).toBeGreaterThan(1)
+    }
     expect(LUNA_MINING.bay).toEqual([64, 92])
     expect(LUNA_MINING.storage).toEqual([64, 64])
   })

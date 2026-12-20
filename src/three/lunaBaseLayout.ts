@@ -425,8 +425,8 @@ export const LUNA_MINING = {
     { kind: 'storage', pos: [64, 64] as [number, number], rotY: -0.2, s: 1.5 },
     { kind: 'printer', pos: [86, 63] as [number, number], rotY: 0.1, s: 1.5 },
   ] as { kind: 'storage' | 'printer'; pos: [number, number]; rotY: number; s: number }[],
-  /** 运矿车环路（装矿点 → 中继 → 储运站 → 中继 → 回装矿点） */
-  carrierPath: [[64, 92], [64, 78], [64, 64], [64, 78]] as [number, number][],
+  /** 运矿车环路（装矿点 → 中继 → 储运站 → 中继 → 回装矿点；§BY 补回末段，闭合无瞬移） */
+  carrierPath: [[64, 92], [64, 78], [64, 64], [64, 78], [64, 92]] as [number, number][],
 }
 
 /** 外围前哨（原先的三簇模块聚落）：放到细地形外的「外围警戒带」，y 用 playerGroundLuna 贴地 */

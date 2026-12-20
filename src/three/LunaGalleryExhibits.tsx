@@ -180,20 +180,22 @@ type PadGeos = {
   base: THREE.BufferGeometry
   /** 5 座内圈检修环缝 → 1 mesh（同材质 #2a2e31） */
   seam: THREE.BufferGeometry
-  /** 外圈警示环带：各展品主题色不同 → 每座 1 mesh（几何已按台面烘焙） */
-  rings: { geo: THREE.BufferGeometry; color: THREE.Color }[]
+  /** 外圈警示环带 ×5（各展品主题色不同）→ 1 mesh（顶点色，白色加色材质统一乘算） */
+  rings: THREE.BufferGeometry
 }
 
 let padCache: PadGeos | null = null
 /**
  * §BW：5 座展品圆台（原每座 3 mesh = 15 mesh）在模块级烘焙到 `luna-gallery-exhibits` 局部坐标：
- * 圆台本体与内圈检修环缝各自合成 1 个几何（材质全馆统一），外圈警示环按主题色保留 5 个 mesh → 7 mesh。
+ * 圆台本体与内圈检修环缝各自合成 1 个几何（材质全馆统一）→ 7 mesh。
+ * §BY：5 条主题色外环再合 1 个带 `color` 顶点属性的几何（材质 #ffffff × 顶点色 × AdditiveBlending，
+ * 与原先每环 `color={brightColor(accent, 0.72)}` 的加色结果一致）→ 圆台组 7 → 3 mesh。
  */
 function getPadGeos(): PadGeos {
   if (padCache) return padCache
   const base: THREE.BufferGeometry[] = []
   const seam: THREE.BufferGeometry[] = []
-  const rings: PadGeos['rings'] = []
+  const rings: THREE.BufferGeometry[] = []
   for (const spec of GALLERY_EXHIBITS) {
     const pad = measurePad(spec)
     const [x, z] = spec.position
@@ -201,12 +203,22 @@ function getPadGeos(): PadGeos {
     base.push(new THREE.CylinderGeometry(r, r * 1.06, pad.height, 40, 1).translate(x, pad.top - pad.height / 2, z))
     seam.push(new THREE.RingGeometry(r * 0.34, r * 0.37, 40).rotateX(-Math.PI / 2).translate(x, pad.top + 0.012, z))
     // 台面外圈警示环带（宽度封顶 0.5 m，大基座不会变成一圈粗橙环）
-    rings.push({
-      geo: new THREE.RingGeometry(Math.max(r * 0.72, r - 0.52), r - 0.12, 64).rotateX(-Math.PI / 2).translate(x, pad.top + 0.014, z),
-      color: brightColor(spec.accent, 0.72),
-    })
+    const ring = new THREE.RingGeometry(Math.max(r * 0.72, r - 0.52), r - 0.12, 64)
+      .rotateX(-Math.PI / 2)
+      .translate(x, pad.top + 0.014, z)
+    // 主题色写入顶点色（线性工作空间 r/g/b，与 brightColor() 返回的 Color 同值）
+    const col = brightColor(spec.accent, 0.72)
+    const count = ring.getAttribute('position').count
+    const colors = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = col.r
+      colors[i * 3 + 1] = col.g
+      colors[i * 3 + 2] = col.b
+    }
+    ring.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    rings.push(ring)
   }
-  padCache = { base: mergeBucket(base), seam: mergeBucket(seam), rings }
+  padCache = { base: mergeBucket(base), seam: mergeBucket(seam), rings: mergeBucket(rings) }
   return padCache
 }
 
@@ -218,19 +230,19 @@ function ExhibitPads() {
       <mesh geometry={geos.base} castShadow receiveShadow raycast={() => null}>
         <meshStandardMaterial color="#565b5f" roughness={0.94} metalness={0.05} />
       </mesh>
-      {geos.rings.map((ring, i) => (
-        <mesh key={i} geometry={ring.geo} raycast={() => null}>
-          <meshBasicMaterial
-            color={ring.color}
-            transparent
-            opacity={0.42}
-            side={THREE.DoubleSide}
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
+      {/* 5 条主题色警示环：顶点色（§BY 合并为 1 mesh，加色混合与逐环等价） */}
+      <mesh geometry={geos.rings} raycast={() => null}>
+        <meshBasicMaterial
+          color="#ffffff"
+          vertexColors
+          transparent
+          opacity={0.42}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          toneMapped={false}
+        />
+      </mesh>
       <mesh geometry={geos.seam} raycast={() => null}>
         <meshBasicMaterial color="#2a2e31" transparent opacity={0.55} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
