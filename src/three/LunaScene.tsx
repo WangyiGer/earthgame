@@ -137,9 +137,10 @@ function SunRig() {
     // 环境光略抬：月面真空没有大气散射，但游戏需要读出背光舱体的检修门/桁架。
     if (ambient.current) ambient.current.intensity = day ? 0.155 : 0.07
     // 半球光：月昼给足天空/地面方向性，月夜只留一点冷蓝底（地球反照主导）
-    if (hemi.current) hemi.current.intensity = day ? 0.21 : 0.045
+    if (hemi.current) hemi.current.intensity = day ? 0.24 : 0.045
     // 南侧补光只服务月昼背光面；月夜压到 0.04，避免把星空下的基地打成灰片
-    if (fill.current) fill.current.intensity = day ? 0.13 : 0.04
+    // BA 试玩：22% 相位背光面（整备区机甲 / 居住区 / 发射区）在 0.13 下读成纯黑剪影 → 抬到 0.19
+    if (fill.current) fill.current.intensity = day ? 0.19 : 0.04
     // §187 飞行段阴影节流：座舱/交会/对接全程看不到地面阴影，而 4096²
     // 阴影贴图每帧全量重绘（数百 castShadow 网格）是纯浪费；回到 FPS_ACTIVE 自动恢复。
     const gsShadow = useGame.getState().gameState

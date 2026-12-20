@@ -162,6 +162,15 @@ const PRESET_FN = {
     await sleep(4000)
     await startExpedition(page)
     await sleep(20_000)
+    // BA：luna 基线原本「随进入时刻漂移」——同一份代码连拍两次 luma 差 12.7%，
+    // visual:diff 因此偶尔误报 CHANGED。这里像 earth 预设一样把月相钉死并把时间流停表，
+    // 让太阳方位 / 补光 / 阴影缓存都稳定后再拍（只影响截图，不改游戏本身）。
+    await page.evaluate(() => {
+      const g = window.__game
+      g.getState().setSpeed(0)
+      g.setState((s) => ({ phases: { ...s.phases, luna: 0.5 } }))
+    })
+    await sleep(3500)
     const probe = await page.evaluate(() => ({
       view: window.__game.getState().view,
       planet: window.__game.getState().planet,

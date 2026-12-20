@@ -1878,3 +1878,70 @@ node scripts/visual/check-luna-exhibits.mjs
 node scripts/visual/capture.mjs luna; npm run visual:baseline; npm run visual:diff
 node .tmp/az-after.mjs          # after 俯瞰 9 张 + layout.json + 探针（warnings 0 / placed 19 / scatter 210 / errors 0）
 ```
+
+---
+
+## 月面基地 · 阶段 BA：玩家视角试玩（第一人称 WALK + HUD）· 问题修复与视觉基线稳定化（2026-12-20）
+
+**起因**：用户要求「进行测试 从玩家角度考虑体验和视觉效果」。用无头 Edge（Playwright · SwiftShader）真实点击「开始远征」进入月面，`enterWalk()` 切第一人称后按 16 个机位实拍（1600×900 JPEG，保留 HUD），并对 6 个资产做碰撞 / 贴地探针；随后按「玩家可见问题优先」修复并回归。
+
+**试玩基线（BA-1）**：脚本 `.tmp/az-playtest.mjs` → `screenshots/az-playtest/` 17 张（`00-first-walk` … `16-dig-site-edge`）+ `report.json`，`errors 0`。修复前整套截图留档 `screenshots/az-ba-before/`。
+- 出生点 `pos [4.5,1.208,17.8]` · `cameraMode WALK` · `playerMode true`；HUD 正常：顶部「行走 WALK」chip · 中下操作提示条 · 左下 SHIP BEARING 面板（`24.4m 右侧 · 登月火箭`）· 右下「返回俯瞰 · V」；小地图默认关闭（Tab 开）。
+- 碰撞探针：`dishA / smelterA / miningStorage / vab / saturnV / corridor` 全部 `registry:true`（大资产与连廊有圆形碰撞）；`rocket:true`（登月火箭专用碰撞）；`ringRoad / digSite` 为 `false`（环道 / 作业坑可自由行走，符合预期）。
+- 贴地探针 `h == top`：ringSouth 0.31 · ringEast −0.16 · detour −0.55 · apron 0.40 · habitat −0.35。
+- 正向镜头：`04-ring-detour-corner`（环道绕行弯：路缘黄线 + 白虚线 + 电梯轿厢 / 灯柱 / 机甲 / 重型车 + 带墩管廊）、`05-ring-east-lane`、`00-first-walk`、`15-edge-approach`、`11-industry-wide`、`02-spawn-look-west`（两只 70m 碟形天线仰视）。
+- 注：FPS 读数（0.9–1.2）是 SwiftShader 软件渲染数值，只作相对参考，不代表真机性能。
+
+**问题 → 修复（BA-2）**
+
+| # | 玩家可见问题（试玩截图） | 根因 | 修复 |
+| --- | --- | --- | --- |
+| 1 | **引导光柱像实心米色方尖碑**：`03-ring-south-west` 里占屏约 1/3 并挡视野，`15-edge-approach` 远处也是不透明硬边柱 | `MissionGuideMarker` 圆柱 `meshBasicMaterial` + `AdditiveBlending` 0.25 + `DoubleSide`：前后两层在屏幕上线性叠加成均匀实体，筒口又硬切 | 改成 fresnel 软边 `ShaderMaterial`（`COLUMN_VERT` / `COLUMN_FRAG`）：`rim = (1 − |N·V|)^2.2` 让正对镜头的面近透明、只见轮廓亮边；垂直包络底部 12% 淡入、42% 之后淡出到顶 → 上端自然消散；呼吸闪烁改由 uniform `uOpacity`（0.9 × 曲线）驱动；`useMemo` 建一次材质 + 卸载 `dispose()`；分段 32、仍 `depthWrite:false` / `AdditiveBlending` | 
+| 2 | **展品验收 / 展示机位 05 被连廊挡住前景约 40%**（`screenshots/luna-exhibits/05-habitat-module.jpg` 与 `10-habitat-exhibit.jpg` 均为连廊黑盒） | `check-luna-exhibits.mjs` VIEW 05 `stand [16,-70] → look [27,-78]` 正好贴在居住区连廊 #3（x=18, z −88.4…−68.6）西侧 2m | 机位改东南侧 `stand [33.5,-70.5] → look [27,-78], pitch 0.05`（站在居住区与档案馆之间的空地，朝西南看展台正面受光面）；`EXPECTED` 与其余 4 个机位不动；重拍后红色居住舱 + 3 个舷窗 + 基座 + 展台环完整入画 |
+| 3 | **低太阳角下朝北的面几乎全黑**：`07-apron-machines`（机甲 / 机械臂剪影）、`08-apron-collar`、`09-habitat-look`（基地站圆柱）、`10-habitat-exhibit`、`12-mining-haul`、`14-launch-zone`（VAB / 土星五号 / 龙门架暗红糊） | `LunaScene` SunRig 月昼 `fill 0.13` / `hemi 0.21` 偏弱，`LunaBaseExternal` 北侧补光 `dirB 0.2` 偏弱 | 月昼 `fill 0.13 → 0.19`、`hemi 0.21 → 0.24`（月夜分支仍 0.04 / 0.045）；`LunaBaseExternal dirB 0.2 → 0.26`；只抬背光面，太阳主光强度公式不动；重拍后 `14` 的 USA 旗标 / VAB 板缝 / 龙门架、`09` 的基地站圆筒与红色居住舱、`10` 的居住舱玻璃反光皆可读 |
+| 4 | **运矿卡车是纯白盒子**（`12-mining-haul` 中在轮斗挖掘机 / 储运站旁像占位白模） | `src/three/models/MiningHauler.tsx` 原只有底盘 + 驾驶室 + 6 轮 + 3 个灯 + 天线 | 重写为带工业细节的 ~70 mesh 低面数模型：双色涂装（浅灰 `#c6ccd3` + 深色腰带 `#8e969f`）、侧腰警示带 ×2、侧窗 + 后倾风挡 + 雨眉、风挡后视镜 ×2、防滚架（4 立柱 + 2 纵梁 + 3 横梁）、车顶工作灯条 + 琥珀信标、前大灯带灯罩 ×2、尾灯 ×2 + 橙色前后保险杠、排气管 ×2、侧梯 3 级、前轮挡泥板、**敞口矿斗**（左右外张挡板 + 前挡板 + 后闸板 + 3 条加强筋）、6 只轮毂盖；材质 `roughness/metalness` 仍无贴图；`rolling / rollSpeed / 局部 +Z 车头 / 矿块挂点 (0, 2.35, −1.55)` 全部不变 |
+| 5 | （试玩顺带发现）`visual:diff` 的 `luna` 预设**随进入时刻漂移**：同一份代码连拍两次 luma 差 **+12.7%**、dHash 5 → 误报 `CHANGED` | `capture.mjs` 的 `luna` 预设只是 `sleep(20_000)` 后拍照，月相 / 太阳方位 / 事件面板随真实耗时变化 | `luna` 预设像 `earth` 一样把变量钉死：`setSpeed(0)` 停表 + `phases.luna = 0.5` + 等 3.5s 让太阳方位 / 补光 / 阴影缓存跟随；只改截图脚本，不改游戏；连拍两次 dHash 0、luma −1.0% / contrast −0.0% / saturation +1.3% → `OK` |
+
+**验收（全部通过 · 修复后重跑）**
+
+| 门禁 | 结果 |
+| --- | --- |
+| `npm run build` | 通过（`tsc -b && vite build`，0 报错） |
+| `npm run lint` | 0 error（80 warning 既有，与 BA 无关） |
+| `npx vitest run` | **28 文件 405 通过**（无新增 / 删除单测） |
+| `node .tmp/az-playtest.mjs`（重拍 17 张） | `shots 17 errors 0` · 出生点 / 碰撞 / 贴地 / HUD 探针与 BA-1 一致（ShaderMaterial 无编译报错） |
+| `node scripts/visual/check-luna-exhibits.mjs` | **5/5 ALL PASS**（5 件展品 onReady · 材质名 · 钩子 · 圆形碰撞 blocked/free 全 1/0 · 0 error）；新的 05 机位无遮挡 |
+| `node scripts/visual/capture.mjs luna` ×2 | 两次均 `ok · shots=1 · errors=0 · warnings=0`（68s） |
+| `npm run visual:baseline` → `npm run visual:diff` | 基线 16 张 → **16/16 通过**，失败 0（luna dhash 0 / L+0.0% / C+0.0% / S+0.0%；gallery 统计抖动已还原 HEAD，不入本次提交） |
+| `npm run check:gallery-player` | **12/12 ALL PASS** · 0 error（未动展示馆，回归通过） |
+
+**截图（1600×900 JPEG）**
+
+| 目录 | 文件 | 说明 |
+| --- | --- | --- |
+| `screenshots/az-ba-before/`（17+1） | `00-first-walk.jpg` … `16-dig-site-edge.jpg` · `report.json` | BA-1 试玩修复前留档（实心光柱 / 05 机位 / 暗背光 / 白盒矿车） |
+| `screenshots/az-playtest/`（17+1） | 同上文件名的修复后重拍 | 光柱 fresnel 软边（03 / 15）、背光抬亮（07 / 09 / 10 / 14）、新矿车（12） |
+| `screenshots/luna-exhibits/`（7） | `00-spawn.jpg` … `05-habitat-module.jpg` · `report.json` | 05 机位改东南侧后的展品验收重拍 |
+| `screenshots/visual/luna.jpg` | — | 钉死 `phases.luna = 0.5` 后的月夜 50% 基线（蓝调泛光灯 + 地平红辉光） |
+
+**范围 / 已知局限**
+
+- 改动：`src/three/MissionGuideMarker.tsx`（fresnel 光柱 shader）、`src/three/LunaScene.tsx`（月昼 fill / hemi）、`src/three/LunaBaseExternal.tsx`（dirB）、`src/three/models/MiningHauler.tsx`（外观重写）、`scripts/visual/check-luna-exhibits.mjs`（VIEW 05）、`scripts/visual/capture.mjs`（luna 预设定相）、`scripts/visual/baseline-hashes.json`（仅 luna 一条：dhash `113890d8d8c9703c → 917093d9d8c94c38`，luma 28.64 → 31.28 / contrast 31.34 → 30.89 / saturation 49.81 → 46.73；月夜 50% 新基线）、`docs/REFACTOR-STATUS.md`。
+- 未改：游戏逻辑 / 常量 / 建造与挖掘 / GLB / 贴图 / 展示馆（gallery）。
+- 已知局限（试玩记录，未处理）：
+  - `07-apron-machines` 机甲 / 维修臂在背光下仍偏暗（剪影可读，正面细节不足）；
+  - `09-habitat-look` 画面中央的黑色尖锥是 P1-N 管线（`[0,-69.4]→[0,-29.5]`，r 0.2，无碰撞可穿过），属机位正好站在管线上方的巧合；
+  - `12-mining-haul` 天空的斜向硬边暗 / 红分界（sky dome / 地平辉光带）与 `02 / 03` 远处 NW 前哨在远距逆光下泛白，均为远景表现，未改；
+  - 「行走模式」常驻提示条（中下）可点击关闭，未判定为缺陷；
+  - 矿运卡车仍是纯代码几何（无贴图），细节密度低于 GLB 展品一个量级（受「每帧 6 辆车同屏」预算限制）；
+  - `visual:diff` 的 `gallery` 条目每次 `--update` 仍会有 ±0.3 的统计抖动，提交前需还原 HEAD 值（既有约定）。
+- 工作树另有一处与本阶段无关的既有未提交改动 `src/ui/GalleryFilmPlayer.tsx`，不纳入 BA 提交。
+- **复现命令**：
+
+```powershell
+npm run build; npm run lint; npx vitest run
+node .tmp/az-playtest.mjs                       # 17 张 WALK+HUD 截图 + report.json
+node scripts/visual/check-luna-exhibits.mjs
+node scripts/visual/capture.mjs luna; npm run visual:baseline; npm run visual:diff
+npm run check:gallery-player
+```

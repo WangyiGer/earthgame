@@ -36,6 +36,45 @@ const DIAMOND_Y = COLUMN_H + 2.2
 const DIAMOND_R = 1.6
 
 /**
+ * 全息光柱着色器（阶段 BA · 试玩修复）
+ * ----------------------------------------------------------------
+ * 旧版：开口圆筒 + meshBasicMaterial(AdditiveBlending, opacity 0.25, DoubleSide)。
+ * 前后两层在屏幕空间线性叠加成一整片均匀米色，轮廓又是硬边 —— 试玩第一人称里
+ * 读成一根立在基地中央的「实心方尖碑」（03 / 15 机位挡掉三分之一画面）。
+ * 现在改成 fresnel 软边光管：
+ *   · rim = (1 − |N·V|)^2.2 → 正对镜头处近乎透明，只有轮廓边缘发亮（全息光管感）；
+ *   · 垂直包络 = 底部 12% 淡入 × 42% 之后淡出到顶端 0 → 上端自然消散，不再硬切；
+ *   · 仍走 AdditiveBlending + depthWrite false，与既有琥珀色（AMBER）同色。
+ * 不透明度的呼吸闪烁改由 uniform `uOpacity` 驱动（useFrame 写，与旧版同一曲线）。
+ */
+const COLUMN_VERT = /* glsl */ `
+  varying vec3 vNormalW;
+  varying vec3 vViewDirW;
+  varying float vY;
+  void main() {
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vNormalW = normalize(mat3(modelMatrix) * normal);
+    vViewDirW = normalize(cameraPosition - worldPos.xyz);
+    vY = uv.y;
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`
+const COLUMN_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec3 vNormalW;
+  varying vec3 vViewDirW;
+  varying float vY;
+  void main() {
+    float facing = abs(dot(normalize(vNormalW), normalize(vViewDirW)));
+    float rim = pow(1.0 - facing, 2.2);
+    float vertical = smoothstep(0.0, 0.12, vY) * (1.0 - smoothstep(0.42, 1.0, vY));
+    float a = (0.10 + 0.90 * rim) * vertical * uOpacity;
+    gl_FragColor = vec4(uColor * a, a);
+  }
+`
+
+/**
  * defId → 建议放置区映射表（月面）。
  * ----------------------------------------------------------------
  * 推导原则（对照 constants.ts BUILDING_MAP 的 category / placement）：
@@ -107,9 +146,26 @@ export default function MissionGuideMarker() {
   const group = useRef<THREE.Group>(null)
   const diamond = useRef<THREE.Mesh>(null)
   const ring = useRef<THREE.Mesh>(null)
-  const columnMat = useRef<THREE.MeshBasicMaterial>(null)
   const diamondMat = useRef<THREE.MeshBasicMaterial>(null)
   const ringMat = useRef<THREE.MeshBasicMaterial>(null)
+  /** 全息光柱着色器材质（只建一次；卸载时 dispose） */
+  const columnShader = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(AMBER) },
+          uOpacity: { value: 0 },
+        },
+        vertexShader: COLUMN_VERT,
+        fragmentShader: COLUMN_FRAG,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    [],
+  )
+  useEffect(() => () => columnShader.dispose(), [columnShader])
   /** 淡入淡出强度 0..1（目标 1 = 显示 / 0 = 隐藏或已建成） */
   const strength = useRef(0)
   /** DEV 探针去重：数据不变不重写 window */
@@ -165,8 +221,8 @@ export default function MissionGuideMarker() {
     g.visible = k > 0.02
 
     if (g.visible) {
-      // 光柱：轻微呼吸闪烁，模拟全息投影的电源波动
-      if (columnMat.current) columnMat.current.opacity = 0.25 * k * (0.86 + 0.14 * Math.sin(t * 3.1))
+      // 光柱：轻微呼吸闪烁，模拟全息投影的电源波动（uniform 驱动 fresnel 光管）
+      columnShader.uniforms.uOpacity.value = 0.9 * k * (0.86 + 0.14 * Math.sin(t * 3.1))
       // 菱形：自转 + 上下悬浮
       if (diamond.current) {
         diamond.current.rotation.y += delta * 1.4
@@ -198,19 +254,9 @@ export default function MissionGuideMarker() {
 
   return (
     <group ref={group} name="mission-guide-marker" visible={false}>
-      {/* 竖直全息光柱：底粗顶细的锥管，additive 半透明 0.25（开口无端盖） */}
-      <mesh position={[0, COLUMN_H / 2, 0]} raycast={RAYCAST_OFF}>
-        <cylinderGeometry args={[COLUMN_R, COLUMN_R * 1.4, COLUMN_H, 24, 1, true]} />
-        <meshBasicMaterial
-          ref={columnMat}
-          color={AMBER}
-          transparent
-          opacity={0}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-        />
+      {/* 竖直全息光柱：底粗顶细的锥管（开口无端盖）+ fresnel 软边着色器（BA） */}
+      <mesh position={[0, COLUMN_H / 2, 0]} material={columnShader} raycast={RAYCAST_OFF}>
+        <cylinderGeometry args={[COLUMN_R, COLUMN_R * 1.4, COLUMN_H, 32, 1, true]} />
       </mesh>
       {/* 顶端悬浮菱形（useFrame 自转 + 浮动） */}
       <mesh ref={diamond} position={[0, DIAMOND_Y, 0]} raycast={RAYCAST_OFF}>

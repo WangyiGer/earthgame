@@ -81,7 +81,8 @@ const VIEWS = [
   { file: '02-docking-collar', id: 'exhibit-docking-collar', stand: [-19.5, 88], look: [-29.5, 95], pitch: 0.04 },
   { file: '03-engine-nozzle', id: 'exhibit-engine-nozzle', stand: [58.5, -9.5], look: [50, -13.5], pitch: 0.08 },
   { file: '04-he3-cryo-tank', id: 'exhibit-he3-cryo-tank', stand: [57.5, -17], look: [50, -23], pitch: 0.06 },
-  { file: '05-habitat-module', id: 'exhibit-habitat-module', stand: [16, -70], look: [27, -78], pitch: 0.16 },
+  // BA：原机位 [16,-70] 站在 3 号连廊（x=18）与展台之间，连廊挡住前景 40% 画面 → 改东南侧
+  { file: '05-habitat-module', id: 'exhibit-habitat-module', stand: [33.5, -70.5], look: [27, -78], pitch: 0.05 },
 ]
 
 mkdirSync(OUT, { recursive: true })

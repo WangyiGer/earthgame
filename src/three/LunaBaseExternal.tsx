@@ -110,7 +110,8 @@ export default function LunaBaseExternal() {
     const keep = 1 - night * 0.55
     if (hemiRef.current) hemiRef.current.intensity = damp(hemiRef.current.intensity, 0.42 * keep, 5, dt)
     if (dirARef.current) dirARef.current.intensity = damp(dirARef.current.intensity, 0.34 * keep, 5, dt)
-    if (dirBRef.current) dirBRef.current.intensity = damp(dirBRef.current.intensity, 0.2 * keep, 5, dt)
+    // BA 试玩：北侧背光补光 0.2 → 0.26（22% 相位下整备区机甲 / 发射区 / 居住区背光面过黑）
+    if (dirBRef.current) dirBRef.current.intensity = damp(dirBRef.current.intensity, 0.26 * keep, 5, dt)
   })
 
   // 注册每个实例的距离规格（幂等，重复调用无副作用）
