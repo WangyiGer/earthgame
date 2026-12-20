@@ -117,7 +117,8 @@ export default function CockpitHud() {
             <Row label="RANGE" value={a.range >= 1000 ? (a.range / 1000).toFixed(2) : `${Math.round(a.range)}`} unit={a.range >= 1000 ? 'km' : 'm'} accent={a.canDock} />
             <Row label="RATE" value={`${a.rate > 0 ? '+' : ''}${a.rate.toFixed(1)}`} unit="m/s" />
             {a.eta !== null && <Row label="ETA" value={fmtTime(a.eta)} unit="" accent={transfer} />}
-            <Row label="ALT" value={`${Math.round(t.altitude).toLocaleString()}`} unit="m" />
+            {/* §BH：交会/对接段已进地球轨道（白闪转场后），ALT 读轨道高度 km（412.5 km） */}
+            <Row label="ALT" value={(t.altitude / 1000).toFixed(1)} unit="km" />
           </>
         ) : (
           <>

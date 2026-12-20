@@ -43,6 +43,13 @@ export const COCKPIT_LOOK = new THREE.Vector3(0.12, -0.26, -0.96).normalize()
 export const COCKPIT_YAW_LIMIT = 1.85
 export const COCKPIT_PITCH_MIN = -0.95
 export const COCKPIT_PITCH_MAX = 0.85
+/**
+ * §BH 交会/对接段（地球轨道）标称轨道读数：
+ * 白闪转场后已在地球轨道（站内遥测屏 `StationInteriorFX` 同口径：
+ * `ALT 412.5 km ▸ NOMINAL` / `VEL 7.66 km/s`），HUD 的 ALT 不再沿用月面高度。
+ */
+export const ORBIT_ALT_KM = 412.5
+export const ORBIT_VEL_KMS = 7.66
 
 /** 移交判据 */
 export function cockpitReady(lift: number, flightT: number): boolean {
@@ -62,8 +69,8 @@ export function cockpitOwnsState(gs: string): boolean {
  * 主发动机关机（MECO）淡出系数。
  * 移交瞬间主机被切断：尾焰要在 ~0.45s 内收干净，
  * 否则座舱里透出舷窗外还能看到"自己屁股后面还在喷火"。
- * 注意 t 用的是**未封顶**的飞行秒数 —— 位移在移交后被 cap 冻结，
- * 封顶后的 t 永远等于 cut，淡出进度就永远算不出来。
+ * 注意 t 用的是**未封顶**的飞行秒数 —— MECO 之后动力段曲线冻结（位移改由
+ * `coastAt` 的抛体滑行接管），封顶后的 t 永远等于 cut，淡出进度就永远算不出来。
  */
 export function mecoFade(t: number, cut: number | null): number {
   if (cut === null) return 1

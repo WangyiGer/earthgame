@@ -184,10 +184,11 @@ export function lunarGroundMaps(repeat = 16, anisotropy = 8): LunarGroundMaps {
  * 单独开一个函数而不是 `lunarGroundMaps(160)`：后者会顺带建出 3 张用不到的宏层图。
  * 文件与 micro 共用浏览器缓存，不会二次下载。
  */
-export function lunarMicroMaps(repeat = 160): { map: THREE.Texture; roughnessMap: THREE.Texture } {
+export function lunarMicroMaps(repeat = 160): { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture } {
   const o = { base: GROUND_BASE, repeatX: repeat, repeatY: repeat, anisotropy: 4 }
   return {
     map: tex('lunar_micro_albedo.jpg', { ...o, srgb: true }),
+    normalMap: tex('lunar_micro_normal.jpg', o),
     roughnessMap: tex('lunar_micro_rough.jpg', o),
   }
 }

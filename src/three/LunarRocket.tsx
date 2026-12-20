@@ -8,6 +8,7 @@ import { LUNA_ROCKET_POS, ignitionRamp, rocketLiftAt } from './lunarLaunch'
 import { BOARD_DURATION, launchClock, liftTime } from './rocketTimeline'
 import { SEP_FIRE, stage1Drop, stage2Boost } from './rocket/separation'
 import { PITCH_AXIS, PITCH_DIR, downrangeAt, pitchAt } from './rocket/pitchOver'
+import { advanceCoast, coastAt, coastClock, resetCoast } from './rocket/coast'
 import RocketSequence from './RocketSequence'
 import CockpitView from './CockpitView'
 import EvaView from './EvaView'
@@ -262,18 +263,27 @@ export default function LunarRocket() {
       useTexture.preload('/textures/earth-clouds-alpha-2k.png')
     }
     const gs = useGame.getState().gameState
+    // §BH：EVA_WALK 也纳入序列态 —— 出舱时箭体保持当前滑行位姿
+    // （此前一按 F 箭体就落回发射台，EVA 变成在发射台边飘着）。
     const inSequence =
       gs === 'ROCKET_BOARDING' ||
       gs === 'ROCKET_FLIGHT' ||
       gs === 'ROCKET_COCKPIT' ||
       gs === 'ROCKET_APPROACH' ||
       gs === 'ROCKET_DOCKING' ||
+      gs === 'EVA_WALK' ||
       gs === 'SCENE_TRANSITION'
     const flightT =
       launchClock.t0 === null ? 0 : Math.max(0, state.clock.elapsedTime - launchClock.t0 - BOARD_DURATION)
-    // MECO 之后位移冻结（转入滑行）：否则座舱段箭体会一路飞出月面地形盘
+    // §BH 座舱滑行：主机 MECO 后 `lt` 被 `liftTime` 封顶（动力段曲线冻结），
+    // 之后 12 s 由 `coast` 接管 —— 无动力抛体继续爬升（月 g = 1.62 m/s²）。
+    // 滑行时钟只在座舱态推进（EVA / 交会 / 对接 / 白幕冻结 → 回舱后从原处续上）；
+    // 未 MECO（cut=null）时复位，保证每次发射都从 0 起算。
+    if (gs === 'ROCKET_COCKPIT' && launchClock.cut !== null) advanceCoast(launchClock.cut, Math.min(delta, 0.25))
+    else if (launchClock.cut === null) resetCoast()
+    const coast = coastAt(launchClock.cut, coastClock.t)
     const lt = liftTime(flightT)
-    const lift = inSequence ? rocketLiftAt(lt) : 0
+    const lift = inSequence ? rocketLiftAt(lt) + coast.lift : 0
     const thrust = inSequence ? ignitionRamp(lt) : 0
     const drop = inSequence ? stage1Drop(lt) : 0
     const boost = inSequence ? stage2Boost(lt) : 0
@@ -323,7 +333,8 @@ export default function LunarRocket() {
     //   · qWobble（原有 ±1° 发动机微振，作用在箭体局部系）
     // 角度与下程位移都取自 lt（MECO 封顶）→ 与竖直位移一起冻结在滑行姿态。
     const pitch = inSequence ? pitchAt(lt) : 0
-    const dr = inSequence ? downrangeAt(lt) : 0
+    // §BH 下程同样叠加滑行分量（与动力段 sin(PITCH_MAX) 同斜率 → 位置连续、无折角）
+    const dr = inSequence ? downrangeAt(lt) + coast.downrange : 0
     if (rig.current) {
       rig.current.position.set(bx + PITCH_DIR[0] * dr, by + DECK_OFFSET + lift, bz + PITCH_DIR[1] * dr)
       // 座舱段给一个约 2.9°/s 的缓滚：相机挂在舱里，滚转 = 整个视野缓慢平移，
@@ -333,7 +344,8 @@ export default function LunarRocket() {
       if (gs === 'ROCKET_COCKPIT') roll.current += delta * 0.05
       else if (gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING' || gs === 'SCENE_TRANSITION') roll.current = THREE.MathUtils.damp(roll.current, 0, 1.1, delta)
       qPitch.setFromAxisAngle(PITCH_AXIS_V, pitch)
-      qRoll.setFromAxisAngle(UP_Y, coasting || gs === 'ROCKET_DOCKING' ? roll.current : 0)
+      // §BH：EVA 期间保持当前滚转（出舱时箭体不跳回 0°，回舱后从原角度续滚）
+      qRoll.setFromAxisAngle(UP_Y, coasting || gs === 'ROCKET_DOCKING' || gs === 'EVA_WALK' ? roll.current : 0)
       wobbleEuler.set(
         inSequence && lt > 2.2 ? Math.sin(lt * 0.62) * 0.012 : 0,
         0,
@@ -409,7 +421,7 @@ export default function LunarRocket() {
 
     // 出图脚本的唯一时间源：飞行秒数在页面里读，比"按箭体高度猜"稳
     if (import.meta.env.DEV) {
-      ;(window as unknown as { __flight?: { t: number; lift: number; drop: number; boost: number; cut: number | null; pitch: number; downrange: number } }).__flight = {
+      ;(window as unknown as { __flight?: { t: number; lift: number; drop: number; boost: number; cut: number | null; pitch: number; downrange: number; coast: number } }).__flight = {
         t: flightT,
         lift,
         drop,
@@ -417,6 +429,7 @@ export default function LunarRocket() {
         cut: launchClock.cut,
         pitch,
         downrange: dr,
+        coast: +coastClock.t.toFixed(2),
       }
     }
   })

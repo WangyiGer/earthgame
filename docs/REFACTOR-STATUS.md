@@ -2372,3 +2372,94 @@ node .tmp/bg-approach.mjs bg-approach-1              # 43 张 + report.json（tr
 python .tmp\bg-exposure.py screenshots\be-rocket-2\618-*.jpg screenshots\bg-approach-1\ap-033-*.jpg
 node .tmp/be-stall.mjs > .tmp/bg-stall.log           # arrived true / errors 0 / >0.2s 仅切镜与门户 compile
 ```
+---
+
+## 坐火箭过场 · 阶段 BH：座舱滑行弹道（ALT 爬升 / VEL 回落）+ 外圈月面远地形重做（2026-12-20）
+
+**起因**：BG 收尾后复核 COCKPIT 段（ROCKET_COCKPIT，12 s 停留）实拍，确认两个观感问题：
+
+1. **窗外"悬停"**：MECO 后箭体位移被 `liftTime()` 钉死在关机时刻（BG 之前就这样，只是当时没人盯着 HUD 看）——月面在窗外一动不动（只剩 2.9°/s 缓滚），而 HUD 的 VEL 还写着 142→133 m/s、ALT 恒 721 m。「速度不为零、高度不动」读起来像悬停。
+2. **外圈远地形不像月面**：细地形盘（220 单位见方）之外是一片方形 `LunaFarTerrain` —— 平面无贴图、网格太粗（每格 30+ 单位）、顶点色按 sRGB 当线性用导致过暗，与细地形之间有一圈 z-fight 斑点，天际线呈折线黑山。座舱段 80% 的窗外画面都是它（远景、地平线、俯视），几乎把细地形盘上辛苦做的月面细节全抵消。
+3. 已记录但本阶段不动的遗留：到站白幕单帧（偶发大停顿见下）、APPROACH 起段门户 compile 的 2–4 次 0.27–0.50 s 单帧、交会起始 12 km 张角 48°（§201 设计口径）。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 新增纯函数模块 `coast.ts`：`LUNAR_G = 1.62` m/s²、`LUNAR_G_UNITS = 0.162` 单位/s²（1 单位 = 10 m）；唯一可变累积器 `coastClock { cut, t }` + `resetCoast()` + `advanceCoast(cut, dt)`（cut 变化自动归零、dt ≤ 0 不计）；`coastAt(cut, dt)` → `{ dt, lift, downrange, altitude, speed }`：`v0 = riseSpeedAt(cut)`（MECO 瞬间竖直速度）、`lift = v0·Δ − ½·g·Δ²`、`speed = max(0, v0 − g·Δ)`、`altitude = (rocketLiftAt(cut) + lift)·10`、`downrange = sin(PITCH_MAX)·lift`（与动力段 `downrangeAt` 同斜率 → 位置连续、无折角）。cut = null 返回全零 | `src/three/rocket/coast.ts`（新） |
+| 2 | 接线：`LunarRocket` 的 `inSequence` 纳入 `EVA_WALK`；`gs === 'ROCKET_COCKPIT' && cut ≠ null` 时 `advanceCoast(cut, min(delta, 0.25))`，`cut === null` 时 `resetCoast()`；`lift = rocketLiftAt(lt) + coast.lift`、`dr = downrangeAt(lt) + coast.downrange`；`qRoll` 在 EVA_WALK 期间保持当前滚转（出舱箭体不跳回 0°）；DEV 探针 `__flight.coast`（= coastClock.t） | `src/three/LunarRocket.tsx` |
+| 3 | 遥测同源：`CockpitView` COCKPIT 段 `coastAt(launchClock.cut, coastClock.t)` → `altitude / speed`（删掉旧的假速度公式 `1.4·max(0,lt−1.25)+1.3` 及 0.6 %/s 衰减，旧 ALT 读的是冻结的 `rocketLiftAt(lt)`）；APPROACH / DOCKING 段改读地球轨道标称值 `ORBIT_ALT_KM = 412.5` / `ORBIT_VEL_KMS = 7.66`（与站内遥测屏 `ALT 412.5 km / VEL 7.66 km/s` 同口径） | `src/three/CockpitView.tsx` · `src/three/rocket/cockpit.ts` |
+| 4 | HUD：APPROACH/DOCKING 分支的 ALT 行改 `(t.altitude/1000).toFixed(1)` + `km`；COCKPIT 分支仍 m（带千分位，如 `1,088 m`） | `src/ui/CockpitHud.tsx` |
+| 5 | 站体预热（COCKPIT 段）：`visible` 纳入 `ROCKET_COCKPIT` —— 站心在座椅前下方 1420 单位、比外圈月面低 1.2 km，整环埋在月面以下，画面里看不到；留它可见是让 195 张贴图 / 着色器在 12 s 滑行里先上传编译完，不再全压到 APPROACH 首帧。新增 `lit = APPROACH ‖ DOCKING`：`syncRig()` 后 `if (!lit) muteRig()` —— 否则站体两盏平行光全局提亮外圈月面把它冲成灰白（bh-probe-11 实测） | `src/three/rocket/ApproachTarget.tsx` |
+| 6 | `lunarMicroMaps()` 增加 `normalMap`（`lunar_micro_normal.jpg`），外圈远地形与细地形共用同一套 micro 贴图周期 | `src/three/rocket/rocketTextures.ts` |
+| 7 | `LunaFarTerrain.tsx` 整文件重写：方形边界 → **圆形远缘过渡环**（内边 r(θ) = HALF/max(|cosθ|,|sinθ|) 贴细地形方边、内圈压低 0.3 沉入细地形下无 z-fight；`HALF = TERRAIN_SIZE/2 − 0.5`、`OUTER = 2400`、`RINGS = 88`、`SEGS = 192`）· `playerGroundLuna(x,z)` 高度 + 几何陨石坑场（三层：420/120/46 个坑，半径 8–30 / 18–46 / 26–114 单位，`craterAt` 碗 + 坑沿 `h += −d·bowl + 0.34d·rim`，沿 `shade` 0.78–1.16）· 顶点色为围绕 1.0 的亮度调制 `k = clamp(1.02 + (lum−0.36)·0.85, 0.92, 1.22) · cShade`（修旧版 sRGB 当线性过暗 + 无坑明暗）· **细节法线图** `makeCraterNormalTexture()`：512² canvas、`DETAIL_TILE_UNITS = 384`、96 个坑（R 12–86 px）3×3 环绕绘制可平铺、中心差分算切线法线 strength 1.05、RepeatWrapping + NoColorSpace、`repeat = 2200/384`；材质 `normalMap = craterNormal ?? micro.normalMap`、`normalScale 0.9`、`vertexColors`；`UV_HALF = 1100` → `lunarMicroMaps(160)`（13.75 单位/铺，与细地形 220/16 同周期）+ `roughnessMap` | `src/three/LunaFarTerrain.tsx`（重写） |
+| 8 | 单测 11 条：cut=null 全零 · MECO 瞬间（Δ=0）lift=0 且 altitude=rocketLiftAt(cut)·10 · Δ=12 s 读数（alt 720→2315 m、speed 143→123 m/s）· 速度 = v0 − g·Δ（世界单位口径）· 远点（v→0）后 lift 转负回落、speed 夹 0 · downrange 与 lift 同斜率 sin(PITCH_MAX) · 单调性（Δ<Δ远点前 lift 增）· advanceCoast：cut 变归零 / dt≤0 不加 / cut null 复位 · resetCoast · 常量自洽（LUNAR_G_UNITS = LUNAR_G/UNIT_METERS） | `src/three/__tests__/coast.test.ts`（新） |
+
+### 量化（旧 → 新）
+
+| 项 | 旧（BG） | 新（BH） |
+|---|---|---|
+| COCKPIT 段 ALT | 恒 721 m（冻结） | 按滑行秒数递进：Δ=12 s → 2,315 m；bh-verify 实拍（中途 F 出舱 1.4 s 冻结、回舱后 hold 重计 → 滑行累计 16.95 s）：`hold 2.67: 1,094 m`、`hold 12: 2,905 m` |
+| COCKPIT 段 VEL | 142 → 133 → 缓慢衰减的假读数 | 143 → 123 m/s（Δ=12 s；月 g = 1.62 m/s² 减速），Δ=16.95 s → 115 m/s |
+| COCKPIT 段窗外位移 | 0（仅 2.9°/s 缓滚） | Δ=12 s：竖直 +159.5 单位（1,595 m）、下程 +159.5·sin50° ≈ +122 单位；实拍 bh-probe-12 hold 1.2→11.3 s alt 891 → 2,228 m、cam y 112.86 → 246.54 |
+| 外圈远地形 | 方形平板、无贴图、粗网格、sRGB 当线性过暗、与细地形 z-fight | 圆形过渡环 + 3 层几何坑 + 384 单位平铺细节法线图 + 亮度调制顶点色；接缝亮度 far 70,80,89 vs tile 63,72,81（bh-probe-7）→ 提亮后与细地形相接（bh-probe-10/12） |
+| APPROACH HUD ALT | 2,905 m（沿用月面高度） | 412.5 km（地球轨道标称，与站内遥测屏同口径） |
+
+### 外圈远地形实拍迭代（A/B 对照，`screenshots/bh-probe-1…12`）
+
+| 探针 | 结果 |
+|---|---|
+| bh-probe-1（基线） | 站环半埋月平线、橙天、远地形一片黑 —— 复现问题 |
+| bh-probe-2 | 只修绕序 → 深棕平涂 + 折线黑山 + 接缝锯齿斑块 |
+| bh-far-1（诊断） | `a-far-red.jpg`（材质置红 → 整片深色区=外圈，细地形边缘红斑=z-fight 重叠带）；`b-nofog.jpg`（关雾后外圈近黑 → 问题在反照率/受光而非雾） |
+| bh-probe-3 | 重写为灰贴图外圈：色调对上但平坦无细节 |
+| bh-probe-4 | 随机事件污染截图 → probe 补 `eventsEnabled:false` + 清事件（之后干净） |
+| bh-probe-5/6 | 加坑但可见楔形区几乎无坑（node 验算可见区仅 2 个近场坑、max\|h\| 3.35） |
+| bh-probe-7 | 420/120/46 三层坑 + micro normalMap → 柔和明暗但无清晰环形山 |
+| bh-probe-8 | 加 canvas 细节法线图 → 环形山清晰，但整体偏暗（far 29–64 vs tile 58–112） |
+| bh-probe-9 | 提亮基准 1.02、strength 1.05 → 亮度对上，但 256 单位平铺可见重复（两个同形暗斑） |
+| bh-probe-10 | `DETAIL_TILE_UNITS` 256 → 384、中景坑 150 → 120 → 单屏无重复 |
+| bh-probe-11 | 站体 COCKPIT 预热可见 + 灯亮 → 外圈被两盏平行光冲白 → 加 `lit` 仅 APPROACH/DOCKING 开灯 |
+| bh-probe-12（最终） | 环形山月面观感正常、无站环穿帮；遥测 hold 1.2→11.3 s：alt 891 → 2,228 m、vel 141 → 124 m/s、cam `[8.03,112.86,−78.9] → [8.07,246.54,−181.34]`、el −64.56° → −56.59°；COCKPIT → APPROACH ≈ 24.5 s；errors 0 |
+
+### 验收（实拍 + 探针 `.tmp/bh-verify.mjs` → `screenshots/bh-verify-1/` + 全流程 `.tmp/be-stall.mjs`）
+
+| 项 | 结果 |
+|---|---|
+| COCKPIT HUD（`s2-cockpit-hud.jpg`） | `FLIGHT DATA  ALT 1,088 m  VEL 138 m/s  THR 0%  FUEL 60%`（hold 2.67，`__cockpit.altitude 1094`）✓ 千分位 + m |
+| F 出舱 EVA_WALK（`s3-eva-walk.jpg`） | 入舱态 hold 4.95：lift 140.690 / dr 99.342 / coast 4.950；1.4 s 后逐项完全相同（位姿冻结 ✓）；再按 F 回舱 → hold 0.6、coast 5.550、lift 148.674（从原处续上、无跳变 ✓） |
+| APPROACH HUD（`s4-approach-hud.jpg`） | `RANGE 5.78 km  RATE −2235.0 m/s  ETA 00:02.5  ALT 412.5 km`；`__cockpit.altitude 412500 / speed 7660` ✓ |
+| 到站（`s5-station-arrived.jpg`） | SCENE_TRANSITION → FPS_ACTIVE（station）间隔 2.35 s，无长停顿；站内场景正常、errors 0 |
+| 月面步行外圈回归（`s1-surface-far.jpg`） | 基地旁望向远缘：地平线连续、无接缝斑点；远地形与细地形亮度相接 |
+| 全流程回归 3 次（`.tmp/bh-stall.log` / `bh-stall2.log` / `bh-stall3.log`） | ① `arrived true` 9,325 帧 / errors 0；APPROACH 前 3 s 4 次单帧 0.28–0.46 s；SCENE_TRANSITION 0.267 s。② `arrived true` 9,108 帧 / errors 0；APPROACH 2 次 0.34 / 0.50 s；**SCENE_TRANSITION 一次 18.66 s（见局限）**。③ `arrived true` 9,554 帧 / errors 0；APPROACH 3 次 0.28–0.48 s；无 SCENE_TRANSITION 卡顿。④ `bh-verify-1`：errors 0、全流程 56 s、无 >0.5 s 单帧 |
+| 门禁 | `npm run build` ✓（12.77 s）；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 33 文件 451 通过（+11，`coast.test.ts`） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bh-verify-1/`（5 张 + report.json） | `s1-surface-far`（步行远缘）· `s2-cockpit-hud`（COCKPIT HUD 1,088 m）· `s3-eva-walk`（出舱位姿冻结）· `s4-approach-hud`（ALT 412.5 km）· `s5-station-arrived`（到站站内） |
+| `screenshots/bh-probe-12/`（6 张 + report.json） | **最终外圈观感版**：`ck-0-13.34s-hold1.2.jpg` … `ck-5-23.41s-hold11.3.jpg` |
+| `screenshots/bh-probe-1…11/` · `bh-far-1/` · `bh-layers-1/` | 迭代对照（基线 / 置红诊断 / 关雾 / 灰贴图 / 加坑 / 法线图 / 提亮 / 平铺重复 / 灯冲白） |
+| `.tmp/bh-probe.mjs` · `.tmp/bh-verify.mjs` · `.tmp/be-stall.mjs` · `.tmp/bh-stall*.log` · `.tmp/bh-verify.log` | 探针脚本与日志 |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/rocket/coast.ts`（新）、`src/three/__tests__/coast.test.ts`（新）、`src/three/LunaFarTerrain.tsx`、`src/three/rocket/rocketTextures.ts`、`src/three/LunarRocket.tsx`、`src/three/CockpitView.tsx`、`src/three/rocket/cockpit.ts`、`src/three/rocket/ApproachTarget.tsx`、`src/ui/CockpitHud.tsx`、`docs/REFACTOR-STATUS.md`。
+- 未改：`rocket/approach.ts` 状态机与时长曲线、对接段 `DockingCamera` / `dockingSway`、HUD 其它行、GLB / NASA 贴图、站内场景、gallery。
+- 已知局限：
+  - **到站白幕偶发大停顿（既有议题，非 BH 引入）**：3 次全流程回归中 1 次复现 —— `bh-stall2.log`：SCENE_TRANSITION 首帧 18.66 s，`progs 180 → 219`（+39 个站内 program），`getProgramParameter` 每次 ~0.7 s 同步等链接；`__stationPrewarm` 显示门户预热已完成（756 mesh / dir1 pt47 hemi1 amb1 / rounds 1 / hostMs 12）、hist0 与 histLast 灯表一致。即「预热门户与站内实景的 cacheKey 偶发失配」，BE-3 文档已记过同款偶发 18.9 s；另两次回归（bh-stall、bh-stall3）与 bh-verify-1 均未复现。`StationPrewarm.tsx` 为他人未提交改动区，本阶段未动。
+  - APPROACH 起段（切镜后 1–4 s）仍有 2–4 次 0.27–0.50 s 单帧（门户 compile + `texSubImage2D` 67–75 ms），与 BG 基线（2 次 0.28–0.29 s）同量级，本阶段未调。
+  - F 出舱再回舱后 `CockpitView.enter()` 会把 hold 重置为 0（座舱停留重新计 12 s）；属既有 `enter()` 行为，本阶段只保证位姿/滑行时钟不跳变。
+  - `EVA_WALK` 期间屏幕 HUD 走的是步行 HUD（`行走 WALK` + WASD 提示），非座舱 HUD。
+  - 外圈细节法线图为 384 单位平铺：单屏（座舱 fov 66°、高度 0.7–2.9 km）无可见重复，贴地静止近距离盯视仍有极限情况下的平铺风险。
+  - 实拍期间随机事件 toast「⚠ 太阳能舱阵列」/红色暗角会挂在画面上缘（事件系统随机弹出，与 BH 无关）。
+  - 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`、`docs/REFACTOR-STATUS.md` 对应一行、`src/ui/GalleryFilmPlayer.tsx` —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bh-probe.mjs bh-probe-12          # COCKPIT 6 张 + report.json
+node .tmp/bh-verify.mjs                     # 5 张 + HUD/EVA/APPROACH/到站 校验（report.json）
+node .tmp/be-stall.mjs > .tmp/bh-stall3.log # 全流程回归：arrived true / errors 0
+```

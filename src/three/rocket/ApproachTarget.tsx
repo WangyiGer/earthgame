@@ -234,7 +234,15 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
     const g = groupRef.current
     if (!g) return
     const gs = useGame.getState().gameState
+    // §BH：座舱滑行段（ROCKET_COCKPIT）也要保持站体可见（渲染但被外圈月面完全遮住）——
+    // 外圈月面修好以后，站体（站心在座椅前下方 1420 单位、比月面低 1.2 km）整环埋在月面以下，
+    // 画面里看不到「半埋的环」；留它可见是为了让 195 张贴图 / 着色器在 12 s 滑行里先上传编译完，
+    // 否则它们全压到 APPROACH 首帧（实测 bh-stall：APPROACH 前 3 s 多出 2 次 0.4 s 级卡顿，
+    // BG 基线只有 2 次 ~0.29 s）。白闪转场后 APPROACH 以地球轨道 12 km 交会姿态出场。
     const visible = gs === 'ROCKET_COCKPIT' || gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING'
+    // §BH：滑行段只"预热渲染"不点灯 —— 站体两盏平行光在 three 里是全局照亮，COCKPIT 段开着会把
+    // 外圈月面整体提亮 0.62+0.22 冲成灰白（bh-probe-11 实测环形山对比被冲掉）；灯仍只在交会/对接段亮。
+    const lit = gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING'
     // §257 曾试过「灯常驻、只切网格」来避免灯数变化：实测站体网格被其它系统重新点亮，
     // 分离帧反而把 195 张贴图提前拖上来（6.5s）。回退整组 visible，灯数变化留给座舱预热承担。
     // §BB：灯已搬到组外的常驻灯组（lightRig），组隐藏不再改变灯数 —— 这里只切网格 + 灯强度。
@@ -328,8 +336,9 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
         g.quaternion.multiply(swayQ)
       }
     }
-    // 站体变换已更新 → 常驻灯组同步（位置/朝向与旧版挂在组内时完全一致）
+    // 站体变换已更新 → 常驻灯组同步（位置/朝向与旧版挂在组内时完全一致）；滑行段只同步不点灯
     syncRig()
+    if (!lit) muteRig()
 
     // 对接环信标（旧 GLB 回滚链路）：进入窗口转绿并加速闪烁
     if (beacon.current) {

@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
-import { rocketLiftAt } from './lunarLaunch'
-import { liftTime, launchFlightTime } from './rocketTimeline'
+import { liftTime, launchClock, launchFlightTime } from './rocketTimeline'
 import {
   COCKPIT_BLEND,
   COCKPIT_HOLD,
@@ -12,11 +11,13 @@ import {
   COCKPIT_PITCH_MAX,
   COCKPIT_PITCH_MIN,
   COCKPIT_YAW_LIMIT,
-  UNIT_METERS,
+  ORBIT_ALT_KM,
+  ORBIT_VEL_KMS,
   cockpitFrame,
   cockpitOwnsState,
   cockpitTelemetry,
 } from './rocket/cockpit'
+import { coastAt, coastClock } from './rocket/coast'
 import { approach, startApproach, TRANSFER_DURATION } from './rocket/approach'
 
 /**
@@ -62,7 +63,6 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
   const hold = useRef(0)
   const yaw = useRef(0)
   const pitch = useRef(0)
-  const speed = useRef(0)
   const prevFov = useRef<number | null>(null)
   /** §201 交会段远景：地球弧形背景远至 ~17700 单位，交会时放宽裁剪面（exit 还原） */
   const prevFar = useRef<number | null>(null)
@@ -94,7 +94,6 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
     jitter.current = 0
     ending.current = false
     active.current = true
-    speed.current = 0
     prevFov.current = camera instanceof THREE.PerspectiveCamera ? camera.fov : null
     if (camera instanceof THREE.PerspectiveCamera) {
       prevFar.current = camera.far
@@ -228,13 +227,20 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
     // ---- 遥测 ----
     const t = launchFlightTime(state.clock.elapsedTime)
     const lt = liftTime(t)
-    const lift = rocketLiftAt(lt)
     // 交会段冻结"自动转场倒计时"：holdLeft 归零，HUD 改读距离
     if (gs === 'ROCKET_COCKPIT') hold.current += dt
-    if (speed.current === 0) speed.current = 1.4 * Math.max(0, lt - 1.25) + 1.3
-    else speed.current *= 1 - 0.006 * dt
-    cockpitTelemetry.altitude = lift * UNIT_METERS
-    cockpitTelemetry.speed = speed.current * UNIT_METERS
+    // §BH 滑行段：ALT / VEL 读 `coastAt`（与 LunarRocket 位移同一份滑行时钟）——
+    // MECO 后高度继续爬升（720 m → 2.3 km）、速度被月面重力拉低（143 → 123 m/s），
+    // 不再出现"速度不为零、高度不动"。交会/对接段已进地球轨道（白闪转场），
+    // ALT / VEL 改读轨道标称值（与站内遥测屏同口径）。
+    if (gs === 'ROCKET_COCKPIT') {
+      const coast = coastAt(launchClock.cut, coastClock.t)
+      cockpitTelemetry.altitude = coast.altitude
+      cockpitTelemetry.speed = coast.speed
+    } else {
+      cockpitTelemetry.altitude = ORBIT_ALT_KM * 1000
+      cockpitTelemetry.speed = ORBIT_VEL_KMS * 1000
+    }
     cockpitTelemetry.fuel = Math.max(0, 1 - lt / 26)
     cockpitTelemetry.thrust = 0
     cockpitTelemetry.flightT = t
