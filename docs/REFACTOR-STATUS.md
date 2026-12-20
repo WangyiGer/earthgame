@@ -2230,3 +2230,68 @@ node .tmp/be-stall.mjs > .tmp/be-stall9.log        # >0.25s 仅 3 次（0.33 / 0
 node .tmp/be-render-calls.mjs                      # 直出画布 0 帧
 node .tmp/be-rocket.mjs be-rocket-2                # 648 张 + trace；gaps>0.25s = 0、errors []
 ```
+---
+
+## 坐火箭过场 · 阶段 BF：对接段侧位运镜重排 + RCS 微调姿（2026-12-20）
+
+**起因**：BE 收尾后复核实拍 `screenshots/be-rocket-2` 的对接段（620–892）与 `DockingCamera` / `ApproachTarget` / `approach.ts` 源码，发现对接 7 秒（ROCKET_DOCKING）的两个观感问题：
+
+1. **侧位段「近乎静帧」**：`DockingCamera` 把机位挂在 `mid`（船与港面中点）上 —— `approach.range` 收拢时 `mid` 每帧后退，机位跟着退，闭合位移被完全抵消。把 `approach.ts` 的 range 曲线代进旧公式量化：p=0.30→1.0 期间相机→飞船距离 18.28→19.17（反远 5.8%）、相机→港面 24.16→22.17（只近 8%），视线落点始终「船占 65%」→ 侧位 5 秒构图几乎不变（BE 实拍 700→890 同构图）。
+2. **刚性锁死**：站体挂在二级组下（`ApproachTarget` 是 `stage2` 的子节点），飞船与港面之间没有任何相对微动 —— 真实对接的 RCS 微调姿缺位。
+
+### 设计 / 实现
+
+| # | 改动 | 文件 |
+|---|---|---|
+| 1 | 侧位机位改为锚在**船体系**（`shipPos` + side / lift / along 三偏移），四个量都随 `approach.progress` 的 smoothstep 插值（与 HUD 的 HARD MATE 同一条 p）：SIDE 16→12.4、LIFT 8→6.2、ALONG −2.9→−1.4（ALONG 即旧版 `L/2 − BACK` 的 p=0 值）、视线权重（船→港面）0.35→0.60（`aim = lerp(shipPos, dockFace, aimT)`）。起拍值 = 旧版 p=0 构图（切入首帧与 BB/BD 验收画面一致）；`mid` 向量随之删除 | `src/three/DockingCamera.tsx` |
+| 2 | 新增纯函数模块 `dockingSway(p, t, out?)`：双频正弦叠加的微扰动（dx ≤0.145 / dy ≤0.117 单位，rx ≤0.00135 / ry ≤0.00155 / rz ≤0.0036 rad），包络 `smoothstep(p;0,0.14) × (1 − smoothstep(p;0.82,1))`，两端严格 +0（p=0 不跳变、p=1 接触帧对齐）；`SWAY_IN=0.14`、`SWAY_OUT_START=0.82`、`makeDockingSway()` 供每帧复用 | `src/three/rocket/dockingSway.ts`（新） |
+| 3 | `ApproachTarget.useFrame`：站体摆位 + lookAt 之后、`syncRig()` 之前，`approach.mode ∈ {docking, docked}` 时把扰动叠到站体组：`g.position += right·dx + up·dy`、`g.quaternion *= Euler(rx, ry, rz)`。站体是二级组子节点（与船刚性），相对运动只能反向叠到港面上 —— 相对位移等价于「船在微调姿态」；纯加性小扰动，不碰 approach 状态 / 可见性 / 灯表 | `src/three/rocket/ApproachTarget.tsx` |
+| 4 | 单测 8 条：两端严格归零、越界/NaN 安全、渐入段单调、p≥0.995 已收敛、全段上界、中段非退化、输出容器复用、常量自洽 | `src/three/__tests__/dockingSway.test.ts`（新） |
+
+### 量化（旧 → 新；世界单位；p = 对接进度 = `approach.progress`）
+
+| p | 旧·相机→船 | 旧·相机→港面 | 新·相机→船 | 新·相机→港面 |
+|---|---|---|---|---|
+| 0.00 | 18.12 | 24.75 | 18.12 | 24.75 |
+| 0.30 | 18.28 | 24.16 | 17.21 | 22.72 |
+| 0.50 | 18.55 | 23.41 | 16.02 | 20.11 |
+| 0.70 | 18.88 | 22.69 | 14.83 | 17.61 |
+| 0.90 | 19.13 | 22.24 | 14.05 | 16.04 |
+| 1.00 | 19.17 | 22.17 | 13.93 | 15.81 |
+
+旧：侧位段船距反增 5.8%、港面距只缩 8%（构图冻结）；新：船 ×1.38（19.17→13.93）、港面 ×1.56（24.75→15.81），且视线落点随 p 由船滑向港面。
+
+### 验收（实拍 + 探针 `.tmp/bf-dock.mjs` + 全流程 `.tmp/be-stall.mjs`）
+
+| 项 | 结果 |
+|---|---|
+| 实拍 `screenshots/bf-dock-4/`（106 张 + `report.json`） | 对接段逐帧无缺帧、`errors 0`；p=0.99 时船头红色对接探针完整入画（尖端全帧坐标 ≈(865,135)，距上边缘 135 px），港面爪盘在画面中央偏下（约 (830,530)）；p=1 进 `SCENE TRANSITION` 白幕（`zz-transition.jpg`） |
+| 机位速度剖面（rAF trace，1639 样本，0.004 s 采样） | 出舱摆位 2.5→23 u/s → 1.9 s 处平滑收到 0.9 u/s；侧位段稳态推近 0.91→1.05 u/s（t+2.0→4.5 s）→ 接触前缓停 0.54→0.06 u/s；全程无跳变 |
+| 微调姿（`report.json` 站体组局部四元数 1639 样本） | 实测最大相对转角 0.232°（p=0.68），与设计包络（rz ≤0.206° + rx/ry ≤0.077°）吻合；两端回零 |
+| 调参轨迹 | `bf-dock-1`（落点 12.4/6.2/−1.4）入围；`bf-dock-2`（11.4/5.9/−0.8）船头上探贴到 HUD 字幕，否决；`bf-dock-3`（11.8/6.05/−1.1）居中；最终回到 `bf-dock-4` = `bf-dock-1` 参数（`bf-dock-4/report.json` 为最终记录） |
+| 全流程回归 `.tmp/be-stall.mjs` ×2（`bf-stall.log` 8978 帧 / `bf-stall2.json` 8829 帧） | 两次均 `arrived true`、`errors 0`；对接段 1647 / 1643 帧 max dt **0.104 / 0.117 s**（无 >0.15 s 帧）；`SCENE_TRANSITION` 0.26–0.28 s；`ROCKET_APPROACH` 切入帧 0.65–0.68 s（BE-9 同位置 0.33 s —— BF 代码在 APPROACH 段不执行（sway 只进 docking/docked，侧位机位只在 DOCKING），差异不来自本阶段；两次运行同时带着工作树里他人未提交的 `StationPrewarm.tsx` 改动，疑与其「预热轮询常驻」或环境噪声有关，未下结论） |
+| 门禁 | `npm run build` ✓（19.05 s）；`npx eslint src` 0 error / 80 warning（与基线同）；`npx vitest run` 31 文件 430 通过（+8） |
+
+### 截图 / 数据
+
+| 路径 | 内容 |
+|---|---|
+| `screenshots/bf-dock-4/`（106 张 + report.json） | 最终参数对接段逐帧：`000` 白幕切入 → `007`–`021` 出舱摆位 → `028`–`098` 侧位推近（船 / 港面持续放大）→ `104`–`105` p≈0.99 接触前 → `zz-transition.jpg` 白幕 |
+| `screenshots/bf-dock-1/` `bf-dock-2/` `bf-dock-3/` | 落点三档调参对照 |
+| `.tmp/bf-dock.mjs` · `.tmp/bf-stall.log` · `.tmp/bf-stall2.log` · `.tmp/bf-stall2.json` · `.tmp/bf-sheet-4.jpg` | 探针脚本、全流程帧间隔日志、拼图 |
+
+### 范围 / 已知局限
+
+- 改动：`src/three/DockingCamera.tsx`、`src/three/rocket/ApproachTarget.tsx`、`src/three/rocket/dockingSway.ts`（新）、`src/three/__tests__/dockingSway.test.ts`（新）、`docs/REFACTOR-STATUS.md`。
+- 未改：`approach.ts` 状态机 / 时长 / 距离曲线、升空俯仰程序、GLB / 贴图、HUD、gallery。
+- 已知局限：
+  - 对接几何仍沿用既有设计：接近轴 = 座椅前向（`COCKPIT_LOOK`），箭体长轴与之垂直 —— 侧位机位里飞船是「侧身贴近」港面的。改成鼻锥对港面同轴需要重排座舱朝向 / 舷窗 / 交会 HUD 整条链（BB/BD 已验收的座舱段构图会全变），本阶段未动。
+  - 交会切入 / 门户 compile / 白幕的 0.25–0.68 s 单帧不在本阶段范围（见 §BE 节）。
+  - 工作树里另有非本阶段的他人未提交改动：`src/three/StationPrewarm.tsx`（§BE-3 常驻轮询）、`docs/REFACTOR-STATUS.md` 对应追加、`scripts/visual/check-station-prewarm.mjs` 被删、`src/ui/GalleryFilmPlayer.tsx` —— 均未纳入本次提交、未回滚。
+- **复现命令**：
+
+```powershell
+npm run build; npx eslint src; npx vitest run
+node .tmp/bf-dock.mjs bf-dock-4              # 106 帧 + report.json（trace 含站体组局部四元数探针）
+node .tmp/be-stall.mjs > .tmp/bf-stall.log   # arrived true / errors 0 / 对接段 max dt 0.104 s
+```

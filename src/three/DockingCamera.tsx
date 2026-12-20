@@ -21,6 +21,12 @@ import { approach } from './rocket/approach'
  *
  * 整个 7 秒里飞船是不动的（位移在 MECO 已冻结），所以"贴合"由站体向飞船靠近完成，
  * 和 `approach.range` 是同一条曲线 —— 机位看到的距离与 HUD 上的读数永远一致。
+ *
+ * §BF 侧位运镜重排：旧版机位挂在 mid（船与港面的中点）上 —— mid 随 range 收拢每帧
+ * 后退，机位跟着退，闭合位移被完全抵消（BE 实拍 700→890 同构图，侧位 5 秒像静帧）。
+ * 现在机位锚在**船体系**里（相对 shipPos 的 side / lift / along 三个偏移），随对接
+ * 进度 p 缓慢推近，同时把视线重心从船滑向港面：港面迎面靠上来、船在画面里变大，
+ * 7 秒收拢在画面上"看得见"。起拍值 = 旧版切入构图（BB/BD 已验收的首帧），不改。
  */
 
 /** 出舱段占过渡时长的比例（相位 0 → 0.55） */
@@ -39,9 +45,18 @@ const BLEND = 1.9
  */
 // 取景距离按两个主体的包络反推：箭体约 10 单位、站体直径 9 单位，
 // 侧位总距离约 20 单位，给 58° FOV 留足左右安全边距。
-const SIDE = 16
-const LIFT = 8
-const BACK = 10
+// §BF：这组数现在是**切入首帧**（p=0）的起拍值；落点（p=1）见 *_TO。
+const SIDE_FROM = 16
+const LIFT_FROM = 8
+/** 相对船、沿接近轴的偏移（负 = 机位在船后方；旧版 = mid − BACK = L/2 − 10，起拍 L=14.2 → −2.9） */
+const ALONG_FROM = -2.9
+/** 落点：侧向/抬高/后退都收小 → 船与港面在画面里同步变大（船 ×1.30、港面 ×1.56） */
+const SIDE_TO = 12.4
+const LIFT_TO = 6.2
+const ALONG_TO = -1.4
+/** 视线权重（0=船，1=港面）：起拍沿用旧版 mid→ship 30%（等价 0.35），落点滑向港面 */
+const AIM_FROM = 0.35
+const AIM_TO = 0.6
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -63,7 +78,6 @@ export default function DockingCamera({ stage2Ref, stationRef }: Props) {
   const stationPos = useMemo(() => new THREE.Vector3(), [])
   const axis = useMemo(() => new THREE.Vector3(), [])
   const side = useMemo(() => new THREE.Vector3(), [])
-  const mid = useMemo(() => new THREE.Vector3(), [])
   const aim = useMemo(() => new THREE.Vector3(), [])
   const tmpQ = useMemo(() => new THREE.Quaternion(), [])
   const tmpM = useMemo(() => new THREE.Matrix4(), [])
@@ -121,8 +135,15 @@ export default function DockingCamera({ stage2Ref, stationRef }: Props) {
     const k = blend.current
     const tA = THREE.MathUtils.smoothstep(Math.min(1, k / EXIT_PHASE), 0, 1)
     const tB = THREE.MathUtils.smoothstep(Math.min(1, Math.max(0, (k - SWING_START) / (1 - SWING_START))), 0, 1)
+    // §BF 运镜进度：与 HUD 的 HARD MATE 同一条 p（approach.progress，0→1 共 7 秒）
+    const p = THREE.MathUtils.clamp(approach.progress, 0, 1)
+    const pe = THREE.MathUtils.smoothstep(p, 0, 1)
+    const sideD = THREE.MathUtils.lerp(SIDE_FROM, SIDE_TO, pe)
+    const liftD = THREE.MathUtils.lerp(LIFT_FROM, LIFT_TO, pe)
+    const alongD = THREE.MathUtils.lerp(ALONG_FROM, ALONG_TO, pe)
+    const aimT = THREE.MathUtils.lerp(AIM_FROM, AIM_TO, pe)
 
-    // 目标机位：飞船与站体连线的侧上方（每帧重算，站体一直在靠近）
+    // 目标机位：以船为锚的侧上方（每帧重算——港面在收拢，视线随之迁移）
     const stage2 = stage2Ref.current
     const station = stationRef.current
     if (stage2 && station) {
@@ -140,15 +161,13 @@ export default function DockingCamera({ stage2Ref, stationRef }: Props) {
       side.crossVectors(axis, UP)
       if (side.lengthSq() < 1e-6) side.set(1, 0, 0)
       side.normalize()
-      // 视线落在"靠近飞船一侧"（mid → ship 30%），把飞船往画面中心拉一点，
-      // 否则它紧贴左边缘，看着像马上要出画
-      mid.copy(shipPos).lerp(dockFace, 0.5)
-      aim.copy(mid).lerp(shipPos, 0.3)
+      // 视线落点：起拍偏船（把飞船往画面中心拉一点），随 p 滑向港面（把港面拉回画面中心）
+      aim.copy(shipPos).lerp(dockFace, aimT)
       targetPos
-        .copy(mid)
-        .addScaledVector(side, SIDE)
-        .addScaledVector(UP, LIFT)
-        .addScaledVector(axis, -BACK)
+        .copy(shipPos)
+        .addScaledVector(side, sideD)
+        .addScaledVector(UP, liftD)
+        .addScaledVector(axis, alongD)
       tmpM.lookAt(targetPos, aim, UP)
       tmpQ.setFromRotationMatrix(tmpM)
     } else {

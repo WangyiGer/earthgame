@@ -10,6 +10,7 @@ import NavigatorStationModel from '../models/NavigatorStationModel'
 import { useGame } from '../../store/useStore'
 import { COCKPIT_MOUNT, cockpitFrame } from './cockpit'
 import { approach, approachSnapshot, metersToUnits, stepApproach } from './approach'
+import { dockingSway, makeDockingSway } from './dockingSway'
 import { GlowRing, BlinkDot, RisingSparks } from '../models/Greebles'
 
 /**
@@ -104,6 +105,10 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
   const right = useMemo(() => new THREE.Vector3(), [])
   const up = useMemo(() => new THREE.Vector3(), [])
   const lookM = useMemo(() => new THREE.Matrix4(), [])
+  /** §BF 对接微调姿：复用对象（每帧写，不分配） */
+  const sway = useMemo(() => makeDockingSway(), [])
+  const swayEuler = useMemo(() => new THREE.Euler(), [])
+  const swayQ = useMemo(() => new THREE.Quaternion(), [])
   const framed = useRef(false)
   /** §257：站体首次可见时把贴图各向异性压到 4×（只做一次） */
   const anisoCapped = useRef(false)
@@ -289,6 +294,18 @@ export default function ApproachTarget({ stage2Ref, groupRef }: Props) {
     // 站面 +Z 朝向飞船、环面竖直、上方向对齐舱顶（全在 stage2 局部空间里算，避免 lookAt 混用世界坐标）
     lookM.lookAt(seatPos, g.position, up)
     g.quaternion.setFromRotationMatrix(lookM)
+    // §BF 对接段 RCS 微调姿：站体是二级组的子节点（与船刚性），「船相对港面微调」只能
+    // 把同样的相对位移反向叠到港面上（港面微微漂移/侧倾，两端严格归零，见 dockingSway.ts）。
+    // 纯加性小扰动：不碰 approach 状态、不碰可见性/灯表，也不会在 p=1 接触帧留下偏差。
+    if (approach.mode === 'docking' || approach.mode === 'docked') {
+      const sw = dockingSway(approach.progress, approach.t, sway)
+      if (sw.dx !== 0 || sw.dy !== 0 || sw.rx !== 0 || sw.ry !== 0 || sw.rz !== 0) {
+        g.position.addScaledVector(right, sw.dx).addScaledVector(up, sw.dy)
+        swayEuler.set(sw.rx, sw.ry, sw.rz)
+        swayQ.setFromEuler(swayEuler)
+        g.quaternion.multiply(swayQ)
+      }
+    }
     // 站体变换已更新 → 常驻灯组同步（位置/朝向与旧版挂在组内时完全一致）
     syncRig()
 
