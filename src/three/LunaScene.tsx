@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { memo, Suspense, useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Stars, Grid } from '@react-three/drei'
 import * as THREE from 'three'
@@ -37,6 +37,7 @@ import { isSceneClickAllowed } from './sceneGesture'
 import { markChunkLoaded } from './boot/bootTrace'
 import { Deferred } from './boot/Deferred'
 import { buildLunarEnvScene } from './LunaEnv'
+import { protectMaterialPrograms } from './programKeepAlive'
 
 /**
  * 用户 2026-11-13：「月球基地不要有静态的生物」。
@@ -258,6 +259,50 @@ function BuildGrid() {
   )
 }
 
+/**
+ * §CH 月面抵达就绪探针：返航（station-luna）/ 地月航线抵达月面时，供 PlayerController 的
+ * arrivalPending 门控决定何时 releaseArrival（见 PlayerController §CH 注释）。
+ * 判定：挂载后至少经过 3 帧，且最近一帧帧间隔 < 100ms —— 说明 Deferred 延后批次
+ * （远景细节图 / 场坪 / 基地 GLB）已挂载、首编长帧（React 挂载 + 着色器编译）已过去，
+ * 帧节拍回到正常。置位 window.__lunaSceneReady，卸载清零（下一次抵达重新计时）。
+ */
+function LunaReadyProbe({ rootRef }: { rootRef: RefObject<THREE.Group | null> }) {
+  const frames = useRef(0)
+  const fired = useRef(false)
+  const sweeps = useRef(0)
+  useFrame((_, delta) => {
+    // 就绪前：等到「≥3 帧 且 帧间隔 < 100ms」；就绪后：每 90 帧补扫一次，
+    // 最多补扫 6 次（~540 帧，覆盖 Deferred / 延迟挂载的建造件与事件特效）。
+    // 补扫次数封顶，避免玩家后续反复建造/拆除的新材质被无限保活。
+    if (fired.current) {
+      frames.current += 1
+      if (sweeps.current < 6 && frames.current % 90 === 0) {
+        sweeps.current += 1
+        const n = protectMaterialPrograms(rootRef.current)
+        if (n > 0) {
+          const w = window as unknown as Record<string, unknown>
+          w.__lunaProgramKeep = ((w.__lunaProgramKeep as number) ?? 0) + n
+        }
+      }
+      return
+    }
+    frames.current += 1
+    if (frames.current >= 3 && delta * 1000 < 100) {
+      fired.current = true
+      const n = protectMaterialPrograms(rootRef.current)
+      const w = window as unknown as Record<string, unknown>
+      w.__lunaProgramKeep = n
+      w.__lunaSceneReady = performance.now()
+    }
+  })
+  useEffect(() => {
+    return () => {
+      ;(window as unknown as Record<string, unknown>).__lunaSceneReady = 0
+    }
+  }, [])
+  return null
+}
+
 function LunaScene() {
   // 唯一订阅：select 是 zustand action（引用恒定，不引起重渲染）。
   // 不要在这里再订阅 gameState / buildDefId —— 见上方 BuildGrid 的 §BR 注释。
@@ -266,6 +311,8 @@ function LunaScene() {
   const surfaceCloak = useRef<THREE.Group>(null)
   const farCloak = useRef<THREE.Group>(null)
   const fxCloak = useRef<THREE.Group>(null)
+  /** §CH 月面根组：LunaReadyProbe 用它遍历子树，把材质登记进程序保活表（见 programKeepAlive.ts） */
+  const lunaRoot = useRef<THREE.Group>(null)
   useFrame(() => {
     const gs = useGame.getState().gameState
     const cloaked = gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING'
@@ -281,6 +328,8 @@ function LunaScene() {
 
   return (
     <>
+      {/* §CH 月面根组（identity 变换，不改变任何子节点世界位姿）：只作为程序保活的遍历锚点 */}
+      <group ref={lunaRoot} name="luna-root">
       {/* P1-12 首帧低成本层：太阳/环境光 rig + 星空 + 发射雾，不挂任何重 GLB/散布 */}
       <LunarEnvironment />
       <SunRig />
@@ -424,6 +473,9 @@ function LunaScene() {
       <DigDust />
       {/* 相机震动必须在 PlayerController 之后执行 */}
       <CrisisCameraShake />
+      {/* §CH 抵达就绪探针（见上）：返航白幕门控 + 月面程序保活登记，不参与渲染 */}
+      <LunaReadyProbe rootRef={lunaRoot} />
+      </group>
     </>
   )
 }

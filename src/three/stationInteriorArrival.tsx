@@ -34,6 +34,19 @@ export function StationExposure() {
 export function StationArrivalGate() {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  /**
+   * §CH 到站相机归位：FirstPersonController 在 camera 下挂了一盏常驻头灯 SpotLight（强度 0），
+   * 只有 camera 挂在场景图里（scene 直接子节点）它才进宿主灯表（spot +1）。§CH 对拍实测：
+   * 基线流程到站时相机被留在一个游离 Group 下（灯表 50 盏），绕一趟地球回来相机却留在
+   * scene 根下（灯表 51 盏）—— 灯表抖一盏就让 StationPrewarm 按 51 灯编好的 program key
+   * 全部 miss，到站白幕在 DEV 下同步等链接 14.5s（白幕 16.7s）。这里在首帧前统一归位到
+   * scene 根（attach 保留世界位姿，不跳变），让到站灯表恒定 = 预热灯表
+   * （dir1 pt47 hemi1 amb1 spot1，见 StationPrewarm 的 WarmHeadlamp）。
+   */
+  useLayoutEffect(() => {
+    if (camera.parent !== scene) scene.attach(camera)
+  }, [camera, scene])
   useEffect(() => {
     if (!useGame.getState().arrivalPending) return
     if (![camera.position.x, camera.position.y, camera.position.z].every(Number.isFinite)) {

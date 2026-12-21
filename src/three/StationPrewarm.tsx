@@ -25,11 +25,17 @@
  *   ③ 门户子树**必须包 `<Suspense fallback={null}>`**（见下方 JSX 注释）：未命中缓存的
  *      useGLTF/useTexture 挂起会冒泡到 Canvas 级 Suspense，把整棵子树（含 PostFX）卸掉；
  *      并且宿主场景里的交会站体本身也要按 APPROACH 灯表补编一轮（见 runWarm）。
+ *   ④ §CH 灯表还差一盏「相机头灯」：FirstPersonController 在 camera 下挂了一盏常驻 SpotLight，
+ *      到站相机归位到 scene 根（StationArrivalGate）后它计入宿主灯表 → spot +1。预热场景
+ *      不含相机子树，原先按 spot0 编 key，遇到「绕地球回来再到站」的流程（相机留在 scene 根）
+ *      全部 miss（实测 +48 个 program、白幕冻 14.5s）。现在门户里补一盏同规格替身
+ *      `WarmHeadlamp`，预热/到站灯表统一为 dir1 pt47 hemi1 amb1 spot1。
  *
- * §BE 验收（scripts/visual/check-station-prewarm.mjs，GPU 无头，先月面停留 12 s 再登舰）：
+ * §BE 验收（`.tmp/be-prewarm.mjs`，GPU 无头，先月面停留 12 s 再登舰，判据 maxStall<1s）：
  *   基线 19.14 s → 预热后 1.28 s（残余 9 个 program 是坐火箭时首入画的箭体外壳 / 基地近景 LOD，
- *   与站内无关）→ 再由 `<CompileWindow/>` 在白幕期关掉同步错误检查抹平。
- *   预热实测：756 mesh、灯表 dir1 pt47 hemi1 amb1 = 站内实景逐项一致；166 个 program、4.4 s 摊到对接段。
+ *   与站内无关）→ 再由 `<CompileWindow/>` 在白幕期关掉同步错误检查抹平到 **0.29 s / 新增 program 0**。
+ *   预热实测：756 mesh、灯表 dir1 pt47 hemi1 amb1 = 站内实景逐项一致；约 130–165 个 program、
+ *   4.0–4.5 s 摊到对接段；宿主场景补编（交会站体）≈2 s。
  */
 import { Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
@@ -59,6 +65,31 @@ function WarmPlayerBody() {
         <capsuleGeometry args={[0.19, 0.42, 6, 12]} />
         <meshStandardMaterial color={PLAYER_BODY_SUIT_DARK} roughness={0.8} metalness={0.1} />
       </mesh>
+    </group>
+  )
+}
+
+/**
+ * §CH 头灯替身：FirstPersonController 在 camera 下常驻一盏 SpotLight（'#d8ecff' / intensity 0 /
+ * distance 30 / angle π/4.4 / penumbra 0.75 / decay 0.9 / castShadow=false —— 月面洞穴补光用）。
+ * 到站相机归位到 scene 根后（见 StationArrivalGate）这盏灯会计入宿主灯表 → spot +1。
+ * 预热门户不挂相机子树，所以在这里补一盏同规格替身，让预热 key 的灯段与到站实景逐项一致
+ * （`1,47,1`）；少了它预热 41 个带 `1,47,0` 的 key 到站全部 miss（§CH 对拍：14.5s 白幕冻结）。
+ * 灯的参数（除 castShadow/层）不进 cacheKey，这里只求数量 + 无阴影与实景一致。
+ */
+function WarmHeadlamp() {
+  return (
+    <group name="station-prewarm-headlamp">
+      <spotLight
+        color="#d8ecff"
+        intensity={0}
+        distance={30}
+        angle={Math.PI / 4.4}
+        penumbra={0.75}
+        decay={0.9}
+        position={[0, 0, -0.05]}
+        castShadow={false}
+      />
     </group>
   )
 }
@@ -169,8 +200,10 @@ export default function StationPrewarm() {
       if (!warming && hasLights && sig !== warmedSig && quiet >= QUIET_MS && now - started < WATCHDOG_MS) {
         void runWarm(s, sig)
       }
-      // ② 已按当前快照编完、且快照已继续静默 ≥1.5s → 收工（门户继续挂着保 program 引用）
-      if (!warming && warmedSig === sig && quiet >= 1500) return
+      // ② §BE-3：不再「编完一轮就收工」——验收里出现过一次门户晚挂（资源未命中 →
+      //    子树 Suspense 挂起）导致预热整轮落空、到站又现编 18.9s 的偶发。
+      //    现在改为常驻轮询到看门上限：快照一变（晚到 / 补件）就在下一轮补编，
+      //    已缓存的 program 直接命中，单轮开销只有一次 traverseVisible。
       if (now - started >= WATCHDOG_MS) return
       id = window.setTimeout(tick, 100)
     }
@@ -192,6 +225,8 @@ export default function StationPrewarm() {
     <Suspense fallback={null}>
       <StationVisuals envScene={tmp} />
       <WarmPlayerBody />
+      {/* §CH：与到站实景灯表对齐的相机头灯替身（spot +1） */}
+      <WarmHeadlamp />
     </Suspense>,
     tmp,
   )

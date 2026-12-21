@@ -146,7 +146,14 @@ interface DetailCrater {
   fresh: number
 }
 
-function makeCraterDetailTexture(): THREE.DataTexture {
+/**
+ * §CH 模块级缓存：1024² 细节图（噪声 + 500 坑光栅化 + 辐射纹 + Sobel 法线）整块重算
+ * 约 0.5s（dev CPU profile：makeCraterDetailTexture self 503ms）。像素数据只依赖固定种子，
+ * 与组件实例无关；卸载只 dispose GPU 侧贴图对象，这块 Uint8Array 可跨挂载复用。
+ */
+let detailDataCache: Uint8Array | null = null
+
+function buildCraterDetailData(): Uint8Array {
   const N = DETAIL_SIZE
   const px = DETAIL_PX_PER_UNIT
   const rnd = mulberry32(0x51c2a7)
@@ -327,6 +334,13 @@ function makeCraterDetailTexture(): THREE.DataTexture {
     }
   }
 
+  return data
+}
+
+function makeCraterDetailTexture(): THREE.DataTexture {
+  const N = DETAIL_SIZE
+  // §CH：第二次及以后挂载直接复用缓存像素（只新建 DataTexture 包装，首帧上传）
+  const data = (detailDataCache ??= buildCraterDetailData())
   const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat)
   tex.wrapS = THREE.RepeatWrapping
   tex.wrapT = THREE.RepeatWrapping

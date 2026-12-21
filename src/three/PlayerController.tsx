@@ -184,8 +184,38 @@ export default function PlayerController({
         )
       }
     }
-    const timer = window.setTimeout(() => useGame.getState().releaseArrival(), 900)
-    return () => window.clearTimeout(timer)
+    // §CH 抵达到释出的门控（返航月面重载 6.4s 白幕）：
+    // 旧行为固定 900ms 后 releaseArrival —— gs 立刻 FPS_ACTIVE，白幕淡出、CompileWindow
+    // 失效恢复 checkShaderErrors=true，但换景后的月面重挂载（React 挂载 + 程序化贴图重算
+    // + 着色器首编）还没走完，dev 下 getProgramInfoLog 同步等链接 3.3s 直接变成冻结帧
+    // （timelineBack SCENE_TRANSITION maxGap 6508ms）。
+    // 新行为：抵达月面时等 window.__lunaSceneReady（LunaScene 的 LunaReadyProbe 在延后
+    // 挂载批次都已渲染、帧间隔回落后置位）再释出，让白幕脉冲 + CompileWindow 覆盖整个
+    // 重载窗口；非月面目的地或探针异常（12s 保护）沿用旧的 900ms 行为。
+    const w = window as unknown as Record<string, unknown>
+    const planet = useGame.getState().planet
+    let iv = 0
+    const release = () => {
+      window.clearInterval(iv)
+      iv = 0
+      w.__lunaSceneReady = 0
+      useGame.getState().releaseArrival()
+    }
+    const timer = window.setTimeout(() => {
+      if (planet !== 'luna') {
+        useGame.getState().releaseArrival()
+        return
+      }
+      const start = performance.now()
+      iv = window.setInterval(() => {
+        const ready = w.__lunaSceneReady
+        if ((typeof ready === 'number' && ready > 0) || performance.now() - start > 12000) release()
+      }, 80)
+    }, 900)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearInterval(iv)
+    }
     // 仅在目标场景挂载时执行一次：arrivalPending 之后由 releaseArrival 关闭。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

@@ -4519,3 +4519,69 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **`SCENE_TRANSITION` 长白幕**：到站 / 回月面的白幕门控等目标场景首帧（站内 ~18s、月面 ~6.5s 的单帧长停顿为既有加载口径，本轮未改加载策略）。
 - **图像工具**：本会话图像 Read 仍不可用，验收以数值断言 + 23 张分段截图交付人工目检。
 - **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`）；本轮提交只含 `src/three/firstPersonInteract.ts`、`src/three/earth/EarthSun.tsx` 与文档节（文档用 `git show HEAD:` 版本追加 §CG 写成 blob 进 index，不带入他人工作树改动）。
+---
+
+## 换景白幕长等待治理 · 阶段 CH：到站白幕 20.8s → 2.5s、返航月面重载 9.6s → 1.8s（相机灯表确定性对齐 + 预热头灯替身 / 月面程序保活 + 贴图缓存 + 就绪门控）（2026-12-21）
+
+**起因**：CG 全链路（`dev-report.json`）里两段过场白幕明显过长：去程到站 `SCENE_TRANSITION` durMs **20776 / maxGap 18146ms / fps 15**；返航回月面 `SCENE_TRANSITION` durMs **9635 / maxGap 6508.5ms / fps 9.4**。两段都是整屏白幕，玩家读作「死机」。本轮用同一口径的专项探针（headless Edge + ANGLE D3D11，dev :5190）把两段的构成逐项拆开并修复，最后用全链路 47 条断言回归。
+
+**CH-1 定位**
+
+| 段 | 直接原因（实测证据） | 构成 |
+|---|---|---|
+| 到站白幕 ~18s | **灯表差一盏 → 预热 key 全部 miss**：`StationPrewarm` 预热场景灯表 `dir1 pt47 hemi1 amb1 spot0`（50 盏）；实际到站时 `FirstPersonController` 挂在 camera 下的常驻头灯 SpotLight（intensity 0，只有 camera 在 scene 图里才计入灯表）让到站灯表变成 `…spot1`（51 盏）→ 预热好的 key 全部对不上，到站新增 48 个 program（41 个带 `1,47,1`）→ DEV 下 `checkShaderErrors=true` 逐 program `getProgramInfoLog` 同步等链接 ≈14.5s | `.tmp/ch-warm-diff.mjs` 可见 `WARM keys 202 lights spot0`；`ch-arrive-probe` 修复前 `SCENE_TRANSITION 43554 → view 44207 → FPS_ACTIVE 45908` 中的大段 gap 14504ms |
+| 同上（非确定性） | **「到站时 camera 挂在哪」本身非确定**：`--earth=0` 基线两次跑，一次 camera 在游离 Group 下（`camInScene=false`，灯表 50，快），一次在 scene 根（`camInScene=true`，灯表 51，慢）——两条流程都可能落入任一状态，必须双向对齐 | `ch-warm-diff` 的 `__probeLights`：`camChain / camInScene / spots / table` |
+| 返航月面重载 6.4s | ① 换景时 LunaScene 整棵重挂（React 挂载 + 新材质实例）② CPU 程序化贴图整块重算 ~1.1s（`makeCraterDetailTexture` 503ms、`makePadMaps` 165ms、`hv` 174ms…）③ 首帧 `getProgram` / `getProgramParameter(ACTIVE_UNIFORMS)` 阻塞 ~0.6s ④ 去站时 R3F 卸载把月面材质的 program 引用计数清 0 → `programsMap` 删除 → 回来 40–55 个 program 重新 link；旧的「900ms 固定后 `releaseArrival`」在链接未完成时就结束白幕并恢复 `checkShaderErrors=true`，dev 下 `getProgramInfoLog` 同步等链接 3.27s 直接暴露成冻结帧 | `.tmp/ch-return-probe.mjs --tag=before`：`t=10948 SCENE_TRANSITION → 11915 view:game → 17354 FPS_ACTIVE`；长帧 `13729.6 dt=1841.6ms`（CPU profile：React useMemo 1.115s + render 630ms）、`14771.3 dt=666.6ms`、`17326.2 dt=3633.2ms`（`getProgramInfoLog` 3272ms）；program 数 127→175→196 |
+
+**CH-2 修复（7 个源文件 + 1 个新文件）**
+
+| 文件 | 改动 | 说明 |
+|---|---|---|
+| `src/three/stationInteriorArrival.tsx`（+13） | `StationArrivalGate` 新增 `scene` + `useLayoutEffect(() => { if (camera.parent !== scene) scene.attach(camera) }, [camera, scene])`（在既有 `arrivalPending` effect 之前） | 到站相机在校验/落位前统一归位到 scene 根（attach 保留世界位姿不跳变）→ 到站灯表恒定 51 盏（含头灯 spot1），不再受上一段流程影响 |
+| `src/three/StationPrewarm.tsx`（含他人未提交的常驻轮询改动一并入库，见「未提交内容」） | 新增 `WarmHeadlamp`（同规格替身 spotLight：#d8ecff / 0 / dist 30 / π4.4 / penumbra .75 / decay .9 / castShadow false），挂进 `createPortal(<Suspense>…<WarmHeadlamp/></Suspense>, tmp)`；头注释补 §CH ④ | 让预热 key 的灯段 = `dir1 pt47 hemi1 amb1 spot1`，与到站实景逐项一致 |
+| `src/three/programKeepAlive.ts`（新） | `protectMaterialPrograms(root)`：遍历 root 子树把所有材质登记进模块级 `Set`，并把 `material.dispose` 置为空函数（拦截 three 的 `onMaterialDispose` → 不触发 `releaseProgram`）；`keptMaterialCount()` 取证用 | 只保 program（GPU 大头几何/贴图仍由 R3F 正常 dispose）；按材质对象去重、每 cacheKey 只留一份，来回飞不按趟数累积 |
+| `src/three/LunaScene.tsx`（+54） | ① 新增 `LunaReadyProbe`：挂载后「≥3 帧 且 帧间隔 < 100ms」→ 置 `window.__lunaSceneReady` 并调 `protectMaterialPrograms`，之后每 90 帧补扫、最多 6 次（覆盖 Deferred / 延迟挂载件，封顶防建造反复拆除的新材质被无限保活）；卸载清零 ② 全部子节点包进 `<group ref={lunaRoot} name="luna-root">`（identity 变换，仅作遍历锚点） | 返航重挂时新材质的 cacheKey 命中保活的 `programsMap`（uniforms 也缓存过 → 不再调 `getProgramParameter`）→ 零 link |
+| `src/three/PlayerController.tsx`（+34） | `arrivalPending` effect：抵达月面（`planet==='luna'`）时改为轮询 `__lunaSceneReady`（80ms 间隔，12s 保护）再 `releaseArrival`；非月面沿用 900ms 定时 | 让白幕脉冲 + `<CompileWindow/>`（关同步错误检查）覆盖整个月面重载窗口；探针异常时仍有旧行为兜底 |
+| `src/three/LunaFarTerrain.tsx`（+16） | `makeCraterDetailTexture` 拆出 `buildCraterDetailData()`，1024² 细节图像素块进模块级 `detailDataCache`，第二次起只新建 `DataTexture` 包装（首帧上传） | 去掉返航重算 0.5s |
+| `src/three/LunaLandingPad.tsx`（+34） | `makePadMaps` 拆出 `buildPadCanvases()`，4 张 1024² 画布（含 4.2 万颗颗粒 + Sobel 法线）进模块级 `padCanvasCache`；每次挂载只 `toTexture` 新建 CanvasTexture | 去掉返航重算 ~0.34s（makePadMaps 165 + hv 174ms） |
+
+**CH-3 复测（dev :5190，全部同一口径探针）**
+
+| 项 | 修复前 | 修复后 | 数据 |
+|---|---|---|---|
+| 到站（带地球往返流程）`ch-arrive-probe --earth=1` | 白幕 16.7s / maxGap 14504ms | **2.35s / maxGap 208.3ms**（`SCENE_TRANSITION 43554 → view:station 44207 → stationSceneReady 44738 → FPS_ACTIVE 45908`） | `.tmp/ch-arrive-after.log` |
+| 到站（基线流程）`ch-arrive-probe` | 15–18s | **2.1s / maxGap 208.4ms**（`43001 → 43656 → 44144 → 45141`） | `.tmp/ch-arrive-after-base.log` |
+| 到站灯表对拍 `ch-warm-diff.mjs` | WARM `spot0` / 到站 `spot1`，ADDED 48 | WARM = 到站 = `dir1 pt47 hemi1 amb1 spot1`；WARM keys 188 / progs 188、ARRIVED keys 186 / progs 186，**ADDED AT ARRIVAL 7 / GONE 9**，errors 0 | `.tmp/ch-warm-diff-final.log` |
+| 返航月面重载 `ch-return-probe --tag=before` → `--tag=keep2` | 白幕 **6.41s**（`10948 → 11915 → 17354`），长帧 270.9 / 1779.2 / 3633.2ms | **2.07s**（`10885 → 11584 → lunaReady 12768 → FPS_ACTIVE 12956`），唯一 >150ms 帧 **845.8ms**（React 挂载），到站后 134 帧最大帧间隔 **21ms**；`__lunaProgramKeep = 783`；残余 GL `getProgramParameter` 376+434+115ms（保活覆盖外的少量 program） | `.tmp/ch-return-before.log/.json`、`.tmp/ch-return-keep2.log/.json`（另 `keep1` 1.955s / `after2` 仅门控 7.76s 的中间对照） |
+
+**CH-4 全链路回归（`node .tmp/cg-fullchain.mjs --tag=ch2`，47 断言，23 截图 → `screenshots/cg-fullchain/ch2-*.png` + `ch2-report.json`）**
+
+| 指标 | CG 基线（`dev-report.json`） | CH 复测（`ch2-report.json`） |
+|---|---|---|
+| SUMMARY | `total=47 failed=0 errors=0 aborted=false duration=291.5s` | `total=47 failed=0 errors=0 aborted=false duration=247.1s` |
+| 去程到站 `SCENE_TRANSITION` | durMs 20776 · frames 307 · fps 15 · p95 12.6 · **maxGap 18146ms** | durMs **2474** · frames 331 · **fps 146.3** · p95 12.5 · **maxGap 262.5ms** |
+| 返航回月面 `SCENE_TRANSITION` | durMs 9635 · frames 90 · fps 9.4 · p95 16.7 · **maxGap 6508.5ms** | durMs **1837** · frames 228 · **fps 137.5** · p95 12.5 · **maxGap 120.8ms** |
+| 返航 `ROCKET_FLIGHT` | durMs 6940 · fps 117.7 | durMs 8934 · fps 127.4（脚本按帧采样，FLIGHT 时长本身就是过场时长） |
+| 去程其余段 | BOARDING 1628 / FLIGHT 10427 / COCKPIT 3552 / APPROACH 12168 / DOCKING 7395 | 1639 / 10405 / 3155 / 12124 / 7653（持平） |
+| 月面起始渲染 | calls 513 · tris 1,090,282 · fps 90.5 | calls 513 · tris 1,090,282 · fps 85.4（程序保活后 programs 146，无回退） |
+| 控制台 | count 0 | **count 0** |
+
+**门禁**：`npm run build` ✓（11.29s，0 报错）· `npx eslint src` **0 error / 78 warning**（与 CG 基线持平）· `npx vitest run` **41 文件 527 通过** · 全链路 dev 实拍 **47/47、0 console error**。AGENTS.md 完成定义自测核心路径（地月切换、建造放置、时间倍速、资源结算）均被 P3–P7 覆盖。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/ch-arrive-probe.mjs` / `ch-warm-diff.mjs` | 到站探针 / 灯表对拍（warm vs 实景 lights·keys·progs·ADDED/GONE；`--earth=0` 基线流程，`__probeLights` 相机链路口径） |
+| `.tmp/ch-return-probe.mjs`（`--tag=` / `--earth=0` / `--delayrelease=`） | 返航重挂载取证探针：事件时间线 + rAF gap + WebGL 调用分桶 + 长帧 CPU profile；`--delayrelease` 为实验用（延迟 `releaseArrival` 对照） |
+| `.tmp/ch-warm-diff-after.log` / `-final.log`、`ch-arrive-after*.log`、`ch-return-before.*`、`ch-return-keep1.*`、`ch-return-keep2.*`、`ch-return-delay8.*` | 修复前/后各轮日志与 json |
+| `screenshots/cg-fullchain/ch2-*.png` / `ch2-report.json` | 本轮全链路 23 张分段截图 + 报告 |
+| `src/three/programKeepAlive.ts` | 月面着色器程序保活（新文件） |
+
+### 范围 / 已知局限
+
+- **残余小项**：返航白幕 2.07s 中 ~0.85s 是 LunaScene 的 React 挂载（含 3 次 Deferred 批次之外的首帧合成），其余为白幕脉冲过渡；到站 2.1–2.35s 含 900ms 安全点等待 + 站内首帧。两者都已从「十几秒冻结」压到「一次呼吸」，未继续拆。
+- **保活边界**：`programKeepAlive` 只登记 `luna-root` 子树在就绪后 ~540 帧内出现的材质（本次 783 个材质对象）；之后再新建的材质（如玩家后续反复建造/拆除的动态建筑、事件特效）不保活，避免无限持有。几何 / 贴图仍正常 dispose，不进保活表。
+- **`StationPrewarm.tsx` 含他人未提交改动**：工作树里该文件原本带一份未提交的「常驻轮询 / WATCHDOG_MS=45_000」改动（非本轮）；本轮 §CH 的 `WarmHeadlamp` 与头注释 ④ 叠加在其上，提交时一并入库，文档节与汇报已注明。
+- **未提交内容（保持原样，未 stage）**：`docs/REFACTOR-STATUS.md` 工作树 2 行（他人）、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/ui/GalleryFilmPlayer.tsx`、未跟踪 `src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`。提交里 `docs/REFACTOR-STATUS.md` 用 `git show HEAD:` 版本追加 §CH 写成 blob 进 index，不带入他人工作树改动；提交后回填工作树仍保留他人 2 行。
+- **图像工具**：本会话图像 Read 仍不可用，验收以数值断言 + 23 张分段截图交付人工目检。

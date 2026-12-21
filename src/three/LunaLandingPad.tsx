@@ -139,6 +139,19 @@ interface PadMaps {
   alpha: THREE.CanvasTexture
 }
 
+/**
+ * §CH 模块级缓存：返航/重挂 LunaScene 时场坪 4 张画布（1024² × 4，含 4.2 万颗颗粒与
+ * 1024² 高度→法线 Sobel）整块重算约 340ms（makePadMaps 165 + hv 174）。画布内容只依赖
+ * 固定种子的程序化绘制，与组件实例无关，且卸载时只 dispose 贴图（GPU 侧），画布本身可复用。
+ */
+interface PadCanvases {
+  albedo: HTMLCanvasElement
+  normal: HTMLCanvasElement
+  rough: HTMLCanvasElement
+  alpha: HTMLCanvasElement
+}
+let padCanvasCache: PadCanvases | null = null
+
 function newCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = c.height = S
@@ -157,8 +170,20 @@ function toTexture(c: HTMLCanvasElement, srgb = false): THREE.CanvasTexture {
   return t
 }
 
-/** 程序化生成四张对齐的 PBR 贴图 */
+/** §CH：每次挂载只从缓存画布新建 CanvasTexture（GPU 上传在首帧按需发生），画布内容全局只算一次 */
 function makePadMaps(): PadMaps {
+  if (!padCanvasCache) padCanvasCache = buildPadCanvases()
+  const c = padCanvasCache
+  return {
+    albedo: toTexture(c.albedo, true),
+    normal: toTexture(c.normal),
+    roughness: toTexture(c.rough),
+    alpha: toTexture(c.alpha),
+  }
+}
+
+/** 程序化生成四张对齐的 PBR 贴图画布（结果由 padCanvasCache 持有） */
+function buildPadCanvases(): PadCanvases {
   const albedo = newCanvas()
   const height = newCanvas()
   const rough = newCanvas()
@@ -355,12 +380,7 @@ function makePadMaps(): PadMaps {
   }
   nctx.putImageData(out, 0, 0)
 
-  return {
-    albedo: toTexture(albedo, true),
-    normal: toTexture(normal),
-    roughness: toTexture(rough),
-    alpha: toTexture(alpha),
-  }
+  return { albedo, normal, rough, alpha }
 }
 
 /** 贴地网格：顶点严格采样 heightAt，仅做 1.6cm 视觉抬升 */
