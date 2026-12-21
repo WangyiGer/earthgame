@@ -95,7 +95,7 @@ function WarmHeadlamp() {
 }
 
 type Snap = { t: number; meshes: number; dir: number; pt: number; hemi: number; amb: number; spot: number }
-type PrewarmProbe = { t0: number; t1: number | null; meshes: number; lights: string; rounds: number; hostMs?: number | null }
+type PrewarmProbe = { t0: number; t1: number | null; meshes: number; lights: string; rounds: number; hostMs?: number | null; jobs?: number }
 
 /** 快照：可见网格数 + 可见灯数（compileAsync 的灯表取自 traverseVisible，必须按同一口径数） */
 function snapshot(tmp: THREE.Scene, t: number): Snap {
@@ -122,6 +122,8 @@ const sigOf = (s: Snap) => `${s.meshes}|${s.dir}|${s.pt}|${s.hemi}|${s.amb}|${s.
 const QUIET_MS = 900
 /** 看门上限：超过就不再轮询（正常对接段约 15s，白幕前一定已经编完） */
 const WATCHDOG_MS = 45_000
+/** §CI 摊平间隔：每新建一个站内 program 让出多少 ms 再建下一个（控制 GPU 在编队列深度） */
+const PREWARM_GAP_MS = 150
 
 export default function StationPrewarm() {
   const gl = useThree((s) => s.gl)
@@ -167,7 +169,22 @@ export default function StationPrewarm() {
         rounds: (prev?.rounds ?? 0) + 1,
         hostMs: prev?.hostMs ?? null,
       }
-      await warmPrograms(gl, tmp, camera, undefined, { skipShaderErrorCheck: true })
+      // §CI 摊平预热：原先整场 compileAsync 在 ~60ms 内一次性建 45 个新 program，GPU worker 池被
+      // 一口气打满 3.4s —— 期间帧被 GPU 反压拖住：CI-1 探针三次跑数在 26.1s / 27.7–28.1s
+      // 出现 383 / 467 / 579 / 1217ms 长帧（JS 线程 `(idle)` 243–449ms，实际 JS 只有 38–53ms）。
+      // 现在逐材质同步 compile，每新建一个 program 让出 GAP_MS 再建下一个（不查 isReady：
+      // 实测逐材质 await isReady 每次同步阻塞 ~650–830ms，45 个串行 37.7s，反而复现到站白幕冻结）。
+      // 实测（CI-2 after3 探针）：25.44 → 31.19s（5.76s）创建 44 个新 program（155→199），
+      // 到站前 ~12s 已后台编完；交会段 26–31s 的 383/467/579/1217ms 长帧全部消失。
+      await warmPrograms(gl, tmp, camera, undefined, {
+        skipShaderErrorCheck: true,
+        paced: { gapMs: PREWARM_GAP_MS },
+        shouldStop: () => !alive,
+        onProgress: (done, total) => {
+          if (probe.__stationPrewarm) probe.__stationPrewarm.jobs = total
+          void done
+        },
+      })
       if (probe.__stationPrewarm) probe.__stationPrewarm.t1 = Math.round(performance.now())
       // §BE-2：宿主场景（交会站体 approachStation）在 APPROACH 的灯表 / envMap 下补编一遍。
       // 交会站体在座舱段不在视锥里 → 从未在「composer 线性 RT」路径下编过；交会切入首帧
@@ -177,7 +194,8 @@ export default function StationPrewarm() {
       if (!hostWarmed) {
         hostWarmed = true
         const h0 = Math.round(performance.now())
-        await warmPrograms(gl, hostScene, camera, undefined, { skipShaderErrorCheck: true })
+        // §CI：同样走摊平（不查 isReady——站内 program 可能还在后台链接，查了会同步阻塞 ~700ms）
+        await warmPrograms(gl, hostScene, camera, undefined, { skipShaderErrorCheck: true, paced: { gapMs: 120 }, shouldStop: () => !alive })
         if (probe.__stationPrewarm) probe.__stationPrewarm.hostMs = Math.round(performance.now()) - h0
       }
       warmedSig = sig

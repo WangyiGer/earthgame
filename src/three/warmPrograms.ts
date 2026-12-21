@@ -68,12 +68,54 @@ function collectTransmissiveDoubleSided(scene: THREE.Scene): Set<THREE.MeshPhysi
   return out
 }
 
+export interface WarmProgramsOptions {
+  skipShaderErrorCheck?: boolean
+  /**
+   * §CI 摊平模式：把「一次 compile 整个场景（60ms 内 link 45 个新 program）」拆成逐材质
+   * `gl.compile(代表网格, camera, scene)`，**每新建一个 program 就让出一段 gapMs** 再建下一个
+   * —— 控制 GPU 进程里同时在编的 program 数（GPU worker 池 ~8 线程，45 个并发 = 3.4s 打满
+   * CPU/GPU 进程 → 交会段出现 383–1217ms 的 GPU 反压长帧）。
+   *
+   * 注意：**绝不能**改成「逐材质 `await compileAsync`」——CI-2 首试实测每次
+   * `getProgramParameter(COMPLETION_STATUS_KHR)`（three 的 program.isReady）会同步阻塞
+   * ~650–830ms 直到该 program link 完成：45 个新 program 串行 = 37.7s，预热拖到到站之后，
+   * 直接复现 §CH 修掉的 18s 白幕冻结。本模式不查 isReady、不等就绪 —— 门户在到站前从不渲染，
+   * program 只要在到站前建好并后台编完即可（到站距预热起点还有 ~18s）。
+   */
+  paced?: { gapMs: number }
+  /** 摊平模式：每完成一个材质回调（进度 / 看门用） */
+  onProgress?: (done: number, total: number) => void
+  /** 摊平模式：返回 true 时中止后续材质（门户卸载 / 换景） */
+  shouldStop?: () => boolean
+}
+
+const sleepMs = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
+
+/** 材质 → 首个使用它的可渲染对象。compile(obj) 只遍历该对象子树；object 决定 instancing/morph/skinning 等 cacheKey 字段，必须用真实网格 */
+function collectMaterialJobs(scope: THREE.Object3D): { mat: THREE.Material; obj: THREE.Object3D }[] {
+  const seen = new Set<THREE.Material>()
+  const jobs: { mat: THREE.Material; obj: THREE.Object3D }[] = []
+  scope.traverse((o) => {
+    const r = o as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean }
+    if (!(r.isMesh || r.isPoints || r.isLine || r.isSprite)) return
+    const raw = r.material as THREE.Material | THREE.Material[] | undefined | null
+    if (!raw) return
+    for (const m of Array.isArray(raw) ? raw : [raw]) {
+      if (m && !seen.has(m)) {
+        seen.add(m)
+        jobs.push({ mat: m, obj: o })
+      }
+    }
+  })
+  return jobs
+}
+
 export async function warmPrograms(
   gl: THREE.WebGLRenderer,
   scope: THREE.Object3D,
   camera: THREE.Camera,
   root?: THREE.Object3D,
-  opts?: { skipShaderErrorCheck?: boolean },
+  opts?: WarmProgramsOptions,
 ): Promise<void> {
   const scene = (root ?? scope) as unknown as THREE.Scene
   /**
@@ -94,8 +136,63 @@ export async function warmPrograms(
   } catch {
     prevTarget = null
   }
+  const paced = opts?.paced
+  let jobs: { mat: THREE.Material; obj: THREE.Object3D }[] | null = null
+  /**
+   * §CI 摊平：对一个对象调同步 `gl.compile`（已缓存的 program 直接命中、开销 ~0.1–0.3ms；
+   * 新材质在这里只做 JS 侧的 program 创建/派发 link，不等 GPU）。返回是否新建了 program。
+   */
+  const compileOnePaced = (obj: THREE.Object3D): boolean => {
+    const info = gl.info as unknown as { programs?: unknown[] | null } | undefined
+    const before = info?.programs?.length ?? 0
+    try {
+      /**
+       * §CI 踩坑（首版失败根因）：摊平循环 await 让出期间，宿主渲染循环照常跑帧，它会把
+       * currentRenderTarget 改回 composer RT / null —— 之后 compile 出来的就是
+       * 「srgb + ACES」直出变体（cacheKey 与主画面线性变体不重叠）：实测多建 121 个废
+       * program，到站仍缺 35 个线性变体 → 复现 §CH 修掉的 15.5s 白幕冻结。
+       * 所以每个对象 compile 前都必须重新 setRenderTarget(暖机 HalfFloat RT)（§BB 同口径）。
+       */
+      try {
+        gl.setRenderTarget(getWarmTarget(gl))
+      } catch {
+        /* ignore */
+      }
+      gl.compile(obj, camera, scene)
+    } catch {
+      /* 单材质失败不影响后续 */
+    }
+    const after = info?.programs?.length ?? 0
+    return after > before
+  }
+  /** 摊平循环：每新建一个 program 至少间隔 gapMs（并用 setTimeout 让出宏任务，保证本帧照画） */
+  const runPaced = async (list: { mat: THREE.Material; obj: THREE.Object3D }[], gapMs: number): Promise<void> => {
+    let lastNew = -1e9
+    let sinceYield = 0
+    for (let i = 0; i < list.length; i++) {
+      if (opts?.shouldStop?.()) break
+      const grew = compileOnePaced(list[i].obj)
+      opts?.onProgress?.(i + 1, list.length)
+      if (grew) {
+        const now = performance.now()
+        const wait = gapMs - (now - lastNew)
+        await sleepMs(wait > 0 ? wait : 0)
+        lastNew = performance.now()
+        sinceYield = 0
+      } else if (++sinceYield >= 32) {
+        // 连续命中缓存的材质：每 32 个让出一次宏任务（避免一帧里连续跑完 300+ 次 traverse）
+        sinceYield = 0
+        await sleepMs(0)
+      }
+    }
+  }
   try {
-    await compileScene(gl, scene, camera)
+    if (paced) {
+      jobs = collectMaterialJobs(scene)
+      await runPaced(jobs, Math.max(0, paced.gapMs))
+    } else {
+      await compileScene(gl, scene, camera)
+    }
     // §BC：补编透射材质的 BackSide（flipSided）变体 —— renderTransmissionPass 运行时才会用到它
     const flipped = collectTransmissiveDoubleSided(scene)
     if (flipped.size > 0) {
@@ -104,7 +201,18 @@ export async function warmPrograms(
         m.needsUpdate = true
       }
       try {
-        await compileScene(gl, scene, camera)
+        if (paced && jobs) {
+          const objOf = new Map<THREE.Material, THREE.Object3D>()
+          for (const j of jobs) objOf.set(j.mat, j.obj)
+          const flippedJobs: { mat: THREE.Material; obj: THREE.Object3D }[] = []
+          for (const m of flipped) {
+            const o = objOf.get(m)
+            if (o) flippedJobs.push({ mat: m, obj: o })
+          }
+          await runPaced(flippedJobs, Math.max(0, paced.gapMs))
+        } else {
+          await compileScene(gl, scene, camera)
+        }
       } finally {
         for (const m of flipped) {
           m.side = THREE.DoubleSide

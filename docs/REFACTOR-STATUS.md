@@ -4585,3 +4585,83 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **`StationPrewarm.tsx` 含他人未提交改动**：工作树里该文件原本带一份未提交的「常驻轮询 / WATCHDOG_MS=45_000」改动（非本轮）；本轮 §CH 的 `WarmHeadlamp` 与头注释 ④ 叠加在其上，提交时一并入库，文档节与汇报已注明。
 - **未提交内容（保持原样，未 stage）**：`docs/REFACTOR-STATUS.md` 工作树 2 行（他人）、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/ui/GalleryFilmPlayer.tsx`、未跟踪 `src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`。提交里 `docs/REFACTOR-STATUS.md` 用 `git show HEAD:` 版本追加 §CH 写成 blob 进 index，不带入他人工作树改动；提交后回填工作树仍保留他人 2 行。
 - **图像工具**：本会话图像 Read 仍不可用，验收以数值断言 + 23 张分段截图交付人工目检。
+---
+
+## 升空过场残余长帧收尾 · 阶段 CI：交会段抖动 2.1–2.4s → 342ms（预热门户着色器「摊平预热」+ 每对象暖机 RT 重设）（2026-12-21）
+
+**起因**：CG 全链路（`dev-report.json` / `ch2-report.json`）里升空过场四段 `maxGap` 仍然扎眼：`FLIGHT 537.5 / COCKPIT 941.7 / APPROACH 958.4 / DOCKING 900`ms。本轮先用**无截图的干净探针**（`.tmp/ci-approach-probe.mjs`，gap 阈值 250ms、CDP CPU profile 500µs 对齐 rAF 帧间隙）排除测试脚本自身的截图停顿，再把交会段残余卡顿的根因逐项拆开并修复，最后全链路 47 条断言回归。
+
+**CI-1 取证**
+
+| 项 | 结论（实测证据） |
+|---|---|
+| 全链路 900ms 级 maxGap 多为假阳性 | `cg-fullchain` 在相段内调用 `page.screenshot()`（`awaitTrip` 的 flight 3.2s / cockpit blend / approach closing≤1500 / docking+2.3s 四处）→ 截图像素回读本身就吃 500–900ms；同口径无截图探针下：FLIGHT 25ms / COCKPIT 0 gaps>50ms / DOCKING 0 gaps>50ms |
+| 真正残余卡顿只在 APPROACH | 干净探针三次跑数（`ci-approach-before/-trace/-traceu.json`，同一 gs 边界口径）：**APPROACH jank 2382 / 2370 / 2095ms，gaps>50ms 共 15 / 5 / 14 个，单帧最大 462 / 1217 / 467ms**；其余段 jank：BOARDING 104–137 / FLIGHT 25–300 / COCKPIT 271–354（含下一行的入口帧）/ DOCKING 13–17 / SCENE_TRANSITION 437–646（§CH 后正常水位的 3 个 200ms 级白幕帧）/ FPS_ACTIVE 306–523 |
+| 根因 ①（主因）：预热门户 45 个新 program 一次性并发 link | `StationPrewarm` 在 25.44s（`t0`）调整场 `gl.compileAsync(tmp)`：JS 侧 60–65ms 建 45 个新 program（`info.programs` 155→199/205），之后 GPU 进程在 **25.5→29.3s 的 3.85s 里持续被编译队列占满** → 帧被 GPU 反压拖住：`getProgramParameter` 全量计时只有 ~28ms、gap 内 JS 线程 `(idle)` 243–449ms、实际 JS 38–53ms（CI-1 profile：26.1s 383ms、27.7–28.1s 467/579ms、偶发 1217ms 含 React dev `addValueToProperties` 等） |
+| 根因 ②：预热门户 React 挂载帧 | React/R3F 把 719 节点 `<StationVisuals/>` commit 进游离 scene：`fillText` 系列程序化贴图（makeSignTexture / makeHoloTexture / makeHallBannerTexture / makeAtriumPanelAtlas / makeTelemetryTexture…）、`RoundedBoxGeometry`（getUv / toNonIndexed / convertBufferAttribute）、`Box3.setFromObject`（expandByObject / computeBoundingBox）→ 2 帧 129–283ms |
+| 根因 ③：APPROACH 入口帧（灯表切换） | COCKPIT→APPROACH 首帧 279–354ms：`ApproachTarget` 的 `lit` 翻转 → 宿主灯表 dir+2 / point+1 + spot1 头灯 + 5 个新 program + 全材质 light uniform 刷新（`setProgram` / `refreshUniformsCommon` / `markUniformsLightsNeedsUpdate`）；该帧被 `ApproachFlash` 全白幕（opaque 80ms + 900ms 淡出）完全盖住 |
+
+**CI-2 修复（2 个源文件）**
+
+| 文件 | 改动 | 说明 |
+|---|---|---|
+| `src/three/warmPrograms.ts`（+111/−3） | 新增 `WarmProgramsOptions`；`warmPrograms(gl, scope, camera, root?, opts)` 支持 `paced: { gapMs }` / `onProgress` / `shouldStop`：`collectMaterialJobs(scope)` 收集「材质 → 首个使用它的可渲染对象」，逐对象**同步** `gl.compile(obj, camera, scene)`，用 `gl.info.programs.length` 判断是否新建了 program，**每新建一个就让出 `gapMs`**（`setTimeout` 宏任务，帧照画）；连续 32 个命中缓存的材质让出一次宏任务；透射 DoubleSide 的 §BC BackSide 补编同样走摊平。非 paced 调用方（LaunchPrewarm / LunarRocket）路径不变 | 控 GPU 进程里同时在编的 program 数（worker 池 ~8 线程 → 45 个并发 = 3.4s 打满；实测 150ms 间隔下交会段 26–31s 零 gaps>50ms）。**不查 `isReady()`、不等就绪**：门户在到站前从不渲染，program 只要在到站前建好并在后台编完即可 |
+| 同上（踩坑 ②） | `compileOnePaced` 每个对象 compile 前都 `gl.setRenderTarget(getWarmTarget(gl))` | **首版失败根因**：摊平循环 `await` 让出期间宿主渲染循环照常跑帧，把 currentRenderTarget 改回 composer RT / null → 之后 compile 出「srgb + ACES」直出变体（cacheKey 与主画面线性变体不重叠）：实测多建 121 个废 program（`info.programs` 42s 时 276 vs 基线 200）、到站仍缺 35 个线性变体 → 复现 §CH 修掉的 **15.5s 白幕冻结**。每对象重设暖机 HalfFloat RT 后（§BB 同口径）完全恢复 |
+| `src/three/StationPrewarm.tsx`（+21/−3） | portal 预热改 `{ skipShaderErrorCheck: true, paced: { gapMs: 150 }, shouldStop: () => !alive, onProgress }`（`PREWARM_GAP_MS = 150`）；hostScene 补编同样走摊平 `paced: { gapMs: 120 }`；`PrewarmProbe` 新增 `jobs`（材质任务数，376） | 实测 portal：25.44 → 31.19s（5.76s）建 44 个新 program（155→199），`hostMs` 159ms（4 个站体材质）；到站前 ~12s 全部编完，白幕→FPS_ACTIVE 仍 2.35s（§CH 水位持平） |
+
+**CI-2 迭代记录（中间失败两版，最终未入库）**
+
+| 版本 | 做法 | 结果 |
+|---|---|---|
+| 首版（`--tag=after`） | 逐材质 `await gl.compileAsync(对象)`（等 `program.isReady()`） | 每次 `gl.getProgramParameter(COMPLETION_STATUS_KHR)` 同步阻塞 **~650–830ms** 直到该 program link 完成 → 45 个串行 37.7s，预热拖到到站之后 → 白幕 17.6s 冻结 + 44 个 srgb 废 program |
+| 二版（`--tag=after2`） | 改为摊平（不查 isReady），但只在 `warmPrograms` 入口 setRenderTarget 一次 | RT 被帧循环改回 → 121 个 srgb 废 program + 到站缺 35 个线性变体 → 白幕 15.5s；`hostMs` 虚高 8273ms |
+| 终版（`--tag=after3`） | 摊平 + **每对象重设暖机 RT** | 见下表 |
+
+**CI-3 复测（dev :5190，headless Edge + ANGLE D3D11，全部 `ci-approach-probe.mjs` 同口径；jank = Σ max(0, dt−16.7ms)）**
+
+| 段（gs 边界） | 修复前 3 跑（before / trace / traceu） | 修复后（after3） | 说明 |
+|---|---|---|---|
+| ROCKET_BOARDING | 125 / 104 / 125ms（max 83） | 137ms（max 95.7） | 持平（运行间波动） |
+| ROCKET_FLIGHT | 300 / 117 / 25ms（max 41.7–150） | **25ms（max 41.6，0 gaps>50）** | 持平最好水位 |
+| ROCKET_COCKPIT | 350 / 354 / 292ms（max 296–354，1 gap） | 271ms（max **279.2**，1 gap） | 唯一 gap = COCKPIT→APPROACH 入口帧（gs 时间戳落在 COCKPIT 相内），见下行 |
+| ROCKET_APPROACH | **2382 / 2370 / 2095ms，gaps>50 15 / 5 / 14 个，max 462 / 1217 / 467** | **342ms，2 个 gap：133ms（24.48s）+ 225ms（24.71s），max 224.9** | 26.1s / 27.7–28.1s 的 383 / 467 / 579 / 1217ms GPU 反压长帧**全部消失**；残余 2 个 gap 是预热门户 React 挂载帧（落在 900ms 白闪淡出期，白幕 ≥50% 不透明时被部分遮住） |
+| ROCKET_DOCKING | 17 / 17 / 17ms（0 gaps>50） | **13ms（max 29.2，0 gaps>50）** | 持平 |
+| SCENE_TRANSITION | 437 / 646 / 604ms（3 gaps，200ms 级白幕帧） | **546ms（3 gaps：213 / 125 / 217）** | §CH 水位持平；白幕→FPS_ACTIVE **2.35s**（before 2.37–2.40s） |
+| FPS_ACTIVE（到站后 1.5s） | 523 / 356 / 339ms（max 41.7，0 gaps>50） | 306ms（max 37.5，0 gaps>50） | 持平 |
+| program 数 / 预热窗 | 155→200/205；t0→t1 3.69–3.88s，hostMs 6–9ms | 154→199（±2 = 门户卸载释放）于 31.0s 稳定；t0→t1 **5.76s**，hostMs 159ms；`jobs` 376 | 预热窗口内 25.4→31.1s 单帧最长 **41.6ms**（无 >50ms gap） |
+
+**CI-4 全链路回归（`node .tmp/cg-fullchain.mjs --tag=ci1`，47 断言，23 截图 → `screenshots/cg-fullchain/ci1-*.png` + `ci1-report.json`）**
+
+| 指标 | CH 复测（`ch2-report.json`） | CI 复测（`ci1-report.json`） |
+|---|---|---|
+| SUMMARY | `total=47 failed=0 errors=0 aborted=false duration=247.1s` | `total=47 failed=0 errors=0 aborted=false duration=241.4s` |
+| 去程到站 `SCENE_TRANSITION` | durMs 2474 · fps 146.3 · maxGap 262.5ms | durMs **2238** · fps 147.9 · maxGap **241.6ms** |
+| 返航回月面 `SCENE_TRANSITION` | durMs 1837 · fps 137.5 · maxGap 120.8ms | durMs **1805** · fps 124.8 · maxGap 212.5ms |
+| 去程 `ROCKET_APPROACH`（含脚本截图） | p95 8.4 · maxGap 958.4（脚本 shot） | **p95 4.3** · maxGap 925（脚本 shot：`approach closing≤1500` 处 `page.screenshot`，非引擎卡顿） |
+| 其余升空段（含脚本截图） | BOARDING 1639 / FLIGHT 10405 / COCKPIT 3155 / DOCKING 7653 | 1630 / 10440 / 3279 / 7700（持平；maxGap 均来自脚本 shot） |
+| 站内到站渲染（A3） | calls 434 · tris 246,491 · programs 195 · fps 48 | calls 434 · tris 246,491 · programs 209 · fps 48.2 |
+| 月面返航渲染（W9） | calls 517 · tris 1,092,534 · programs 176 · fps 97.6 | calls 517 · tris 1,092,534 · programs 190 · fps 92.5 |
+| 交会自动对接（R7） | dockSeen · firstRange 10750 → lastRange 100 · flightMs 1629 / cockpitMs 6593 | dockSeen · firstRange 10750 → lastRange 100 · flightMs 1619 / cockpitMs 6571 |
+| 控制台 | count 0 | **count 0** |
+
+**门禁**：`npm run build` ✓（12.13s，0 报错）· `npx eslint src` **0 error / 78 warning**（与 CH 基线持平）· `npx vitest run` **41 文件 527 通过** · 全链路 dev 实拍 **47/47、0 console error**。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/ci-approach-probe.mjs` | 干净探针（改自 `ch-arrive-probe`）：gap 阈值 250ms / big gap 450ms、events 时间线、GL 调用 ≥1.5ms 分桶、CDP CPU profile，输出 `ci-approach-<tag>.json` |
+| `.tmp/ci-prof.mjs` / `ci-stacks.mjs` / `ci-chain.mjs` / `ci-hist.mjs` | profile↔rAF 对齐（`<tag>` 对应 `ci-approach-<tag>.json`）、时间窗调用栈聚合、函数名溯源、时间桶直方图 |
+| `.tmp/ci-trace-probe.mjs` | 插桩 `gl.compile` 计时 / `createProgram` 时间戳 / `getProgramParameter` 全量计时（已排除其自身插桩开销） |
+| `.tmp/ci-approach-before.{log,json}`、`ci-approach-trace{,u}.{log,json}`、`ci-approach-after{,2,3}.{log,json}`、`ci-prof-*.txt` | 修复前 3 跑 / 两版失败中间态 / 终版 after3 的日志与 json |
+| `screenshots/cg-fullchain/ci1-*.png` / `ci1-report.json` / `.tmp/cg-fullchain-ci1.log` | 本轮全链路 23 张分段截图 + 报告 |
+| `.tmp/ci-record.md` | 本节原文 |
+
+### 范围 / 已知局限
+
+- **残余 ①（被白闪遮住）**：COCKPIT→APPROACH 入口帧 279ms（`ApproachFlash` 全白幕 opaque 80ms + 900ms 淡出 → 该帧为纯白）；本轮未改灯表切换路径（会把舱内光照带偏，风险大于收益），保留为残余并记录。
+- **残余 ②（落在白闪淡出期）**：预热门户 React 挂载 2 帧 133 + 225ms（`StationVisuals` 首次 commit：程序化贴图 `fillText` / `RoundedBoxGeometry` / `Box3.setFromObject`）。已尝试改为更早挂载（座舱段）的方案未采纳：`useGLTF.preload` 的站内 GLB 预取在座舱切入同一帧才启动，门户子树挂起时机不可控，挂载帧可能落到黑闪（`LaunchHaze` 420ms）之外；且该挂载在到站白幕内还会再发生一次（真实站内挂载），本轮不动站内组件。
+- **摊平模式是否等就绪**：`paced` 不查 `isReady()`（逐材质查会同步阻塞 ~700ms/次，见迭代记录）；依赖「到站距预热完成还有 ~12s」的既有窗口约定（`WATCHDOG_MS=45_000` 不变）。若未来把预热提前到更靠近到站的时刻，需要重新评估后台链接是否完成。
+- **`StationPrewarm.tsx` 含他人未提交改动**：工作树里该文件原本带一份未提交的「常驻轮询 / WATCHDOG_MS=45_000」改动（§CH 已一并入库）；本轮 §CI 的 `paced` 接线叠加在其上。
+- **未提交内容（保持原样，未 stage）**：`docs/REFACTOR-STATUS.md` 工作树 2 行（他人）、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/ui/GalleryFilmPlayer.tsx`、未跟踪 `src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`。
+- **图像工具**：本会话图像 Read 仍不可用，验收以数值断言 + 23 张分段截图交付人工目检。
