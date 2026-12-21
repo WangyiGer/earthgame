@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
-  EffectComposer, Bloom, HueSaturation, Vignette, Scanline, Noise, ToneMapping, ChromaticAberration, N8AO, BrightnessContrast, DepthOfField,
+  EffectComposer, Bloom, HueSaturation, Vignette, Scanline, Noise, ToneMapping, ChromaticAberration, N8AO, BrightnessContrast, DepthOfField, SMAA,
 } from '@react-three/postprocessing'
 import { ToneMappingMode, type BloomEffect, type DepthOfFieldEffect } from 'postprocessing'
 import type { FxQuality } from '../game/types'
@@ -158,6 +158,10 @@ export default function PostFX() {
   // §254：升空段不等 FpsProbe（90 帧才采样一次，8fps 下要 11s 才降级，全程才 10.5s），
   // 直接按 gameState 让氛围 pass 让位，确定性生效。
   const lowPerfEff = lowPerf || fxQuality === 'low' || flightCloak
+  // §CE 画面质量：月面 / 地球轨道 / 极地三条 composer 走 multisampling={0}（绕过默认帧缓冲的 MSAA，
+  // 管线里没有任何抗锯齿 → 天线细杆、地平线、地球轮廓、塔架斜边全是阶梯）。这里补 SMAA 形态学边缘抗锯齿。
+  // 与「纯氛围 pass」不同，AA 是基础画质：过场（flightCloak）期间仍保留，只在低画质档或帧率掉档时关闭。
+  const smaaOn = !lowPerf && fxQuality !== 'low'
   /** 滑窗帧率采样 → 低性能布尔（非自动档氛围 pass 让位）+ 自动档步进 */
   const onFpsSample = useCallback((fps: number) => {
     /**
@@ -359,6 +363,7 @@ export default function PostFX() {
         {!lowPerfEff && <ChromaticAberration offset={caOffset} radialModulation modulationOffset={0.42} />}
         <primitive object={filmGrade} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        {smaaOn && <SMAA />}
       </EffectComposer>
     )
   }
@@ -420,6 +425,7 @@ export default function PostFX() {
           <primitive object={flightHaze} />
           <primitive object={filmGrade} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+          {smaaOn && <SMAA />}
         </EffectComposer>
       </>
     )
@@ -456,6 +462,7 @@ export default function PostFX() {
           {!lowPerfEff && <Noise opacity={0.03} premultiply />}
           <primitive object={filmGrade} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+          {smaaOn && <SMAA />}
         </EffectComposer>
       )}
     </>

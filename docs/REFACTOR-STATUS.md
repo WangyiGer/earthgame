@@ -4268,3 +4268,101 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **视锥剔除粒度**：`hall-locker` +624 tris（≤ +0.7%）、全场景三角总数不变；换到的是可见 mesh / 材质 / 几何各 −16 与到站厅首屏 calls −14。
 - **既有视觉问题（非本轮引入、未修）**：`station-galley` 就餐角被到站厅「蜂腰」墙遮挡（见 CC 记录）；`gate-open-corridor` 机位在廊侧过近。
 - **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CD 的 3 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CD 写成 blob 进 index，不带入他人工作树改动）。
+---
+
+## 主视图抗锯齿 · 阶段 CE：月面 / 地球轨道 / 极地三条后期管线补 SMAA 形态学抗锯齿（2026-12-21）
+
+**起因**：用户提出「画面质量还能升级」。CD 之后渲染计数已大幅收敛，本轮转向观感层面。踏勘 `src/three/PostFX.tsx` 的 7 条视图分支发现一处硬缺口：展示馆 / NASA / 空间站 / 港区四条分支用 `<EffectComposer multisampling={4}>`（离屏 MSAA 4×），而**月面（game·luna）、地球轨道（game·earth）、极地（polar）三条分支是 `multisampling={0}`**——`EffectComposer` 走自己的离屏 render target，`gl={{ antialias: true }}` 只作用于默认帧缓冲，对 composer 无效；且这三条管线里没有任何 AA 后效。结果：火箭 / 塔架 / 天线细杆 / 缆线 / 月面车 / 舱体斜边 / 地球轮廓 / 轨道线全部是逐像素阶梯，镜头轨道旋转与飞行段还会出现细杆「爬行」。这属于「观感上最常被一眼看出」的那类差距，且不需要重做任何几何 / 贴图。
+
+**CE-1 归因（PostFX.tsx 7 条分支抗锯齿现状）**：
+
+| 分支 | multisampling | 既有边缘处理 | 结论 |
+|---|---|---|---|
+| showroom（L277）/ nasa（L296） | 4× | MSAA | 不动 |
+| gallery（L313） | 4× | MSAA | 不动 |
+| station（L373） | 4× | MSAA | 不动 |
+| port（港区，L370） | 4× | MSAA | 不动 |
+| **polar（极地前哨全景）** | **0** | **无** | 补 SMAA |
+| **game·luna（月面）** | **0** | **无** | 补 SMAA |
+| **game·earth（地球轨道）** | **0** | **无** | 补 SMAA |
+| SolarSystemScene（星图独立 Canvas，`src/three/solar/SolarSystemScene.tsx` L563） | 0 | 无 | **本轮不做**（独立画布、另一套入口） |
+
+**CE-2 改动（1 个源文件 `src/three/PostFX.tsx`，+8 / −1 行）**：
+
+| # | 内容 |
+|---|---|
+| 1 | import 追加 `SMAA`（`@react-three/postprocessing` v3.2.2 自带导出，`SMAAEffect` 形态学抗锯齿：边缘检测 → 权重 → 混合三小 pass，预设默认 MEDIUM、`EdgeDetectionMode.COLOR`） |
+| 2 | 新增门控 `const smaaOn = !lowPerf && fxQuality !== 'low'`——与 AO / 色差 / 扫描线 / 噪点这些「纯氛围 pass」不同，AA 是基础画质：**过场（`flightCloak`）期间仍保留**（飞行段亮色箭体贴黑天，正是阶梯最显眼的时段）；只在用户选低画质档或帧率滑窗降档（`lowPerf`）时关闭 |
+| 3 | polar / game·luna / game·earth 三条 composer 在 `<ToneMapping mode={ToneMappingMode.ACES_FILMIC} />` **之后**（JSX 顺序末尾）各加 `{smaaOn && <SMAA />}` |
+
+> 为何放在 ToneMapping 之后：SMAA 的边缘检测与混合基于感知亮度对比，在已做 ACES 色调映射的显示参考空间里阈值（默认 0.1 左右）才有正确含义；放线性 HDR 空间会把高光滚降区当噪声抹平。
+>
+> 合批说明（读 `@react-three/postprocessing` 的 `buildPasses` 与 postprocessing `EffectPass.updateMaterial` 源码）：`mergeMode="auto"` 下「卷积效应（CONVOLUTION）遇前序卷积 / 前序带 mainUv 效应则另起一个 EffectPass」。三条分支里 `ChromaticAberration`（卷积）存在时 SMAA 自动落到独立 EffectPass（自身三小 pass）；`flightCloak` 期 CA 让位后 SMAA 会并入 ToneMapping 所在 pass，EffectPass 在「同 pass 至多 1 个卷积效应 + 若干非卷积效应」下合法（与 CA 既有同 pass 用法同规则）。dev / 生产实拍与低画质档切换均 0 error。飞行过场保留 SMAA 这一路径**未单独实拍**，按上述源码规则推得，后续过场回归时顺带确认。
+
+**验收**
+
+**① 渲染计数（同一机位同口径：`.tmp/ce-shots.mjs`，luna-default / earth-default / polar-default 三机位 PNG 1600×900；dev :5190 `before` → 改码 → `after`；`before2` 为临时把 `smaaOn` 置 false 的同代码复拍；`after2` 为恢复后的复拍；`npm run build` 后生产预览 :5191 `after-prod`；五轮均 0 error）**
+
+| 机位 | `render.calls` before → after | triangles before → after | programs | texMem | geoMem |
+|---|---|---|---|---|---|
+| luna-default 月面宏观 | 512 → **515**（+3） | 1,090,465 → 1,090,468（+3） | 124 → 127（+3） | 175 → 179（+4） | 300（±0） |
+| earth-default 地球轨道 | 400 → **403**（+3） | 557,540 → 557,543（+3） | 41 → 44（+3） | 125 → 129（+4） | 135（±0） |
+| polar-default 极地前哨 | 425 → **428**（+3） | 283,233 → 283,236（+3） | 35 → 38（+3） | 74 → 78（+4） | 231（±0） |
+
+> `before2` 三机位计数与 `before` 逐项相同（512/400/425），`after2` 与 `after` 逐项相同（515/403/428）；生产 `after-prod` 与 dev `after` 逐项相同（515/403/428，tris / programs / geoMem / texMem 全同；luna 的 `texMem` 生产冷加载读 175 vs dev 179，属冷加载快照口径）。`+3` calls / `+3` tris 为 SMAA 的三次全屏三角形（边缘检测、权重、混合），`+4` textures 为搜索表 / 面积表两张 LUT + 两张中间 RT（edges / weights）。
+
+**② 低画质档门控（`.tmp/ce-gate.mjs`，dev :5190，`__game.setState({ fxQuality })` 切换）**
+
+| 视图 | high | low | 切回 high | 说明 |
+|---|---|---|---|---|
+| luna | 515 calls / 126 programs | 446 / 121 | 515 / 126 | low 档 SMAA + N8AO + CA + Scanline + Noise 一并让位（−69） |
+| earth | 403 / 44 | 240 / 39 | 403 / 44 | 同上（−163，含 AO / 色差 / 扫描线 / 噪点） |
+
+> 切换来回后计数逐项复原，全程 0 error → `smaaOn` 与 `lowPerfEff` 的重挂载 / 卸载路径正常（EffectComposer 重建 pass 不报错）。
+
+**③ 边缘柔和度指标（`.tmp/ce-edge.mjs` → `screenshots/ce-verify-1/edge-metrics.json`，1600×900 原图，逐像素 luma 相邻差；steep = |ΔL|≥64 的硬阶梯采样数，soft = 8≤|ΔL|<64 的过渡采样数；横向 + 纵向相邻对合计）**
+
+| 机位 | 对照轮次 | meanLuma | steep（硬阶梯） | soft（过渡） | soft / steep | 梯度能量均值 |
+|---|---|---|---|---|---|---|
+| polar-default | before → after | 90.217 → 90.423 | 56,860 → **47,347（−16.7%）** | 110,303 → **142,137（+28.9%）** | 1.94 → **3.00** | 292.26 → 250.20（−14.4%） |
+| polar-default | before2 → after2（复拍） | 90.216 → 90.421 | 56,855 → **47,338（−16.8%）** | 110,358 → **142,265（+28.9%）** | 1.94 → **3.01** | 292.27 → 250.19 |
+| luna-default | before → after（同相位对） | 46.444 → 46.351 | 36,393 → **32,306（−11.2%）** | 195,921 → **209,750（+7.1%）** | 5.38 → **6.49** | 207.96 → 188.28（−9.5%） |
+| luna-default | before2 → after2（复拍） | 46.258 → 45.142 | 36,530 → **33,811（−7.4%）** | 196,167 → **209,933（+7.0%）** | 5.37 → **6.21** | 209.99 → 199.41 |
+| earth-default | before2 → after2（同亮度对） | 25.644 → 25.653 | 19,021 → **17,862（−6.1%）** | 103,842 → **107,672（+3.7%）** | 5.46 → **6.03** | 144.26 → 138.65（−3.9%） |
+| earth-default | after → after2（同代码复拍） | 25.648 → 25.653 | 17,791 → 17,862 | 107,230 → 107,672 | 6.027 → **6.028** | 138.33 → 138.65 |
+
+> 口径说明（如实记录运行间波动，均非本轮引入）：
+> - **polar**：两次复拍几乎逐像素一致（`before` vs `before2` 平均差 0.021 / >8 占比 0.054%；`after` vs `after2` 0.031 / 0.059%；`before` vs `after` 0.53 / 1.51%），指标最干净：硬阶梯 −16.7%，过渡采样 +29%，亮度不变。
+> - **luna**：`before2` / `after2` 两轮中 `after2` 边框多出一圈 HUD 红色警戒描边（`.tmp/ce-loc.mjs` 8×5 网格显示 >8 差异只落在首末行 / 首末列），使整帧平均差失真（6.37 / 33%）；同相位的 `before` vs `after` 为 0.54 / 0.86%，`before` vs `before2`（同为无 SMAA 的两次运行）为 1.58 / 0.72%。边缘指标不受细描边影响，两对复拍一致：steep −11.2% / −7.4%，soft/steep 5.38→6.49、5.37→6.21，meanLuma 基本不变。
+> - **earth**：地球视图两次冷加载之间本身存在亮度差异（`before` 21.86 vs `before2` 25.64，两次均无 SMAA，属地球场景自身随时间 / 轨道相位变化，未查不改）；同亮度对 `before2` → `after2`：meanLuma 25.644 → 25.653（**+0.009，无曝光漂移**），逐像素差 0.61 / 1.53% 与 `after` vs `after2`（0.60 / 1.53%）同量级；soft/steep 两次 before 为 4.59 / 5.46，两次 after 均为 **6.028**，steep −6.1%。
+> - 整体：**亮度 / 曝光不变（ΔmeanLuma ≤ 0.2）**，变化集中在边缘（逐像素差 >8 的像素只占 0.9–1.5%，正好对应硬边邻域）；没有任何整屏模糊 / 偏色 / 过曝迹象。
+
+**④ 局部对照裁片（`.tmp/ce-crop.mjs` 自动选各视图梯度最密的 480×300 窗口 → 最近邻放大 2× 成 960×600；`.tmp/ce-crop-stat.mjs` 统计）**
+
+| 视图 | 裁片原点（1600×900） | 裁片文件 | steep before → after | soft / steep |
+|---|---|---|---|---|
+| polar | x 960, y 310 | `crop-polar-before.png` / `crop-polar-after.png` | 24,696 → **11,160（−54.8%）** | 2.50 → **8.23** |
+| luna | x 650, y 330 | `crop-luna-before.png` / `crop-luna-after.png` | 17,370 → **12,922（−25.6%）** | 5.57 → **8.56** |
+| earth | x 530, y 250 | `crop-earth-before.png` / `crop-earth-after.png` | 2,238 → **1,170（−47.7%）** | 42.88 → **83.98** |
+
+> 裁片放大 2× 后阶梯在放大图里呈 2 像素台阶，故 steep 绝对数比原图统计更敏感；三张裁片可直观看到塔架 / 箭体 / 地球轮廓的锯齿被抹成过渡色阶。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build`，0 报错）· `npx eslint src` **0 error / 78 warning**（与 CD 基线持平；`PostFX.tsx` 单文件 0 问题）· `npx vitest run` **41 文件 527 通过** · dev :5190 与生产预览 :5191 实拍 **0 error**。本阶段只改后期管线，未动几何 / 贴图 / 灯光 / 碰撞 / 玩法 / 交互；AGENTS.md 的「地月切换 / 建造放置 / 时间倍速 / 资源结算」核心路径本轮未重测（地月切换在实拍 `setPlanet('earth')` 中已覆盖）。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/ce-shots.mjs`（`node .tmp/ce-shots.mjs before\|before2\|after\|after2\|after-prod [--base=http://127.0.0.1:5191]`） | luna / earth / polar 三机位 PNG 1600×900 + 渲染计数 → `screenshots/ce-verify-1/<tag>-<id>.png` + `<tag>-stats.json` |
+| `.tmp/ce-edge.mjs` | 四轮 × 三机位 luma / 梯度直方图 / soft·steep / 逐像素差 → `screenshots/ce-verify-1/edge-metrics.json` |
+| `.tmp/ce-loc.mjs`（`before2-luna-default.png after2-luna-default.png [margin]`） | 差异网格定位（确认 luna 复拍差异只在边框 HUD 描边） |
+| `.tmp/ce-crop.mjs` / `.tmp/ce-crop-stat.mjs` | 高梯度窗口自动裁片 + 裁片边缘指标 → `screenshots/ce-verify-1/crop-{polar,luna,earth}-{before,after}.png` |
+| `.tmp/ce-gate.mjs` | 低画质档门控切换验证（high → low → high） |
+
+### 范围 / 已知局限
+
+- **成本**：每帧 +3 次全屏 pass（+3 calls / +3 tris / +4 textures / +3 programs），只在 `fxQuality !== 'low' && !lowPerf` 时生效；低画质档与掉帧滑窗降级自动关闭。RTX 5060 上 rAF 仍被封顶，不据此报帧率收益 / 损失。
+- **观感备注（无头截图对比口径）**：本轮图像 Read 工具在会话中持续返回 `RESOURCE_UPLOAD_UNKNOWN_ERROR`，验收以数值指标（梯度直方图 / soft·steep / 裁片统计 / 计数探针）为准，并生成 960×600 裁片供人工目检。
+- **未纳入**：`src/three/solar/SolarSystemScene.tsx` 星图独立 Canvas 的 `multisampling={0}` composer（独立入口、非主视图）；展示馆 / NASA / 空间站 / 港区已有 4× MSAA 不动。
+- **顺带观察（未改）**：地球视图冷加载间存在亮度波动（before 21.86 / before2 25.64）；月面视图部分轮次边框出现 HUD 红色警戒描边（脉冲态）；两者均与本阶段无关、未追查。
+- **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 `src/three/PostFX.tsx` 与文档节（文档用 `git show HEAD:` 版本追加 §CE 写成 blob 进 index，不带入他人工作树改动）。
