@@ -166,16 +166,19 @@ describe('persistence · SaveRepository（内存存储）', () => {
     expect(storage.getItem(STORAGE_KEYS.legacySave)).toBeTruthy()
   })
 
-  it('检查点：writePrestop → restorePrestop 写回槽位并返回槽号；clearPrestop 清除', () => {
+  it('检查点：writePrestop → hasPrestop/restorePrestop 写回槽位并返回槽号；clearPrestop 清除', () => {
     const { storage, repo } = repoWith()
+    expect(repo.hasPrestop()).toBe(false)
     const env = repo.write(3, minimalPayload({ day: 30, chapter: 5 }), { savedAt: 777 })!
     repo.writePrestop(3, env)
+    expect(repo.hasPrestop()).toBe(true)
     expect(storage.getItem(STORAGE_KEYS.prestopSlot)).toBe('3')
     storage.removeItem('earthgame-save-v2-slot3')
     const restored = repo.restorePrestop()
     expect(restored).toEqual({ slot: 3, raw: expect.any(String) })
     expect(repo.read(3)!.payload.day).toBe(30)
     repo.clearPrestop()
+    expect(repo.hasPrestop()).toBe(false)
     expect(storage.getItem(STORAGE_KEYS.prestop)).toBeNull()
     expect(repo.restorePrestop()).toBeNull()
   })

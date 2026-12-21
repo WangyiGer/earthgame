@@ -4665,3 +4665,84 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **`StationPrewarm.tsx` 含他人未提交改动**：工作树里该文件原本带一份未提交的「常驻轮询 / WATCHDOG_MS=45_000」改动（§CH 已一并入库）；本轮 §CI 的 `paced` 接线叠加在其上。
 - **未提交内容（保持原样，未 stage）**：`docs/REFACTOR-STATUS.md` 工作树 2 行（他人）、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/ui/GalleryFilmPlayer.tsx`、未跟踪 `src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`。
 - **图像工具**：本会话图像 Read 仍不可用，验收以数值断言 + 23 张分段截图交付人工目检。
+---
+
+## 玩法链路补齐 · 阶段 CJ：5 条玩法主链路端到端取证 + 3 个真实缺陷修复（全链路二期）（2026-12-21）
+
+**起因**：CG 全链路 47 条断言走的是「开局即 `eventsEnabled:false`、隐藏事件引导浮层」的直通路径；**随机事件、两难选择（`ChoicePanel`）、停转窗口 / 坏结局（`BadEndScene`）、新家园结局（`EndingPanel`）、太空电梯乘梯（`ElevatorRideButton`）** 这 5 条玩法主链路在浏览器里从未被玩家视角验证过（只有 `src/game/__tests__` 纯函数单测）。本轮新增玩法链路端到端脚本，真机跑通 5 条链路，修掉实测确认的真实缺陷，并把脚本沉淀为仓库内可重复执行的验收工具。
+
+**CJ-1 取证**（`.tmp/cj-probe.mjs --tag=before` → `.tmp/cj-probe-before.{log,json}`、`screenshots/cj-verify-1/before-*.png`；**28 项断言 24 PASS / 4 FAIL / 0 console error**）
+
+| 链路 | 结论 | 实测证据（headless Edge + ANGLE D3D11，1706×1067 @ dsf 1.5，dev :5190） |
+|---|---|---|
+| P0 / A 随机事件 | 链路完好（A1–A8 全 PASS） | 开局 `mode=campaign, eventsEnabled=true, nextEventDay=8, cam=ORBIT, playerMode=true`；day 8.13 出现预警 `⚠ 预警：月震 将在 0.8 天后抵达 — 建「减震基座」…`；`[data-testid="event-tutorial"]` 440×168 可见，点击后 count=0 且 `localStorage['eg-event-tutorial-v1']='1'`；预警条可见；时间线 8.13d warn=[moonquake] → 9.13d active=[moonquake] → 10.13d 平息（`月震 已平息`） |
+| B 两难选择 | 链路完好（B1–B5 全 PASS） | CH.5 两步补齐 → `cinematic.kind='stop'`、chapter 6、stoppedRotation=true、queue 空、无 badEnding；ESC 跳过 stop 后 `gs=FPS_ACTIVE`；`[data-testid="choice-panel"]` 可见（`CRISIS DECISION · 停转窗口` / 保地下城 / 保发动机）；点 `choice-save-city` → `milestones.choice='save-city'`、面板消失、radio=陈屿「保地下城。阵列冷却降载…」；再调 `makeChoice('save-engines')` 仍为 `save-city`（永久） |
+| D 新家园结局 | **缺陷 D-1**（D2/D3 FAIL） | 注入 CH.10 完成态 → day 11.13 `arrived=true`、`cinematic.kind='arrival'`；ESC 跳过后 `cinematic=null, arrived=true`，但 `[data-testid="ending-panel"]` **不出现**。根因：`src/App.tsx` `{planet === 'luna' && <EndingPanel />}` —— CH.10 在比邻星殖民地完成时 `planet==='earth'`，结算面板永不渲染（`EndingPanel` 自身只依赖 `arrived && !cinematic && cinematicQueue.length===0`，无任何星球依赖） |
+| C 坏结局 + 回到停转前 | **缺陷 C-1**（C6/C7 FAIL） | CH.5 无方舟 → 停转 → `badEnding=true, cinematic='stop', queue=['badEnd']` → 跳过 stop 后 `[data-testid="bad-ending"]` 可见（`MISSION FAILED · 停转窗口 方舟未能开工`，终局锁定：ESC / 点背景不关闭，speed=0）；点「↺ 回到停转前」→ `retryPreStop()` 返回 true、瞬间恢复 day 41.5 / ch5，但**同一 tick 内又推进到 ch6 / stopped=true / bad=true / cinematic='stop'**（timeline：41.5d ch5 → 41.63d ch6）→ 死循环。`.tmp/cj-dbg.mjs` 读 `earthgame-save-v2-prestop` 定位根因：5s 自动存档（`setInterval(save, 5000)`）在 `save()` 里把检查点持续刷新，最后一份变成 `done:['c5-steering','c5-thrust']`、下一 tick 即完成 CH.5 的临停状态（修复前读数 `prestop #3: done=2 项, speed=4`） |
+| E 太空电梯乘梯 | 链路完好（E1–E3 全 PASS） | 地球轨道 + 完工 `earth_elevator` → 按钮「▲RIDE THE ELEVATOR 乘坐太空电梯 · 直达同步轨道」225×54 可见；点击 → `elevatorRide=true`、HUD `ORBITAL ELEVATOR / CLIMBER TELEMETRY`、高度读数 13,210km、`inputOwner=cinematic`；点「跳过」（`.tmp/cj-dbg-e.mjs` 用 `elementFromPoint` 证实按钮真实可点，探针首跑用子串 locator 命中了隐藏按钮，非缺陷）→ `view='station', elevatorRide=false, gs=FPS_ACTIVE, playerMode=true` |
+
+**CJ-2 修复（3 个真实缺陷，6 个源文件 + 1 个新验收脚本）**
+
+| 缺陷 | 文件 | 改动 | 说明 |
+|---|---|---|---|
+| D-1 结算面板被星球门控 | `src/App.tsx` | `{planet === 'luna' && <EndingPanel />}` → `<EndingPanel />` | 无条件挂载；`EndingPanel` 内部已有 `cinematic` 清空后才弹的门控 |
+| C-1 停转前检查点被 5s 自动存档持续刷新 | `src/persistence/repository.ts` | `SaveRepository` 新增 `hasPrestop()`（`STORAGE_KEYS.prestop` 非空，try/catch） | 供 `save()` 判断「本条时间线是否已锚定」 |
+| 同上 | `src/store/slices/saveSlice.ts` | `save()`：prestop 写入条件追加 `&& !saveRepo.hasPrestop()`；`continueGame()`：读到 `base.chapter < 5` 的档时 `saveRepo.clearPrestop()` | 检查点**锚在 CH.5 入口（一次战役只写一次）**，恢复后整章 CH.5 窗口重新给回玩家；回到更早时间线的旧检查点作废，下次 CH.4→5 重新锚定 |
+| 同上 | `src/store/slices/worldSlice.ts` | `advance()`：闭包标志 `enteredCh5` 捕获 `mode==='campaign' && chapter 4→5` 跨越，`set` 之后立即 `get().save()` | 跨越的同一 tick 就落检查点，不依赖 5s 定时恰好落在 CH.5 开头；每 tick 仅一次廉价比对 |
+| B-1 两难选择牺牲反应被压力线同 tick 顶掉（复测暴露） | `src/ui/RadioBridge.tsx` | 回响首拍（`choice && echoUntil===0`）提到压力分支之前，`holdUntil = Date.now() + ROTATE_MS(9s)` 期间不切压力线 | 旧逻辑把回响排在压力分支之后：只要场上有损毁/断供设施，`makeChoice` 写入的 `choiceRadio` 会在同一轮 store 订阅里被 `p-damage-chen`（「有设施烧毁了…」）顶掉 → 玩家选完永远看不到后果回响（after 轮实测 B4 FAIL 复现） |
+| 单测 | `src/persistence/__tests__/persistence.test.ts` | 检查点用例补 `hasPrestop()` false → true → false 断言 | — |
+| 验收脚本入库 | `scripts/visual/check-gameplay-chains.mjs`（新增） | 由 `.tmp/cj-probe.mjs` 转换：30 条断言 + 关键帧截图 + `<tag>-report.json`；dev server 未启动自动拉起；退出码 0=全过 | 与 `scripts/visual/check-station-prewarm.mjs` 同款约定 |
+
+**CJ-3 复测（`.tmp/cj-probe.mjs --tag=after` / `--tag=after2`，同口径）**
+
+| 断言 | 修复前（before） | after（修复后首跑） | after2（终版） |
+|---|---|---|---|
+| SUMMARY | total=28 failed=4 errors=0 | total=30 failed=3 errors=0 | **total=30 failed=0 errors=0** |
+| A1–A8 随机事件 | 全 PASS（moonquake 预警→生效→平息） | 全 PASS（本轮随机到 solar_storm，同样 warn→active→cleared） | 全 PASS |
+| B1–B3 / B5 | 全 PASS | 全 PASS | 全 PASS |
+| B4 choice-applied | PASS | **FAIL**：radio 已变成陈屿「有设施烧毁了…」（B-1） | **PASS**：radio=陈屿「保地下城。阵列冷却降载…」、`radioDom=true` |
+| D2 ending-panel-visible | FAIL（vis=false） | FAIL（vis=false；定位为 dev server 仍发旧 `App.tsx`：HMR 后 `/src/App.tsx` 里仍是 `planet === "luna" && jsxDEV(EndingPanel)`，touch 触发重转后消失） | **PASS**：文案含 `新家园纪元` / `远征天数 T+12d` / `继续经营` |
+| D3 ending-continue | FAIL | FAIL | **PASS**：click=pw、面板收起、arrived 保留、day 12.13→15.13 |
+| C1 prestop-anchored-at-ch5-entry | （旧探针为「手动 save 写检查点」C1 PASS） | **PASS**：CH.4→5 跨越 tick 自动锚定 `day 41.5 / ch5 / done=[c4-dome,c4-elevator] / steer=1 / ark=false` | PASS（savedAt 一致） |
+| C2b checkpoint-not-overwritten | —（修复前 prestop 被覆盖为 done 含 c5 两项） | **PASS**：坏结局后 prestop 的 savedAt / day / done 与锚点完全一致 | PASS |
+| C6 retry-prestop-restores | FAIL（41.63d 即 ch6 stopped=true bad=true） | **PASS**：ch5、stopped=false、bad=false、speed=1、gs=FPS_ACTIVE、view=game、badGone、steer=['cj-steer-1']、无 c5 完成项 | PASS |
+| C7 restored-timeline-stable | FAIL（day 停在 41.63d） | **PASS**（恢复后 2.5s 内不再停转） | **PASS**：day 42.25→44、ch5、stopped=false、bad=false、cine=null |
+| E1–E3 太空电梯 | 全 PASS（E3 skipVia=eval） | 全 PASS | **PASS**（E3 skipVia=pw，精确匹配 `/^跳过$/`） |
+
+**CJ-4 全链路回归 + 门禁**
+
+| 项 | CH/CI 基线 | CJ 复测 |
+|---|---|---|
+| 原全链路 `node .tmp/cg-fullchain.mjs --tag=cj1`（47 断言 / 25 截图 → `screenshots/cg-fullchain/cj1-*`） | ci1：`total=47 failed=0 errors=0 duration=241.4s` | **`total=47 failed=0 errors=0 aborted=false duration=232.2s`**（47/47 PASS） |
+| 去程到站 `SCENE_TRANSITION` | 2237.5ms（ci1） | **2321.4ms** |
+| 返航回月面 `SCENE_TRANSITION` | 1805.4ms（ci1） | **2200.0ms** |
+| 站内到站渲染（A3） | calls 434 · tris 246,491 · programs 209 · fps 48.2 | calls 434 · tris 246,491 · programs 186 · fps 46.3 |
+| 月面返航渲染（W9） | calls 517 · tris 1,092,534 · programs 190 · fps 92.5 | calls 517 · tris 1,092,534 · programs 188 · fps 84.2 |
+| 交会自动对接（R7） | dockSeen · firstRange 10750 → lastRange 100 · flightMs 1619 / cockpitMs 6571 | dockSeen · firstRange 10750 → lastRange 100 · flightMs 1611 / cockpitMs 6776 |
+| 控制台 | count 0 | **count 0** |
+| `npm run build` | ✓ 0 报错 | ✓ 0 报错（exit 0） |
+| `npx eslint src` | 0 error / 78 warning | **0 error / 78 warning** |
+| `npx vitest run` | 41 文件 527 通过 | **41 文件 527 通过**（含新增 `hasPrestop` 断言） |
+| `node scripts/visual/check-gameplay-chains.mjs --tag=cj1`（入库脚本实跑） | — | **`total=30 failed=0 errors=0 aborted=false`**（30/30 PASS，exit 0；11 张截图 + `cj1-report.json`） |
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `scripts/visual/check-gameplay-chains.mjs`（入库） | 5 条玩法主链路端到端验收脚本（30 断言，`--tag=` / `--base=`，输出 `screenshots/cj-verify-1/<tag>-*.png` 与 `<tag>-report.json`） |
+| `.tmp/cj-probe.mjs` | 本轮探针原型（before / after / after2 三轮共用） |
+| `.tmp/cj-probe-{before,after,after2}.{log,json}` | 三轮日志与逐项断言 / 时间线 / 原始采样 |
+| `.tmp/cj-dbg.mjs` / `cj-dbg-e.mjs` / `cj-dbg-d.mjs` | 根因 C（prestop #1/#2/#3 内容对照）、E 跳过按钮命中验证、D 面板缺失调试 |
+| `.tmp/cj-gameplay-cj1.log`、`screenshots/cj-verify-1/cj1-*.png` / `cj1-report.json` | 入库脚本实跑日志 / 截图 / 报告 |
+| `screenshots/cj-verify-1/{before,after2}-*.png` | 修复前 / 终版关键帧截图 |
+| `.tmp/cg-fullchain-cj1.log`、`screenshots/cg-fullchain/cj1-*` | 本轮全链路回归日志 / 截图 / 报告 |
+| `.tmp/cj-record.md` | 本节原文 |
+
+### 范围 / 已知局限
+
+- **「返回标题 · 读取存档」在坏结局后仍见坏结局屏**：5s 自动存档槽已是停转 / 坏结局状态（设计口径：终局锁定，读更早的手动存档槽即可）。本轮不改。
+- **老存档（§CJ 之前已进入 CH.5 的档）**：首次自动存档按「首份即锚点」写入，锚点内容为当时状态（尽力而为，不追溯 CH.5 入口）。
+- **CH.5 入口即完成**：若玩家进入 CH.5 时已提前满足两步（3 座转向机 + 推力 ≥ 2），入口即完成章节属正常规则。
+- **检查点随更早读档作废**：`continueGame` 读到 `chapter < 5` 的档会 `clearPrestop()`，下次 CH.4→5 重新锚定；已锚定后不再被任何后续存档覆盖（含手动存档）。
+- **RadioBridge 首拍保留 9s 是真实时间**（与轮播间隔 `ROTATE_MS` 同口径）；§CJ 前已做选择的旧档读入后会按首拍再播一次选择反应（无副作用）。
+- **未提交内容（保持原样，未 stage）**：`docs/REFACTOR-STATUS.md` 工作树 2 行（他人）、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/ui/GalleryFilmPlayer.tsx`、未跟踪 `src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`。

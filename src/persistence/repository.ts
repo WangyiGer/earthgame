@@ -37,8 +37,9 @@ export interface SaveRepository {
   write(slot: number, payload: SavePayload, opts?: WriteSaveOptions): SaveEnvelope | null
   /** 删档：槽位键 + 检查点；slot 0 同时清 legacy 键 */
   remove(slot?: number): void
-  /** 停转前检查点：写入 / 清除 / 恢复到槽位 */
+  /** 停转前检查点：写入 / 清除 / 恢复 / 是否已锚定（§CJ-2：一份战役只锚一次，不再逐次刷新） */
   writePrestop(slot: number, envelope: SaveEnvelope): void
+  hasPrestop(): boolean
   clearPrestop(): void
   restorePrestop(): { slot: number; raw: string } | null
   /** 标题屏元信息（失败/不存在 → { exists:false }） */
@@ -97,6 +98,14 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
       storage.removeItem(STORAGE_KEYS.prestopSlot)
     } catch {
       /* ignore */
+    }
+  }
+
+  const hasPrestop = (): boolean => {
+    try {
+      return storage.getItem(STORAGE_KEYS.prestop) !== null
+    } catch {
+      return false
     }
   }
 
@@ -180,6 +189,7 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     write,
     remove,
     writePrestop,
+    hasPrestop,
     clearPrestop,
     restorePrestop,
     readMeta,

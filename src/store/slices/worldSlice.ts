@@ -65,13 +65,17 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
     setBuildDef: (id) => set((s) => ({ buildDefId: s.buildDefId === id ? null : id })),
     select: (uid) => set({ selectedUid: uid }),
 
-    advance: (dtDays) =>
+    advance: (dtDays) => {
+      // §CJ-2：战役 CH.4→CH.5 跨越的同一 tick 立刻落一次存档 → save() 把这份「CH.5 起点」写成
+      // 停转前检查点（不依赖 5s 自动存档恰好落在 CH.5 开头；不再逐次刷新）。
+      let enteredCh5 = false
       set((s) => {
         if (!s.started) return {}
         const result = engineTick(s, dtDays)
         const patch: Partial<StoreState> = {
           ...result.state,
         }
+        if (s.mode === 'campaign' && s.chapter === 4 && result.state.chapter === 5) enteredCh5 = true
         if (result.cinematics.length) {
           const items: Cinematic[] = result.cinematics.map((c) => ({
             kind: c.kind,
@@ -92,7 +96,9 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
           }
         }
         return patch
-      }),
+      })
+      if (enteredCh5) get().save()
+    },
 
     place: (defId, gx, gy) => set((s) => enginePlace(s, defId, gx, gy)),
     upgrade: (uid) => set((s) => engineUpgrade(s, uid)),

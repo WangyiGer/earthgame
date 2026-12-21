@@ -16,6 +16,8 @@ export default function RadioBridge() {
   const lastChapter = useRef(-1)
   const echoUntil = useRef(0)
   const echoTick = useRef(0)
+  /** §CJ：两难选择首拍（牺牲反应）的真实时间保留截止——避免被压力线同 tick 顶掉 */
+  const holdUntil = useRef(0)
 
   useEffect(() => {
     const show = (l: { speaker: string; role: string; text: string } | null) => {
@@ -28,6 +30,17 @@ export default function RadioBridge() {
       const g = useGame.getState()
       if (!g.started || g.view !== 'game') return
 
+      // §CJ 回响首拍：选择瞬间的牺牲反应优先展示，并保留一个轮播周期（ROTATE_MS）。
+      // 旧写法把回响排在压力分支之后：只要场上有损毁/断供设施，makeChoice 写进 radio 的
+      // choiceRadio 会在同一轮 store 订阅里被压力线（p-damage-chen 等）顶掉，玩家选完
+      // 永远看不到自己选择的后果回响（§CJ-1 实测 B4：radio 变成「有设施烧毁了…」）。
+      if (g.milestones.choice && echoUntil.current === 0) {
+        echoUntil.current = g.day + 3
+        holdUntil.current = Date.now() + ROTATE_MS
+        return show(choiceRadio(g.milestones.choice)) // 首拍：牺牲反应
+      }
+      if (Date.now() < holdUntil.current) return
+
       // 压力第二拍（最高优先）：坏结局 > 损毁 > 断供
       if (g.milestones.badEnding) return show(pressureLine('bad'))
       if (g.facilities.some((f) => f.damaged)) return show(pressureLine('damage'))
@@ -38,10 +51,6 @@ export default function RadioBridge() {
 
       // 回响第二拍：选择后 3 游戏日内承认选择
       if (g.milestones.choice) {
-        if (echoUntil.current === 0) {
-          echoUntil.current = g.day + 3
-          return show(choiceRadio(g.milestones.choice)) // 首拍：牺牲反应
-        }
         if (g.day <= echoUntil.current) {
           const l = echoLine(g.milestones.choice, echoTick.current)
           return show(l)

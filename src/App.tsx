@@ -621,7 +621,9 @@ export default function App() {
           {playerMode && <WalkTutorial />}
           {/* C1：首次突发事件引导浮层（战役第一次出现预警/激活事件时弹一次） */}
           <EventTutorial />
-          {planet === 'luna' && <EndingPanel />}
+          {/* §CJ-2：新家园结算面板不再按星球门控——CH.10 在比邻星（planet='earth'）完成，
+              旧写法 planet==='luna' 让「新家园纪元」结算画面在真实通关路径上永不出现（§CJ-1 实测）。 */}
+          <EndingPanel />
           {/* 座舱段：速度/高度/推进剂/推力遥测 */}
           <CockpitHud />
           {moonFlight && <MoonFlightOverlay />}

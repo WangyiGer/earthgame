@@ -40,14 +40,18 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
         },
         { savedAt, mode },
       )
-      // §286：CH.5 停转前持续刷新检查点。停转一旦发生就不可逆，坏结局必须能回到窗口前；
-      // 条件里排除 stoppedRotation/badEnding，确保检查点永远停在「还能补方舟」的时间线。
+      // §286 / §CJ：停转前检查点——一次战役只锚一次（CH.4→5 跨越瞬间由 advance 触发本函数写入；
+      // 读档回到 CH.5 中段且尚无检查点时，由下一次自动存档补锚）。
+      // 旧口径每次自动存档都刷新，最后一份检查点=停转前 ≤5s 的状态（步骤已记账 / 推力正在爬坡），
+      // 「回到停转前」后 1 tick 内再次停转→坏结局，死循环（§CJ-1 实测）。锚在 CH.5 起点才真正
+      // 「还能补方舟」：整章时间重新给到玩家，且已锚定的检查点不再被后续存档覆盖。
       if (
         envelope &&
         mode === 'campaign' &&
         chapter === 5 &&
         !milestones.stoppedRotation &&
-        !milestones.badEnding
+        !milestones.badEnding &&
+        !saveRepo.hasPrestop()
       ) {
         saveRepo.writePrestop(effectiveSlot, envelope)
       }
@@ -99,6 +103,9 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
     continueGame: (slot?: number) => {
       if (get().started) return
       const base = loadInitial(slot)
+      // §CJ：读到 CH.5 之前的进度 = 玩家回到了更早的时间线，上一条时间线的停转前检查点已作废
+      // （保留会让 hasPrestop 拦住新检查点、或「回到停转前」跳到旧时间线）；CH.5/6 与坏结局档保留。
+      if (base.chapter < 5) saveRepo.clearPrestop()
       const hasOfflineReport = !!base.offlineReport
       set({
         ...base,
