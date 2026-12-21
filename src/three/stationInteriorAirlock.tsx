@@ -12,7 +12,7 @@ import { useGame } from '../store/useStore'
 import AirlockDoor from './AirlockDoor'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import { STATION_AIRLOCK_ID, STATION_AIRLOCK, STATION_RING } from '../game/stationLayout'
-import { ASTRO, CANOPY_BASE_Y, PIPE_R, RBox, frosted, mergedColoredRods, resin } from './station/StationAstroneerKit'
+import { ASTRO, CANOPY_BASE_Y, PIPE_R, frosted, mergedColoredRods, mergedRBoxes, resin } from './station/StationAstroneerKit'
 import { RAYCAST_OFF, makeLockTexture, useStationAssets } from './stationInteriorCore'
 
 /** §269 到站厅门楣横幅：把气闸上方整片暖白墙收成一块 UEG 站牌，进门第一眼有信息焦点 */
@@ -90,27 +90,48 @@ export function AirlockGate() {
     [],
   )
   useDisposeOnUnmount(linkPipeGeo, linkClampGeo)
+  // 阶段 CD：门洞同材质的成对圆角件各并 1 mesh —— 侧墙×2+门楣 3→1、橙立柱×2 2→1、
+  // 厅侧门套立柱×2+顶横梁 3→1；地面警示条正对两片 2→1（共 10 → 4）
+  const gateGeos = useMemo(() => {
+    const walls = mergedRBoxes([
+      { p: [WALL_X, CANOPY_BASE_Y / 2, JAMB_Z], s: [0.3, CANOPY_BASE_Y, JAMB_W], rad: 0.03 },
+      { p: [WALL_X, CANOPY_BASE_Y / 2, -JAMB_Z], s: [0.3, CANOPY_BASE_Y, JAMB_W], rad: 0.03 },
+      { p: [STATION_AIRLOCK.x, (0.92 + topY) / 2, 0], s: [0.14, topY - 0.92, 1.7], rad: 0.03 },
+    ])
+    const trims = mergedRBoxes([
+      { p: [WALL_X + 0.18, CANOPY_BASE_Y / 2, 0.15], s: [0.1, CANOPY_BASE_Y, 0.1], rad: 0.04 },
+      { p: [WALL_X + 0.18, CANOPY_BASE_Y / 2, -0.15], s: [0.1, CANOPY_BASE_Y, 0.1], rad: 0.04 },
+    ])
+    const hallFrame = mergedRBoxes([
+      { p: [1.54, 2.05 / 2, 0.9], s: [0.1, 2.05, 0.1], rad: 0.03 },
+      { p: [1.54, 2.05 / 2, -0.9], s: [0.1, 2.05, 0.1], rad: 0.03 },
+      { p: [1.54, 2.05, 0], s: [0.1, 0.1, 1.9], rad: 0.03 },
+    ])
+    const hz = [1, -1].map((side) => {
+      const g = new THREE.PlaneGeometry(0.36, 0.1)
+      g.rotateX(-Math.PI / 2)
+      g.translate(WALL_X, 0.216, side * 0.86)
+      return g
+    })
+    const hazards = mergeGeometries(hz, false) ?? new THREE.BufferGeometry()
+    hz.forEach((g) => g.dispose())
+    return { walls, trims, hallFrame, hazards }
+  }, [JAMB_W, JAMB_Z, topY])
+  useDisposeOnUnmount(gateGeos.walls, gateGeos.trims, gateGeos.hallFrame, gateGeos.hazards)
   return (
     <group>
-      {/* 门洞腔体侧墙：暖白圆角，收到门楣顶（1.70）让位玻璃顶盖；仍遮蔽 GLB 门缝与白甲板条 */}
-      {[1, -1].map((side) => (
-        <RBox key={side} size={[0.3, CANOPY_BASE_Y, JAMB_W]} radius={0.03} position={[WALL_X, CANOPY_BASE_Y / 2, side * JAMB_Z]}>
-          <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
-        </RBox>
-      ))}
-      {/* 门洞前缘立柱：亮橙圆角（Astroneer 门框语义） */}
-      {[1, -1].map((side) => (
-        <RBox key={'trim' + side} size={[0.1, CANOPY_BASE_Y, 0.1]} radius={0.04} position={[WALL_X + 0.18, CANOPY_BASE_Y / 2, side * 0.15]}>
-          <meshStandardMaterial {...frosted(ASTRO.orange)} />
-        </RBox>
-      ))}
-      {/* 门洞口警示条（腔体两侧地面） */}
-      {[1, -1].map((side) => (
-        <mesh key={'hz' + side} position={[WALL_X, 0.216, side * 0.86]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
-          <planeGeometry args={[0.36, 0.1]} />
-          <meshBasicMaterial color={ASTRO.orange} toneMapped={false} />
-        </mesh>
-      ))}
+      {/* 门洞腔体侧墙 + 门楣封口：暖白圆角（阶段 CD 合 1 mesh） */}
+      <mesh geometry={gateGeos.walls} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
+      </mesh>
+      {/* 门洞前缘立柱：亮橙圆角（Astroneer 门框语义；阶段 CD 两柱合 1 mesh） */}
+      <mesh geometry={gateGeos.trims} raycast={RAYCAST_OFF}>
+        <meshStandardMaterial {...frosted(ASTRO.orange)} />
+      </mesh>
+      {/* 门洞口警示条（腔体两侧地面；阶段 CD 两片合 1 mesh） */}
+      <mesh geometry={gateGeos.hazards} raycast={RAYCAST_OFF}>
+        <meshBasicMaterial color={ASTRO.orange} toneMapped={false} />
+      </mesh>
       <AirlockDoor
         id={STATION_AIRLOCK_ID}
         position={[STATION_AIRLOCK.x, 0, 0]}
@@ -120,19 +141,10 @@ export function AirlockGate() {
         color={ASTRO.orange}
       />
       {/* §245 到站厅隔墙开口的收口框（着色器在 x≈1.54 切开 ±0.86 / y<2.05）：
-          不加框会读成「墙被打穿」，加了门套才像正式通道 */}
-      {[1, -1].map((side) => (
-        <RBox key={'halljamb' + side} size={[0.1, 2.05, 0.1]} radius={0.03} position={[1.54, 2.05 / 2, side * 0.9]}>
-          <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-        </RBox>
-      ))}
-      <RBox size={[0.1, 0.1, 1.9]} radius={0.03} position={[1.54, 2.05, 0]}>
+          两立柱 + 顶横梁阶段 CD 合 1 mesh */}
+      <mesh geometry={gateGeos.hallFrame} raycast={RAYCAST_OFF}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey)} />
-      </RBox>
-      {/* 门楣：封住门框上方（暖白圆角） */}
-      <RBox size={[0.14, topY - 0.92, 1.7]} radius={0.03} position={[STATION_AIRLOCK.x, (0.92 + topY) / 2, 0]}>
-        <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />
-      </RBox>
+      </mesh>
       {/* 门楣：封住门框上方（暖白圆角）；§223 玻璃顶盖由 StationAstroneerKit 统一挂载（同绝对坐标，勿重复） */}
       {/* AIRLOCK 铭牌 */}
       <mesh position={[STATION_AIRLOCK.x - 0.09, 0.98, 0]} rotation={[0, -Math.PI / 2, 0]} raycast={RAYCAST_OFF}>

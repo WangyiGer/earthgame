@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
 import { ASTRO, frosted } from './station/StationAstroneerKit'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { mergedBoxes, type BoxSpec } from './models/Greebles'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import {
@@ -229,7 +230,26 @@ function Leaf({
     return mergedBoxes(specs)
   }, [frontZ, H, height, innerX, leafW, side])
 
-  useDisposeOnUnmount(darkGeo, steelGeo, orangeGeo)
+  // 阶段 CD：正/背两面同贴图的贴片各并 1 个几何 —— 观察窗 2→1、橙黑警示贴 2→1
+  const decalGeos = useMemo(() => {
+    const planePair = (w: number, h: number, y: number, zOff: number) => {
+      const geos = [1, -1].map((face) => {
+        const g = new THREE.PlaneGeometry(w, h)
+        if (face < 0) g.rotateY(Math.PI)
+        g.translate(centerX, y, face * zOff)
+        return g
+      })
+      const merged = mergeGeometries(geos, false)
+      geos.forEach((g) => g.dispose())
+      return merged ?? new THREE.BufferGeometry()
+    }
+    return {
+      window: planePair(0.172, 0.12, 0.605, frontZ + 0.0105),
+      hazard: planePair(leafW - 0.23, 0.06, 0.3, frontZ + 0.009),
+    }
+  }, [centerX, frontZ, leafW])
+
+  useDisposeOnUnmount(darkGeo, steelGeo, orangeGeo, decalGeos.window, decalGeos.hazard)
 
   return (
     <group ref={hingeRef} position={[side * leafW, 0, 0]}>
@@ -254,23 +274,13 @@ function Leaf({
         <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.2, roughness: 0.5 })} />
       </mesh>
 
-      {/* 叶片观察窗：暗底上的厚玻璃渐变 + 斜向反光；背面同玻璃 */}
-      <mesh position={[centerX, 0.605, frontZ + 0.0105]} raycast={RAYCAST_OFF}>
-        <planeGeometry args={[0.172, 0.12]} />
-        <meshBasicMaterial map={windowTex} toneMapped={false} />
-      </mesh>
-      <mesh position={[centerX, 0.605, -(frontZ + 0.0105)]} rotation={[0, Math.PI, 0]} raycast={RAYCAST_OFF}>
-        <planeGeometry args={[0.172, 0.12]} />
+      {/* 叶片观察窗：暗底上的厚玻璃渐变 + 斜向反光；正/背两面合 1 mesh（阶段 CD） */}
+      <mesh geometry={decalGeos.window} raycast={RAYCAST_OFF}>
         <meshBasicMaterial map={windowTex} toneMapped={false} />
       </mesh>
 
-      {/* 门叶下段橙黑斜纹警示贴：抬到栏杆以上，01 近景可读；背面同贴 */}
-      <mesh position={[centerX, 0.3, frontZ + 0.009]} raycast={RAYCAST_OFF}>
-        <planeGeometry args={[leafW - 0.23, 0.06]} />
-        <meshStandardMaterial map={hazardTex} roughness={0.72} metalness={0.12} />
-      </mesh>
-      <mesh position={[centerX, 0.3, -(frontZ + 0.009)]} rotation={[0, Math.PI, 0]} raycast={RAYCAST_OFF}>
-        <planeGeometry args={[leafW - 0.23, 0.06]} />
+      {/* 门叶下段橙黑斜纹警示贴：抬到栏杆以上，01 近景可读；正/背两面合 1 mesh（阶段 CD） */}
+      <mesh geometry={decalGeos.hazard} raycast={RAYCAST_OFF}>
         <meshStandardMaterial map={hazardTex} roughness={0.72} metalness={0.12} />
       </mesh>
 
@@ -396,6 +406,18 @@ export default function AirlockDoor({ id, position, rotation = [0, 0, 0], width,
   const leafW = width / 2
   const leafT = 0.07
 
+  // 阶段 CD：门框（橙磨砂）两立柱 + 顶梁 3→1
+  const frameGeo = useMemo(
+    () =>
+      mergedBoxes([
+        { p: [-width * 0.54, height / 2, 0], s: [0.09, height * 1.1, 0.16] },
+        { p: [width * 0.54, height / 2, 0], s: [0.09, height * 1.1, 0.16] },
+        { p: [0, height * 1.04, 0], s: [width * 1.18, 0.085, 0.16] },
+      ]),
+    [width, height],
+  )
+  useDisposeOnUnmount(frameGeo)
+
   return (
     <group position={position} rotation={rotation}>
       {/* 注意：不要加「门后深色背板」——它不会随门打开消失，
@@ -404,15 +426,8 @@ export default function AirlockDoor({ id, position, rotation = [0, 0, 0], width,
       <Leaf side={-1} hingeRef={leftHinge} leafW={leafW} height={height} leafT={leafT} hazardTex={hazardTex} plateTex={plateA1} windowTex={windowTex} />
       <Leaf side={1} hingeRef={rightHinge} leafW={leafW} height={height} leafT={leafT} hazardTex={hazardTex} plateTex={plateA2} windowTex={windowTex} />
 
-      {/* 门框立柱 + 上下横梁（亮橙磨砂） */}
-      {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * width * 0.54, height / 2, 0]} raycast={RAYCAST_OFF}>
-          <boxGeometry args={[0.09, height * 1.1, 0.16]} />
-          <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.25, roughness: 0.5 })} />
-        </mesh>
-      ))}
-      <mesh position={[0, height * 1.04, 0]} raycast={RAYCAST_OFF}>
-        <boxGeometry args={[width * 1.18, 0.085, 0.16]} />
+      {/* 门框立柱 + 顶梁（亮橙磨砂）：阶段 CD 合 1 mesh */}
+      <mesh geometry={frameGeo} raycast={RAYCAST_OFF}>
         <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.25, roughness: 0.5 })} />
       </mesh>
       {/* 门楣黄黑警示条 */}

@@ -4171,3 +4171,100 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **既有视觉问题（非本轮引入、未修）**：`station-galley` 就餐角（`[1.3, 0, wz−0.19]`，wz = hallWallZ(1.3) ≈ 1.22）几乎被到站厅「蜂腰」墙 / 扶手遮挡，只剩水壶圆柱露出——探机位时发现，属布局问题，与本轮合批无关。
 - **仍待处理的热点（候选）**：空间站剩余 401 mesh 中 103 匿名件（`station-wall-kit` 4、`station-atrium-core-dressing` 4…）、`ark-upgrade` 12、`station-astro-capsule-pod` 6、50 盏点光；地球视图匿名 89 行（24 只卫星信标 SphereBasic、16 Cylinder `#c9e2f0`、16 Ring `#80c8ff` 等，来源未定位）。
 - **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CC 的 6 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CC 写成 blob 进 index，不带入他人工作树改动）。
+---
+
+## 空间站门类合批 · 阶段 CD：到站厅 calls 495 → 481、可见 mesh 401 → 385（−16），气闸门 / 门套 / 地月舱门框按材质合并（2026-12-21）
+
+**起因**：CC 之后空间站到站厅基线 calls 495 / 可见 mesh 401 / 材质 385 / 几何 385 / lights 50，剩余 401 行中 103 个匿名 mesh。CD-1 用 `.tmp/cd-probe.mjs`（→ `.tmp/cd-probe.json`，238 个匿名 mesh 按「最近命名祖先」归属）逐个归类：约 27 个带唯一贴图的 Plane（标牌 / 屏幕，不同 map 不宜合）、12 个 `Worker_*` 角色骨架、6 个逐帧改 opacity 的 `EmergencyBeacons` 透明球、若干单件。**可无损合并的是三类「门」组件**——气闸门（`AirlockDoor` 两叶 + 门框）、气闸门洞（`AirlockGate` 侧墙 / 立柱 / 警示条 / 厅侧门套）、地月舱门（`InteractionDoor` 门框）——它们把同材质同参数的成对/成组零件逐件挂 mesh，属于 CC 之前遗留的未合批命名件。
+
+**CD-1 归因（空间站 401 行，仅列可并项）**：
+
+| 来源 | 改前 mesh | 可并部分 | 结论 |
+|---|---|---|---|
+| `AirlockDoor`（气闸门，站内 1 组） | 27（每叶 10×2 + 门框 3 + 门楣黄黑条 / 状态底槽 / 状态带 / 状态灯 4） | 每叶：观察窗正/背 2 → 1（同 `windowTex` / Basic）、橙黑警示贴正/背 2 → 1（同 `hazardTex` / Standard）；门框：橙磨砂两立柱 + 顶梁 3 → 1 | `mergeGeometries` + `mergedBoxes` → **27 → 21（−6）**；铰链 group 与 ref、状态带 / 状态灯 / `window.__airlock` 探针不动 |
+| `AirlockGate`（门洞腔体 + 厅侧门套，不含内嵌 AirlockDoor） | 22（侧墙 2 + 橙立柱 2 + 地面警示条 2 + 门楣 1 + 厅侧门套 3 + 铭牌 / 站牌 / 横幅 3 + 管线 2 + 阀门 5 + 警示 / 标识 2） | 暖白圆角：侧墙 ×2 + 门楣 3 → 1；橙立柱 ×2 → 1；地面警示条 ×2 → 1（平面烘焙 `rotateX(−π/2)` + 平移）；灰钢厅侧门套：立柱 ×2 + 顶横梁 3 → 1 | `mergedRBoxes` / `mergeGeometries` → **22 → 16（−6）**；`station-link-pipes` / `station-caution-sign` / `station-ueg-mark` / `station-airlock-valve` / 站牌 / 阀门 group 全保留（e2e 名称不变） |
+| `InteractionDoor`（地月舱门 ×2：`station-earth` / `station-luna`） | 每门 7（暗通道 1 + 门叶 2 + 门框 3 + 窗 1 + 灯 1 …不含 pad） | 门框：`#263847` metal .8 rough .36 两立柱 + 门楣 3 → 1 | `mergedBoxes` → 每门 **−2**（站内两门 **−4**）；左右门叶 ref 驱动平移不动 |
+| `StationInteriorFX.EmergencyBeacons`（应急信标 ×6） | 6 | 透明球各自独立材质、逐帧按相位 `i*1.05` 改 opacity | **不可并**（逐件动画），保留 |
+| `StationAstroneerKit.CapsulePod`（胶囊舱 ×2 实例） | 6 | 跨挂载点（休眠区 / 锻炼区）合并需烘焙世界矩阵 | **本轮不做**（收益 3 mesh，与风险不对称） |
+| `ark-upgrade`（方舟化加装，站内舷窗外） | 12（其余已 InstancedMesh） | 已基本实例化 | **本轮不做** |
+
+**CD-2 改动（3 个源文件，纯 3D 合批；不动灯 / 碰撞 / 交互 / 玩法逻辑）**：
+
+| # | 文件 | 内容 |
+|---|---|---|
+| 1 | `src/three/AirlockDoor.tsx` | `Leaf` 新增 `decalGeos = useMemo`：`planePair(w,h,y,zOff)` 生成正反两面 `PlaneGeometry`（背面 `rotateY(π)`）→ 烘焙到铰链局部坐标 → `mergeGeometries` → dispose 子几何；`window`（0.172×0.12 @ y 0.605, z ±(frontZ+0.0105)，`meshBasicMaterial map={windowTex}`）2 → 1、`hazard`（leafW−0.23 × 0.06 @ y 0.3, z ±(frontZ+0.009)，`meshStandardMaterial map={hazardTex}` rough .72 metal .12）2 → 1（每叶 −2，共 −4）。组件顶层新增 `frameGeo`（`mergedBoxes`：立柱 `±width*0.54`、顶梁 `height*1.04`，`frosted(orange,{metalness:.25,roughness:.5})`）3 → 1（−2）。`useDisposeOnUnmount` 覆盖新增 3 个几何 |
+| 2 | `src/three/stationInteriorAirlock.tsx` | `AirlockGate` 新增 `gateGeos = useMemo`（依赖 `[JAMB_W, JAMB_Z, topY]`）：`walls`（侧墙 ×2 rad .03 + 门楣 rad .03 → `mergedRBoxes`，`frosted(warmWhite)`）3 → 1（−2）；`trims`（橙立柱 ×2 rad .04 → `frosted(orange)`）2 → 1（−1）；`hazards`（警示条 0.36×0.1 `rotateX(−π/2)` + `translate(WALL_X, 0.216, ±0.86)` → `mergeGeometries`，`meshBasicMaterial color=orange toneMapped=false`）2 → 1（−1）；`hallFrame`（厅侧门套立柱 ×2 + 顶横梁 → `frosted(softGrey)`）3 → 1（−2）。import 加 `mergedRBoxes`、去未再使用的 `RBox`；`useDisposeOnUnmount(gateGeos.*)` |
+| 3 | `src/three/InteractionDoor.tsx` | import `useMemo` / `mergedBoxes` / `useDisposeOnUnmount`；新增 `frameGeo = useMemo(..., [width, height])`：两立柱 `±width*0.54`（width·0.085 × height·1.08 × width·0.13）+ 门楣 `height*1.02`（width·1.15 × height·0.09 × width·0.13）→ 1 mesh（`#263847` metal .8 rough .36），3 → 1（每门 −2） |
+
+**验收**
+
+**① 渲染计数（同一机位同口径：`.tmp/cd-shots.mjs`，仅站内 10 机位，dev :5190 `before` → `after`；`before2` 为同代码复拍对照；`npm run build` 后对生产预览 :5191 跑 `after-prod`；四次均 0 error）**
+
+| 机位 | `render.calls` before → after | 变化 | triangles before → after | mesh before → after |
+|---|---|---|---|---|
+| station-spawn 到站厅 | 495 → **481** | **−14（−2.8%）** | 299,309 → 299,309（±0） | 401 → **385** |
+| station-atrium60 中庭 60° | 319 → **317** | −2 | 233,021 → 233,021（±0） | 401 → 385 |
+| station-ring90 环廊 90° | 149 → 149 | 0 | 163,475 → 163,475 | 401 → 385 |
+| cabin-control 控制舱室内 | 106 → 106 | 0 | 144,265 → 144,265 | 401 → 385 |
+| cabin-berth 泊位舱室内 | 372 → **358** | −14（−3.8%） | 241,312 → 241,312（±0） | 401 → 385 |
+| dining75 餐饮休息区 | 134 → 136 | 0¹ | 163,434 → 165,642¹ | 401 → 385 |
+| sleep285 休眠舱区 | 130 → 130 | 0 | 174,315 → 174,315 | 401 → 385 |
+| medcargo102 医疗·货舱 | 154 → 154 | 0 | 163,875 → 163,875 | 401 → 385 |
+| exercise325 锻炼角 | 116 → **114** | −2 | 186,699 → 186,695 | 401 → 385 |
+| hall-locker 到站厅储物柜 | 82 → 82 | 0² | 89,071 → 89,695² | 401 → 385 |
+
+> ¹ `dining75` 首拍 `before` 为 134 / 163,434，同代码复拍 `before2` 即为 136 / 165,642（与 `after` 逐项相同），属运行间波动（与 `texMem` 238/239 同类），本轮未改该视角内任何对象。
+> ² `hall-locker` +624 tris 来自视锥剔除粒度变粗（`InteractionDoor` 门框合并后包围盒覆盖两立柱 + 门楣，贴近画面右缘部分入框）；calls 不变。
+>
+> 空间站全场景：可见 mesh **401 → 385（−16）**、材质 **385 → 369（−16）**、几何 **385 → 369（−16）**、`geoMem` 591 → **577**、lights 50 不变、points 4 不变、`programs` 131（站厅）/ 137（走到泊位舱后）不变、`texMem` 239 / 261 不变。`station-spawn` 与 `cabin-berth` 的 calls 降幅恰为 −14（到站厅首屏与泊位舱视角可见的合并调减全部生效）；`station-atrium60` / `exercise325` −2，其余机位气闸门 / 舱门不在框内。
+>
+> 生产 `after-prod`（dist 重建后对 :5191）：`station-spawn` **481** calls / 299,309 tris / 385 mesh / 369 mats / 369 geos / lights 50；`atrium60` 317、`ring90` 149、`cabin-control` 106、`cabin-berth` 358、`sleep285` 130、`medcargo102` 154、`hall-locker` 82 与 dev `after` **逐项相同**（`dining75` 135 / 164,106、`exercise325` 116 / 186,699 为生产冷加载快照波动，mesh / mats / geos 一致）。
+
+**② 几何等价性**
+
+- 全场景三角总数在 `station-spawn` 前后**逐位相等（299,309 = 299,309）**，view 探针下 401 → 385 行、总 tris 差 = 0（`before2` / `after` 的 `station-spawn` / `atrium60` / `ring90` / `cabin-control` / `cabin-berth` / `sleep285` / `medcargo102` 七机位全部 ±0）。
+- 改动均为同参数几何的烘焙合并：`BoxGeometry` 12 tris × 3 = 36、`RoundedBoxGeometry(...,2,rad)` 300 tris × 3 = 900（`walls` / `hallFrame`）、× 2 = 600（`trims`）、`PlaneGeometry` 2 tris × 2 = 4（`hazards` / `window` / `hazard`），合批前后每桶 tris 等于逐件之和。
+
+**③ 像素差与噪声底线（`.tmp/cd-diff.mjs` → `screenshots/cd-verify-1/diff-*.json`，无头 Edge canvas 解码 800×450，RGB 通道最大差）**
+
+| 机位 | 噪声底线 `before` vs `before2`（同代码两次运行） 平均 / >8 占比 | 改后 `before2` vs `after` 平均 / >8 占比 |
+|---|---|---|
+| station-spawn | 0.961 / 0.54% | 0.708 / 0.35% |
+| station-atrium60 | 0.420 / 0.24% | 0.356 / 0.09% |
+| station-ring90 | 0.313 / 0.04% | 0.268 / 0.05% |
+| cabin-control | 0.193 / 0.00% | 0.191 / 0.00% |
+| cabin-berth | 0.173 / 0.01% | 0.168 / 0.00% |
+| dining75 | 0.623 / 0.80% | 0.697 / 0.75% |
+| sleep285 | 2.210 / 5.35% | 1.602 / 2.42% |
+| medcargo102 | 0.307 / 0.06% | 0.313 / 0.04% |
+| exercise325 | 0.133 / 0.01% | 0.141 / 0.01% |
+| hall-locker | 0.329 / 0.05% | 0.290 / 0.09% |
+
+> 本阶段两次截图之间的站内动态件（尘埃光点、全息地球 / 遥测屏流光、地面光斑、Worker 姿态帧）相位不同，像素差不再像 CC 那样接近 0，因此**以同代码复拍做噪声底线**：`before2` vs `after` 十机位平均差与 >8 占比全部 ≤ 噪声底线（`before` vs `before2`）同量级或更低。`.tmp/cd-heat.mjs` 生成的热区图（`heat-*.png`）显示 >8 像素只落在漂浮光点、全息屏 / 遥测屏、地面光斑上，**门扇 / 门框 / 门套几何区域无差异**；`before` vs `after` 的首轮差值（如 spawn 1.207 / 1.28%）同样由这些动态件造成。
+
+**④ 门类专项实拍（`.tmp/cd-door-check.mjs` → `screenshots/cd-verify-1/doors/`，6 张，0 error）**
+
+- `gate-closed-hall`（气闸门关，厅侧正面，同 `after-station-spawn` 放大目检：橙磨砂门框两立柱 + 顶梁、每叶观察窗 / 橙黑警示贴 / 门号牌 A1·A2 / 铰链轴、门楣状态带均完整）、`gate-open-hall`（门开 1.4 s 后：右叶向后摆出，**门叶背面**的观察窗与橙黑警示贴正常显示且内亮、左叶贴向门洞侧壁，门框仍为整框无缺段）；`__airlock` 探针：关 `{progress:0,target:0,passable:false,open:false}` → 开 `{progress:1,target:1,passable:true,open:true}`。
+- `luna-door-closed` / `luna-door-open`：月港穿梭机门关（灰钢门框两立柱 + 门楣完整包住门叶）→ 开（两叶左右滑开，框体无异位），`doors['station-luna']=true`；`earth-door-open`：地球电梯门开，门框完整。`gate-open-corridor` 机位贴墙过近仅作记录。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build`，0 报错）· `npx eslint src` **0 error / 78 warning**（与 CC 基线持平）· `npx vitest run` **41 文件 527 通过** · dev :5190 与生产预览 :5191 实拍 **0 error**。本阶段为纯 3D 几何合批，未改 CSS / React 交互 / 游戏逻辑，AGENTS.md 的「地月切换 / 建造放置 / 时间倍速 / 资源结算」核心路径在 BZ 已验证、本轮未重测。
+
+> 累计（dev 同口径）：空间站到站厅 calls 937（BZ 后）→ 572（CA）→ 558（CB）→ 495（CC）→ **481（CD）**（较 BZ 后 −48.7%）；可见 mesh 753 → 472 → 464 → 401 → **385**；材质 / 几何 448 → 385 → 369。帧耗时在 RTX 5060 上仍被 120 Hz rAF 封顶，不据此报收益。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/cd-probe.mjs` → `.tmp/cd-probe.json` | 空间站匿名 mesh 归属探针（238 行，按最近命名祖先聚合） |
+| `.tmp/cd-shots.mjs`（`node .tmp/cd-shots.mjs before\|before2\|after\|after-prod [--base=http://127.0.0.1:5191]`） | 站内 10 机位截图 + 渲染计数 → `screenshots/cd-verify-1/` |
+| `.tmp/cd-diff.mjs`（`node .tmp/cd-diff.mjs before before2` / `before2 after`） | 逐像素差 → `screenshots/cd-verify-1/diff-before-vs-before2.json`、`diff-before2-vs-after.json`（另有 `diff-before-vs-after.json`） |
+| `.tmp/cd-heat.mjs` | >8 像素差热区图 + 8×10 网格聚类 → `screenshots/cd-verify-1/heat-*.png` |
+| `.tmp/cd-door-check.mjs` | 气闸门 / 月港门 / 电梯门 开合专项实拍 → `screenshots/cd-verify-1/doors/` |
+
+### 范围 / 已知局限
+
+- **未做（他人并行会话正在做地球侧）**：`DistantEngine` / `DistantSteering` 静态底座与常亮光环合并（`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、新增 `src/three/distantModelMerge.ts` 注释标为「阶段 CD」）属工作树里他人未提交改动，**未纳入本阶段提交、未改动、未验收**；本阶段只覆盖空间站侧（气闸门 / 气闸门洞 / 地月舱门框）。
+- **仍保留（不宜或暂不合并）**：`EmergencyBeacons` 6 个透明球（逐帧独立 opacity）、`CapsulePod` 两处实例跨挂载点（−3 mesh 量级、需烘焙世界矩阵）、`ark-upgrade` 12 行（已大量 InstancedMesh）、约 27 个带唯一贴图的 Plane（不同 map 无法同材质合并）、`Worker_*` 12 行角色骨架、50 盏点光。
+- **视锥剔除粒度**：`hall-locker` +624 tris（≤ +0.7%）、全场景三角总数不变；换到的是可见 mesh / 材质 / 几何各 −16 与到站厅首屏 calls −14。
+- **既有视觉问题（非本轮引入、未修）**：`station-galley` 就餐角被到站厅「蜂腰」墙遮挡（见 CC 记录）；`gate-open-corridor` 机位在廊侧过近。
+- **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 CD 的 3 个源文件与文档节（文档用 `git show HEAD:` 版本追加 §CD 写成 blob 进 index，不带入他人工作树改动）。

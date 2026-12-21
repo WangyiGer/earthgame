@@ -1,7 +1,9 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
+import { mergedBoxes } from './models/Greebles'
+import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 
 /** 可互动的双开气闸门：E 开门，再次 E 使用门后的交通工具。 */
 export default function InteractionDoor({
@@ -37,6 +39,18 @@ export default function InteractionDoor({
   const right = useRef<THREE.Mesh>(null)
   const lamp = useRef<THREE.MeshStandardMaterial>(null)
 
+  // 阶段 CD：门框（两立柱 + 门楣，同材质 #263847）3 → 1 mesh
+  const frameGeo = useMemo(
+    () =>
+      mergedBoxes([
+        { p: [-width * 0.54, height / 2, 0], s: [width * 0.085, height * 1.08, width * 0.13] },
+        { p: [width * 0.54, height / 2, 0], s: [width * 0.085, height * 1.08, width * 0.13] },
+        { p: [0, height * 1.02, 0], s: [width * 1.15, height * 0.09, width * 0.13] },
+      ]),
+    [width, height],
+  )
+  useDisposeOnUnmount(frameGeo)
+
   useFrame((_, delta) => {
     const target = open ? width * 0.72 : width * 0.245
     if (left.current) left.current.position.x = THREE.MathUtils.damp(left.current.position.x, -target, 8, delta)
@@ -69,15 +83,8 @@ export default function InteractionDoor({
         <boxGeometry args={[width * 0.47, height * 0.91, width * 0.065]} />
         <meshStandardMaterial color={leafColor} metalness={leafMetalness} roughness={leafRoughness} envMapIntensity={0.9} />
       </mesh>
-      {/* 门框 */}
-      {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * width * 0.54, height / 2, 0]} raycast={() => null}>
-          <boxGeometry args={[width * 0.085, height * 1.08, width * 0.13]} />
-          <meshStandardMaterial color="#263847" metalness={0.8} roughness={0.36} />
-        </mesh>
-      ))}
-      <mesh position={[0, height * 1.02, 0]} raycast={() => null}>
-        <boxGeometry args={[width * 1.15, height * 0.09, width * 0.13]} />
+      {/* 门框：阶段 CD 两立柱 + 门楣合 1 mesh */}
+      <mesh geometry={frameGeo} raycast={() => null}>
         <meshStandardMaterial color="#263847" metalness={0.8} roughness={0.36} />
       </mesh>
       {/* 门中央舷窗与状态灯 */}
