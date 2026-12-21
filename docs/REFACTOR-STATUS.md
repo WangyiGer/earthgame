@@ -4454,3 +4454,68 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **观感口径**：图像 Read 工具在本会话仍持续 `RESOURCE_UPLOAD_UNKNOWN_ERROR`，验收以画布尺寸 / 计数 / fps / 裁片与分格数值指标为准；6 张 960×600 裁片随交付供人工目检。
 - **顺带观察（未改）**：地球视图冷加载间亮度随昼夜相位波动（本两轮 26.68 / 26.72 恰好接近）；月面部分轮次边框出现 HUD 红色警戒描边（脉冲态）；均与 CF 无关。
 - **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 `src/three/SceneCanvas.tsx` 与文档节（文档用 `git show HEAD:` 版本追加 §CF 写成 blob 进 index，不带入他人工作树改动）。
+---
+
+## 全链路端到端测试 · 阶段 CG：玩家视角跑通「标题 → 远征 → 建造 → 地月切换 → 登舰去程 → 到站结算 → 站内行走 → 返航 → 次视图 → 暂停/存档/继续」，修复 2 处真实缺陷（站内月港舱门返航统一走真实火箭链 / 地球太阳 DOM 光斑去 React 根）（2026-12-21）
+
+**起因**：CF 之后各阶段验收都是「单点探针」（某一视图 / 某一段过场），没有一条从玩家视角贯穿整局主循环的端到端用例。本轮写一条真机口径（1706×1067 CSS @ dsf 1.5，headless Edge + ANGLE D3D11，dev :5190 `?nolock=1&tools=1`）的全链路脚本，用真实键鼠（点按钮 / 按 B / 合成 mousemove 转视角 / 左键放置 / 按 E 开门登舰 / 按 V 切行走 / Esc 暂停 / 点保存 / 刷新后继续存档）跑通全流程并暴露缺陷。
+
+**CG-1 全链路脚本 `.tmp/cg-fullchain.mjs`（47 条断言 + 23 张分段截图 → `screenshots/cg-fullchain/dev-*.png` + `dev-report.json`）**
+
+| 阶段 | 覆盖内容 | 关键断言（dev 复测） |
+|---|---|---|
+| P1 标题屏 | 标题就绪 / 极地前哨往返 | bootMs 11.1s、三存档槽与 3 个次视图入口可见；极地 buf 3198×2000 calls 426 tris 283k fps 153.1；返回标题正常 |
+| P2 开始远征 | 点「开始远征」→ 月面 FPS_ACTIVE 初始态 | day 5.75 / facilities 4 / speed 1 / playerMode true / alloy 260·components 60·credits 950·crew 6·he3 18.43；buf 3198×2000 calls 513 tris 1,090,282 fps 90.5 |
+| P3 倍速/资源 | 4× / 0× / 1× 时间档（第一人称下 BottomBar 倍速按钮不渲染，用 store `setSpeed` 等价驱动） | 4×：day +4.5、he3 22.31→39.77；0×：day 停在 11.75；1×：day 恢复增长（11.75→12.5） |
+| P4 建造放置 | 按 B → FPS_BUILD → 合成 mousemove 俯视出合法 ghost → 左键放置 → 工人 tick | ghost `luna_solar (4,5) valid`；facilities 4→5、queue 0→1、credits 950→900（成本 50）、log0「开工：太阳能毯阵列（已加入建造队列）」；worker tick 后 queue 空、phase 0→1 |
+| P5 地月切换 | 顶栏「地球」→「月球」 | earth buf 3198×2000 calls 403 tris 557,543 fps 203.5；回月面 calls 519 fps 52.2、playerMode 保持 true |
+| P6 火箭去程 | WALK 传送到登月火箭 → E 开门 → 再 E 登舰 → 全过场（BOARDING/FLIGHT/COCKPIT/APPROACH/DOCKING/换景）→ 到站 | 成本 部件 −20 合金 −40、货舱 he3 10t（扣减 10）；过场 7 态顺序逐项命中；交会 range 10750→100（amode 仅 closing，34 采样，flightMs 1611 / cockpitMs 6562）；`__cockpit` blend=1 / worldDelta=0 / altitude 946 / speed 140 / owner=cockpit / topbar 隐藏 / 提示条 DOM 为空 / hold 1.6s；到站结算 log0「空间站卸货：氦-3 10t → 拨款 +150，科技点 +2」credits 1050、travelCount 1；站内 buf 2559×1600 calls 434 tris 246,491 fps 46.5 |
+| P7 站内行走 + 返航 | 到站即 WALK → 按住 W 位移 → 传送到月港舱门 → E 开门 → 再 E 返航 → 返航过场 → 月球卸货结算 | 位移 1.13m（walk calls 376 fps 46.3）；W4 月港舱门 x −13.9 prompt「[E] 开启月球飞船舱门」→ W5「[E] 登船 · 前往月球基地」；costAlloy −56（受科技倍率 ceil）+ 装货 合金 120 / 组件 12 → 合计扣 alloy 176 / components 40（dropAlloy 176 / dropComp 40）、log0「发射成本：部件 −28，合金 −56；货舱合金 120t / 组件 12」；返航顺序 4 态 `[BOARDING, FLIGHT, SCENE_TRANSITION, FPS_ACTIVE]`；卸货 拨款 +1104、科技点 +2、credits 2154、travelCount 2、log0「月球卸货：合金 120t / 组件 12 → 拨款 +1104，科技点 +2」；回月面 buf 3198×2000 calls 517 tris 1,092,534 fps 86.6 |
+| P8 顶栏次视图 | 模型 / NASA / 建模 / 港区 → 返回地球轨道 → 切回月球 | showroom calls 623 tris 4,454,340 fps 106.4；gallery calls 270 fps 195.5；port WALK calls 459 tris 96,775 fps 236；返回后 earth ORBIT → luna game |
+| P9 暂停/存档/继续 | Esc → PAUSED → 点保存 → 刷新 → 继续存档 → （离线报告若弹出则确认） | 按钮变「已保存」、localStorage 存档 2203 字节；重载后「继续存档」可点；恢复后 day 14→15.25（离线推进）、facilities 5 / travelCount 2 / techPoints 4 / credits 2154 / luna game / FPS_ACTIVE 一致 |
+| E0 控制台 | 全程 console error（白名单仅 favicon 404 与 nolock 的 PointerLockControls 提示） | **count = 0** |
+
+**CG-2 第一轮运行暴露的问题（W6 处 abort：32 项中 2 FAIL + 1 ABORT；修后第二轮 46/47 仅余 E0）**
+
+| # | 现象 | 定性 |
+|---|---|---|
+| 1 | **P7 返航第二次 E 后未进入 ROCKET_BOARDING**（`waitFor timeout: return BOARDING`，脚本 abort，P8/P9 未跑到） | **真实缺陷**：`firstPersonInteract.ts` 里月港舱门 `station-luna` 仍走旧 `startTravel('station-luna')`（`PlayerTravel.StationToLuna` 4.5s 纯运镜）—— 不扣返航成本、不装货、不走到站卸货结算、不统计 travelCount、没有火箭过场；与站内「返回月球基地」按钮（`StationUI → startRocket('station-luna')`）和 `SceneTransitionOverlay` 已写好的返航暖橙字幕口径不一致（T2-29 只修了月面登舰方向） |
+| 2 | R6 `cockpit-instruments` FAIL（`locked:false`） | 脚本断言误报：`locked` = `pointerLockElement === canvas`，`?nolock=1` 模拟环境下恒为 false；改为断言真实不变量（blend=1 / worldDelta=0 / gs=ROCKET_COCKPIT / owner=cockpit / topbar 隐藏 / 提示条 DOM 空 / altitude>0） |
+| 3 | R7 `approach-auto-dock` FAIL（amodes 仅 `closing`，无 `transfer`） | 脚本断言误报：`approach.ts` 的 `ENABLE_TRANSFER=false` 一行回滚开关按设计跳过 transfer 段，直接 closing；改为断言包含 closing 且无 abort |
+| 4 | 第二轮复测（修 1 后）46/47：唯一失败是 **E0 console 1 error** —— `Attempted to synchronously unmount a root while React was already rendering…` | **真实缺陷（dev 控制台报错）**：定位脚本 `.tmp/cg-locate-warn.mjs`（分步报错计数）锁定在「港区 → 返回地球轨道」一步；`.tmp/cg-warn-stack.mjs` 压测 3 轮抓到调用栈＝ `@react-three/drei` 的 `Html` 清理函数同步调用 react-dom `root.unmount()` → 来自 `EarthSun.tsx` 的 `<Html center>` DOM 日冕光斑（全仓仅此一处 `Html` 在 live 代码里）。drei Html 在内部 `createRoot(el)`，地球场景卸载 / `target` 变化重跑 effect 时在 React 19 提交阶段同步 unmount → 间歇报错（3 轮压测第 2/3 轮命中） |
+
+**CG-3 修复（2 个源文件）**
+
+| 文件 | 改动 | 说明 |
+|---|---|---|
+| `src/three/firstPersonInteract.ts`（+8/−8） | `luna-station` 与 `station-luna` 合并为同一分支：都调 `state.startRocket(spec.action)`，被拒时保留指针锁 + 2.5s 可见提示，接受后先切状态再 `exitPointerLock()` | 站内月港舱门按 E 返航现在走真实火箭链：`ROCKET_BOARDING → FLIGHT（shuttle 运镜）→ SCENE_TRANSITION → FPS_ACTIVE`，扣返航成本（部件 28 / 合金 56，受科技倍率 ceil）、装货、到站按 `commitArrival('station-luna')` 卸货结算并 travelCount+1。旧 `StationToLuna` 保留导出但玩家路径不再触达（旧 `travel==='station-luna'` 分支成为死路径，不删文件） |
+| `src/three/earth/EarthSun.tsx`（+68/−17） | 删除 drei `<Html center>`，新增 `SunCoronaDom`：原生 DOM 节点（同 `data-testid="earth-sun-disc"`、同 120px 径向渐变 / blur / box-shadow，z-index 15）挂到 `gl.domElement.parentNode`，`useFrame` 里按 `SUN_POSITION.project(camera)` → CSS 像素 → `translate3d` 复刻 drei 的非 transform 定位算法；退出时 `el.remove()` | 不建 react-dom 根 → 从机制上消除该报错（不再依赖时机）；顺带少一层 React 根与逐帧 React 渲染。默认地球轨道机位下日面投影在画布外（rect x≈-370 / y≈-439），与改前 drei Html 同位置，默认画面不变 |
+
+**CG-4 复测（第三轮全链路，dev :5190）**
+
+- `SUMMARY tag=dev total=47 failed=0 errors=0 aborted=false duration=291.5s`
+- 返航实测：`W6 return-launch-cost-cargo` 货舱 `{alloy:120, components:12}`、alloy −176 / components −40、log0「发射成本：部件 −28，合金 −56；货舱合金 120t / 组件 12」；`W7` 顺序 `[ROCKET_BOARDING, ROCKET_FLIGHT, SCENE_TRANSITION, FPS_ACTIVE]`；`W8` credits 2154、拨款项 +1104 / 科技点 +2 与预期差 0、travelCount 2、log0「月球卸货：合金 120t / 组件 12 → 拨款 +1104，科技点 +2」；回月面 buf 3198×2000 calls 517 fps 86.6。
+- 修复验证：`.tmp/cg-warn-stack.mjs` port↔earth 往返 3 轮 `captured=0`（改前命中 2/3 轮）；`.tmp/cg-earth-sun.mjs` 地球轨道视图 `sunDisc` DOM 存在（display block / transform translate3d / z 15）、buf 3198×2000 calls 403 tris 557543 fps 191.4、errors 0 → `screenshots/cg-verify/earth-after-sun-dom.png`。
+- 过场逐态耗时（出程采样）：BOARDING 1.6s / FLIGHT 10.4s（218fps，p95 4.3ms，最大帧 546ms=分段编译帧）/ COCKPIT 3.6s（脚本按 E 跳过等待；116.9fps）/ APPROACH 12.2s（173fps，p95 12.4ms）/ DOCKING 7.4s（216fps）/ SCENE_TRANSITION 含空间站场景加载白幕门控（单帧 18.1s 白屏等待，属站内首次加载既有口径）；返程 BOARDING→FLIGHT 6.9s（117.7fps）→ SCENE_TRANSITION 含月面重载 6.5s 单帧 → FPS_ACTIVE。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build`，0 报错）· `npx eslint src` **0 error / 78 warning**（与 CF 基线持平）· `npx vitest run` **41 文件 527 通过** · 全链路 dev 实拍 **47/47、0 console error**。AGENTS.md 完成定义自测核心路径（地月切换、建造放置、时间倍速、资源结算）均被 P3/P4/P5/P6/P7 覆盖。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/cg-fullchain.mjs`（`--base=` / `--tag=`） | 全链路端到端（P1–P9，47 断言，23 截图 → `screenshots/cg-fullchain/<tag>-*.png` + `<tag>-report.json`） |
+| `.tmp/cg-locate-warn.mjs` | 分步报错定位脚本（标题→极地→远征→地月→次视图→港区往返→暂停→刷新继续），定位 React unmount 警告发生在「港区→返回地球轨道」 |
+| `.tmp/cg-warn-stack.mjs` | 港区↔地球轨道 3 轮压测 + `console.error` 栈捕获（改前 2/3 轮命中、栈指向 drei Html → react-dom `root.unmount`；改后 3/3 轮 0） |
+| `.tmp/cg-earth-sun.mjs` | 地球轨道视图太阳 DOM 光斑存在性 / 计数 / fps / 截图 → `screenshots/cg-verify/earth-after-sun-dom.png` |
+| `.tmp/cg-explore.mjs` / `cg-explore3.mjs` / `cg-explore4.mjs` | 踏勘脚本（开局 / 倍速 / 合成 mousemove 出 ghost / 放建筑 / WALK 登舰提示路径验证） |
+
+### 范围 / 已知局限
+
+- **随机事件被关闭**：全链路在开局后 `setState({ eventsEnabled:false, activeEvents:[], eventWarnings:[] })` 并隐藏事件引导浮层，保证可重复；事件系统本身不在本轮范围。停转两难、章节里程碑、结局面板、太空电梯乘梯（地球轨道按钮）等未纳入本轮断言。
+- **`?nolock=1` 模拟**：headless 下指针锁为内存态模拟（`document.pointerLockElement === canvas` 由 polyfill 提供语义、`locked` 探针恒 false）；真实指针锁行为未在本轮验证。
+- **返航运镜为 shuttle 样式**：站内返航沿用 `RocketSequence style="shuttle"`（BOARDING 1.5s + FLIGHT 9s + 换景），不是月面去程的「升空→座舱→交会→对接」；返航成本与卸货结算已与去程对称。
+- **旧代码残留（未删）**：`PlayerTravel.StationToLuna` 与 `StationInterior` 的 `travel==='station-luna'` 分支已无玩家入口（`startTravel('station-luna')` 不再被调用），按「不删用户未要求改动的文件」保留。
+- **`SCENE_TRANSITION` 长白幕**：到站 / 回月面的白幕门控等目标场景首帧（站内 ~18s、月面 ~6.5s 的单帧长停顿为既有加载口径，本轮未改加载策略）。
+- **图像工具**：本会话图像 Read 仍不可用，验收以数值断言 + 23 张分段截图交付人工目检。
+- **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`）；本轮提交只含 `src/three/firstPersonInteract.ts`、`src/three/earth/EarthSun.tsx` 与文档节（文档用 `git show HEAD:` 版本追加 §CG 写成 blob 进 index，不带入他人工作树改动）。

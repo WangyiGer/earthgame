@@ -91,9 +91,14 @@ export function runInteraction(spec: InteractionSpec, notice: NoticeRef): void {
     // T2-29 关键顺序：先切状态、后退出指针锁（与 M2「先切状态再解锁」教训同源）。
     // 旧顺序先退锁：pointerlockchange 到达时 gameState 还是 FPS_ACTIVE →
     // PlayerController 看门狗立即 PAUSED → 登舰/乘梯全部卡死。
-    if (spec.action === 'luna-station') {
-      // 月面 WALK 登舰走真实火箭链（ROCKET_BOARDING → RocketSequence → 对接 → 空间站）
-      const accepted = state.startRocket('luna-station')
+    // 双向登舰走同一条真实火箭链（ROCKET_BOARDING → RocketSequence → 对接 → 目标场景）：
+    //   月面 → 空间站：startRocket('luna-station')
+    //   站内月港舱门 → 月球基地：startRocket('station-luna')
+    // 旧版站内舱门走 startTravel('station-luna')（StationToLuna 4.5s 纯运镜）——
+    // 绕过返航成本/装货、到站卸货结算与航次统计，和站内「返回月球基地」按钮
+    // （StationUI → startRocket）行为不一致；现统一到 startRocket。
+    if (spec.action === 'luna-station' || spec.action === 'station-luna') {
+      const accepted = state.startRocket(spec.action)
       if (!accepted) {
         // 与 PlayerController 同一条拒绝纪律：装货不足时保持指针锁与 WALK，
         // 否则 pointerlockchange 会把 FPS_ACTIVE 误判成玩家主动暂停。
@@ -108,11 +113,6 @@ export function runInteraction(spec: InteractionSpec, notice: NoticeRef): void {
     }
     if (spec.action === 'earth-station') {
       state.startElevatorRide()
-      document.exitPointerLock()
-      return
-    }
-    if (spec.action === 'station-luna') {
-      state.startTravel('station-luna')
       document.exitPointerLock()
       return
     }
