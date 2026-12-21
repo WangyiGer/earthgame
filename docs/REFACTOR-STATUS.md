@@ -4366,3 +4366,91 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **未纳入**：`src/three/solar/SolarSystemScene.tsx` 星图独立 Canvas 的 `multisampling={0}` composer（独立入口、非主视图）；展示馆 / NASA / 空间站 / 港区已有 4× MSAA 不动。
 - **顺带观察（未改）**：地球视图冷加载间存在亮度波动（before 21.86 / before2 25.64）；月面视图部分轮次边框出现 HUD 红色警戒描边（脉冲态）；两者均与本阶段无关、未追查。
 - **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 `src/three/PostFX.tsx` 与文档节（文档用 `git show HEAD:` 版本追加 §CE 写成 blob 进 index，不带入他人工作树改动）。
+---
+
+## 高画质档 1.25× 超采样 · 阶段 CF：月面 / 地球轨道 / 极地三条宏观管线加 SSAA（dpr = min(devicePixelRatio×1.25, 2)，1706×1067 CSS@1.5× 屏 2559×1600 → 3198×2000）（2026-12-21）
+
+**起因**：CE 之后三条 `multisampling={0}` 管线已有 SMAA，但采样数仍是 1×：在用户真机口径（显示器 2560×1600 @150% → CSS 1706×1067、dpr 1.5；`dpr` 上限 1.5 恰好等于原生像素，无任何超采样余量）下，地面纹理 / 舱体铭牌文字 / 地球云层等细节都是 1 采样点每原生像素，细杆与远景在移动时仍有轻微闪烁。其余四条视图（站内 / 展示馆 / NASA / 港区）走 4× MSAA 且站内 2560×1600 实测只有 ~50fps，不适合整体抬 dpr。因此本轮只给**高画质档 + 三条宏观管线**加 1.25× 线性超采样（SSAA，填充率 +56%），用 R3F 的 `dpr` 直接传数值实现（读 R3F 语义：数组形态只会把 `devicePixelRatio` 夹到 `[min,max]`，不会乘系数 → 必须算成数值）。
+
+**CF-1 真机口径踏勘（`.tmp/cf-fps.mjs`，headless Edge + ANGLE D3D11，实测 GPU = NVIDIA GeForce RTX 5060 Laptop GPU；context 1706×1067 CSS @ deviceScaleFactor 1.5 → 画布设备像素 2559×1600）**
+
+| 视图 | 原生 buf | calls | fps（avg） | p50 / p95 ms | 结论 |
+|---|---|---|---|---|---|
+| luna-default 月面宏观 | 2559×1600 | 513 | 87.1–96.7 | 12.5 / 16.7 | 受 rAF / CPU 限，加超采样后 fps 不降 |
+| luna-walk（`enterWalk()`，WALK） | 2559×1600 | 515 | 128.9 | 8.3 / 12.5 | 有充足余量 |
+| earth-default 地球轨道 | 2559×1600 | 403 | 176.8–235 | 4.2 / 8.4 | 余量最大 |
+| polar-default 极地前哨 | 2559×1600 | 426 | 222.6 | 4.2 / 8.3 | GPU 受限但余量大 |
+| station-spawn 站内（对照） | 2559×1600 | 473 | **51.5** | 20.8 / 20.9 | 已贴近 45fps 低性能让位线 → **不纳入超采样** |
+
+**CF-2 改动（`src/three/SceneCanvas.tsx` 1 个源文件，+13 / −1 行）**
+
+| # | 内容 |
+|---|---|
+| 1 | `ssaaView = view === 'polar' \|\| (view === 'game' && (planet === 'luna' \|\| planet === 'earth'))` |
+| 2 | `ssaaDpr = fxQuality === 'high' && ssaaView ? Math.min((window.devicePixelRatio \|\| 1) * 1.25, 2) : 0` |
+| 3 | `const dpr: number \| [number, number] = flightCloak ? [1, 1] : ssaaDpr > 0 ? ssaaDpr : dprBase` |
+
+> 分档口径：仅 `fxQuality === 'high'` 生效；`medium`（[1,1.25]）、`low`（[0.75,1]）、`auto` 的 dpr 逻辑一字未动；`flightCloak`（升空 / 座舱 / 交会 / 对接 / 换景）仍优先压到 `[1,1]`。`dpr = min(devicePixelRatio × 1.25, 2)`：用户真机 dpr 1.5 → **1.875**（画布 1706×1.875=3198 × 1067×1.875≈2000）；dpr 1.0 屏 → 1.25（1600×900 CSS → 2000×1125 后备）；dpr 2.0 屏（4K@200%）→ 2.0（= 原生，不叠加也不回退）。
+
+**验收**
+
+**① 画布后备分辨率 / 渲染计数 / 档位切换（`.tmp/cf-shots.mjs`，真机口径 1706×1067 CSS @ dsf 1.5，截图设备像素 2559×1601；dev :5190 `before` → 改码 → `after`；`npm run build` 后生产预览 :5191 `after-prod`；三轮均 0 error）**
+
+| 机位 | 画布后备 before → after | `render.calls` | triangles | programs | geoMem | texMem |
+|---|---|---|---|---|---|---|
+| luna-default | 2559×1600 → **3198×2000** | 513 → 513 | 1,090,282 → 1,090,282 | 126 → 126 | 300 → 300 | 176 → 176 |
+| earth-default | 2559×1600 → **3198×2000** | 403 → 403 | 557,543 → 557,543 | 44 → 44 | 135 → 135 | 129 → 129 |
+| polar-default | 2559×1600 → **3198×2000** | 426 → 426 | 283,236 → 283,236 | 38 → 38 | 230 → 230 | 78 → 78 |
+| station-spawn（对照，站内） | 2559×1600 → 2559×1600（不变） | 473 → 473 | 271,875 → 271,875 | 96 → 96 | 358 → 358 | 146 → 146 |
+| polar → `fxQuality='low'` | 1706×1067 → **1706×1067**（不变） | 267 | 277,793 | 33 | 230 | 59 |
+| polar → `fxQuality='medium'` | 2132×1333 → **2132×1333**（不变） | 426 | 283,236 | 38 | 230 | 78 |
+| polar → 切回 `high` | → **3198×2000** | 426 | 283,236 | 38 | 230 | 78 |
+
+> draw calls / triangles / programs / 内存计数逐项不变（dpr 只改后备缓冲尺寸）；生产 `after-prod` 与 dev `after` 逐项相同（luna 513 / earth 403 / polar 426 / station 473；luna `programs` 234 为生产冷加载口径、`texMem` 172 vs dev 176 同类快照差）。
+
+**② fps 复测（同机位同口径，改后：dev `after` / 生产 `after-prod` / `.tmp/cf-fps.mjs`）**
+
+| 视图 | before fps | after fps（dev / prod） | after p50 / p95 ms | 判定 |
+|---|---|---|---|---|
+| luna-default | 87.1–96.7 | **95.3 / 84.7** | 12.5 / 16.7 | 未降（rAF / CPU 受限） |
+| luna-walk | 128.9 | **76.5**（cf-fps） | 12.5 / 16.7 | −41%，仍远高于 55 |
+| earth-default | 176.8–235 | **200.7 / 190.9** | 4.2 / 8.4 | 未降（噪声内） |
+| polar-default | 222.6 | **126.7 / 148.1** | 8.3 / 12.5 | −33%~−43%，仍 > 120 |
+| station-spawn | 51.5 | **46.5 / 53.3** | 20.8 / 20.9 | 未动该视图（波动） |
+
+> 四个超采样视图改后全部 ≥ 76fps（p95 ≤ 16.7ms），都高于自动档回升线 55 与低性能让位线 45 → 不会触发 `lowPerf` / `autoLevel` 降档。站内 46–53fps 是改前既有水平（本轮未动其 dpr）。
+
+**③ 画质指标（`.tmp/cf-quality.mjs` → `screenshots/cf-verify-1/cf-metrics.json`；`.tmp/cf-thresh.mjs`；`.tmp/cf-cells.mjs`；before / after 截图同为 2559×1601 设备像素——超采样在画布内部完成，最终由浏览器下采样回原生像素）**
+
+全帧直方图被两件事稀释、不能直接当画质指标：① DOM HUD（左 / 右面板、顶栏、底部提示条，不在 WebGL 画布内）逐像素 diff = 0.0，却贡献大量文字硬台阶；② 运行间动态件（月面 Worker / 尘埃、地球云层相位）在部分格子带来 ±20~70% 的 steep 波动。因此改看「自动选梯度最密的 480×300 窗口 → 最近邻放大 2× 裁片」与「240×200 分格」：
+
+| 裁片（960×600） | steep（≥64） | ≥96 | ≥128 | soft / steep | 高频细节 hfEnergy |
+|---|---|---|---|---|---|
+| polar-default（原点 1694,518） | 5,188 → **3,592（−30.8%）** | 636 → **334（−47.5%）** | 34 → 24 | 16.96 → **24.94** | 22.47 → **26.55（+18.2%）** |
+| luna-default（原点 1346,614） | 10,688 → 10,340（−3.3%） | 3,286 → **2,766（−15.8%）** | 568 → **362（−36.3%）** | 10.35 → **11.04** | 38.69 → **41.24（+6.6%）** |
+| earth-default（原点 1046,422） | 504 → **416（−17.5%）** | 132 → **52（−60.6%）** | 0 → 0 | 232.6 → **302.8** | 39.13 → 38.43（−1.8%） |
+
+- 分格（`.tmp/cf-cells.mjs`，steep≥100 的格子）：极地 / 月面右侧结构中景的连续格子硬台阶大幅下降——polar (1920,400) 141→68（−51.8%）、(1680,400) 839→531（−36.7%）、(1680,600) 1278→865（−32.3%）、(1440,600) 758→557（−26.5%）、(1920,600) 588→443（−24.7%）、(2160,600) 472→376（−20.3%）；luna 最密的 (1680,600) 1549→1108（−28.5%）、(1200,400) 884→757（−14.4%）；earth (1440,400) 119→35（−70.6%）、(720,600) 246→187（−24.0%）。DOM HUD 所在格子 diff=0.0（如 polar (0,0)/(240,0)/(0,200)/(240,200)/(0,400)/(240,400)/(0,600)/(240,600)，完全不变）。
+- 低对比平滑格（steep<30）的 hfEnergy：luna 6.09→4.67（−23.3%）、earth 6.73→5.96（−11.4%）、polar 2.61→1.94（−25.8%）——这是 FilmGrade 静态胶片颗粒在 1.25× 下采样里被均化（颗粒更细更柔），不是纹理细节损失；同时看硬边区域 hfEnergy 在 polar / luna 反而 +18% / +6.6%（更多微细节被解析出来）。
+- 全帧均值亮度：luna 46.95 → 46.60、earth 26.68 → 26.72、polar 92.45 → 92.38（≤ −0.35，无曝光漂移）；全帧逐像素差 mean 1.4–3.5 / >8 占比 2.8–7.2%，与「整幅画面经 1.25→1.0 下采样后所有边缘亚像素重采样」的预期一致。
+
+**门禁**：`npm run build` ✓（`tsc -b && vite build`，0 报错）· `npx eslint src` **0 error / 78 warning**（与 CE 基线持平；`SceneCanvas.tsx` 单文件 0 问题）· `npx vitest run` **41 文件 527 通过** · dev :5190 与生产预览 :5191 真机口径实拍 **0 error**。本轮只改 `SceneCanvas` 的 `dpr` 计算，未动几何 / 贴图 / 灯光 / 后期 / 玩法 / 交互；AGENTS.md 的核心路径（地月切换 `setPlanet('earth')`、站内切换 `setView('station')`、画质档切换）本轮实拍覆盖。
+
+### 数据 / 脚本
+
+| 路径 | 内容 |
+|---|---|
+| `.tmp/cf-fps.mjs`（`node .tmp/cf-fps.mjs luna\|luna-walk\|earth\|polar\|station`） | 真机口径 rAF 帧间隔 + 画布后备尺寸探针（GPU 名 / css / buf / dpr / fps / p50 / p95） |
+| `.tmp/cf-shots.mjs`（`node .tmp/cf-shots.mjs before\|after\|after-prod [--base=http://127.0.0.1:5191]`） | 真机口径（1706×1067 @ dsf 1.5）luna / earth / polar / station 四机位 PNG 2559×1601 + 计数 + fps + 档位切换（low / medium / high 回切）→ `screenshots/cf-verify-1/<tag>-*.png` + `<tag>-stats.json` |
+| `.tmp/cf-quality.mjs` | 全帧阶梯 / 细节指标 + 逐像素差 + 自动选窗 480×300 裁片 → `screenshots/cf-verify-1/cf-metrics.json`、`crop-{luna,earth,polar}-default-{before,after}.png` |
+| `.tmp/cf-regions.mjs` · `.tmp/cf-cells.mjs` | 240×200 分格（边沿密集 / 平滑格）统计与逐格 steep 变化表 |
+| `.tmp/cf-thresh.mjs` | 高阈值梯度计数（≥48/64/96/128/160/200/240） |
+
+### 范围 / 已知局限
+
+- **未纳入**：站内 / 展示馆 / NASA / 港区（4× MSAA 四视图，且站内 2560×1600 实测 46–53fps 已贴近降级线）；`flightCloak` 五态仍强制 `[1,1]`；`medium` / `low` / `auto` 档 dpr 逻辑未动。CE 记录里提到的 `src/three/solar/SolarSystemScene.tsx` 经核实自 §213 起为**孤儿代码**（`App.tsx` 已删 `SolarSystemExperience` 懒加载与 `view==='solar'` 分支，入口不存在、无可视输出），本轮不向其投入。
+- **代价**：三条宏观视图填充率 +56%（1.25²）；实测 polar 223→127~148fps、luna-walk 129→77fps（仍 ≥76fps，远离 45/55 阈值）；luna 宏观与 earth 的 fps 在噪声内未降（rAF / CPU 受限）。极低端 GPU 在 `high` 档下若掉到 45fps 以下，既有 `lowPerf` 机制会让 AO / 色差 / 扫描线 / 噪点 / SMAA 让位——本轮未改该逻辑。
+- **dpr 封顶**：`min(devicePixelRatio×1.25, 2)` → dpr 2.0 及以上屏幕（4K@200%）得到 2.0（原生、不叠加超采样）；dpr∈[1,1.6] 的屏幕按 1.25× 超采样；`devicePixelRatio` 为 1 的 1080p 100% 屏也会得到 1.25（高画质档）。
+- **观感口径**：图像 Read 工具在本会话仍持续 `RESOURCE_UPLOAD_UNKNOWN_ERROR`，验收以画布尺寸 / 计数 / fps / 裁片与分格数值指标为准；6 张 960×600 裁片随交付供人工目检。
+- **顺带观察（未改）**：地球视图冷加载间亮度随昼夜相位波动（本两轮 26.68 / 26.72 恰好接近）；月面部分轮次边框出现 HUD 红色警戒描边（脉冲态）；均与 CF 无关。
+- **未提交内容**：工作树保留他人未提交改动（`docs/REFACTOR-STATUS.md` 2 行、`src/three/StationPrewarm.tsx`、`src/ui/GalleryFilmPlayer.tsx`、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`），本轮提交只含 `src/three/SceneCanvas.tsx` 与文档节（文档用 `git show HEAD:` 版本追加 §CF 写成 blob 进 index，不带入他人工作树改动）。
