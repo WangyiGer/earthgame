@@ -5,6 +5,8 @@ import { STATION_RING } from '../game/stationLayout'
 import { collisionRegistry } from './collisionRegistry'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import { ASTRO, CapsulePod, RBox, frosted, mergedRBoxes, resin } from './station/StationAstroneerKit'
+import { registerAimTarget } from './facility/aimTargetRegistry'
+import { STATION_EXERCISE_KEY, STATION_GALLEY_KEY, STATION_SLEEP_POD_KEY } from './aimStaticTargets'
 
 /**
  * 站内装具层（§203 电影级密度改造 · 自适应墙面版）
@@ -561,7 +563,7 @@ function SleepPods() {
   useDisposeOnUnmount(plate)
   useEffectCollision('station-sleep-pod', x, z, 0.55)
   return (
-    <group name="station-sleep-pod" position={[x, 0, z]} rotation={[0, rotY, 0]}>
+    <group ref={(g) => registerAimTarget(STATION_SLEEP_POD_KEY, g)} name="station-sleep-pod" position={[x, 0, z]} rotation={[0, rotY, 0]}>
       <CapsulePod />
       <mesh position={[0.3, 0.62, 0.05]} raycast={RAYCAST_OFF}>
         <planeGeometry args={[0.3, 0.112]} />
@@ -593,7 +595,7 @@ function ExerciseNook() {
   )
   useDisposeOnUnmount(railsGeo)
   return (
-    <group name="station-exercise" position={[x, 0, z]} rotation={[0, rotY, 0]}>
+    <group ref={(g) => registerAimTarget(STATION_EXERCISE_KEY, g)} name="station-exercise" position={[x, 0, z]} rotation={[0, rotY, 0]}>
       <RBox size={[0.3, 0.044, 0.46]} radius={0.015} position={[0, 0.022, 0.06]}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.3, roughness: 0.6 })} />
       </RBox>
@@ -656,7 +658,7 @@ function GalleyNook() {
   }, [])
   useDisposeOnUnmount(legsGeo, cupsGeo)
   return (
-    <group name="station-galley" position={[GALLEY_X, HALL_FLOOR, HALL_WALL_Z - 0.02]} rotation={[0, Math.PI, 0]}>
+    <group ref={(g) => registerAimTarget(STATION_GALLEY_KEY, g)} name="station-galley" position={[GALLEY_X, HALL_FLOOR, HALL_WALL_Z - 0.02]} rotation={[0, Math.PI, 0]}>
       {/* 墙上铰链横梁（折叠桌收起时的挂点） */}
       <RBox size={[0.4, 0.03, 0.025]} radius={0.008} position={[0, 0.205, 0.015]}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.45, roughness: 0.4 })} />

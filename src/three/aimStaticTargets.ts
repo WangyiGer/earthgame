@@ -224,7 +224,201 @@ PORT_STATIC_INFO[PORT_LAUNCH_TOWER_KEY] = info(
   ],
 )
 
-/** 静态建筑 id → 信息；未知 id 返回 null */
+/* ------------------------------------------------------------------ */
+/* 空间站内部（领航员号）准星目标                                       */
+/* ------------------------------------------------------------------ */
+/**
+ * 站内主要结构（中庭全息台 / 气闸门 / 三座功能舱 / 控制舱全息台 / 生活分区 /
+ * 两扇舱门）由各组件在自己的根 group 上挂 `aimTargetRefs`（id 带 `station:` 前缀），
+ * 探测侧按运行时包围盒派生解析形状；这里只放文案。
+ * 之所以不用解析包围体：站内是环形布局，构件随角度旋转、且多为程序化几何，
+ * 文案与尺寸各自维护一份容易漂移——登记对象 = 唯一事实源。
+ */
+export const STATION_ATRIUM_HOLO_KEY = 'station:atrium-holo'
+export const STATION_AIRLOCK_KEY = 'station:airlock'
+export const STATION_CONTROL_HOLO_KEY = 'station:control-holo'
+export const STATION_OBSERVATORY_KEY = 'station:observatory'
+export const STATION_MOSS_KEY = 'station:moss-bay'
+export const STATION_MEDCARGO_KEY = 'station:medcargo'
+export const STATION_GALLEY_KEY = 'station:galley'
+export const STATION_DINING_KEY = 'station:dining-nook'
+export const STATION_SLEEP_POD_KEY = 'station:sleep-pod'
+export const STATION_SLEEP_BAY_KEY = 'station:sleep-bay'
+export const STATION_EXERCISE_KEY = 'station:exercise'
+export const STATION_EARTH_DOOR_KEY = 'station:earth-door'
+export const STATION_LUNA_DOOR_KEY = 'station:luna-door'
+
+function stationInfo(
+  key: string,
+  name: string,
+  enName: string,
+  purpose: string,
+  desc: string,
+  attributes: InfoAttribute[],
+): BuildingInfo {
+  return { key, name, enName, purpose, desc, tierLabel: '站内设施', categoryLabel: '领航员号', attributes }
+}
+
+export const STATION_STATIC_INFO: Record<string, BuildingInfo> = {
+  [STATION_ATRIUM_HOLO_KEY]: stationInfo(
+    STATION_ATRIUM_HOLO_KEY,
+    '中庭全息核心',
+    'ATRIUM HOLOGRAPHIC CORE',
+    '环形中庭正中 · 全站轨道态势投影',
+    '悬在环形中庭正中的全息核心：旋转的地球投影外绕轨道环，顶部六只投影器向下打光。隔着回廊玻璃观看，是全站最醒目的方位基准。',
+    [
+      { label: '位置', value: '环形中庭正中' },
+      { label: '投影', value: '全息地球 + 轨道环' },
+      { label: '观看', value: '环廊玻璃外遥望' },
+    ],
+  ),
+  [STATION_AIRLOCK_KEY]: stationInfo(
+    STATION_AIRLOCK_KEY,
+    '站内气闸门',
+    'STATION AIRLOCK',
+    '到站厅 ⇄ 环形回廊 的唯一通道',
+    '横断连接走道的双叶气闸门。走近按 E 开启或关闭；门叶完全打开前不放行，是进入领航员号站内的第一道关卡。',
+    [
+      { label: '位置', value: '连接走道 x≈0.62' },
+      { label: '交互', value: '走近按 E 开合' },
+      { label: '放行', value: '门叶开启 ≥ 80%' },
+    ],
+  ),
+  [STATION_CONTROL_HOLO_KEY]: stationInfo(
+    STATION_CONTROL_HOLO_KEY,
+    '控制舱全息台',
+    'CONTROL DECK HOLOTABLE',
+    '控制舱中央的可达轨道管理台',
+    '控制舱中央的全息台座，青蓝光环上悬一颗线框全息球。走近按 E 打开轨道管理面板，调度月面补给与轨道运力。',
+    [
+      { label: '位置', value: '控制舱 120° 舱室' },
+      { label: '交互', value: '按 E 打开轨道管理面板' },
+      { label: '舱室', value: '远端墙控制台 ×4' },
+    ],
+  ),
+  [STATION_OBSERVATORY_KEY]: stationInfo(
+    STATION_OBSERVATORY_KEY,
+    '观测温室舱',
+    'OBSERVATORY DOME',
+    '环廊 195° · 在轨生态实验与观景',
+    '透明穹顶下的在轨温室：五组植栽台配生长灯，外壁一侧是 1.2 m 观景舷窗，可隔窗远眺地球。',
+    [
+      { label: '方位', value: '环廊 195°' },
+      { label: '构成', value: '穹顶罩 + 植栽台 ×5' },
+      { label: '舷窗', value: '观景窗 1.2 × 0.8 m' },
+    ],
+  ),
+  [STATION_MOSS_KEY]: stationInfo(
+    STATION_MOSS_KEY,
+    'MOSS 量子机房',
+    'MOSS CORE',
+    '环廊 315° · 站载量子计算核心',
+    '四根量子计算柱与红色光点墙组成的机房，柱面红光带是站内最醒目的警示配色，扫描光条沿着光点墙上下刷过。',
+    [
+      { label: '方位', value: '环廊 315°' },
+      { label: '构成', value: '量子柱 ×4 + 光点墙' },
+      { label: '标识', value: '红色警示光带' },
+    ],
+  ),
+  [STATION_MEDCARGO_KEY]: stationInfo(
+    STATION_MEDCARGO_KEY,
+    '医疗 · 货舱',
+    'MED + CARGO BAY',
+    '环廊 105° · 诊断扫描与物资周转',
+    '半开放壁龛式功能舱：一侧是诊断扫描舱、器械药品柜与壁挂检修臂，另一侧堆放补给货箱。',
+    [
+      { label: '方位', value: '环廊 105°' },
+      { label: '医疗', value: '扫描舱 + 药品柜' },
+      { label: '货运', value: '补给货箱 ×3' },
+    ],
+  ),
+  [STATION_GALLEY_KEY]: stationInfo(
+    STATION_GALLEY_KEY,
+    '到站厅就餐角',
+    'GALLEY NOOK',
+    '到站厅 +Z 侧 · 候乘热饮与补给',
+    '贴到站厅侧墙的折叠餐桌，配保温壶与杯具，桌下叠着两只储物箱；墙上是「就餐区」铭牌与暖光灯条。',
+    [
+      { label: '方位', value: '到站厅 +Z 侧' },
+      { label: '配置', value: '折叠桌 + 保温壶 + 杯具' },
+      { label: '照明', value: '暖光灯条' },
+    ],
+  ),
+  [STATION_DINING_KEY]: stationInfo(
+    STATION_DINING_KEY,
+    '餐饮休息区',
+    'GALLEY',
+    '环廊 75° · 长桌条凳集中就餐',
+    '环廊 75° 柱间的餐饮区：长桌配双条凳，桌上是青绿与蜜黄两只杯子，头顶一盏蜜黄吊灯。',
+    [
+      { label: '方位', value: '环廊 75°' },
+      { label: '配置', value: '长桌 + 条凳 ×2' },
+      { label: '照明', value: '蜜黄吊灯' },
+    ],
+  ),
+  [STATION_SLEEP_POD_KEY]: stationInfo(
+    STATION_SLEEP_POD_KEY,
+    '休眠舱',
+    'CREW CAPSULE',
+    '环廊 30° · 乘员轮休胶囊舱',
+    '透明发光胶囊舱 ×2：暖白壳体配蜜黄舱窗与青绿状态条，舱口暖光照亮脚下地板。',
+    [
+      { label: '方位', value: '环廊 30°' },
+      { label: '配置', value: '胶囊休眠舱 ×2' },
+      { label: '状态', value: '青绿状态条' },
+    ],
+  ),
+  [STATION_SLEEP_BAY_KEY]: stationInfo(
+    STATION_SLEEP_BAY_KEY,
+    '深度休眠区',
+    'DEEP SLEEP BAY',
+    '环廊 285° · 长期值守轮换席位',
+    '贴外壁的深度休眠舱位：舱前地面铺着青绿引导光带，铭牌「SLEEP-01」，两侧呼吸指示灯错相交替。',
+    [
+      { label: '方位', value: '环廊 285°' },
+      { label: '舱位', value: '叠放胶囊舱' },
+      { label: '标识', value: '引导光带 + 呼吸灯' },
+    ],
+  ),
+  [STATION_EXERCISE_KEY]: stationInfo(
+    STATION_EXERCISE_KEY,
+    '锻炼角',
+    'EXERCISE NOOK',
+    '环廊 325° · 对抗微重力的体能训练',
+    '太空跑台配橙色拉力架，墙面铭牌「锻炼区」。在轨驻留期间每日必用的体能维持工位。',
+    [
+      { label: '方位', value: '环廊 325°' },
+      { label: '设备', value: '太空跑台 + 拉力架' },
+      { label: '标识', value: '锻炼区铭牌' },
+    ],
+  ),
+  [STATION_EARTH_DOOR_KEY]: stationInfo(
+    STATION_EARTH_DOOR_KEY,
+    '地球电梯门',
+    'EARTH ELEVATOR',
+    '到站厅东端 · 乘电梯返回地球轨道',
+    '到站厅东端的地球电梯门。走近按 E 开启门叶，进入轿厢后沿太空电梯上行，返回地球轨道。',
+    [
+      { label: '方位', value: '到站厅东端 x≈3.45' },
+      { label: '交互', value: '走近按 E 开启门叶' },
+      { label: '去处', value: '地球轨道' },
+    ],
+  ),
+  [STATION_LUNA_DOOR_KEY]: stationInfo(
+    STATION_LUNA_DOOR_KEY,
+    '月球穿梭机舱门',
+    'LUNAR SHUTTLE HATCH',
+    '环廊西端 · 乘穿梭机前往月球基地',
+    '环廊西端月港闸墙上的穿梭机舱门。走近按 E 开启舱门登船，随后进入返航过场，飞往月面基地。',
+    [
+      { label: '方位', value: '环廊西端 x≈-14.72' },
+      { label: '交互', value: '走近按 E 开启舱门' },
+      { label: '去处', value: '月面基地' },
+    ],
+  ),
+}
+
+/** 静态建筑 / 站内设施 id → 信息；未知 id 返回 null */
 export function staticInfoOf(id: string): BuildingInfo | null {
-  return PORT_STATIC_INFO[id] ?? LUNA_STATIC_INFO[id] ?? null
+  return PORT_STATIC_INFO[id] ?? LUNA_STATIC_INFO[id] ?? STATION_STATIC_INFO[id] ?? null
 }

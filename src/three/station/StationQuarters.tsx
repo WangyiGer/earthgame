@@ -5,6 +5,8 @@ import { STATION_RING } from '../../game/stationLayout'
 import { collisionRegistry } from '../collisionRegistry'
 import { ASTRO, RBox, CapsulePod, frosted, mergedRBoxes } from './StationAstroneerKit'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
+import { registerAimTarget } from '../facility/aimTargetRegistry'
+import { STATION_DINING_KEY, STATION_SLEEP_BAY_KEY } from '../aimStaticTargets'
 
 /**
  * §202e 站内二期 · 生活分区（餐饮区 75° / 休眠舱区 285°）
@@ -106,7 +108,7 @@ function DiningNook() {
     return () => collisionRegistry.unregister('station-dining-nook')
   }, [])
   return (
-    <group position={pos} rotation={[0, yaw, 0]} name="station-quarters-dining">
+    <group ref={(g) => registerAimTarget(STATION_DINING_KEY, g)} position={pos} rotation={[0, yaw, 0]} name="station-quarters-dining">
       {/* 暖色地毯（柔边贴片，贴地防 z-fight 抬 1cm） */}
       <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
         <planeGeometry args={[3.2, 2.0]} />
@@ -183,7 +185,7 @@ function SleepBay() {
     return () => collisionRegistry.unregister('station-sleep-bay')
   }, [])
   return (
-    <group position={pos} rotation={[0, yaw, 0]} name="station-quarters-sleep">
+    <group ref={(g) => registerAimTarget(STATION_SLEEP_BAY_KEY, g)} position={pos} rotation={[0, yaw, 0]} name="station-quarters-sleep">
       {/* 引导光带：径向条（本地 -Z 指向环壁，从中带引到舱位） */}
       <mesh position={[0, 0.012, -0.75]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
         <planeGeometry args={[0.14, 1.5]} />

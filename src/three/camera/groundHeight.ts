@@ -9,6 +9,7 @@
  */
 import { playerGroundLuna } from '../terrainMath'
 import { digGroundY } from '../digTerrain'
+import { PORT_EYE, PORT_WALK_SPEED } from '../earthPortLayout'
 
 export type GroundArea = 'luna' | 'earth' | 'station' | 'port'
 
@@ -37,10 +38,14 @@ export function groundHeightFor(area: GroundArea, x: number, z: number): number 
  * 旧值 0.26（≈0.87 m）让 25 m 半径的环形中庭变成「儿童视角」，
  * 舷窗带（y 0.40…1.52）被迫读成高窗。抬到 0.54 后窗带落在胸口—头顶，
  * 平视即可看窗外，与舱内门/柜/座椅比例一致。
+ * §CP：港区口径与 `earthPortLayout` 同源（PORT_EYE / PORT_WALK_SPEED）——
+ * 原来这里另写一份 4.0，和布局文件的 4.2 漂移成两套数值（两处都自称 1:1 米制）。
+ * 现在只保留布局文件一处，groundHeight 直接引用；步速 4.2 与月面（同为 1:1）对齐，
+ * 横穿港区（出生点→发射工位 ≈ 81 m）约 19 s，Shift 疾走 ≈ 11 s。
  */
-export const WALK_EYE = { luna: 1.65, earth: 0.22, station: 0.54, port: 1.65 } as const
-/** 基础步速（m/s）：月面 4.2 / 地球 0.72 / 站内 1.25 / 港区 4.0（港区是 1:1 米制） */
-export const WALK_BASE_SPEED = { luna: 4.2, earth: 0.72, station: 1.25, port: 4.0 } as const
+export const WALK_EYE = { luna: 1.65, earth: 0.22, station: 0.54, port: PORT_EYE } as const
+/** 基础步速（m/s）：月面 4.2 / 地球 0.72 / 站内 1.25 / 港区 4.2（港区是 1:1 米制，与月面同口径） */
+export const WALK_BASE_SPEED = { luna: 4.2, earth: 0.72, station: 1.25, port: PORT_WALK_SPEED } as const
 /**
  * 跳跃重力：月面 7.5 / 站内 3.3 / 地球 8.5
  * §203 修正：站内原 16 比地球还重（物理荒谬，旋转重力 ≈1g 换算 9.8/6.35≈1.5 u/s²），
@@ -49,6 +54,14 @@ export const WALK_BASE_SPEED = { luna: 4.2, earth: 0.72, station: 1.25, port: 4.
  * （3.2/12，滞空 0.53s）手感对齐。
  */
 export const WALK_GRAVITY = { luna: 7.5, station: 3.3, earth: 8.5, port: 8.5 } as const
+/**
+ * 起跳初速（m/s，与 WALK_GRAVITY[area] 配对：顶点高度 = v² / 2g）：
+ *   月面 5.2 / 7.5 → ≈1.80（月面大跳）；站内 0.9 / 3.3 → ≈0.12（≈半个人高，§203）；
+ *   地球（缩尺沙盘）1.35 / 8.5 → ≈0.11；港区 2.8 / 8.5 → ≈0.46（1:1 米制，≈正常人原地起跳）。
+ * §CP：港区此前落到 `else` 分支复用缩尺地球的 1.35 —— 1:1 世界里只跳 10 cm（像抽动一下），
+ * 这里把港区单独列项；缩尺地球 / 月面 / 站内数值原样不动。
+ */
+export const WALK_JUMP = { luna: 5.2, earth: 1.35, station: 0.9, port: 2.8 } as const
 /** pitch 上限 ±1.35 rad ≈ ±77° */
 export const WALK_PITCH_CLAMP = 1.35
 /** 倍率：Shift 疾走 / C 蹲 / Ctrl 慢走 */

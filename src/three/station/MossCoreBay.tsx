@@ -27,6 +27,8 @@ import { useFrame } from '@react-three/fiber'
 import { mergedBeveledBoxes } from '../models/Greebles'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { ASTRO, FLOOR_TOP, RBox, frosted, resin } from './StationAstroneerKit'
+import { registerAimTarget } from '../facility/aimTargetRegistry'
+import { STATION_MOSS_KEY } from '../aimStaticTargets'
 
 export const MOSS_ANGLE = 315
 
@@ -297,7 +299,7 @@ export default function MossCoreBay() {
   const yaw = -a - Math.PI / 2 // 局部 +Z 指向环心（StationQuarters.faceCenterYaw 同式）
 
   return (
-    <group name="station-moss-bay" position={anchor} rotation={[0, yaw, 0]}>
+    <group ref={(g) => registerAimTarget(STATION_MOSS_KEY, g)} name="station-moss-bay" position={anchor} rotation={[0, yaw, 0]}>
       {/* ── 深海军背景墙（柱阵后方 1.6×2.2）+ 8×12 红色光点墙（呼吸） ── */}
       <RBox size={[1.6, 2.2, 0.06]} radius={0.012} position={[0, 1.18, -1.36]} name="moss-back-wall">
         <meshStandardMaterial {...frosted('#16283b', { roughness: 0.48, metalness: 0.45, envMapIntensity: 0.7 })} />

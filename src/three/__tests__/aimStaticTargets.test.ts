@@ -7,6 +7,20 @@ import {
   PORT_LAUNCH_TOWER_KEY,
   PORT_LAUNCH_VEHICLE_KEY,
   PORT_STATIC_INFO,
+  STATION_AIRLOCK_KEY,
+  STATION_ATRIUM_HOLO_KEY,
+  STATION_CONTROL_HOLO_KEY,
+  STATION_DINING_KEY,
+  STATION_EARTH_DOOR_KEY,
+  STATION_EXERCISE_KEY,
+  STATION_GALLEY_KEY,
+  STATION_LUNA_DOOR_KEY,
+  STATION_MEDCARGO_KEY,
+  STATION_MOSS_KEY,
+  STATION_OBSERVATORY_KEY,
+  STATION_SLEEP_BAY_KEY,
+  STATION_SLEEP_POD_KEY,
+  STATION_STATIC_INFO,
   staticInfoOf,
 } from '../aimStaticTargets'
 
@@ -52,8 +66,46 @@ describe('静态建筑目录与包围体', () => {
     expect(staticInfoOf(LUNA_ROCKET_KEY)?.name).toBe('登月火箭')
   })
 
+  it('站内主要结构都有准星信息（station:* 前缀，字段完整、id 与 key 一致）', () => {
+    const keys = Object.keys(STATION_STATIC_INFO)
+    expect(keys.length).toBe(13)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const key of keys) {
+      expect(key.startsWith('station:')).toBe(true)
+      const info = STATION_STATIC_INFO[key]
+      expect(info.key, key).toBe(key)
+      expect(info.name.length, key).toBeGreaterThan(0)
+      expect(info.enName.length, key).toBeGreaterThan(0)
+      expect(info.purpose.length, key).toBeGreaterThan(0)
+      expect(info.desc.length, key).toBeGreaterThan(0)
+      expect(info.categoryLabel, key).toBe('领航员号')
+      expect(info.attributes.length, key).toBeGreaterThanOrEqual(2)
+      expect(staticInfoOf(key), key).toBe(info)
+    }
+  })
+
+  it('站内入口（气闸门 / 两扇舱门）与中庭、三座功能舱、生活分区都在册', () => {
+    expect(staticInfoOf(STATION_AIRLOCK_KEY)?.name).toBe('站内气闸门')
+    expect(staticInfoOf(STATION_EARTH_DOOR_KEY)?.name).toBe('地球电梯门')
+    expect(staticInfoOf(STATION_LUNA_DOOR_KEY)?.name).toBe('月球穿梭机舱门')
+    expect(staticInfoOf(STATION_ATRIUM_HOLO_KEY)?.name).toBe('中庭全息核心')
+    expect(staticInfoOf(STATION_CONTROL_HOLO_KEY)?.name).toBe('控制舱全息台')
+    expect(staticInfoOf(STATION_OBSERVATORY_KEY)?.name).toBe('观测温室舱')
+    expect(staticInfoOf(STATION_MOSS_KEY)?.name).toBe('MOSS 量子机房')
+    expect(staticInfoOf(STATION_MEDCARGO_KEY)?.name).toBe('医疗 · 货舱')
+    expect(staticInfoOf(STATION_GALLEY_KEY)?.name).toBe('到站厅就餐角')
+    expect(staticInfoOf(STATION_DINING_KEY)?.name).toBe('餐饮休息区')
+    expect(staticInfoOf(STATION_SLEEP_POD_KEY)?.name).toBe('休眠舱')
+    expect(staticInfoOf(STATION_SLEEP_BAY_KEY)?.name).toBe('深度休眠区')
+    expect(staticInfoOf(STATION_EXERCISE_KEY)?.name).toBe('锻炼角')
+    // 站内目标只走 aimTargetRefs 登记（运行时包围盒），不进港区/月面的解析包围体表
+    expect(PORT_AIM_SHAPES.some((s) => s.id.startsWith('station:'))).toBe(false)
+    expect(LUNA_AIM_SHAPES.some((s) => s.id.startsWith('station:'))).toBe(false)
+  })
+
   it('未知 id 返回 null', () => {
     expect(staticInfoOf('port:nope')).toBeNull()
     expect(staticInfoOf('luna:nope')).toBeNull()
+    expect(staticInfoOf('station:nope')).toBeNull()
   })
 })

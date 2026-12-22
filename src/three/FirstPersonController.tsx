@@ -9,7 +9,7 @@ import { airlockPassable, stationPlayer, arrivalBlend } from './stationRuntime'
 import { walkPlayer } from './walkPlayerRuntime'
 import { collisionRegistry } from './collisionRegistry'
 import { GRID, gridToWorld, heightAt, baseHeightAt, worldToGrid } from './terrainMath'
-import { getGroundHeight, groundHeightFor, WALK_EYE, WALK_BASE_SPEED, WALK_GRAVITY, WALK_PITCH_CLAMP, WALK_SPRINT, WALK_CROUCH, WALK_SLOW } from './camera/groundHeight'
+import { getGroundHeight, groundHeightFor, WALK_EYE, WALK_BASE_SPEED, WALK_GRAVITY, WALK_JUMP, WALK_PITCH_CLAMP, WALK_SPRINT, WALK_CROUCH, WALK_SLOW } from './camera/groundHeight'
 import { registerWalkEntry } from './camera/walkTransition'
 import { digBodyBlockedAt, digCeilingLimitY, setWalkProbeY } from './digTerrain'
 import { DIG_SITE_BOUNDS } from './digSite'
@@ -324,7 +324,8 @@ export default function FirstPersonController({
       }
       if (e.code === 'Space' && !e.repeat && grounded.current) {
         // §203：站内 0.9（配重力 3.3，滞空 ≈0.55s，升高 ≈半人高）；月面保持大跳
-        velY.current = area === 'luna' ? 5.2 : area === 'station' ? 0.9 : 1.35
+        // §CP：起跳初速表移入 groundHeight.WALK_JUMP（港区 1:1 口径 2.8，与缩尺地球的 1.35 分开）
+        velY.current = WALK_JUMP[area]
         grounded.current = false
       }
       if (e.code === 'KeyC') crouched.current = true

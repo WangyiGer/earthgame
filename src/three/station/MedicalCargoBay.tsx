@@ -28,6 +28,8 @@ import { collisionRegistry } from '../collisionRegistry'
 import { mergedBeveledBoxes } from '../models/Greebles'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { ASTRO, FLOOR_TOP, RBox, frosted, glowGlass, resin } from './StationAstroneerKit'
+import { registerAimTarget } from '../facility/aimTargetRegistry'
+import { STATION_MEDCARGO_KEY } from '../aimStaticTargets'
 
 /** 槽位中心角（97.6°…106.8° 的中线；名义上仍是 105° 柱间） */
 export const MEDCARGO_ANGLE = 102.3
@@ -231,7 +233,7 @@ export default function MedicalCargoBay() {
   }, [])
 
   return (
-    <group position={at(MEDCARGO_ANGLE, BAY_R)} rotation={[0, faceCenterYaw(MEDCARGO_ANGLE), 0]} name="station-medcargo">
+    <group ref={(g) => registerAimTarget(STATION_MEDCARGO_KEY, g)} position={at(MEDCARGO_ANGLE, BAY_R)} rotation={[0, faceCenterYaw(MEDCARGO_ANGLE), 0]} name="station-medcargo">
       {/* ① 壁龛背板（封住后景，贴外筒壁 z=-1.3 → r 6.8）+ 顶部橙饰条 + 踢脚 */}
       <RBox size={[0.92, 1.8, 0.04]} radius={0.015} position={[0, FLOOR_TOP + 0.9, -1.3]}>
         <meshStandardMaterial {...frosted(ASTRO.warmWhite, { roughness: 0.55 })} />

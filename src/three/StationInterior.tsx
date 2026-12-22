@@ -29,6 +29,8 @@ import { AirlockGate, DoorLockScreen, RouteDoorSign, StationWindowBand, SteamVen
 import { ArrivalCamera, StationArrivalBlend, StationArrivalGate, StationExposure } from './stationInteriorArrival'
 import { RAYCAST_OFF, STATION_GLB_POS, STATION_GLB_SCALE, STATION_GLB_URL, StationEnvMap, useStationAssets } from './stationInteriorCore'
 import { AtriumCoreDressing, AtriumRailing, HallDressing, StationCrew, StationDressing, StationJunctionIdentities, StationWindowISS } from './stationInteriorDressing'
+import { registerAimTarget } from './facility/aimTargetRegistry'
+import { STATION_EARTH_DOOR_KEY, STATION_LUNA_DOOR_KEY } from './aimStaticTargets'
 
 function StationModel() {
   const { scene } = useGLTF(STATION_GLB_URL)
@@ -469,7 +471,9 @@ export function StationVisuals({ envScene }: { envScene?: THREE.Scene }) {
       {/* §245 地球电梯：门叶朝厅内（原来 +π/2 是朝墙里，玩家只看到一块黑板），
           尺寸从 0.5×0.43（1.4 m 高的小舱门）放大到 1.1×0.9（≈3 m 客梯门），
           门洞由 StationModel 着色器在 x≈3.50 切开，门后是电梯井。 */}
-      <InteractionDoor id="station-earth" position={[3.44, 0, 0]} rotation={[0, -Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.teal} leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
+      <group ref={(g) => registerAimTarget(STATION_EARTH_DOOR_KEY, g)}>
+        <InteractionDoor id="station-earth" position={[3.44, 0, 0]} rotation={[0, -Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.teal} leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
+      </group>
       {/* 阶段 CA：电梯门套（两立柱 + 门楣）+ 门两侧青色呼梯灯条，连同月港闸墙装饰统一由 StationDoorDressing 合并绘制 */}
       <StationDoorDressing />
       {/* 本轮站内精修：门前短距暖白灯 —— 旧版门叶是一整块深蓝黑板 */}
@@ -491,7 +495,9 @@ export function StationVisuals({ envScene }: { envScene?: THREE.Scene }) {
       {/* 阶段 P：月港闸墙分格缝 + 侧区通风格栅（旧版是一整块无分缝的暖白大板，近景读作平板）。
           缝条贴在主墙板正面 x=−14.81 前 4 mm，避开加强肋（z=±1.12）与检修盖板（z 1.44…2.0）。
           阶段 CA：分格缝 / 百叶格栅 / 加强肋 / 青色状态灯条 / 检修盖板 / 月港门套已由 StationDoorDressing 合并绘制。 */}
-      <InteractionDoor id="station-luna" position={STATION_LUNA_DOOR} rotation={[0, Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.orange} lightColor="#ffe7c4" leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
+      <group ref={(g) => registerAimTarget(STATION_LUNA_DOOR_KEY, g)}>
+        <InteractionDoor id="station-luna" position={STATION_LUNA_DOOR} rotation={[0, Math.PI / 2, 0]} width={1.1} height={0.9} color={ASTRO.orange} lightColor="#ffe7c4" leafColor={ASTRO.warmWhite} leafMetalness={0.35} leafRoughness={0.45} />
+      </group>
       {/* 本轮站内精修：月球穿梭机舱门（环廊西端 180°）原先无门套、无灯 —— 在眼高看过去
           是一块黑大板 + 两条红边。补门框（灰钢）与一盏短距暖白灯，让门叶/门牌可读；
           门洞由 StationModel 着色器 lunaDoor 裁切（x<-14.55，|z|<0.66，y 0.06…1.06）。

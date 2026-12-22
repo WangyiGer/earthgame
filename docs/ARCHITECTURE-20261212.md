@@ -189,7 +189,7 @@ src-tauri/
 2. **dist 与桌面包**：`dist/` 已清理（重建约 1.01 GB / 459 个文件，production 构建约 7 秒）；安装包不保留，已安装成品为 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（774,003,200 B），桌面入口 `移山计划·地月方舟.lnk`。
 3. **港区是独立视图**：`?view=port`（或顶栏「⚓ 港区」）进入。支持 1:1 第一人称行走、发射工位 10 m 内按 E 播放 20 秒发射时序；北侧三座巨构基座按 E 安装，三件齐活后主梁点亮。
 4. **资产单一真源**：模型只在 `public/models`（350 文件 / 0.96 GB），已随 GitHub `main` 入库；`dist/models` 是构建产物。dev 与 build 都从 `public/models` 读，不要再手工搬 `.models-store`。
-5. **当前边界**：桌面成品已安装并启动验证；安装包、旧安装目录与构建缓存已清理；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被源码引用，按 dead asset 处理，不重绘；港区步速/眼高仍待真人调手感。
+5. **当前边界**：桌面成品已安装；单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被源码引用，按 dead asset 处理，不重绘（§314 复核不变）；港区步速 / 眼高 / 起跳已按 1:1 米制统一成 `camera/groundHeight.ts` 单一真源并实测（§314：4.2 m/s、1.65 m、2.8 m/s → 解析顶点 0.46 m）；空间站内部 13 个结构已纳入准星信息（§314）。NSIS 安装包在 §314 重打于构建缓存目录 `D:\earthgame-cargo-target\release\bundle\nsis\`（未入库）。
 
 ---
 

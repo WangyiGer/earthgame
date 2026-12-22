@@ -29,6 +29,8 @@ import { STATION_RING } from '../../game/stationLayout'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { mergedBeveledBoxes } from '../models/Greebles'
 import { ASTRO, FLOOR_TOP, RBox, frosted, glowGlass, resin } from './StationAstroneerKit'
+import { registerAimTarget } from '../facility/aimTargetRegistry'
+import { STATION_OBSERVATORY_KEY } from '../aimStaticTargets'
 
 export const OBS_ANGLE = 195
 
@@ -462,7 +464,7 @@ export default function ObservatoryDome() {
   const sign = useMemo(() => makeBaySign('OBSERVATORY', '观测温室舱 · 195', ASTRO.teal), [])
   useDisposeOnUnmount(sign)
   return (
-    <group position={at(OBS_ANGLE, BAY_R)} rotation={[0, faceCenterYaw(OBS_ANGLE), 0]} name="station-observatory">
+    <group ref={(g) => registerAimTarget(STATION_OBSERVATORY_KEY, g)} position={at(OBS_ANGLE, BAY_R)} rotation={[0, faceCenterYaw(OBS_ANGLE), 0]} name="station-observatory">
       <GreenhouseDome />
       <PlanterBeds />
       <Viewport />

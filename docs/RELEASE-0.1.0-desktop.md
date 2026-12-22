@@ -1,6 +1,6 @@
 # 移山计划 · 地月方舟 — 桌面版 0.1.0 发布说明
 
-> **封版备注（2026-12-22）**：本文件是 2026-12-12 的 0.1.0 首次发布说明（NSIS 安装包形态），历史保留。最终封版交付形态为「内嵌 dist 的 `earthgame.exe`（790,755,840 B，sha256 `238911B3…690A`）→ `%LOCALAPPDATA%\EarthGame\earthgame.exe`」，重建与验收记录见 `PROGRESS.md` §313 与 `README-desktop.md`。
+> **封版备注（2026-12-22）**：本文件是 2026-12-12 的 0.1.0 首次发布说明（NSIS 安装包形态），历史保留。最终封版交付形态为「内嵌 dist 的 `earthgame.exe` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`」，重建与验收记录见 `PROGRESS.md` §313 / §314 与 `README-desktop.md`。阶段 CP（§314）已按同一份 dist 重打 NSIS 安装包：`D:\earthgame-cargo-target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`（787,593,405 B / 751.11 MiB，sha256 `B6EC62C8…22D99`），exe 同步更新为 790,757,888 B（sha256 `9E688C08…FC3DEB`）。
 
 署名：WangyiGer ｜ 构建日期：2026-12-12
 

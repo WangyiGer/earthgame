@@ -6388,3 +6388,91 @@ $env:CARGO_BUILD_JOBS='1'
 - 版本：`package.json` / `src-tauri/tauri.conf.json` = `0.1.0`（标识 `com.wangyiger.earthgame`）。
 - 桌面交付形态：内嵌 `dist` 的单文件 `earthgame.exe`（不像 §RELEASE-0.1.0 那样出 NSIS 安装包）；`docs/RELEASE-0.1.0-desktop.md` 顶部已加封版备注指回本节。
 - 已知遗留（不阻塞封版）：单材质图集模型未重绘（`README-desktop.md` 已知限制 3）；港区步速 / 眼高未真人调手感；准星信息未覆盖空间站内部 / 极地前哨 / 月面其余装饰 GLB（§311–§312）；NSIS 安装包未重打。
+
+## §314 封版遗留收尾（阶段 CP，2026-12-22）
+
+> §313 封版时留了四条尾巴：① NSIS 安装包未重打；② 准星信息未覆盖空间站内部；③ 港区步速/眼高未调手感；④ 单材质图集模型未重绘。本轮逐条收口 —— ②③ 改代码并用无头实拍验收，④ 复核后维持 dead asset 不重绘，① 随本轮构建一起重打（exe + NSIS 安装包 + 安装替换 + 生产包冒烟）。
+
+### 一、准星信息覆盖扩展：空间站内部 13 个目标（`station:*`）
+
+| # | key | 面板名称 | 登记位置（根 group） | 运行时包围盒（m） |
+|---|---|---|---|---|
+| 1 | `station:airlock` | 站内气闸门 | `stationInteriorAirlock.tsx` AirlockGate | 2.14 × 2.15 × 2.48 |
+| 2 | `station:atrium-holo` | 中庭全息核心 | `StationInteriorFX.tsx` HolographicConsole | 2.58 × 1.83 × 2.58 |
+| 3 | `station:control-holo` | 控制舱全息台 | `station/StationCabins.tsx` | 0.60 × 0.57 × 0.60 |
+| 4 | `station:observatory` | 观测温室舱 | `station/ObservatoryDome.tsx` | 2.81 × 1.76 × 2.87 |
+| 5 | `station:moss-bay` | MOSS 量子机房 | `station/MossCoreBay.tsx` | 2.64 × 2.54 × 2.64 |
+| 6 | `station:medcargo` | 医疗 · 货舱 | `station/MedicalCargoBay.tsx` | 1.09 × 1.83 × 2.17 |
+| 7 | `station:galley` | 到站厅就餐角 | `StationOutfitting.tsx` GalleyNook | 0.40 × 0.66 × 0.24 |
+| 8 | `station:dining-nook` | 餐饮休息区 | `station/StationQuarters.tsx` | 3.61 × 2.29 × 2.76 |
+| 9 | `station:sleep-pod` | 休眠舱 | `StationOutfitting.tsx` | 0.59 × 0.67 × 0.66 |
+| 10 | `station:sleep-bay` | 深度休眠区 | `station/StationQuarters.tsx` | 0.90 × 1.88 × 1.68 |
+| 11 | `station:exercise` | 锻炼角 | `StationOutfitting.tsx` | 0.64 × 0.68 × 0.71 |
+| 12 | `station:earth-door` | 地球电梯门 | `StationInterior.tsx`（`InteractionDoor station-earth` 外包一层 group） | 0.18 × 0.99 × 1.41 |
+| 13 | `station:luna-door` | 月球穿梭机舱门 | `StationInterior.tsx`（`InteractionDoor station-luna` 外包一层 group） | 0.18 × 0.99 × 1.41 |
+
+- 实现：`aimStaticTargets.ts` 新增 13 个 `STATION_*_KEY` 常量 + `STATION_STATIC_INFO`（`tierLabel '站内设施'`、`categoryLabel '领航员号'`），`staticInfoOf` 增加 `?? STATION_STATIC_INFO[id]`；各组件根 group 挂 `ref={(g) => registerAimTarget(KEY, g)}`。
+- 探测侧复用既有 ② 路径：`AimInfoProbe` 对 `aimTargetRefs` 里 `station:` 前缀对象按运行时 `Box3.setFromObject` 派生解析形状（近正方 → 圆柱，否则盒；TTL 5 s），不新增几何数据 —— 文案与尺寸只维护一份，环形布局旋转后也不会漂移。
+- 查过「不适用 / 已覆盖」的两处：极地前哨（`view='polar'`）**不是步行视图**（`allowsCameraToggle('polar')=false`、`PLAYER_MODE_VIEWS` 不含 polar）→ 没有准星，无需扩展；月面装饰 GLB（`luna-base-external`）已在 `interactRoots.NAME_LABELS`（'月面基地设施'）→ 由探测 ④（interact）覆盖。
+- 单测：`aimStaticTargets.test.ts` +2 条（13 个 key 前缀/字段/名称/attributes≥2、不进 PORT/LUNA 解析表；未知 `station:nope` 仍返 null）→ `vitest run` **46 文件 / 584 用例**。
+
+### 二、港区 1:1 手感统一（步速 / 眼高 / 起跳）
+
+- `camera/groundHeight.ts`：
+  - `WALK_EYE.port` / `WALK_BASE_SPEED.port` 改为直接引用 `earthPortLayout.ts` 的 `PORT_EYE`（1.65）/ `PORT_WALK_SPEED`（4.2）—— 原先本地另写 4.0，与布局文件 4.2 漂移，且这两个常量此前无人引用（布局文件纯数据、无 import，引用不成环）。
+  - 新增 `WALK_JUMP = { luna: 5.2, earth: 1.35, station: 0.9, port: 2.8 }`；`FirstPersonController` 起跳改 `velY.current = WALK_JUMP[area]`。
+  - 之前港区落到三元 `else` 复用缩尺地球的 1.35（配 8.5 重力顶点只有 10.7 cm —— 在 1:1 米制世界里只像抽动一下）；港区 2.8 / 8.5 → 解析顶点 2.8² / (2×8.5) = **0.461 m**（≈ 正常人原地弹跳）。月面 / 缩尺地球 / 站内数值原样未动。
+- 实测（`.tmp/verify/check-port-feel.mjs`，无头 Edge + SwiftShader，`?view=port`，(8,12) 朝 −Z；模拟时间口径 Σmin(dt,0.05)，位移与 Σdt 在同一段 rAF 里取，扣掉边界帧）：
+
+| 项 | 实测 | 期望 |
+|---|---|---|
+| area / eye / expectedY | `port` / 1.65 / 1.65 | 1.65 |
+| 步行（W） | 4.24 m/s | 4.2（×1.00） |
+| 疾走（Shift+W） | 7.56 m/s | 7.56（×1.8） |
+| 起跳 eye 峰值 → 落回 | +0.394 m → 1.647 | 解析 0.461 m；无头 ~4 fps 时 dt 被钳到 0.05，半隐式欧拉离散化比解析低 ~13%（60 fps 真机 ≈ 0.455） |
+| console / page error | 0 | 0 |
+
+- 结论 `PORT_FEEL_OK`。脚本踩坑：v1 把终点位移读在 keyup 之后（多算 1 帧 → 假象 4.8 m/s），v2 改为同段 rAF 取起止点并扣边界帧后与理论值吻合。
+
+### 三、准星信息实拍验收（`AimInfoProbe` + `AimInfoPanel`）
+
+- 新增 `.tmp/verify/check-aim-info-station.mjs`（不入库）：进站（`setView('station')` → `enterWalk()`）→ 等 13 个 `station:*` 全部登记 → 每个目标从包围盒外 4 方向 × 2 档距离 teleport + 瞄准 → 轮询 `store.aimInfo === {kind:'static', id}` 且面板 `data-aim-key` 一致 → 最后抬头看天断言 `aimInfo=null` 且面板消失。
+- 结果：**registered 13 / hit 13 / missing [] / inconsistent 0 / awayNull true / errors 0 → `AIM_INFO_STATION_OK`**；截图 `screenshots/cp-verify/station-{airlock,atrium-holo,control-holo,observatory}.png`。
+- 既有月面 + 港区回归 `.tmp/verify/check-aim-info.mjs`：**`AIM_INFO_CHECK_OK`**（facility / lunaRocket / portAirlock / launchVehicle / awayNull 全 true，distinctTargets 6，inconsistent 0，errors 0）。
+- 脚本踩坑（记录，非产品缺陷）：无头 SwiftShader 在站内一帧 1–3 s，`__playerTeleport` 之后死等 250–300 ms 再读 `__walk.world` 会读到传送前的旧位置 → yaw/pitch 从旧位置算、落地后整条射线瞄偏（表现为大量 `null`，以及 `lunaRocket=false` 那次假回归）。两个脚本都改为「轮询到 `__walk.world` 真落在目标点」再算视角后复测通过。
+- 已知小瑕（不阻塞）：部分面板英文副标题过长时末尾省略（`CONTROL DECK HOL…` / `ATRIUM HOLOGRAPH…`）；进场最初几秒的 WASD 提示条会压住面板左下两行文字（提示条自动消失后不再重叠）。
+
+### 四、门禁与构建
+
+- `npx tsc -b` **0** 错；`npx eslint src` 483 文件 **0 error / 0 warning**；`npx vitest run` **46 文件 / 584 用例 ✓**。
+- `npm run build` ✓：`dist/` **481 文件 / 1,106,159,977 B（1.03 GB）**，21:23:56 重建（vite 构建 5.90 s，整体 19 s）；`dist/assets/scene-station-*.js` 已含 `station:galley` 等新文案。
+- 桌面构建（MSVC 工具链，命令同 §313，`--no-bundle` 换 `--bundles nsis`；日志 `.tmp/tbuild-cp.log`）：
+
+| 项 | 值 |
+|---|---|
+| 耗时 | 全程 **437 s（7m17s）**：`Finished release profile` 1m 15s + makensis 约 6 min（Rust 侧增量，无冷编译） |
+| exe | `D:\earthgame-cargo-target\release\earthgame.exe`，**790,757,888 B**，2026-12-22 21:31:32，sha256 `9E688C08ECB77D314B8058BCB0D7A65128287C9AFF0332B171D994D68EFC3DEB`（`--bundles nsis` 时 Tauri 会给 exe 打 nsis 标记，比 §313 的 790,755,840 B 多 2,048 B；随后 `--no-bundle` 复核因增量判定未重链，exe 保持同一产物） |
+| NSIS 安装包 | `D:\earthgame-cargo-target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`，**787,593,405 B（751.11 MiB）**，21:31:32，sha256 `B6EC62C8FEEA00C78DE2E4FA9F36D01EA6B15D7B2D760BA0524667D7DF022D99`（旧包 735.3 MB / `B212344A…` 被替换；安装包在构建缓存目录，未入库、不常驻） |
+| 安装替换 | `Copy-Item -Force` 覆盖 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（旧 790,755,840 B / 18:43:25 → 新 790,757,888 B / 21:31:32），安装副本 sha256 与构建 exe 一致；桌面快捷方式 `移山计划·地月方舟.lnk` 目标不变（`%LOCALAPPDATA%\EarthGame\earthgame.exe`，存在） |
+| C 盘空间 | 替换前闲 11.9 GB（干净）|
+
+### 五、生产包无头冒烟（不启动桌面 exe，不占屏）
+
+- `npx vite preview --port 4173 --strictPort --host 127.0.0.1` + `.tmp/cp-prod-smoke.mjs`（无头 Edge + d3d11，1600×900；截图 `screenshots/cp-verify/prod-01-title.png` / `prod-02-game.png`，输出 `.tmp/cp-prod-smoke.log`）：
+  - 标题屏 canvas 2000×1125，HUD 文案正常；
+  - 点「开始远征」→ `started: true`、`view: game`、`gameState: FPS_ACTIVE`、`planet: luna`、`playerMode: true`；
+  - 60 帧均帧率 **191 fps**；`console / page error = 0` → `ok: true`。
+- 未启动桌面 exe 本体（避免抢占屏幕，同 §307 / §313 口径）。
+
+### 六、死资产确认
+
+- `SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh` 两个单材质图集模型全仓无源码引用，维持 dead asset 处理、不重绘（`README-desktop.md` 已知限制 3 不变）。
+
+### 七、封版遗留对照（§313 → §314）
+
+| §313 遗留 | 本轮结果 |
+|---|---|
+| NSIS 安装包未重打 | 已重打：`EarthGame_0.1.0_x64-setup.exe` 787,593,405 B / sha256 `B6EC62C8…22D99`；exe 与安装副本同步替换为 `9E688C08…FC3DEB`；生产包无头冒烟通过 |
+| 准星信息未覆盖空间站内部 / 极地前哨 / 月面装饰 GLB | 站内 13 个目标已覆盖并实拍 13/13；极地前哨非步行视图不适用；月面装饰 GLB 已由 interactRoots（interact ④）覆盖 |
+| 港区步速 / 眼高未真人调手感 | 步速 4.2（引用布局文件单一真源）/ 眼高 1.65 / 港区起跳 2.8 独立成项；实测 4.24 m/s、7.56 m/s、眼高 1.65、起跳顶点 +0.39 m |
+| 单材质图集模型未重绘 | 复核仍为 dead asset，不重绘 |

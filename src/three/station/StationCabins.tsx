@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import {
   BERTH_CABIN,
@@ -13,6 +13,8 @@ import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { ASTRO, RBox, frosted, mergedColoredRods, mergedRBoxes, resin } from './StationAstroneerKit'
 import { mergedBeveledBoxes } from '../models/Greebles'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { registerAimTarget } from '../facility/aimTargetRegistry'
+import { STATION_CONTROL_HOLO_KEY } from '../aimStaticTargets'
 
 /**
  * P1-1 站内新增舱室（WP-6 · 审计 G1）
@@ -529,7 +531,6 @@ function ControlCabin() {
   const consoleTex = useMemo(makeConsoleTexture, [])
   const plateTex = useMemo(() => makeZonePlate('控制舱', 'CONTROL DECK', CYAN), [])
   useDisposeOnUnmount(screenTex, consoleTex, plateTex)
-  const holo = useRef<THREE.Group>(null)
 
   // 阶段 CC：控制台 ×4 按材质分桶合并（5 mesh/台 ×4 → 5 mesh），台位 / 参数与逐台摆放逐项一致
   const consoleGeos = useMemo(() => {
@@ -604,7 +605,7 @@ function ControlCabin() {
         </mesh>
       </group>
       {/* 中央可达全息台座（替代中庭域外全息台的可达件） */}
-      <group ref={holo} name="station-control-holo" position={[STATION_HOLO_TABLE_U - def.r0, 0, 0]}>
+      <group ref={(g) => registerAimTarget(STATION_CONTROL_HOLO_KEY, g)} name="station-control-holo" position={[STATION_HOLO_TABLE_U - def.r0, 0, 0]}>
         <mesh position={[0, 0.08, 0]} raycast={RAYCAST_OFF}>
           <cylinderGeometry args={[0.16, 0.19, 0.16, 20]} />
           <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.4, roughness: 0.5 })} />

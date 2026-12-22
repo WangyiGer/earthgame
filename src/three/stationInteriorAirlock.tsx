@@ -13,6 +13,8 @@ import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import { STATION_AIRLOCK_ID, STATION_AIRLOCK, STATION_RING } from '../game/stationLayout'
 import { ASTRO, CANOPY_BASE_Y, PIPE_R, frosted, mergedColoredRods, mergedRBoxes, resin } from './station/StationAstroneerKit'
 import { RAYCAST_OFF, makeLockTexture, useStationAssets } from './stationInteriorCore'
+import { registerAimTarget } from './facility/aimTargetRegistry'
+import { STATION_AIRLOCK_KEY } from './aimStaticTargets'
 
 /** §269 到站厅门楣横幅：把气闸上方整片暖白墙收成一块 UEG 站牌，进门第一眼有信息焦点 */
 function makeHallBannerTexture(): THREE.CanvasTexture {
@@ -120,7 +122,7 @@ export function AirlockGate() {
   }, [JAMB_W, JAMB_Z, topY])
   useDisposeOnUnmount(gateGeos.walls, gateGeos.trims, gateGeos.hallFrame, gateGeos.hazards)
   return (
-    <group>
+    <group ref={(g) => registerAimTarget(STATION_AIRLOCK_KEY, g)}>
       {/* 门洞腔体侧墙 + 门楣封口：暖白圆角（阶段 CD 合 1 mesh） */}
       <mesh geometry={gateGeos.walls} raycast={RAYCAST_OFF}>
         <meshStandardMaterial {...frosted(ASTRO.warmWhite)} />

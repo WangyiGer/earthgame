@@ -5,6 +5,8 @@ import { useTexture } from '@react-three/drei'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { STATION_RING, STATION_HOLO_TABLE_R } from '../game/stationLayout'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
+import { registerAimTarget } from './facility/aimTargetRegistry'
+import { STATION_ATRIUM_HOLO_KEY } from './aimStaticTargets'
 
 /**
  * 站内动态叠加层 v2（电影还原 · 环形中庭构型，2026-11-14）
@@ -163,7 +165,7 @@ function HolographicConsole() {
   })
 
   return (
-    <group>
+    <group ref={(g) => registerAimTarget(STATION_ATRIUM_HOLO_KEY, g)}>
       {/* 基座光环（全息台台面） */}
       <mesh position={[cx, 0.66, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={RAYCAST_OFF}>
         <ringGeometry args={[STATION_HOLO_TABLE_R - 0.24, STATION_HOLO_TABLE_R - 0.16, 40]} />
