@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * ModelWrapper —— 外部 GLB 的统一接入层（2026-12-12 重写）
  * ---------------------------------------------------------------

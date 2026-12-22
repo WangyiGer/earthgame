@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -109,10 +110,14 @@ export function RBox({
   name?: string
   children?: ReactNode
 }) {
+  // §CM：size 按分量取标量（数组 prop 每次渲染都是新引用），语义不变
+  const sx = size[0]
+  const sy = size[1]
+  const sz = size[2]
   const geo = useMemo(() => {
-    const r = Math.min(radius, Math.min(size[0], size[1], size[2]) * 0.45)
-    return new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.max(0.002, r))
-  }, [size[0], size[1], size[2], radius])
+    const r = Math.min(radius, Math.min(sx, sy, sz) * 0.45)
+    return new RoundedBoxGeometry(sx, sy, sz, 2, Math.max(0.002, r))
+  }, [sx, sy, sz, radius])
   useDisposeOnUnmount(geo)
   return (
     <mesh geometry={geo} position={position} rotation={rotation} name={name} raycast={RAYCAST_OFF}>
@@ -166,8 +171,6 @@ const UP = new THREE.Vector3(0, 1, 0)
 type V3 = [number, number, number]
 
 /** 多个 RBox 圆角盒合并为单几何（逐项复刻 RBox：分段 2、半径钳到最短边 45%、下限 0.002） */
-// 几何合并工具（非组件导出，同文件其余零件工厂一致；仅此一处显式豁免以免新增 lint 告警）
-// eslint-disable-next-line react-refresh/only-export-components
 export function mergedRBoxes(specs: { p: V3; s: V3; rad?: number; r?: V3 }[]): THREE.BufferGeometry {
   const geos = specs.map(({ p, s, rad = 0.015, r }) => {
     const radius = Math.min(rad, Math.min(s[0], s[1], s[2]) * 0.45)

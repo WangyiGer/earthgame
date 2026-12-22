@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * UEG 地球基地 · 核心区建筑群：UegGround / Checkpoint / CommandCenter / Barracks / FieldHospital / OperationsAnnex / Armory / GuardTower / WaterTower / CommsMast / UegPlaza
  * 自 PortUegBase.tsx 拆出（2026-12-18），对外经 PortUegBase.tsx 统一再导出。
@@ -159,11 +158,13 @@ export function Checkpoint({
 
 /* ---------------- 指挥楼 ---------------- */
 
+/** §CM：指挥楼窗带高度常量提到模块级（原在组件内每次渲染新建数组 → useMemo 依赖收不进） */
+const COMMAND_GLASS_ROWS = [2.4, 4.2, 5.9]
+
 export function CommandCenter({ b }: { b: UegBaseBuilding }) {
   const w = b.size[0]
   const h = b.size[1]
   const d = b.size[2]
-  const glassRows = [2.4, 4.2, 5.9]
   /** §260 合批：主体/窗带/腰带/雨棚/屋顶设备 从 15 件并到 6 件 */
   const parts = useMemo<Part[]>(() => {
     const out: Part[] = [
@@ -174,7 +175,7 @@ export function CommandCenter({ b }: { b: UegBaseBuilding }) {
       box([0, 2.7, d / 2 + 1.0], [7.2, 0.26, 2.2], MAT.steel, 'cast'),
       box([0, h + 0.82, 0], [w * 0.96, 0.42, d * 0.9], MAT.steelDark, 'cast'),
     ]
-    for (const y of glassRows) out.push(box([0, y, d / 2 + 0.03], [w * 0.84, 0.58, 0.08], MAT.glass))
+    for (const y of COMMAND_GLASS_ROWS) out.push(box([0, y, d / 2 + 0.03], [w * 0.84, 0.58, 0.08], MAT.glass))
     out.push(box([w / 2 + 0.03, h * 0.62, 0], [0.08, 0.62, d * 0.72], MAT.glass))
     ;[-6.4, 0, 6.4].forEach((x, i) => {
       out.push(box([x, h + 1.45, i === 1 ? 2.5 : -2.5], [2.2, 1.1, 1.6], MAT.steel, 'cast'))

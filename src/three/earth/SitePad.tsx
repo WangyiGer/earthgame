@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 import { useEffect, useMemo } from 'react'
 import { mergedBoxes, type BoxSpec } from '../models/Greebles'
 import { getHazardBandTexture } from '../studio/studioTextures'

@@ -77,7 +77,7 @@ export const STATION_COLUMN_SKIP = 0
 /** §245 到站厅家具（座椅/储物柜）的矩形碰撞：贴 ±Z 墙，必须在行走域内也要挡人，
  *  否则玩家会从椅背穿过去。数值与 `StationInterior.HallDressing` 的几何一一对应。 */
 export const STATION_HALL_FURNITURE: { x0: number; x1: number; z0: number; z1: number }[] = [
-  { x0: 2.46, x1: 2.80, z0: 1.00, z1: 1.20 }, // +Z 侧单人候乘座椅（装具层预留的 2.5~2.78 空档）
+  { x0: 2.46, x1: 2.80, z0: 1.70, z1: 1.92 }, // +Z 侧单人候乘座椅（§CL 贴实墙 1.92，原 1.00~1.20 悬在厅中）
   { x0: 3.14, x1: 3.46, z0: -1.80, z1: -1.64 }, // -Z 侧储物柜（电梯墙角）
 ]
 

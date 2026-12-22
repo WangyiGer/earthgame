@@ -23,6 +23,9 @@ export default function FarCull({ center, hideDist, enabled = true, name, proxy,
   const ref = useRef<THREE.Group>(null)
   const last = useRef(false)
 
+  // §CM：center 按分量取标量，数组 prop 新引用不再触发重跑；语义不变
+  const cx = center[0]
+  const cz = center[1]
   useEffect(() => {
     if (!enabled) {
       if (far) setFar(false)
@@ -30,7 +33,8 @@ export default function FarCull({ center, hideDist, enabled = true, name, proxy,
     }
     // 初始按一次距离判定，避免第一帧闪现代理
     setFar(false)
-  }, [enabled, hideDist, center[0], center[1]])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- far 只是防重复 setState 的读值；若进依赖，setFar(true) 之后 effect 会立刻把它重置回 false
+  }, [enabled, hideDist, cx, cz])
 
   useFrame(({ camera }) => {
     if (!enabled) {

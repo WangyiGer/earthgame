@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 港区人工岛 · 预制建筑原语：Tower / Dome / Hangar / Tank / Shed / Pad / Airlock / BuildingPrimitive / BuildingNode
  * 自 EarthPortIsland.tsx 拆出（2026-12-18），对外经 EarthPortIsland.tsx 统一再导出。

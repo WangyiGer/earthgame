@@ -4746,3 +4746,153 @@ node .tmp/br-prod.mjs        # 生产包逐帧 trace → .tmp/br-prod.json
 - **检查点随更早读档作废**：`continueGame` 读到 `chapter < 5` 的档会 `clearPrestop()`，下次 CH.4→5 重新锚定；已锚定后不再被任何后续存档覆盖（含手动存档）。
 - **RadioBridge 首拍保留 9s 是真实时间**（与轮播间隔 `ROTATE_MS` 同口径）；§CJ 前已做选择的旧档读入后会按首拍再播一次选择反应（无副作用）。
 - **未提交内容（保持原样，未 stage）**：`docs/REFACTOR-STATUS.md` 工作树 2 行（他人）、`src/three/DistantModels.tsx`、`src/three/EarthScene.tsx`、`src/ui/GalleryFilmPlayer.tsx`、未跟踪 `src/three/distantModelMerge.ts`、`scripts/visual/shot-station-exterior.mjs`。
+---
+
+## 返航过场对称化 · 阶段 CK：站内月港返航升级为「登舰 → 升空 → 座舱 → 交会 → 对接 → 换景」完整座舱演出（2026-12-22）
+
+**起因**：月面 → 空间站去程自 CG / BH–BL 阶段起已是完整 7 态过场（`ROCKET_BOARDING → ROCKET_FLIGHT → ROCKET_COCKPIT → ROCKET_APPROACH → ROCKET_DOCKING → SCENE_TRANSITION → FPS_ACTIVE`）；而站内月港返航（`station-luna`）仍是旧 shuttle 运镜——`BOARDING → FLIGHT(9s) → SCENE_TRANSITION`，只有 9 秒站外伴飞 + 白幕，与去程观感完全不对称。本阶段把返航升级为与去程同构的座舱内演出。
+
+**CK-1 改动**
+
+| 文件 | 改动 | 说明 |
+|---|---|---|
+| `src/three/rocket/returnDescent.ts`（新增） | 返航纯数值口径（无 DOM / React / three） | `RETURN_STAGE_POS [0,440,0]`（返航座舱舞台挂点，远离站体）、`RETURN_MOON_R 900`、`RETURN_SIGHT`、`RETURN_HANDOFF_OFFSET`；座舱滑行段 32 km → 12 km、1780 → 2500 m/s（`returnCruiseAt`，与 `COCKPIT_HOLD = 12 s` 对齐，末值无缝接进近段）；`returnFuelAt`（着陆≈4%）、`returnVisualDistance`（真实距离 → 舞台压缩映射）、`returnZonePos`（着陆区始终落在视线基准方向）、`returnDockingAt`（DOCKING 7 s 舱外机位：高度 / 节流 / 月尘 / 机位 / 焦段）、`returnStageEnabled / returnStageVisible` |
+| `src/three/rocket/returnStageBind.ts`（新增） | 舞台节点绑定（visuals ↔ controller） | `returnStageNodes` 句柄 + 订阅 + `getReturnStageCabin()`（controller 拿到座椅节点 `CockpitMount` 供 `CockpitView.enter()` 的 `seat.attach(camera)`） |
+| `src/three/rocket/ReturnStage.tsx`（新增） | `ReturnStageVisuals`（月面球 + 着陆区 + 着陆器 + 羽流 / 月尘 + 舱外机位）+ `ReturnStageController`（推进 APPROACH / DOCKING 舞台姿态；`docked` 后置 `SCENE_TRANSITION`；DEV 写 `__returnCockpit{active,gs,route,mode,range,progress,stageBound,stageVisible,landerY,cam}`） | 挂在 `StationVisuals`（`live={!envScene}`）与 `StationInterior` |
+| `src/three/RocketSequence.tsx` | 新增 `handoffToReturnCockpit()`：FLIGHT 结束且 `rocketRoute === 'station-luna'` 时不直切白幕，而是把相机放到返航座椅前上方 `RETURN_HANDOFF_OFFSET`、朝向 = 座椅朝向，并置 `ROCKET_COCKPIT`（下一帧 `CockpitView.enter()` 保持世界变换，不跳帧）；其余 shuttle 路线保持 `FLIGHT → 白幕` 直切 | 去程（luna-station）逻辑零改动 |
+| `src/three/CockpitView.tsx`、`src/three/rocket/cockpit.ts`、`src/three/rocket/CockpitCabin.tsx`、`src/three/__tests__/cockpit.test.ts` | 座舱 / 交会状态机与仪表复用：返航座舱 12 s → E 键可跳过 → `ROCKET_APPROACH` → 自动对接 → `ROCKET_DOCKING` → 白幕；`cockpitReady` / `cockpitEnterResumes` / `cockpitOwnsState` 等口径沿用 | 单测 +15 |
+| `src/ui/CockpitHud.tsx` | 返航座舱 HUD：`COCKPIT / APPROACH / DOCKING` 三态出高度 / 速度 / 距离 / 推进剂 / 键位提示，其余站内状态返回 `null` | 与月面去程共用同一块仪表 |
+| `src/three/StationInterior.tsx`、`src/App.tsx`（3 行） | 站内视图挂载 `ReturnStageVisuals` / `ReturnStageController` 与 `<CockpitHud />` | — |
+| `src/three/__tests__/returnDescent.test.ts`（新增） | 16 条单测：滑行读数单调 + 衔接、推进剂、距离压缩映射、`returnZonePos`、`returnDockingAt` 姿态、`returnStageEnabled / Visible` | — |
+
+**CK-2 验收**（`.tmp/ck-probe.mjs --tag=ck` → `.tmp/ck-probe.log`、`.tmp/ck-probe-ck.json`、`screenshots/ck-verify/ck-01…13-*.png`；headless Edge + ANGLE D3D11，1706×1067 @ dsf 1.5）
+
+| 项 | 实测 |
+|---|---|
+| 去程零回归 | `outbound arrived 45.9s`（月面 → 空间站） |
+| 返航状态链 | `ROCKET_BOARDING@0.1 → ROCKET_FLIGHT@1.6 → ROCKET_COCKPIT@10.6 → ROCKET_APPROACH@23.8 → ROCKET_DOCKING@37.8 → SCENE_TRANSITION@45.9 → FPS_ACTIVE@48.8` |
+| 全程 | total **51.9 s**，frames 8320，maxGap 908 ms，gaps>120 ms 17（集中在换景白幕 / 到站场景装配帧，与 CI 同量级），**errors 0** |
+| 取证点（13） | flight / cockpit（blend≥0.98）/ cockpit-look（`__cockpitLook` 偏左上看月面）/ approach early-mid-near-window（range ≤ 9000 / 2500 / 400 / 110）/ docking early-mid-late（progress ≥ 0.18 / 0.55 / 0.86）/ transition / luna-arrived；`flags` 12/12 全中 |
+| 单测 | `returnDescent.test.ts` 16 + `cockpit.test.ts` 17 = **33 passed** |
+| 门禁 | `npx tsc -b` 0 error |
+
+---
+
+## 站内视觉缺陷修复 + 点光评估 · 阶段 CL：站厅装具按实景墙重锚（galley 重建；机柜 / 扶手 / 线缆 / 座椅归位）+ 49 盏点光帧耗时评估（2026-12-22）
+
+**踏勘（射线实测，结论写进 `StationOutfitting.tsx` 文件头注释）**
+
+- 到站厅主厅 x ≥ 1.80 两侧是 **|z| = 1.92 的白甲直墙**；地板面 `FLOOR_TOP = 0.15`；气闸前室 x 0.58..1.28、|z| ≤ 0.85；x ≈ 1.54 有一道横断隔墙（x 1.54..1.80，discard 门洞 |z| < 0.86、y 0.06..2.05，GLB 在 shader 里 discard → 普通 raycast 看不到，会被误判成墙）。
+- `hallWallZ` 的「蜂腰」（1.18~1.39）只是**行走域收口**（`src/game/__tests__/credibility.test.ts:123` 断言 `stationAllows(2.6, 1.3, true) === false` 锁定），**不是几何墙**；旧装具按蜂腰贴装 → 悬在厅中 / 埋进地板。
+- 旧 `GalleyNook` group 在 y=0（桌顶 0.124 < 地板 0.15）且 x=1.3、z≈1.03 正处在 1.54 隔墙 / 门洞交界 → 整组被墙挡住，**玩家不可见**。
+- 环廊地板射线同为 0.15 FloorPlate（机柜 y=0.17 半埋，一并修）。
+
+**CL-1 改动**
+
+| 文件 | 改动 | 说明 |
+|---|---|---|
+| `src/three/StationOutfitting.tsx` | 新增实景常量 `HALL_WALL_Z = 1.92`、`HALL_FLOOR = 0.15`、`HALL_WALL_MOUNT = HALL_WALL_Z - 0.05`、`HALL_RACKS_NZ`（8 段）/ `HALL_RACKS_PZ`（2 段）；`RACK_SLOTS` 厅内按实墙（+Z 侧 rotY π / −Z 侧 rotY 0）；`RAIL_SLOTS` 类型加 `y?`，厅内 5 根 ×2 侧 `x = 1.88 + i·0.26`、`z = ±1.87`、`y = 0.62`（`IvaRails` 用 `s.y ?? 0.16`）；`RackWalls` / `StowageBags` 的 y 抬到 `HALL_FLOOR + …`；`CableRuns` 厅内 `x ∈ {1.9, 2.25, 2.6, 2.95}`、`y 1.72 / 1.76`、`z = ±1.87`；**`GalleyNook` 全量重写**（`GALLEY_X = 2.02`、`y = HALL_FLOOR`、`z = HALL_WALL_Z − 0.02`、局部 +Z 朝厅内 rotY=π：铰链横梁 / 桌面 0.34×0.02×0.24 / 4 腿 / 保温壶 / 2 杯 / 桌下青箱+橙箱 / 铭牌 / 暖光细条 resin honey / 小点光 0.4 / 1.8） | 删除 `hallWallZ as sharedHallWallZ` 导入与本地 wrapper（留注释说明历史误用） |
+| `src/three/stationInteriorDressing.tsx` | 座椅 `bench(2.63, 1.09, 0.3, 1)` → `bench(2.63, 1.81, 0.3, 1)` | 靠实墙（1.92） |
+| `src/game/stationLayout.ts` | `STATION_HALL_FURNITURE` 第一条 `{x0:2.46,x1:2.80,z0:1.00,z1:1.20}` → `{x0:2.46,x1:2.80,z0:1.70,z1:1.92}` | 视觉 / 碰撞同步 |
+| 小调整 | `GALLEY_X 2.06 → 2.02`；储物箱 `[-0.27, y, 0.075]` → `[-0.05, y, 0.13]`（移到桌下） | 避开 +Z 侧 x=2.36 机柜（2.25..2.47） |
+
+**CL-2 验收（语义栅格）**（`.tmp/cl-scene-map.mjs`：96×34 栅格、prep 还原 raycast 并跳过光柱 / 尘埃 / 中庭玻璃；before `.tmp/cl-scene-map-before.log` → after `.tmp/cl-scene-map-after.log`）
+
+| 机位（after） | 合计格数 3264 | galley 命中 `G` |
+|---|---|---|
+| hall-entry (1.86, 0) | W:2013 F:832 H:179 .:98 R:45 b:35 G:34 L:24 w:4 | 34（before 旧机位 2） |
+| hall-mid (2.36, −0.45) | W:1949 F:1043 H:134 .:61 R:30 b:24 G:21 w:2 | 21（before 1） |
+| front-far (2.06, −0.55) | W:2045 F:906 H:153 .:58 R:35 b:21 L:19 G:18 o:7 w:2 | 18（before 8） |
+| front-close (2.06, 0.72) | W:1741 F:806 H:327 R:129 b:116 G:104 L:41 | 104（before 63） |
+| wide (2.9, −0.3) | W:1779 F:1138 H:176 .:56 R:44 b:34 G:21 L:15 w:1 | 21（before 5） |
+
+（GALLEY_X 2.06 → 2.02 / 储物箱移到桌下后的最终复测 .tmp/cl-scene-map-final.log：G = 39 / 19 / 24 / 103 / 22，galley 在 5 个机位仍全部可见。）
+
+（注：before 的 5 个机位是旧布局视角，与 after 机位不同，只作「旧装具确实不可见」的佐证，不作同机位前后对比。）
+
+- Z 轴扫描（after）：x=2.3 low+Z → 1.78 `galley`；x=2.7 low+Z → 1.76 `hall-bench`；x=1.9 low−Z → −1.85 `stowage`；x=2.9 low+Z → 1.83 `rack-wall`。
+- Y 轴扫描：6 个采样点地板全部 `0.15 FloorPlate`（机柜 / 装具的 y 基准统一）。
+- 截图：`screenshots/cl-verify/after-{hall-entry,hall-mid,front-far,front-close,side-left}.jpg`（1600×900；`before-*.jpg` 为旧视角对照）。
+
+**CL-3 点光评估**（`.tmp/cl-lights.mjs` → `.tmp/cl-lights.{log,json}`）
+
+- 站内可见点光 **49 盏**（anon 28、station-ring-fill-light 6、station-moss-bay 4、station-medcargo 2、station-control-cabin 2、station-hall-warm / station-emergency-spill / station-observatory / station-sleep-pod / station-galley-warm / station-control-holo / station-berth-cabin 各 1；另有 Ambient / Hemisphere / Directional / Spot 各 1）。
+- 固定机位 (1.86, 0) 看向 (2.06, 1.78) 的 rAF 帧耗时（headless Edge，1706×1067 @ dsf 1.5）：
+
+| 工况 | 帧数 | avg | med | p95 | max |
+|---|---|---|---|---|---|
+| 全灯（49 盏点光） | 955 | 4.17 ms | 4.2 | 4.7 | 6.3 |
+| 临时摘掉全部 49 盏点光 | 955 | 4.17 ms | 4.2 | 4.6 | 5.8 |
+| 还原后复测 | 693 | 4.29 ms | 4.2 | 6.2 | 8.8 |
+
+→ **无差异**：点光不是该机位的帧耗时热点，本阶段不动灯。`errors 0`。
+
+---
+
+## 工程收口 · 阶段 CM：死文件 / 死分支清理 + vite 手动分包死名 + eslint 78 warning 清零 + e2e 用例清单入库（2026-12-22）
+
+**CM-1 死文件删除**（`git grep` 全仓 + 工作树 Grep 双查零引用；`git rm`，共 **−4284 行**）
+
+| 文件 | 行数 | 复核 |
+|---|---|---|
+| `src/three/ElevatorComplex.tsx` | 1452 | 仅注释 / vite 正则提及 |
+| `src/three/ElevatorPort.tsx` | 1026 | 同上 |
+| `src/three/materials/stationTextures.ts` | 1220 | 同上 |
+| `src/three/LunaRocket.tsx` | 421 | 同上 |
+| `src/three/rocket/FreighterEscort.tsx` | 165 | 同上 |
+
+- 保留：`src/three/ElevatorRideVisuals.tsx` 被 `EarthScene.tsx:21` 引用，**不可删**。
+
+**CM-2 死分支**
+
+| 文件 | 改动 |
+|---|---|
+| `src/three/PlayerTravel.tsx` | 删除 `StationToLuna()` 整个导出及注释块（−41 行；`LUNA_ROCKET_POS` 仍被 `LunaToStation` 使用） |
+| `src/three/StationInterior.tsx` | import 去掉 `StationToLuna`；删除 `{travel === 'station-luna' && <StationToLuna />}` 与旧注释（返航自 CK 起走真正座舱舞台 `ReturnStage`），保留 `{travel === 'station-earth' && <StationToEarthLaunch />}` |
+
+**CM-3 vite 手动分包死名**：`vite.config.ts` `manualChunks` —— `scene-luna` 正则去掉 `|LunarRocket`；`scene-earth` 正则去掉 `ElevatorComplex|ElevatorPort|ElevatorArk`。
+
+**CM-4 eslint 78 warning → 0**（基线 `npx eslint src -f json`：**0 error / 78 warning**）
+
+| 类别 | 条数 | 处置 | 涉及 |
+|---|---|---|---|
+| `Unused eslint-disable directive`（ruleId=null） | 17 | 直接删除失效指令 | 16 个文件第 1 行已无告警的 `react-refresh` 文件级 disable + `src/ui/station/TechTreePanel.tsx:255` 失效的 `exhaustive-deps` 行级 disable |
+| `react-refresh/only-export-components` | 38 | 按仓库既有约定（「组件 + 常量 / 工具同文件导出」的 3D 零件模块不是 HMR 边界），在 19 个文件首行补 `/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */` | DigDust / EarthSky / ElevatorRideVisuals / EvaView / FacilityMarkers / HiresExtras / LunaLandingPad / ModelWrapper / MoonFlight / RocketSequence / earth.EarthSatellites / earth.EarthSun / earth.SitePad / luna.ModuleProxy / models.WorkshopArks / models.arkGlb / port.StaticMerge / station.StationAstroneerKit / ui.CameraModeLayer |
+| `react-hooks/exhaustive-deps` | 23 | **全部零行为变化修法**（见下） | 11 个文件 |
+
+`exhaustive-deps` 的 23 条拆解：
+
+- **复杂依赖表达式 → 提取标量变量**：`EarthPortIsland.tsx`（`origin[0]/[2]` → `originX/originZ`）、`luna/DustTrail.tsx`（`anchor` → `ax/ay/az`）、`luna/FarCull.tsx`（`center` → `cx/cz`）、`station/StationAstroneerKit.tsx`（`size` → `sx/sy/sz`）
+- **组件内纯常量 → 提到模块级**：`models/earthIndustryLogistics.tsx` `ARC`、`portUegBuildings.tsx` `COMMAND_GLASS_ROWS`、`stationInteriorAirlock.tsx` `LINK_PIPES`
+- **cleanup 里读 `ref.current` → 局部别名 `keysNow`**（`keys` 为 `useRef(new Set())` 恒定对象）：`FirstPersonController.tsx`、`PlayerController.tsx`
+- **故意保留的依赖 → 行级 disable + 理由**：`luna/FarCull.tsx`（`far` 只是防重复 setState 的读值，进依赖会把刚置 true 的状态立刻重置回 false）、`MissionGuideMarker.tsx`（`missions` 只作重算触发器，memo 体内经 `missionView(useGame.getState())` 读当前任务）、`ui/StartScreen.tsx`（`saveRev` 是故意的重算触发器：递增即重读 localStorage 存档元信息）
+
+结果：`npx eslint src` **0 error / 0 warning**；`npx tsc -b` **0 error**。
+
+**CM-5 e2e 用例清单（仓库内可重复执行；统一口径：dev server `http://127.0.0.1:5190`、headless 系统 Edge、无头截图）**
+
+| 脚本 | 命令 | 断言数 | 覆盖 |
+|---|---|---|---|
+| `e2e/smoke.spec.ts` | `npm run test:e2e`（playwright test，`playwright.config.ts`：msedge / 1600×900 @ dsf 2 / 单 worker / `webServer: npm run dev` reuseExistingServer / trace retain-on-failure） | 1 | 启动页 → 开始远征 → canvas 可见 → 控制台 0 error |
+| `scripts/visual/check-fullchain.mjs`（**本阶段入库**，原 `.tmp/cg-fullchain.mjs`） | `node scripts/visual/check-fullchain.mjs --tag=<tag>`（~272 s） | **47** | 标题屏 / 极地前哨 → 开始远征 → 建造放置（FPS_BUILD）→ 工人建造 tick → 地月切换 → 走到火箭 E 开门 / 登舰 → 去程 7 态全过场 → 到站结算 → 站内行走 / 月港舱门 → **返航 7 态（CK）** → 卸货结算 → 顶栏次视图（模型 / NASA / 建模 / 港区）→ 返回 → ESC 暂停 → 保存 → 刷新 → 继续存档 → 控制台 0 error。产物：`screenshots/cg-fullchain/<tag>-*.png`（21 张）+ `<tag>-report.json` |
+| `scripts/visual/check-gameplay-chains.mjs` | `node scripts/visual/check-gameplay-chains.mjs --tag=<tag>`（~5 min；dev server 未启动会自动拉起） | **30** | 随机事件：预警 → 首次引导浮层 → 生效 → 平息（A1–A8）；两难选择：停转 stop 过场 → ChoicePanel → 永久后果 → 电台回响（B1–B5）；坏结局 + 回到停转前检查点（C0–C7）；新家园结局 EndingPanel（D1–D3）；太空电梯乘梯（E1–E3）。产物：`screenshots/cj-verify-1/<tag>-*.png` + `<tag>-report.json` |
+| `scripts/visual/check-station-prewarm.mjs` | `node scripts/visual/check-station-prewarm.mjs` | 判据 2 条（`maxStall < 1.0 s`、`newProgs ≤ 4`） | 月面 → 空间站到站白幕的着色器编译停顿（阶段 BE/CH） |
+| `scripts/visual/check-gallery-player.mjs` | `npm run check:gallery-player` | 多条（见脚本头） | 建模展示馆 · 场景短片放映厅：片目轨 / 章节跳转 / 展品角标 |
+| `scripts/visual/check-luna-exhibits.mjs` | `node scripts/visual/check-luna-exhibits.mjs` | 5 件展品 + 5 机位 | 月面基地展示馆展品入世（PBR 材质挂载 / 圆形碰撞 / 近景机位） |
+| `scripts/visual/capture.mjs` + `diff.mjs` + `baseline-hashes.json` | `npm run capture` / `npm run visual:diff` / `npm run visual:baseline` | 11 个预设 | 视觉基线抓帧（title / luna / earth / ignition / elevator / elevator-base / port / frozen-city / frozen-street / station / polar）+ dHash 汉明距离 ≤ 8/64 与亮度 / 对比度 / 饱和度容差门禁 |
+| `npx vitest run` | 单测 | **46 文件 / 582 用例** | `src/**/__tests__` 纯函数 + 组件单测（含 CK `returnDescent` 16 条） |
+
+（`scripts/visual/shot-station-exterior.mjs` 为本次会话之外并行工作的未提交脚本，不在本阶段入库范围，此处只登记名目。）
+
+**CM-6 统一回归**（同一工作树：CK + CL + CM 改动）
+
+| 门禁 | 结果 |
+|---|---|
+| `npx tsc -b` | 0 error |
+| `npm run build`（`tsc -b && vite build`） | ✓ built in 17.44 s |
+| `npx eslint src` | **0 error / 0 warning**（78 → 0） |
+| `npx vitest run` | **46 文件 / 582 用例 全过**（8.93 s） |
+| `node scripts/visual/check-gameplay-chains.mjs --tag=cm` | **total=30 failed=0 errors=0 aborted=false** |
+| `node .tmp/cg-fullchain.mjs --tag=cm`（47 断言） | total=47 failed=1 errors=0 duration=272.5 s —— 唯一失败 `P5-2 luna-back`：`fps 7.7`（avg 130 ms）但 `p50 12.5 ms / p95 16.7 ms / calls 519 / tris 1,091,490` 与历史 5 次通过运行逐项一致 → 采样窗（75 帧 ≈ 1 s）内混入一次 ~10 s 级停顿。定位复现（`.tmp/cm-p5-repro.mjs`：切回月面后 6.5 s 起采 75 帧，2 轮 × 2 次）：luna#1 `fps 123.3 / 49.1`（max 41.7 / 121 ms），3 s 后的 luna#2 `fps 89.7 / 89.2`（max 16.6 ms）→ 切回月面后头几秒仍有一次瞬态负载，但未复现 10 s 级停顿（属采样窗口撞上环境瞬时停顿的偶发） |
+| `node .tmp/cg-fullchain.mjs --tag=cm2`（复跑） | **total=47 failed=0 errors=0 aborted=false duration=272.7 s**（P5-2 luna-back PASS：fps 94 / p50 12.4 ms / p95 12.6 ms / calls 519 / tris 1,091,490）—— **47/47 全绿** |
+| `npx playwright test`（`e2e/smoke.spec.ts`） | **1 passed (43.0 s)**：启动页进入远征且控制台无报错 |

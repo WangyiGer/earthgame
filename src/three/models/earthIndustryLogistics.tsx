@@ -190,10 +190,12 @@ function LoopPod({ color, phase, arc }: { color: string; phase: number; arc: num
   )
 }
 
+/** §CM：超导环弧长常量提到模块级（原在组件内每次渲染新建 → memo 依赖收不进，只能空依赖） */
+const ARC = Math.PI * 1.8
+
 export function SuperconductorLoop({ facility, color }: ModelProps) {
   const { grow, done } = phaseInfo(facility)
   const R = 3.0
-  const ARC = Math.PI * 1.8
 
   /** 沿环支撑塔（立柱 + 顶部托架 + 斜撑，合并） */
   const towers = useMemo(() => {

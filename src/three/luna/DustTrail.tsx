@@ -31,18 +31,22 @@ export default function DustTrail({
 }: DustTrailProps) {
   const ref = useRef<THREE.Points>(null)
 
+  // §CM：anchor 按分量取标量（数组 prop 每次渲染都是新引用），语义不变
+  const ax = anchor[0]
+  const ay = anchor[1]
+  const az = anchor[2]
   const { positions, base } = useMemo(() => {
     const pos = new Float32Array(count * 3)
     const ba = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
-      const x = anchor[0] + rnd(i, 1) * 0.9
-      const y = anchor[1] + rnd(i, 2) * 0.5
-      const z = anchor[2] + rnd(i, 3) * 0.9
+      const x = ax + rnd(i, 1) * 0.9
+      const y = ay + rnd(i, 2) * 0.5
+      const z = az + rnd(i, 3) * 0.9
       pos.set([x, y, z], i * 3)
       ba.set([x, y, z], i * 3)
     }
     return { positions: pos, base: ba }
-  }, [anchor[0], anchor[1], anchor[2], count])
+  }, [ax, ay, az, count])
 
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry()

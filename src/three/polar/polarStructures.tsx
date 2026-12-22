@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 极地前哨 · 极地建筑与陈设：RailCorridor / Tunnel / EnergyPylon / Cable / PrototypeUnit / PrototypeArray / LatticeTower / CommTower / CentralSpire / Wreck / DriftingSnow / PolarLights
  * 自 PolarOutpost.tsx 拆出（2026-12-18），对外经 PolarOutpost.tsx 统一再导出。

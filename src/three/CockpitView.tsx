@@ -20,6 +20,8 @@ import {
 } from './rocket/cockpit'
 import { coastAt, coastClock } from './rocket/coast'
 import { approach, startApproach, TRANSFER_DURATION } from './rocket/approach'
+import { isReturnRoute } from './rocket/plumePalette'
+import { returnCruiseAt, returnFuelAt } from './rocket/returnDescent'
 
 /**
  * 座舱相机（阶段 C · 控制权移交）
@@ -75,6 +77,8 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
   /** T2-12 验收：进交会段 / 对接达成的时钟秒（e2e 对比"提前对接"用） */
   const approachStartClock = useRef<number | null>(null)
   const dockedAtClock = useRef<number | null>(null)
+  /** §CK 返航推进剂：交会/对接段累计秒数（与 hold.current 合计喂给 returnFuelAt） */
+  const apClock = useRef(0)
   /** 验收用：落座后相机世界坐标与座椅世界坐标的最大偏差（理论上 0） */
   const jitter = useRef(0)
 
@@ -137,6 +141,7 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
     // 空间站距离、E 键窗口、复飞全部在 APPROACH 里发生，玩家还能转头看窗外。
     approachStartClock.current = null
     dockedAtClock.current = null
+    apClock.current = 0
     startApproach()
     useGame.getState().setGameState('ROCKET_APPROACH')
   }
@@ -235,21 +240,38 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
     // ---- 遥测 ----
     const t = launchFlightTime(state.clock.elapsedTime)
     const lt = liftTime(t)
+    // §CK 返航（站内月港 → 月面基地）：同一套座舱 / 交会状态机，但读数换口径 ——
+    // 座舱段读"月面再入滑行"（32 km → 12 km / 1780 → 2500 m/s，末值 = 进近段起点），
+    // 进近 / 对接段读状态机（距离 / 接近率），推进剂按累计秒数消耗。去程分支逐字未动。
+    const returning = isReturnRoute(useGame.getState().rocketRoute)
     // 交会段冻结"自动转场倒计时"：holdLeft 归零，HUD 改读距离
     if (gs === 'ROCKET_COCKPIT') hold.current += dt
-    // §BH 滑行段：ALT / VEL 读 `coastAt`（与 LunarRocket 位移同一份滑行时钟）——
-    // MECO 后高度继续爬升（720 m → 2.3 km）、速度被月面重力拉低（143 → 123 m/s），
-    // 不再出现"速度不为零、高度不动"。交会/对接段已进地球轨道（白闪转场），
-    // ALT / VEL 改读轨道标称值（与站内遥测屏同口径）。
-    if (gs === 'ROCKET_COCKPIT') {
-      const coast = coastAt(launchClock.cut, coastClock.t)
-      cockpitTelemetry.altitude = coast.altitude
-      cockpitTelemetry.speed = coast.speed
+    if (gs === 'ROCKET_APPROACH' || gs === 'ROCKET_DOCKING') apClock.current += dt
+    if (returning) {
+      if (gs === 'ROCKET_COCKPIT') {
+        const cruise = returnCruiseAt(hold.current)
+        cockpitTelemetry.altitude = cruise.altitude
+        cockpitTelemetry.speed = cruise.speed
+      } else {
+        cockpitTelemetry.altitude = approach.range
+        cockpitTelemetry.speed = Math.abs(approach.rate)
+      }
+      cockpitTelemetry.fuel = returnFuelAt(hold.current, apClock.current)
     } else {
-      cockpitTelemetry.altitude = ORBIT_ALT_KM * 1000
-      cockpitTelemetry.speed = ORBIT_VEL_KMS * 1000
+      // §BH 滑行段：ALT / VEL 读 `coastAt`（与 LunarRocket 位移同一份滑行时钟）——
+      // MECO 后高度继续爬升（720 m → 2.3 km）、速度被月面重力拉低（143 → 123 m/s），
+      // 不再出现"速度不为零、高度不动"。交会/对接段已进地球轨道（白闪转场），
+      // ALT / VEL 改读轨道标称值（与站内遥测屏同口径）。
+      if (gs === 'ROCKET_COCKPIT') {
+        const coast = coastAt(launchClock.cut, coastClock.t)
+        cockpitTelemetry.altitude = coast.altitude
+        cockpitTelemetry.speed = coast.speed
+      } else {
+        cockpitTelemetry.altitude = ORBIT_ALT_KM * 1000
+        cockpitTelemetry.speed = ORBIT_VEL_KMS * 1000
+      }
+      cockpitTelemetry.fuel = Math.max(0, 1 - lt / 26)
     }
-    cockpitTelemetry.fuel = Math.max(0, 1 - lt / 26)
     cockpitTelemetry.thrust = 0
     cockpitTelemetry.flightT = t
     cockpitTelemetry.holdLeft = Math.max(0, COCKPIT_HOLD - hold.current)

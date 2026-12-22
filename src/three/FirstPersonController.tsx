@@ -357,6 +357,7 @@ export default function FirstPersonController({
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)
+    const keysNow = keys.current // §CM cleanup 用别名：ref 对象恒定，cleanup 直接读 ref.current 会触发 exhaustive-deps 告警
     return () => {
       canvas.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('mousemove', onMouseMove)
@@ -370,7 +371,7 @@ export default function FirstPersonController({
       delete debug.__walkTeleport
       delete debug.__blockedProbe
       setWalkProbeY(null)
-      keys.current.clear()
+      keysNow.clear()
     }
   }, [active, playerMode, area, camera, scene, gl, rootRef])
 

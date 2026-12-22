@@ -252,7 +252,6 @@ export default function TechTreePanel() {
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const onPointerDown = (e: ReactPointerEvent) => {

@@ -90,10 +90,13 @@ export default function EarthPortIsland({
   // §261 港区方位 HUD：把岛的世界落点发布给 DOM 层（纯平移，无 yaw）
   // 依赖必须拆成标量：origin 默认值是字面量数组时每次渲染都是新引用，
   // 用 [origin] 会让 publish/cleanup 每帧成对触发，DOM 侧读到的常是 null。
+  // §CM：origin 拆成标量再进依赖（与旧写法语义相同，消掉 complex expression 告警）
+  const originX = origin[0]
+  const originZ = origin[2]
   useEffect(() => {
-    portOriginBus.publish({ x: origin[0], z: origin[2] })
+    portOriginBus.publish({ x: originX, z: originZ })
     return () => portOriginBus.publish(null)
-  }, [origin[0], origin[2]])
+  }, [originX, originZ])
   // 港区铺装：混凝土板块贴图（板块拼缝 + 污渍 + 轮胎痕），一整张贴图 = 24m
   const groundMat = useMemo(() => {
     const tex = getApronTex()

@@ -452,11 +452,12 @@ export default function PlayerController({
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)
+    const keysNow = keys.current // §CM cleanup 用别名：ref 对象恒定，语义不变
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
-      keys.current.clear()
+      keysNow.clear()
     }
   }, [active])
 

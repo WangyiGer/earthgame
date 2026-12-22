@@ -197,6 +197,7 @@ export default function MissionGuideMarker() {
       }
     }
     return null
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- missions 只作重算触发器：memo 体内经 missionView(useGame.getState()) 读当前任务
   }, [mode, chapter, planet, facilities, missions])
 
   // DEV 探针：组件卸载（切地球/空间站）时清掉，避免残留脏数据

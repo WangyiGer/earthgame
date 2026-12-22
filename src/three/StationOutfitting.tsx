@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { STATION_RING, hallWallZ as sharedHallWallZ } from '../game/stationLayout'
+import { STATION_RING } from '../game/stationLayout'
 import { collisionRegistry } from './collisionRegistry'
 import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import { ASTRO, CapsulePod, RBox, frosted, mergedRBoxes, resin } from './station/StationAstroneerKit'
@@ -20,7 +20,8 @@ import { ASTRO, CapsulePod, RBox, frosted, mergedRBoxes, resin } from './station
  *   - 环廊外筒壁内表面 r≈6.92（布局常量的 7.43 是理想化假设），白甲板列呈
  *     「凸板 6.92 / 板间凹槽 7.38~7.53」的 2° 周期；本模块烘焙 RING_FACE 逐角度贴装，
  *     机柜/扶手/线缆随板列起伏 → 凹槽自然读作「设备湾」，凸板读作挂装面。
- *   - 到站厅侧墙是蜂腰形：x1.25~2.75 处墙在 ±1.18~1.39（非 ±2.01），hallWallZ() 分段插值。
+ *   - 到站厅主厅（x≥1.80）两侧是 |z|=1.92 直墙（§CL 射线复核；hallWallZ 的蜂腰只是 1.54 门洞段
+ *     的行走域收口，不是几何墙）—— 厅内贴装一律按 HALL_WALL_Z / HALL_FLOOR 实景口径。
  *   - 已知债：STATION_HALL 行走域 |z|≤1.56 与蜂腰墙（1.18~1.39）不一致，玩家贴墙行走
  *     会视觉穿墙/穿柜 —— 域改分段属碰撞语义变更，遗留下一轮（详见 PROGRESS §203）。
  *
@@ -99,9 +100,11 @@ function ringFace(deg: number): number {
 
 /** 到站厅侧墙控制点（顶点扫描，|z| 内表面；蜂腰 x1.25~2.75 ±1.18~1.39） */
 /** §245 墙线已收归 `stationLayout.hallWallZ`（域判定与贴墙槽位同源，避免两套口径） */
-function hallWallZ(x: number): number {
-  return sharedHallWallZ(x)
-}
+// §CL 站内实景复核（对 SM_StationInterior.glb 逐轴射线，2026-12-21）：
+//   到站厅主厅（x≥1.80）两侧是 |z|=1.92 的直墙（WhiteArmor 内表面），地板面 y=FLOOR_TOP=0.15。
+//   hallWallZ 的「蜂腰」（1.18~1.39）只是 1.54 门洞段的行走域收口（credibility 测试锁定），
+//   不是几何墙 —— 旧版把机柜/扶手/线缆/就餐角按蜂腰贴墙，全部悬在厅中、且 y 从 0 起算埋进
+//   地板（就餐角整张桌子在地下 → §CC 的「galley 只剩水壶」）。厅内侧一律改按实景墙线贴装。
 
 // ---------------------------------------------------------------------------
 // 贴装槽位
@@ -125,6 +128,16 @@ interface WallSlot {
   face: number
 }
 
+/** 到站厅 · 实景侧墙内表面 |z| 与地板面（§CL 射线实测；见文件头） */
+const HALL_WALL_Z = 1.92
+const HALL_FLOOR = 0.15
+/** 到站厅 · 挂在实墙上的装具离墙半厚（机柜深 0.09 → 中心 1.92−0.05=1.87，留 5mm 缝） */
+const HALL_WALL_MOUNT = HALL_WALL_Z - 0.05
+/** 到站厅 · 机柜列 x 位：-Z 侧连续 8 位（0.155 步进，读作整面设备墙） */
+const HALL_RACKS_NZ = [1.88, 2.035, 2.19, 2.345, 2.5, 2.655, 2.81, 2.965]
+/** +Z 侧让出就餐角（1.87~2.23）、候乘座椅（2.48~2.78）后各补 1 位 */
+const HALL_RACKS_PZ = [2.36, 2.92]
+
 /** 机柜位：环廊外筒壁一圈（随板列/凹槽起伏）+ 到站厅蜂腰墙 */
 const RACK_SLOTS: WallSlot[] = (() => {
   const slots: WallSlot[] = []
@@ -137,22 +150,19 @@ const RACK_SLOTS: WallSlot[] = (() => {
     const z = STATION_RING.cz + r * Math.sin(a)
     slots.push({ x, z, rotY: Math.atan2(STATION_RING.cx - x, STATION_RING.cz - z), face })
   }
-  // 到站厅 +Z 侧墙（避让就餐角 1.18~1.45 / 座椅 2.5~2.78）；离墙 0.13 抗墙面曲率凸出
-  for (const x of [0.56, 0.72, 1.15, 1.45, 1.6, 1.75, 1.9, 2.05, 2.2, 2.35, 4.3]) {
-    const wz = hallWallZ(x)
-    slots.push({ x, z: wz - 0.13, rotY: Math.PI, face: 0 })
+  // 到站厅 ±Z 实墙（§CL：|z|=1.92 直墙，不再按蜂腰墙）
+  for (const x of HALL_RACKS_PZ) {
+    slots.push({ x, z: HALL_WALL_MOUNT, rotY: Math.PI, face: 0 })
   }
-  // 到站厅 -Z 侧墙（避让储物柜 3.2~3.8）
-  for (const x of [0.56, 0.72, 1.15, 1.3, 1.45, 1.6, 1.75, 1.9, 2.05, 2.2, 2.35, 2.5]) {
-    const wz = hallWallZ(x)
-    slots.push({ x, z: -(wz - 0.13), rotY: 0, face: 0 })
+  for (const x of HALL_RACKS_NZ) {
+    slots.push({ x, z: -HALL_WALL_MOUNT, rotY: 0, face: 0 })
   }
   return slots
 })()
 
-/** 扶手位：环廊外筒侧（随墙面起伏）+ 回廊玻璃侧 + 到站厅两侧 */
-const RAIL_SLOTS: { x: number; z: number; tangent: [number, number] }[] = (() => {
-  const slots: { x: number; z: number; tangent: [number, number] }[] = []
+/** 扶手位：环廊外筒侧（随墙面起伏）+ 回廊玻璃侧 + 到站厅两侧实墙（§CL：扶手高度 0.62，墙面 1.87） */
+const RAIL_SLOTS: { x: number; z: number; tangent: [number, number]; y?: number }[] = (() => {
+  const slots: { x: number; z: number; tangent: [number, number]; y?: number }[] = []
   for (let deg = 0; deg < 360; deg += 2) {
     if (blockedRing(deg)) continue
     const r = ringFace(deg) - 0.095
@@ -171,9 +181,10 @@ const RAIL_SLOTS: { x: number; z: number; tangent: [number, number] }[] = (() =>
       tangent: [-Math.sin(a), Math.cos(a)],
     })
   }
-  for (let x = 1.15; x <= 2.51; x += 0.25) {
-    slots.push({ x, z: hallWallZ(x) - 0.16, tangent: [1, 0] })
-    slots.push({ x, z: -(hallWallZ(x) - 0.16), tangent: [1, 0] })
+  for (let i = 0; i < 5; i++) {
+    const x = 1.88 + i * 0.26
+    slots.push({ x, z: HALL_WALL_MOUNT, tangent: [1, 0], y: 0.62 })
+    slots.push({ x, z: -HALL_WALL_MOUNT, tangent: [1, 0], y: 0.62 })
   }
   return slots
 })()
@@ -311,7 +322,8 @@ function RackWalls() {
   const ref = useRef<THREE.InstancedMesh>(null)
   const build = (d: THREE.Object3D, c: THREE.Color, rnd: () => number, i: number) => {
     const s = RACK_SLOTS[i]
-    d.position.set(s.x, 0.17, s.z)
+    // §CL：机柜落地起算（地板面 0.15 + 半高 0.17）—— 旧值 y=0.17 让机柜下半截埋在地板里
+    d.position.set(s.x, HALL_FLOOR + 0.17, s.z)
     d.rotation.set(0, s.rotY, 0)
     d.scale.set(1, 0.97 + rnd() * 0.06, 1)
     d.rotation.y += (rnd() - 0.5) * 0.02
@@ -340,7 +352,7 @@ function StowageBags() {
   const build = (d: THREE.Object3D, c: THREE.Color, rnd: () => number, i: number) => {
     const s = slots[i]
     const h = 0.045 + rnd() * 0.04
-    d.position.set(s.x + (rnd() - 0.5) * 0.05, 0.34 + h / 2, s.z + (rnd() - 0.5) * 0.05)
+    d.position.set(s.x + (rnd() - 0.5) * 0.05, HALL_FLOOR + 0.34 + h / 2, s.z + (rnd() - 0.5) * 0.05)
     d.rotation.set(0, s.rotY + (rnd() - 0.5) * 0.5, 0)
     d.scale.set(0.5 + rnd() * 0.4, h / 0.075, 0.46 + rnd() * 0.32)
     c.set(BAG_PALETTE[Math.floor(rnd() * BAG_PALETTE.length)])
@@ -369,7 +381,7 @@ function IvaRails() {
   const count = RAIL_SLOTS.length
   const build = (d: THREE.Object3D, c: THREE.Color, _rnd: () => number, i: number) => {
     const s = RAIL_SLOTS[i]
-    d.position.set(s.x, 0.16, s.z)
+    d.position.set(s.x, s.y ?? 0.16, s.z)
     _tangent.set(s.tangent[0], 0, s.tangent[1])
     d.quaternion.setFromUnitVectors(UP, _tangent)
     d.scale.set(1, 0.2, 1)
@@ -433,9 +445,10 @@ function CableRuns() {
       out.push({ x: STATION_RING.cx + r1 * Math.cos(a), y: 1.99, z: STATION_RING.cz + r1 * Math.sin(a), tangent: t, len: 0.36 })
       out.push({ x: STATION_RING.cx + r2 * Math.cos(a), y: 2.045, z: STATION_RING.cz + r2 * Math.sin(a), tangent: t, len: 0.34 })
     }
-    for (let x = 1.2; x <= 2.6; x += 0.4) {
-      out.push({ x, y: 1.6, z: hallWallZ(x) - 0.11, tangent: [1, 0], len: 0.38 })
-      out.push({ x, y: 1.64, z: -(hallWallZ(x) - 0.11), tangent: [1, 0], len: 0.36 })
+    // §CL：到站厅墙顶走线（实墙 1.92 内表面，y 1.72/1.76）
+    for (const x of [1.9, 2.25, 2.6, 2.95]) {
+      out.push({ x, y: 1.72, z: HALL_WALL_MOUNT, tangent: [1, 0], len: 0.38 })
+      out.push({ x, y: 1.76, z: -HALL_WALL_MOUNT, tangent: [1, 0], len: 0.36 })
     }
     return out
   }, [])
@@ -614,9 +627,12 @@ function ExerciseNook() {
   )
 }
 
-/** 就餐角（折叠桌 + 壶 + 储物箱）：贴蜂腰 +Z 墙（域 |z|≤1.56 内缘，无碰撞贴墙件） */
+/** 就餐角（折叠桌 + 壶 + 杯 + 储物箱 + 铭牌 + 暖光）：§CL 重建 —— 贴到站厅 +Z 实墙（|z|=1.92），
+ *  落地起算 y=FLOOR_TOP=0.15。旧版 group 落在 y=0（比地板低 0.15，整张桌子埋在地板下）且用蜂腰
+ *  hallWallZ(1.3)=1.22 贴墙（实际该处是 1.54 门洞隔墙 → 整组夹在墙体里），玩家只能看到铭牌。
+ *  局部坐标：+Z 朝厅内（rotY=π），x=0 对准桌心，y=0 为地板面。桌高 0.22（≈0.73 m）与候乘座椅座面 0.135 配套。 */
+const GALLEY_X = 2.02
 function GalleyNook() {
-  const wz = hallWallZ(1.3)
   const plate = useMemo(() => makeZonePlateTexture('就餐区', 'GALLEY'), [])
   useDisposeOnUnmount(plate)
   // 阶段 CC：折叠桌四条腿（softGrey metal 0.4 rough 0.5）4 → 1 mesh；两只杯（#f4efe6 同参圆柱）2 → 1 mesh
@@ -624,47 +640,59 @@ function GalleyNook() {
     () =>
       mergedRBoxes(
         [
-          [-0.16, -0.1],
-          [0.16, -0.1],
-          [-0.16, 0.1],
-          [0.16, 0.1],
-        ].map(([lx, lz]) => ({ p: [lx, 0.057, lz] as [number, number, number], s: [0.014, 0.114, 0.014] as [number, number, number], rad: 0.006 })),
+          [-0.15, 0.05],
+          [0.15, 0.05],
+          [-0.15, 0.21],
+          [0.15, 0.21],
+        ].map(([lx, lz]) => ({ p: [lx, 0.105, lz] as [number, number, number], s: [0.014, 0.21, 0.014] as [number, number, number], rad: 0.006 })),
       ),
     [],
   )
   const cupsGeo = useMemo(() => {
-    const gs = [-0.06, 0.0].map((cx2) => new THREE.CylinderGeometry(0.014, 0.012, 0.024, 10).translate(cx2, 0.135, -0.04))
+    const gs = [-0.02, 0.04].map((cx2) => new THREE.CylinderGeometry(0.014, 0.012, 0.024, 10).translate(cx2, 0.242, 0.15))
     const merged = mergeGeometries(gs, false)
     gs.forEach((g) => g.dispose())
     return merged ?? new THREE.BufferGeometry()
   }, [])
   useDisposeOnUnmount(legsGeo, cupsGeo)
   return (
-    <group name="station-galley" position={[1.3, 0, wz - 0.19]}>
-      <RBox size={[0.36, 0.018, 0.24]} radius={0.008} position={[0, 0.115, 0]}>
+    <group name="station-galley" position={[GALLEY_X, HALL_FLOOR, HALL_WALL_Z - 0.02]} rotation={[0, Math.PI, 0]}>
+      {/* 墙上铰链横梁（折叠桌收起时的挂点） */}
+      <RBox size={[0.4, 0.03, 0.025]} radius={0.008} position={[0, 0.205, 0.015]}>
+        <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.45, roughness: 0.4 })} />
+      </RBox>
+      {/* 折叠桌面（0.34×0.24，顶面 y=0.23） */}
+      <RBox size={[0.34, 0.02, 0.24]} radius={0.008} position={[0, 0.22, 0.12]}>
         <meshStandardMaterial {...frosted(ASTRO.warmWhite, { metalness: 0.2, roughness: 0.5 })} />
       </RBox>
       <mesh name="station-galley-legs" geometry={legsGeo} raycast={RAYCAST_OFF}>
         <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.4, roughness: 0.5 })} />
       </mesh>
-      <mesh position={[0.1, 0.15, 0.02]} raycast={RAYCAST_OFF}>
+      {/* 保温壶（桌面上，y=0.23 起） */}
+      <mesh name="station-galley-kettle" position={[-0.09, 0.255, 0.12]} raycast={RAYCAST_OFF}>
         <cylinderGeometry args={[0.026, 0.03, 0.05, 12]} />
         <meshStandardMaterial {...frosted(ASTRO.softGrey, { metalness: 0.5, roughness: 0.35 })} />
       </mesh>
       <mesh name="station-galley-cups" geometry={cupsGeo} raycast={RAYCAST_OFF}>
         <meshStandardMaterial {...frosted('#f4efe6', { metalness: 0.3, roughness: 0.5 })} />
       </mesh>
-      <RBox size={[0.15, 0.1, 0.12]} radius={0.02} position={[0.32, 0.05, 0.05]}>
+      {/* 餐桌下叠放的地面储物箱 ×2（青箱 + 橙箱，顶 0.18 < 桌板底 0.21；避开桌腿与 x=2.36 的机柜） */}
+      <RBox size={[0.15, 0.1, 0.12]} radius={0.02} position={[-0.05, 0.05, 0.13]}>
         <meshStandardMaterial {...frosted(ASTRO.teal, { metalness: 0.2, roughness: 0.6 })} />
       </RBox>
-      <RBox size={[0.13, 0.08, 0.1]} radius={0.02} position={[0.32, 0.16, 0.05]} rotation={[0, 0.2, 0]}>
+      <RBox size={[0.13, 0.08, 0.1]} radius={0.02} position={[-0.05, 0.14, 0.13]} rotation={[0, 0.2, 0]}>
         <meshStandardMaterial {...frosted(ASTRO.orange, { metalness: 0.2, roughness: 0.6 })} />
       </RBox>
-      <mesh position={[0, 0.5, 0.06]} raycast={RAYCAST_OFF}>
+      {/* 分区铭牌（墙面 y=0.60 → 世界 0.75，高于 0.62 的 IVA 扶手线）+ 铭牌上方暖光细条 */}
+      <mesh position={[0, 0.6, 0.02]} raycast={RAYCAST_OFF}>
         <planeGeometry args={[0.26, 0.098]} />
         <meshBasicMaterial map={plate} toneMapped={false} />
       </mesh>
-      <pointLight name="station-galley-warm" position={[0, 0.42, -0.35]} color="#ffd9a0" intensity={0.4} distance={1.8} decay={1.8} />
+      <mesh position={[0, 0.655, 0.02]} raycast={RAYCAST_OFF}>
+        <boxGeometry args={[0.3, 0.012, 0.02]} />
+        <meshStandardMaterial {...resin(ASTRO.honey, 1.1)} />
+      </mesh>
+      <pointLight name="station-galley-warm" position={[0, 0.42, 0.25]} color="#ffd9a0" intensity={0.4} distance={1.8} decay={1.8} />
     </group>
   )
 }

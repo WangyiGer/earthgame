@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import { useGame } from '../store/useStore'
 import { cockpitKeyHints, cockpitTelemetry, type CockpitTelemetry } from '../three/rocket/cockpit'
 import { approachSnapshot, DOCK_RANGE } from '../three/rocket/approach'
+import { isReturnRoute } from '../three/rocket/plumePalette'
 import { ENABLE_EVA } from '../three/EvaView'
 
 /**
@@ -41,6 +42,8 @@ const COCKPIT_STATES = ['ROCKET_COCKPIT', 'ROCKET_APPROACH', 'ROCKET_DOCKING']
 
 export default function CockpitHud() {
   const gameState = useGame((s) => s.gameState)
+  /** §CK 返航（站内月港 → 月面基地）：同一套座舱 HUD，文案换成返航/着陆口径 */
+  const returning = useGame((s) => isReturnRoute(s.rocketRoute))
   const [t, setT] = useState<CockpitTelemetry>({ ...cockpitTelemetry })
   const [a, setA] = useState(() => approachSnapshot())
 
@@ -68,37 +71,50 @@ export default function CockpitHud() {
   const rejected = approaching && a.reject > 0
   /** T2-12 转移段：玩家可手动推进/反推的窗口 */
   const transfer = approaching && a.mode === 'transfer'
-  /** §BL 座舱段键位提示（F 出舱行走 / E 跳过等待），落座完成后出现 */
-  const keyHints = cockpitKeyHints(gameState, t.blending, ENABLE_EVA)
+  /** §BL 座舱段键位提示（F 出舱行走 / E 跳过等待），落座完成后出现；返航时无 F、E 改为进场 */
+  const keyHints = cockpitKeyHints(gameState, t.blending, ENABLE_EVA, returning)
 
   const fuelPct = Math.max(0, Math.min(1, t.fuel)) * 100
-  const title = docking
-    ? { cap: 'DOCKING · HARD MATE', main: '对接 · 姿态锁定' }
-    : transfer
-      ? { cap: 'RENDEZVOUS · TRANSFER BURN', main: '手动变轨 · 推进交会' }
-      : approaching
-        ? { cap: 'RENDEZVOUS · APPROACH', main: '交会接近 · 领航员号空间站' }
-        : { cap: 'COCKPIT · CONTROL TRANSFERRED', main: '座舱接管 · 姿态保持' }
+  // §CK 返航文案（RETURNING）：同一套 HUD 面板，标题 / 提示 / 状态名改为「返航月面 · 进场 · 着陆」
+  let title: { cap: string; main: string }
+  if (docking) {
+    title = returning ? { cap: 'TOUCHDOWN · LOCKED', main: '着陆 · 支腿锁定' } : { cap: 'DOCKING · HARD MATE', main: '对接 · 姿态锁定' }
+  } else if (transfer) {
+    title = { cap: 'RENDEZVOUS · TRANSFER BURN', main: '手动变轨 · 推进交会' }
+  } else if (approaching) {
+    title = returning
+      ? { cap: 'DESCENT · APPROACH', main: '月面进场 · 月面基地着陆区' }
+      : { cap: 'RENDEZVOUS · APPROACH', main: '交会接近 · 领航员号空间站' }
+  } else {
+    title = returning
+      ? { cap: 'RETURN COCKPIT · CONTROL TRANSFERRED', main: '座舱接管 · 返航月面' }
+      : { cap: 'COCKPIT · CONTROL TRANSFERRED', main: '座舱接管 · 姿态保持' }
+  }
 
-  const hint = docking
-    ? '已完成对接 · 正在转场'
-    : transfer
-      ? a.burn === 'prograde'
+  let hint: string
+  if (docking) {
+    hint = returning ? '已着陆 · 正在转场' : '已完成对接 · 正在转场'
+  } else if (transfer) {
+    hint =
+      a.burn === 'prograde'
         ? '主推进中 · 继续按 W 收拢距离'
         : a.burn === 'retro'
           ? '反推中 · 按 W 改为主推以接近'
           : '按 W 主推接近 / S 反推远离 · 未推进将滑行回落'
-      : approaching
-        ? aborting
-          ? '错过泊位 · 复飞中（自动重新接近）'
-          : a.canDock
-            ? '自动对接程序接管 · 无需操作'
-            : `接近中 · 距窗口 ${Math.max(0, Math.round(a.range - DOCK_RANGE))} m`
-        : t.blending
-          ? '落座中 · 座舱系统自检'
-          : t.locked
-            ? '鼠标环视 · 自动交会对接'
-            : '点击画面接管视线 · 自动交会'
+  } else if (approaching) {
+    if (aborting) hint = returning ? '偏离着陆走廊 · 复飞中（自动重新进场）' : '错过泊位 · 复飞中（自动重新接近）'
+    else if (a.canDock) hint = returning ? '自动着陆程序接管 · 无需操作' : '自动对接程序接管 · 无需操作'
+    else
+      hint = returning
+        ? `接近中 · 距着陆窗口 ${Math.max(0, Math.round(a.range - DOCK_RANGE))} m`
+        : `接近中 · 距窗口 ${Math.max(0, Math.round(a.range - DOCK_RANGE))} m`
+  } else if (t.blending) {
+    hint = '落座中 · 座舱系统自检'
+  } else if (t.locked) {
+    hint = returning ? '鼠标环视 · 自动返航进场' : '鼠标环视 · 自动交会对接'
+  } else {
+    hint = returning ? '点击画面接管视线 · 自动返航进场' : '点击画面接管视线 · 自动交会'
+  }
 
   return (
     <div className="absolute inset-0 z-30 pointer-events-none select-none">
@@ -157,15 +173,26 @@ export default function CockpitHud() {
       {/* 右侧：飞行阶段 / 交会状态 */}
       <div className="absolute right-5 top-1/2 -translate-y-1/2 holo-panel holo-cut px-3.5 py-2.5 w-[190px]">
         <div className="holo-title pb-1 border-b border-accent/13">VEHICLE</div>
-        <Status label="S-IC 一级" state="已分离" tone="ok" />
-        <Status label="S-II 二级" state="滑行 · MECO" tone="ok" />
+        {returning ? (
+          <>
+            <Status label="货舱段" state="在轨 · 滑行" tone="ok" />
+            <Status label="发动机" state="已关机 · 滑行" tone="ok" />
+          </>
+        ) : (
+          <>
+            <Status label="S-IC 一级" state="已分离" tone="ok" />
+            <Status label="S-II 二级" state="滑行 · MECO" tone="ok" />
+          </>
+        )}
         {approaching || docking ? (
           <>
             <Status
               label="交会模式"
               state={
                 docking
-                  ? 'DOCKING'
+                  ? returning
+                    ? 'TOUCHDOWN'
+                    : 'DOCKING'
                   : aborting
                     ? 'GO AROUND'
                     : transfer
@@ -175,7 +202,9 @@ export default function CockpitHud() {
                           ? 'TRANSFER · 反推'
                           : 'TRANSFER · 待推进'
                       : a.canDock
-                        ? 'AUTO DOCK'
+                        ? returning
+                          ? 'AUTO LAND'
+                          : 'AUTO DOCK'
                         : 'CLOSING'
               }
               tone={aborting ? 'warn' : a.canDock || docking ? 'ok' : transfer ? 'warn' : 'idle'}
@@ -184,7 +213,7 @@ export default function CockpitHud() {
               <Status label="变轨窗口" state={`T-${a.windowLeft.toFixed(1)}s`} tone={a.windowLeft < 3 ? 'warn' : 'idle'} />
             )}
             <Status label="尝试次数" state={`#${a.attempts + 1}`} tone="idle" />
-            <Status label="对接口" state={`${DOCK_RANGE} m 窗口`} tone="idle" />
+            <Status label={returning ? '着陆区' : '对接口'} state={`${DOCK_RANGE} m 窗口`} tone="idle" />
           </>
         ) : (
           <>
@@ -196,7 +225,7 @@ export default function CockpitHud() {
 
       {/* 中心：座舱段是视线基准；交会段换成锁定环 + 距离读数 */}
       {approaching || docking ? (
-        <LockReticle canDock={a.canDock} docking={docking} aborting={aborting} rejected={rejected} text={a.text} progress={a.progress} />
+        <LockReticle canDock={a.canDock} docking={docking} aborting={aborting} rejected={rejected} text={a.text} progress={a.progress} returning={returning} />
       ) : (
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 opacity-45">
           <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full border border-accent-2" />
@@ -214,7 +243,7 @@ export default function CockpitHud() {
       {docking && (
         <div data-testid="dock-progress" className="absolute left-1/2 bottom-[92px] -translate-x-1/2 w-[280px]">
           <div className="flex items-center justify-between text-xs tracking-[0.28em] text-ok mb-1">
-            <span>HARD MATE</span>
+            <span>{returning ? 'TOUCHDOWN' : 'HARD MATE'}</span>
             <span className="font-mono-num">{Math.round(a.progress * 100)}%</span>
           </div>
           <div className="h-[3px] w-full bg-ok/13 overflow-hidden">
@@ -229,7 +258,17 @@ export default function CockpitHud() {
       {/* 底部操作提示 */}
       <div className="absolute left-1/2 bottom-8 -translate-x-1/2 holo-panel holo-cut px-4 py-2 text-center">
         <div className="text-xs tracking-[0.3em] text-accent-2">
-          {docking ? 'AUTOPILOT' : approaching ? 'RENDEZVOUS CONTROL' : t.locked ? 'POINTER LOCKED' : 'INTERACTION REQUIRED'}
+          {docking
+            ? returning
+              ? 'TOUCHDOWN CONTROL'
+              : 'AUTOPILOT'
+            : approaching
+              ? returning
+                ? 'LANDING CONTROL'
+                : 'RENDEZVOUS CONTROL'
+              : t.locked
+                ? 'POINTER LOCKED'
+                : 'INTERACTION REQUIRED'}
         </div>
         <div className="text-xs text-ink-dim mt-0.5 tracking-[0.06em]">{hint}</div>
         {keyHints.length > 0 && (
@@ -355,6 +394,7 @@ function LockReticle({
   rejected,
   text,
   progress,
+  returning = false,
 }: {
   canDock: boolean
   docking: boolean
@@ -362,6 +402,8 @@ function LockReticle({
   rejected: boolean
   text: string
   progress: number
+  /** §CK 返航：读数改成着陆口径（着陆区 / TOUCHDOWN） */
+  returning?: boolean
 }) {
   const color = docking ? C.ok : aborting ? C.amber : canDock ? C.ok : C.accent2
   const size = 92
@@ -400,14 +442,18 @@ function LockReticle({
           {text}
         </div>
         <div className="text-xs tracking-[0.34em] text-ink-dim mt-0.5">
-          {docking ? `HARD MATE ${Math.round(progress * 100)}%` : 'RANGE TO DOCKING PORT'}
+          {docking
+            ? `${returning ? 'TOUCHDOWN' : 'HARD MATE'} ${Math.round(progress * 100)}%`
+            : returning
+              ? 'RANGE TO LANDING ZONE'
+              : 'RANGE TO DOCKING PORT'}
         </div>
         {canDock && !docking && (
           <div
             className="mt-2 inline-block px-2.5 py-1 text-xs tracking-[0.3em] text-bg font-semibold"
             style={{ background: C.ok, boxShadow: `0 0 14px ${withAlpha(C.ok, 40)}` }}
           >
-            [E] 对接 / 锁定
+            {returning ? '着陆窗口 · 自动接管' : '[E] 对接 / 锁定'}
           </div>
         )}
         {rejected && (

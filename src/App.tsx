@@ -562,6 +562,9 @@ export default function App() {
           <PlayerHUD />
           <StationResumeHint />
           <HoloPanel />
+          {/* §CK 返航过场座舱 HUD（站内月港 → 月面基地）：CockpitHud 只在 COCKPIT / APPROACH /
+              DOCKING 三态出内容，其余站内状态返回 null —— 与月面去程共用同一块仪表 */}
+          <CockpitHud />
         </>
       ) : view === 'port' ? (
         <>

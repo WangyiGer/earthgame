@@ -87,6 +87,21 @@ describe('cockpitKeyHints（§BL 座舱段键位提示）', () => {
   })
 })
 
+describe('cockpitKeyHints returning（§CK 返航键位提示）', () => {
+  it('返航座舱段：不显示 F（站内不挂 EvaView，F 无对应行为），E 指向直接进场', () => {
+    expect(cockpitKeyHints('ROCKET_COCKPIT', false, true, true)).toEqual([{ key: 'E', label: '跳过等待 · 直接进场' }])
+  })
+
+  it('返航落座过渡中 / 非座舱段仍为空；默认 returning=false 与去程口径逐项相同', () => {
+    expect(cockpitKeyHints('ROCKET_COCKPIT', true, true, true)).toEqual([])
+    expect(cockpitKeyHints('ROCKET_APPROACH', false, true, true)).toEqual([])
+    expect(cockpitKeyHints('ROCKET_COCKPIT', false, true)).toEqual([
+      { key: 'F', label: '出舱行走' },
+      { key: 'E', label: '跳过等待 · 直接交会' },
+    ])
+  })
+})
+
 describe('cockpitOwnsState（座舱相机归属）', () => {
   it('座舱段与交会段共用座舱相机', () => {
     expect(cockpitOwnsState('ROCKET_COCKPIT')).toBe(true)

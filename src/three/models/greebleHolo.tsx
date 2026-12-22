@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * Greebles 全息/能量件：全息扫描环 / 能量环 / 能量条 / 能量流 / 全息面板 / 数据环
  * 自 Greebles.tsx 拆出（2026-12-18），对外经 Greebles.tsx 统一再导出。

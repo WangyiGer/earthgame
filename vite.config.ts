@@ -43,8 +43,8 @@ export default defineConfig({
           // ===== 场景级分包：与 App.tsx 的 React.lazy 对应，按视图切分业务 chunk =====
           if (!id.includes('node_modules')) {
             const p = id.replace(/\\/g, '/')
-            if (/\/src\/three\/(LunaScene|LunaBaseExternal|LunarRocket)(\.tsx)?$/.test(p)) return 'scene-luna'
-            if (/\/src\/three\/(EarthScene|ElevatorComplex|ElevatorPort|ElevatorGround|ElevatorTerrain|ElevatorRide|ElevatorArk|PortProps|ElevatorRideVisuals)(\.tsx)?$/.test(p)) return 'scene-earth'
+            if (/\/src\/three\/(LunaScene|LunaBaseExternal)(\.tsx)?$/.test(p)) return 'scene-luna'
+            if (/\/src\/three\/(EarthScene|ElevatorGround|ElevatorTerrain|ElevatorRide|PortProps|ElevatorRideVisuals)(\.tsx)?$/.test(p)) return 'scene-earth'
             if (/\/src\/three\/(StationInterior|StationUI|StationResumeHint)(\.tsx)?$/.test(p)) return 'scene-station'
             if (/\/src\/three\/(NasaShowroom|ModelShowroom|NasaModel|HiresModel)(\.tsx)?$/.test(p)) return 'scene-showroom'
             if (/\/src\/three\/models\/.*Ark\.tsx$/.test(p)) return 'scene-arks'

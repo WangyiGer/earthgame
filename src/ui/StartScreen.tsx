@@ -80,6 +80,7 @@ export default function StartScreen() {
 
   const slotMeta = useMemo(
     () => [0, 1, 2, 3].map((slot) => ({ ...readSaveMeta(slot || undefined), slot })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveRev 是故意的重算触发器：递增即重读 localStorage 存档元信息（组件常驻不重挂）
     [saveRev],
   )
   const activeSave = slotMeta[selectedSlot] ?? { exists: false, slot: selectedSlot }

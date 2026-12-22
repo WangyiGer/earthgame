@@ -455,7 +455,7 @@ function HoseCoil({ theta }: { theta: number }) {
   )
 }
 
-export default function CockpitCabin() {
+export default function CockpitCabin({ lights = true }: { lights?: boolean } = {}) {
   const group = useRef<THREE.Group>(null)
   /** §BV：舱内几何（全部 mesh）挂在这个内层组下，按过场状态整体切 visible */
   const body = useRef<THREE.Group>(null)
@@ -695,9 +695,15 @@ export default function CockpitCabin() {
 
       {/* 舱内照明（§BV：不放进内景组 —— 灯常驻，灯数不随过场变）：一盏冷白主光 + 仪表台的暖白补光。
           补光**不能**贴着台面：点光衰减是 1/d^decay，离台面 0.2 单位、强度 0.7
-          就是十几倍过曝，俯视时画面中央直接烧成一团白斑（第一版踩过）。 */}
-      <pointLight position={[0, 0.34, 0.12]} color="#cfe6ff" intensity={2.0} distance={3.2} decay={1.6} />
-      <pointLight position={[0, -0.05, -0.12]} color="#ffca9a" intensity={0.18} distance={1.0} decay={2} />
+          就是十几倍过曝，俯视时画面中央直接烧成一团白斑（第一版踩过）。
+          §CK：站内返航舞台（ReturnStageVisuals）复用本组件时传 lights={false}，
+          两盏同规格常驻灯改由舞台挂在 StationVisuals 灯表里（避免灯数抖动重编站内材质）。 */}
+      {lights && (
+        <>
+          <pointLight position={[0, 0.34, 0.12]} color="#cfe6ff" intensity={2.0} distance={3.2} decay={1.6} />
+          <pointLight position={[0, -0.05, -0.12]} color="#ffca9a" intensity={0.18} distance={1.0} decay={2} />
+        </>
+      )}
     </group>
   )
 }

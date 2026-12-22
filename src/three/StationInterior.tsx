@@ -7,10 +7,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { useGame } from '../store/useStore'
 import FirstPersonController from './FirstPersonController'
 import RocketSequence from './RocketSequence'
+import { ReturnStageController, ReturnStageVisuals } from './rocket/ReturnStage'
 import InteractionDoor from './InteractionDoor'
 import StationInteriorFX from './StationInteriorFX'
 import { STATION_EARTH_DOOR, STATION_LUNA_DOOR } from './FirstPersonController'
-import { StationToEarthLaunch, StationToLuna } from './PlayerTravel'
+import { StationToEarthLaunch } from './PlayerTravel'
 import { STATION_RING, STATION_COLUMNS, STATION_COLUMN_SKIP } from '../game/stationLayout'
 import StationOutfitting from './StationOutfitting'
 import StationCabins from './station/StationCabins'
@@ -524,6 +525,9 @@ export function StationVisuals({ envScene }: { envScene?: THREE.Scene }) {
       <StationAstroneerKit />
       {/* P1-1 控制舱 / 泊位舱（WP-6 · G1）：环廊外凸可走入小室 + 可达全息台 */}
       <StationCabins />
+      {/* §CK 返航舞台（站内月港 → 月面基地）：座舱 + 月面着陆区 + 着陆器，常驻隐藏，返航过场点亮。
+          live 仅实景为 true —— 预热门户里的副本不写句柄、不抢宿主相机。灯表 +2（见组件注释）。 */}
+      <ReturnStageVisuals live={!envScene} />
     </>
   )
 }
@@ -545,10 +549,12 @@ export default function StationInterior() {
       <StationArrivalBlend />
       <FirstPersonController area="station" />
       <RocketSequence style="shuttle" />
+      {/* §CK 返航舞台控制器：返航（station-luna）过场的座舱 / 进近 / 舱外着陆机位导演 */}
+      <ReturnStageController />
       {/* 站→地球：电梯上行段（4.2s 后自动切 planet=earth + view=game） */}
       {travel === 'station-earth' && <StationToEarthLaunch />}
-      {/* 站→月球：穿梭飞行段（4.5s 后自动切 planet=luna + view=game） */}
-      {travel === 'station-luna' && <StationToLuna />}
+      {/* §CM 站→月球不再走 travel==='station-luna'（§CK 起改由 RocketSequence + ReturnStage 的
+          station-luna 过场演出负责），旧 StationToLuna 纯运镜分支已删 */}
       {!playerMode && <ArrivalCamera />}
     </>
   )

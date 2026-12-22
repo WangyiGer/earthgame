@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 领航员号空间站内部 · 气闸门与走廊标识：AirlockGate / DoorLockScreen / SteamVent / RouteDoorSign / StationWindowBand
  * 自 StationInterior.tsx 拆出（2026-12-18），对外经 StationInterior.tsx 统一再导出。
@@ -57,6 +56,13 @@ function makeHallBannerTexture(): THREE.CanvasTexture {
   return tex
 }
 
+/** §CM 气闸舱两侧粗管线（§223）：3 段异色圆管 → 1 个顶点色合并 mesh。原在组件内每次渲染新建数组 → memo 只能空依赖；提到模块级 */
+const LINK_PIPES = [
+  { z: 0.74, y: 1.86, c: ASTRO.orange },
+  { z: -0.74, y: 1.86, c: ASTRO.teal },
+  { z: 0.74, y: 2.02, c: ASTRO.honey },
+]
+
 export function AirlockGate() {
   const { signAirlock, caution, ueg } = useStationAssets()
   const banner = useMemo(makeHallBannerTexture, [])
@@ -73,11 +79,6 @@ export function AirlockGate() {
   const JAMB_Z = (0.155 + 0.78) / 2
   const JAMB_W = 0.78 - 0.155
   // §223 气闸舱两侧粗管线：3 段异色圆管 → 1 个顶点色合并 mesh；管箍 → 1 个合并 mesh（共 2 draw call）
-  const LINK_PIPES = [
-    { z: 0.74, y: 1.86, c: ASTRO.orange },
-    { z: -0.74, y: 1.86, c: ASTRO.teal },
-    { z: 0.74, y: 2.02, c: ASTRO.honey },
-  ]
   const linkPipeGeo = useMemo(
     () => mergedColoredRods(LINK_PIPES.map((p) => ({ from: [-0.55, p.y, p.z], to: [1.15, p.y, p.z], r: PIPE_R, color: p.c }))),
     [],

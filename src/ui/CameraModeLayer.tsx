@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * M1 输入接入 + 模式徽标 / M2「进入行走」按钮（PLAYER_VIEW_SPEC.md §3 / §6）
  * ================================================================

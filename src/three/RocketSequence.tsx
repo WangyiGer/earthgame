@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 import { useLayoutEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -11,8 +12,9 @@ import {
   launchClock,
 } from './rocketTimeline'
 import { SEP_CLEAR, SEP_IGNITE, SEP_PREP, sepShake } from './rocket/separation'
-import { cockpitReady } from './rocket/cockpit'
+import { COCKPIT_MOUNT, cockpitReady } from './rocket/cockpit'
 import { resetApproach } from './rocket/approach'
+import { RETURN_HANDOFF_OFFSET } from './rocket/returnDescent'
 
 const tmpInter = new THREE.Vector3()
 const tmpPos = new THREE.Vector3()
@@ -59,8 +61,26 @@ function lookQuaternion(eye: THREE.Vector3, target: THREE.Vector3, out: THREE.Qu
   return out
 }
 
-/** 空间站/地球登舰运镜：先贴近气闸，再向舷窗外的地球推进。
- *  同时是 G2 返航货运穿梭船（FreighterEscort）的伴飞路径基准 —— 导出勿改数值。 */
+/**
+ * §CK FLIGHT → COCKPIT 移交（返航）：把相机放到返航舞台座椅（`CockpitMount`）前上方
+ * `RETURN_HANDOFF_OFFSET` 处、朝向 = 座椅朝向。下一帧 `CockpitView.enter()` 走
+ * `seat.attach(camera)`（保持世界变换 → 画面不跳），再用 1.25 s 把这段偏移收敛到落座。
+ * 找不到座椅节点（舞台未挂载）就什么都不做，相机停在 FLIGHT 末帧，白闪后仍由座舱接管。
+ */
+function handoffToReturnCockpit(camera: THREE.Camera, scene: THREE.Scene): void {
+  const mount = scene.getObjectByName(COCKPIT_MOUNT)
+  if (!mount) return
+  mount.getWorldPosition(tmpSeat)
+  mount.getWorldQuaternion(tmpQuat)
+  tmpPos
+    .set(RETURN_HANDOFF_OFFSET[0], RETURN_HANDOFF_OFFSET[1], RETURN_HANDOFF_OFFSET[2])
+    .applyQuaternion(tmpQuat)
+    .add(tmpSeat)
+  camera.position.copy(tmpPos)
+  camera.quaternion.copy(tmpQuat)
+}
+
+/** 空间站/地球登舰运镜：先贴近气闸，再向舷窗外的地球推进。 */
 export const SHUTTLE_BOARD_POS = new THREE.Vector3(3.02, 0.3, 0.06)
 export const SHUTTLE_BOARD_LOOK = new THREE.Vector3(3.45, 0.26, 0)
 export const SHUTTLE_FLIGHT_POS = new THREE.Vector3(-5.2, 1.5, -1.7)
@@ -85,6 +105,9 @@ interface RocketSequenceProps {
  *   （本组件立刻停手，绝不和座舱抢 camera.position）。
  * · 过渡：置 SCENE_TRANSITION，0.6s 后 commitArrival 切场景；
  *   遮罩由 UI 层负责，3D 侧在遮罩下停止驱动相机。
+ * · §CK 返航（station-luna）：FLIGHT 结束不直切白幕 —— 移交返航舞台的座舱
+ *   （CockpitView / 进近状态机 / 舱外着陆机位，详见 rocket/ReturnStage.tsx），
+ *   对接完成后同样由 ReturnStage 置 SCENE_TRANSITION，本组件 phase 4 收尾。
  */
 export default function RocketSequence({ vessel, style = 'rocket' }: RocketSequenceProps) {
   const { camera, scene } = useThree()
@@ -138,9 +161,18 @@ export default function RocketSequence({ vessel, style = 'rocket' }: RocketSeque
       phase.current = 2
       game.setGameState('ROCKET_FLIGHT')
     } else if (phase.current === 2 && style === 'shuttle' && el >= BOARD_DURATION + FLIGHT_DURATION) {
-      phase.current = 3
-      transitionAt.current = el
-      game.setGameState('SCENE_TRANSITION')
+      if (game.rocketRoute === 'station-luna') {
+        // §CK 返航（站内月港 → 月面基地）：与月面去程同构 —— FLIGHT 结束后移交座舱，
+        // 由 ReturnStage 的 CockpitView 接管（座舱 12 s → 进近 → 舱外着陆机位 → 白幕）。
+        // 其余 shuttle 路线（earth-luna 等没有月面着陆舞台）保持 FLIGHT → 白幕直切。
+        phase.current = 4
+        handoffToReturnCockpit(camera, scene)
+        game.setGameState('ROCKET_COCKPIT')
+      } else {
+        phase.current = 3
+        transitionAt.current = el
+        game.setGameState('SCENE_TRANSITION')
+      }
     } else if (phase.current === 4 && game.gameState === 'SCENE_TRANSITION') {
       // 座舱 / 交会 / 对接都已走完（由 DockingCamera 收尾）：进白场换景。
       // 注意判据只能是 SCENE_TRANSITION —— 若写成"不等于 ROCKET_COCKPIT"，

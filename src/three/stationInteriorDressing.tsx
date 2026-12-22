@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components -- 3D 零件/工具模块：组件与常量函数同文件导出，非 HMR 边界 */
 /**
  * 领航员号空间站内部 · 站内陈设与中庭：StationCrew / StationEmuAlcove / StationJunctionIdentities / StationWindowISS / StationDressing / HallDressing / AtriumRailing / AtriumCoreDressing
  * 自 StationInterior.tsx 拆出（2026-12-18），对外经 StationInterior.tsx 统一再导出。
@@ -282,8 +281,9 @@ function HallDressing() {
   useDisposeOnUnmount(lockerGeos.doors, lockerGeos.handles)
   return (
     <group>
-      {/* +Z 侧候乘座椅：面向厅内（-Z），落在装具层为座椅预留的 2.5~2.78 空档 */}
-      {bench(2.63, 1.09, 0.3, 1)}
+      {/* +Z 侧候乘座椅：面向厅内（-Z）。§CL 从 z=1.09 挪到 1.81（实墙 1.92 前，靠背贴墙）
+          —— 旧值按蜂腰墙摆，实际悬在厅中间、离墙 0.75。落在装具层为座椅预留的 2.36~2.92 空档 */}
+      {bench(2.63, 1.81, 0.3, 1)}
       {/* -Z 侧储物柜：双门 + 亮橙把手（暖白柜体），落在厅远端电梯墙角（装具层预留的 3.2~3.8 空档） */}
       <group name="station-hall-locker" position={[3.3, FLOOR, -1.72]}>
         <RBox size={[0.6, 0.62, 0.11]} radius={0.02} position={[0, 0.31, 0]}>
