@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { PORT_BUILDINGS, UEG_BASE_BUILDINGS } from '../earthPortLayout'
+import { BUILDING_MAP } from '../../game/constants'
 import {
   LUNA_AIM_SHAPES,
   LUNA_ROCKET_KEY,
+  LUNA_STATIC_INFO,
   PORT_AIM_SHAPES,
   PORT_LAUNCH_TOWER_KEY,
   PORT_LAUNCH_VEHICLE_KEY,
@@ -76,6 +78,9 @@ describe('静态建筑目录与包围体', () => {
       expect(info.key, key).toBe(key)
       expect(info.name.length, key).toBeGreaterThan(0)
       expect(info.enName.length, key).toBeGreaterThan(0)
+      // 副标题单行显示（11px + 0.18em 字距，面板左列约 150px）：≤16 字符不截断
+      // 实拍基线：'OBSERVATORY DOME'（16）完整显示；'ATRIUM HOLOGRAPHIC CORE'（23）被截成 `…`
+      expect(info.enName.length, `${key} enName=${info.enName}`).toBeLessThanOrEqual(16)
       expect(info.purpose.length, key).toBeGreaterThan(0)
       expect(info.desc.length, key).toBeGreaterThan(0)
       expect(info.categoryLabel, key).toBe('领航员号')
@@ -107,5 +112,21 @@ describe('静态建筑目录与包围体', () => {
     expect(staticInfoOf('port:nope')).toBeNull()
     expect(staticInfoOf('luna:nope')).toBeNull()
     expect(staticInfoOf('station:nope')).toBeNull()
+  })
+
+  it('全部准星信息英文副标题 ≤16 字符（面板单行不截断；港区 / 月面 / 站内 / 设施一视同仁）', () => {
+    const catalogs: [string, Record<string, { enName: string }>][] = [
+      ['PORT_STATIC_INFO', PORT_STATIC_INFO],
+      ['LUNA_STATIC_INFO', LUNA_STATIC_INFO],
+      ['STATION_STATIC_INFO', STATION_STATIC_INFO],
+    ]
+    for (const [label, catalog] of catalogs) {
+      for (const [key, info] of Object.entries(catalog)) {
+        expect(info.enName.length, `${label}[${key}] enName=${info.enName}`).toBeLessThanOrEqual(16)
+      }
+    }
+    for (const def of Object.values(BUILDING_MAP)) {
+      expect(def.enName.length, `BUILDING_MAP[${def.id}] enName=${def.enName}`).toBeLessThanOrEqual(16)
+    }
   })
 })

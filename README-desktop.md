@@ -3,21 +3,21 @@
 本仓库当前唯一工作区为 **`D:\WangyiGer\EarthGame`**，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
 工程沿革：`E:\earthgame`（硬件级坏块）→ `C:\earthgame-app`（2026-12-13 健康盘重建）→ `K:\earthgame`（2026-12-15 迁移）→ `D:\WangyiGer\EarthGame`（2026-12-16 起唯一工作区，K 盘已从本机移除）。
 
-## 当前状态（2026-12-22 封版，D 盘实测）
+## 当前状态（2026-12-23 封版 + 阶段 CQ，D 盘实测）
 
 | 项 | 状态 |
 |---|---|
-| 分支 / 提交 | `main` @ `dc56560`（阶段 CO）+ 阶段 CP 封版遗留收尾提交（§314），`git status` 干净，与 GitHub 一致 |
-| 源码 | `src/` 483 个 ts/tsx，`tsc -b` 0 报错（strict） |
-| 单元测试 | `vitest run`：46 个测试文件 / **584 条用例全通过** |
-| 静态检查 | `eslint src`：**0 error / 0 warning**（483 文件） |
+| 分支 / 提交 | `main` @ `e330e1a`（阶段 CP）+ 阶段 CQ 准星面板小瑕抛光提交（§315），`git status` 干净，与 GitHub 一致 |
+| 源码 | `src/` 485 个 ts/tsx，`tsc -b` 0 报错（strict） |
+| 单元测试 | `vitest run`：47 个测试文件 / **590 条用例全通过** |
+| 静态检查 | `eslint src`：**0 error / 0 warning**（485 文件） |
 | 覆盖率 | `vitest run --coverage`：语句 89.71% / 分支 84.87% / 函数 92.97% / 行 92.22% |
 | 工程门禁 | `npm run ci`（tsc + eslint + coverage + build）整链通过 |
 | 前端产物 | `dist/` 由 `vite build` 重建（约 1.03 GB / 481 文件，代码构建约 10 s + 资产复制） |
 | 模型资产 | `public/models/` 350 文件 / 0.96 GB，**唯一真源**，已随源码入库 |
 | 地形 WASM | `public/wasm/terrain_core.wasm` 34,151 B，`npm run build:terrain` 可复现（sha256 前 12 位 `960d41599a68`） |
 | 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建 |
-| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-22 阶段 CP 重打，790,757,888 B，sha256 `9E688C08…FC3DEB`，含 §CK–CM、§310–§312 与 §314）；NSIS 安装包 `D:\earthgame-cargo-target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`（787,593,405 B / 751.11 MiB，sha256 `B6EC62C8…22D99`，未入库） |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-23 阶段 CQ 重打，790,757,888 B，sha256 `5F5E98A0…73328F`，含 §CK–CM、§310–§312、§314 与 §315）；NSIS 安装包 `D:\earthgame-cargo-target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`（787,449,281 B / 750.97 MiB，sha256 `480C9031…2406F`，未入库） |
 
 ## 目录
 
@@ -120,10 +120,10 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 
 ## 已知限制
 
-1. 桌面只保留 `移山计划·地月方舟.lnk`，不再有 `.bat` 假封装；NSIS 安装包已在 §314 重打（见上表，构建缓存目录，不常驻、不入库），需要时按「打包」一节命令重出。
+1. 桌面只保留 `移山计划·地月方舟.lnk`，不再有 `.bat` 假封装；NSIS 安装包已在 §314 / §315 重打（见上表，构建缓存目录，不常驻、不入库），需要时按「打包」一节命令重出。
 2. `dist` 约 1.01 GB，不入库；`.git` 约 0.69 GB（模型历史），clone 需留足空间。
 3. 单材质图集模型（`SM_NavigatorStationHigh`、`SM_IndustrialBaseHigh`）未被任何源码引用，按 dead asset 处理，未重绘。
 4. 港区 1:1 手感已按布局单一真源统一并实测（§314）：步速 4.2 m/s（引用 `earthPortLayout.PORT_WALK_SPEED`）、眼高 1.65 m、起跳初速 2.8 m/s（解析顶点 0.46 m）；实测为无头口径（4.24 / 7.56 m/s、眼高 1.65、顶点 +0.39 m），仍未经真人逐项微调。
 5. Playwright 探针（`e2e/`）需要 `npx playwright install chromium` 才能跑；CI 不依赖它。
 6. Gitee 仓库体积 1.15 GB，超过 1 GB 配额，仅推过快照分支；日常同步走 GitHub。
-7. 站内准星面板两处小瑕（§314）：个别长英文副标题末尾省略；进场最初几秒的 WASD 提示条会临时压住面板左下两行（提示条消失后不再重叠）。
+7. （§315 已闭环）站内准星面板两处小瑕已修：英文副标题统一 ≤16 字符单行不截断（`ATRIUM HOLO CORE` / `DECK HOLOTABLE` / `SHUTTLE HATCH` / `LAUNCH VEHICLE`）；面板可见时常驻 WASD 键位提示淡出，有 `[E]` 标签的交互提示下移到面板底边之下（实测重叠面积 0、准星移开自动复位）。

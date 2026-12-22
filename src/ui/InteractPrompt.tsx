@@ -25,18 +25,28 @@ interface Props {
   portView?: boolean
   /** §BI EVA 舱外行走：换成太空平移键位提示（WASD / 空格 / Shift / F 回舱） */
   evaView?: boolean
+  /**
+   * 准星信息面板当前可见（由 WalkReticle 按同一解析口径判定）：
+   * 面板占住准星右侧（x=50%+96px 起）并垂直居中，提示条（top=50%+46px）会压在面板左下部。
+   *   · 有标签的交互提示 → 下移到面板底边之下（top=50%+160px），按键指引不丢；
+   *   · 无标签的常驻键位提示 → 淡出，把画面让给面板（准星移开后自动恢复）。
+   */
+  panelOpen?: boolean
 }
 
-export default function InteractPrompt({ interact, label, degraded, hitDistance, info, portView = false, evaView = false }: Props) {
+export default function InteractPrompt({ interact, label, degraded, hitDistance, info, portView = false, evaView = false, panelOpen = false }: Props) {
   const flag = interact ? 'true' : 'false'
   const idleHint = evaView ? EVA_IDLE_HINT : portView ? PORT_IDLE_HINT : IDLE_HINT
   const degradedHint = evaView ? EVA_DEGRADED_HINT : portView ? PORT_DEGRADED_HINT : DEGRADED_HINT
+  const hidden = panelOpen && !label
+  const raised = panelOpen && !!label
 
   return (
     <div
       data-testid="walk-interact-prompt"
       data-interact={flag}
-      className="pointer-events-none absolute left-1/2 top-[calc(50%+46px)] max-w-[min(680px,calc(100vw-32px))] -translate-x-1/2 rounded border border-accent-2/33 bg-surface-2/80 backdrop-blur-sm"
+      data-panel-open={panelOpen ? 'true' : 'false'}
+      className={`pointer-events-none absolute left-1/2 ${raised ? 'top-[calc(50%+160px)]' : 'top-[calc(50%+46px)]'} max-w-[min(680px,calc(100vw-32px))] -translate-x-1/2 rounded border border-accent-2/33 bg-surface-2/80 backdrop-blur-sm transition-[top,opacity] duration-150 ${hidden ? 'opacity-0' : 'opacity-100'}`}
       aria-live="polite"
     >
       <span

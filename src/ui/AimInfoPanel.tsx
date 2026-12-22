@@ -1,8 +1,5 @@
 import { useGame } from '../store/useStore'
-import { BUILDING_MAP } from '../game/constants'
-import { buildingInfoOf, type BuildingInfo, type InfoAttribute } from '../game/buildingInfo'
-import { staticInfoOf } from '../three/aimStaticTargets'
-import { lookupInteract } from './interactCatalog'
+import { resolveAimInfo } from './aimInfoResolve'
 
 /**
  * 准星信息面板（第一人称）
@@ -10,9 +7,9 @@ import { lookupInteract } from './interactCatalog'
  * 只在步行态、且准星命中目标时显示；准星移开 / 切目标 / 离开交互距离时，
  * `aimInfo` 变为 null 或换成新目标，面板随之隐藏或切换——信息始终与准星所指一致。
  *
- * 三类目标共用同一块面板：
+ * 三类目标共用同一块面板（解析口径在 aimInfoResolve.ts，纯函数可单测）：
  *   · 设施：BUILDING_MAP 定义 + 当前状态（施工中 / 等级 / 受损）；
- *   · 静态建筑目录（港区 / UEG / 发射工位）：aimStaticTargets；
+ *   · 静态建筑目录（港区 / UEG / 发射工位 / 站内设施）：aimStaticTargets；
  *   · 带 interactLabel 的模型（登月火箭、G9、货运底盘…）：interactCatalog 档案，
  *     对准即显示摘要，按 E 仍可打开完整档案卡（WalkInteractLayer）。
  *
@@ -30,43 +27,9 @@ export default function AimInfoPanel() {
     return null
   }
 
-  let info: BuildingInfo | null = null
-  let status: string | null = null
-  let hint: string | null = null
-
-  if (aim.kind === 'facility') {
-    const facility = facilities.find((f) => f.uid === aim.uid)
-    if (facility) {
-      info = buildingInfoOf(facility.defId)
-      const phases = BUILDING_MAP[facility.defId]?.phases ?? 1
-      const parts: string[] = []
-      if (facility.phase < phases) parts.push(`施工中 ${Math.round(facility.phase * 10) / 10}/${phases}`)
-      else parts.push('已完工')
-      parts.push(`等级 L${facility.level}`)
-      if (facility.damaged) parts.push('受损待维修')
-      status = parts.join(' · ')
-    }
-  } else if (aim.kind === 'static') {
-    info = staticInfoOf(aim.id)
-  } else {
-    const it = lookupInteract(aim.label)
-    if (it) {
-      const attributes: InfoAttribute[] = it.stats.map((s) => ({ label: s.k, value: s.v }))
-      info = {
-        key: it.label,
-        name: it.title,
-        enName: '',
-        purpose: it.category,
-        desc: it.description,
-        tierLabel: '',
-        categoryLabel: '场景模型',
-        attributes,
-      }
-      hint = '按 E 查看完整档案'
-    }
-  }
-
-  if (!info) return null
+  const view = resolveAimInfo(aim, facilities)
+  if (!view) return null
+  const { info, status, hint } = view
 
   return (
     <div

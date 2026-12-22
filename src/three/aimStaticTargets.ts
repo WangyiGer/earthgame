@@ -199,7 +199,7 @@ export const PORT_LAUNCH_TOWER_KEY = 'port:launch-tower'
 PORT_STATIC_INFO[PORT_LAUNCH_VEHICLE_KEY] = info(
   PORT_LAUNCH_VEHICLE_KEY,
   '轨道运载火箭',
-  'ORBITAL LAUNCH VEHICLE',
+  'LAUNCH VEHICLE',
   '地月轨道运输 · 发射时序演示',
   '停放在港区南侧发射工位的轨道运载火箭。走近工位控制台按 E 可启动发射时序；点火后箭体离地，尾焰与烟云按时间轴铺开。',
   '发射工位',
@@ -263,7 +263,7 @@ export const STATION_STATIC_INFO: Record<string, BuildingInfo> = {
   [STATION_ATRIUM_HOLO_KEY]: stationInfo(
     STATION_ATRIUM_HOLO_KEY,
     '中庭全息核心',
-    'ATRIUM HOLOGRAPHIC CORE',
+    'ATRIUM HOLO CORE',
     '环形中庭正中 · 全站轨道态势投影',
     '悬在环形中庭正中的全息核心：旋转的地球投影外绕轨道环，顶部六只投影器向下打光。隔着回廊玻璃观看，是全站最醒目的方位基准。',
     [
@@ -287,7 +287,7 @@ export const STATION_STATIC_INFO: Record<string, BuildingInfo> = {
   [STATION_CONTROL_HOLO_KEY]: stationInfo(
     STATION_CONTROL_HOLO_KEY,
     '控制舱全息台',
-    'CONTROL DECK HOLOTABLE',
+    'DECK HOLOTABLE',
     '控制舱中央的可达轨道管理台',
     '控制舱中央的全息台座，青蓝光环上悬一颗线框全息球。走近按 E 打开轨道管理面板，调度月面补给与轨道运力。',
     [
@@ -407,7 +407,7 @@ export const STATION_STATIC_INFO: Record<string, BuildingInfo> = {
   [STATION_LUNA_DOOR_KEY]: stationInfo(
     STATION_LUNA_DOOR_KEY,
     '月球穿梭机舱门',
-    'LUNAR SHUTTLE HATCH',
+    'SHUTTLE HATCH',
     '环廊西端 · 乘穿梭机前往月球基地',
     '环廊西端月港闸墙上的穿梭机舱门。走近按 E 开启舱门登船，随后进入返航过场，飞往月面基地。',
     [

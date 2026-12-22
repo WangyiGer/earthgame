@@ -6476,3 +6476,57 @@ $env:CARGO_BUILD_JOBS='1'
 | 准星信息未覆盖空间站内部 / 极地前哨 / 月面装饰 GLB | 站内 13 个目标已覆盖并实拍 13/13；极地前哨非步行视图不适用；月面装饰 GLB 已由 interactRoots（interact ④）覆盖 |
 | 港区步速 / 眼高未真人调手感 | 步速 4.2（引用布局文件单一真源）/ 眼高 1.65 / 港区起跳 2.8 独立成项；实测 4.24 m/s、7.56 m/s、眼高 1.65、起跳顶点 +0.39 m |
 | 单材质图集模型未重绘 | 复核仍为 dead asset，不重绘 |
+
+## §315 封版后 UI 小瑕抛光（阶段 CQ，2026-12-23）
+
+> §314 汇报时留了两处站内准星面板小瑕：① 英文副标题过长被 `truncate` 截成 `…`（实拍 `ATRIUM HOLOGRAPH…` / `CONTROL DECK HOL…`）；② 进 WALK 最初几秒的 WASD 常驻提示条压在面板左下部。本轮全部修掉并实拍验收，同步重打 dist / exe / NSIS 与安装替换。
+
+### 一、副标题截断（enName ≤ 16 字符）
+
+- 根因：面板 `w-[292px]` + 右上徽标 `领航员号 · 站内设施` 挤占后左列约 137–150px，`text-[11px] tracking-[0.18em]` 下单行约容 16 字符（实拍 `OBSERVATORY DOME` 16 字符恰好完整显示）。
+- 改文案（4 条，`src/three/aimStaticTargets.ts`）：
+
+| key | 旧 enName | 新 enName | 字符数 |
+|---|---|---|---|
+| `station:atrium-holo` | `ATRIUM HOLOGRAPHIC CORE` | `ATRIUM HOLO CORE` | 23 → 15 |
+| `station:control-holo` | `CONTROL DECK HOLOTABLE` | `DECK HOLOTABLE` | 22 → 14 |
+| `station:luna-door` | `LUNAR SHUTTLE HATCH` | `SHUTTLE HATCH` | 18 → 13 |
+| `port:launch-vehicle` | `ORBITAL LAUNCH VEHICLE` | `LAUNCH VEHICLE` | 22 → 14 |
+
+- 防回归单测（`aimStaticTargets.test.ts`）：站内 13 条逐条断言 enName ≤ 16；另加 1 条覆盖 `PORT_STATIC_INFO` / `LUNA_STATIC_INFO` / `STATION_STATIC_INFO` / `BUILDING_MAP` 全部 enName ≤ 16。
+
+### 二、常驻提示条与面板重叠
+
+- 新增纯解析器 `src/ui/aimInfoResolve.ts`：`resolveAimInfo(aim, facilities)` → `{ info, status, hint } | null`；`AimInfoPanel` 与 `WalkReticle` 共用同一份「准星当前是否有面板可显示」判定（不再两处各写条件）。单测 `src/ui/__tests__/aimInfoResolve.test.ts` 5 条（空目标 / 静态目录 / 场景模型 / 设施已完工·受损 / 多阶段施工中）。
+- `WalkReticle.tsx`：读 `aimInfo / playerMode / cinematic / facilities`，按面板可见条件算 `aimPanelOpen` 传给 `InteractPrompt`。
+- `InteractPrompt.tsx` 新增 `panelOpen`（并挂 `data-panel-open` 探针）：
+  - 无标签（常驻 WASD 键位提示）→ `opacity-0` 淡出（150 ms，仍留 DOM，`walk-hint` / 文本探针不变）；准星移开恢复 `opacity-100`；
+  - 有标签（`[E] …` 交互提示）→ `top-[calc(50%+46px)]` → `top-[calc(50%+160px)]` 下移到面板底边之下，按键指引不丢。
+
+### 三、实拍验收（无头 Edge + SwiftShader，1600×900；脚本 `.tmp/verify/check-cq-polish.mjs` / `check-cq-label.mjs`，不入库）
+
+| 项 | 实测 | 结论 |
+|---|---|---|
+| 站内 5 目标面板（airlock / atrium-holo / control-holo / observatory / luna-door） | 命中 5/5；`enClipped=false`；文本宽 = clientWidth（`STATION AIRLOCK` 118、`ATRIUM HOLO CORE` 133、`DECK HOLOTABLE` 115、`OBSERVATORY DOME` 137、`SHUTTLE HATCH` 106） | 无省略 |
+| 面板可见 · 无标签 | `data-panel-open=true`、`opacity` 收敛到 `0`；面板矩形 341–559（高 218）/ 351–549（高 198） | 常驻提示淡出 |
+| 面板可见 · `[E] 访问全息台`（control-holo 前 1.05 m，真实 `FirstPersonController` 交互点） | 面板 341–559、提示条 610–642（计算 `top=610px`）、`opacity=1`、重叠面积 **0** | 下移避让 |
+| 准星移开 | 面板消失、`data-panel-open=false`、提示条回 `top=496px`、`opacity=1` | 复位 |
+| console / page error | 0 | ✓ |
+
+- 结果：`CQ_POLISH_OK`（5/5 无截断、idle 淡出/复位、0 报错）+ `CQ_LABEL_OK`。
+- 截图：`screenshots/cq-verify/{airlock,atrium-holo,control-holo,observatory,luna-door,control-holo-label,idle-nopanel}.png`。
+- 脚本踩坑（非产品）：无头 SwiftShader 站内一帧 1–3 s，注入 `store.playerPrompt` 会被 `FirstPersonController` 每帧覆盖 → 改用真实交互点（control-holo 全息台）；React 提交与 CSS `top` 过渡在低帧率下滞后约 1.5–2 s（className 已带 `top-[calc(50%+160px)]`，计算值 496→610 需 2 个轮询周期），改为轮询计算样式而非固定等待。
+
+### 四、门禁与构建
+
+- `npx tsc -b` 0 错；`npx eslint src` **485 文件** 0 error / 0 warning；`npx vitest run` **47 文件 / 590 用例 ✓**（+6：enName 1 + 解析器 5）。
+- `npm run build` ✓：`dist/` **481 文件 / 1,106,160,715 B（1.03 GB）**（整链 33 s，vite 19.98 s）；`dist/assets/scene-station-Dchs4dgQ.js` 含 4 条新 enName，旧串 `ATRIUM HOLOGRAPHIC CORE` / `CONTROL DECK HOLOTABLE` 已清零。
+- 桌面构建（MSVC，`--bundles nsis`，日志 `.tmp/tbuild-cq.log`）：
+
+| 项 | 值 |
+|---|---|
+| 耗时 | 全程 **7m52s**（`Finished release profile` 1m 53s + makensis ~5.5 min，Rust 增量） |
+| exe | `D:\earthgame-cargo-target\release\earthgame.exe`，**790,757,888 B**，2026-12-23 00:15:45，sha256 `5F5E98A0711022D3B4A5CE27B1BA2927D9F3BA5E270FE68DEEC4F36F5073328F` |
+| NSIS 安装包 | `D:\earthgame-cargo-target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`，**787,449,281 B（750.97 MiB）**，sha256 `480C9031CEA36F6EE8E3B8B67AE1180F5A866CD45E2F732075E3C0B7F702406F`（替换 §314 的 `B6EC62C8…22D99`） |
+| 安装替换 | 覆盖 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（790,757,888 B / `5F5E98A0…73328F`，sha256 与构建 exe 一致）；桌面快捷方式 `移山计划·地月方舟.lnk` 目标不变（`%LOCALAPPDATA%\EarthGame\earthgame.exe`） |
+| 生产包冒烟 | `vite preview :4173` + `.tmp/cp-prod-smoke.mjs`：标题屏 → 开始远征 → 局内 `started/view/gameState/planet/playerMode` 正常，`ok: true`、fps **173**、error 0（日志 `.tmp/cq-prod-smoke.log`） |
