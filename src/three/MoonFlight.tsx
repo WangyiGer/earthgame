@@ -48,6 +48,13 @@ function easeInOut(t: number) {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
 }
 
+// 每帧复用的临时对象：飞行过场期间不再每帧 new 多个 Vector3
+const TMP_A = new THREE.Vector3()
+const TMP_B = new THREE.Vector3()
+const TMP_POS = new THREE.Vector3()
+const TMP_LOOK = new THREE.Vector3()
+const TMP_SURFACE = new THREE.Vector3()
+
 export default function MoonFlight() {
   const endMoonFlight = useGame((s) => s.endMoonFlight)
   const setPlanet = useGame((s) => s.setPlanet)
@@ -110,27 +117,27 @@ export default function MoonFlight() {
     const t = state.clock.elapsedTime - t0.current
     ;(window as unknown as { __moonFlightT?: number }).__moonFlightT = t
 
-    let pos: THREE.Vector3
-    let lookTarget: THREE.Vector3
+    const pos = TMP_POS
+    const lookTarget = TMP_LOOK
     if (t < T_DOCK) {
       // P0 对接泊位：贴着天枢环，缓慢漂移，看向地球
       const k = t / T_DOCK
-      pos = path.p0.clone().add(hubDir.clone().multiplyScalar(k * 0.35))
-      lookTarget = new THREE.Vector3(0, 0, 0)
+      pos.copy(path.p0).addScaledVector(hubDir, k * 0.35)
+      lookTarget.set(0, 0, 0)
     } else if (t < T_LAND) {
       // P1-P3 贝塞尔飞行（分段缓动）
       const raw = THREE.MathUtils.clamp((t - T_DOCK) / (T_LAND - T_DOCK), 0, 1)
       const e = easeInOut(raw)
-      const a = path.p0.clone().lerp(path.c, e)
-      const b = path.c.clone().lerp(path.p2, e)
-      pos = a.lerp(b, e)
+      TMP_A.copy(path.p0).lerp(path.c, e)
+      TMP_B.copy(path.c).lerp(path.p2, e)
+      pos.copy(TMP_A).lerp(TMP_B, e)
       // 视线：前段回望地球渐淡，中段转月球，末段看月面落点
       const toMoon = THREE.MathUtils.smoothstep(raw, 0.18, 0.55)
-      lookTarget = new THREE.Vector3(0, 0, 0).lerp(MOON_POS, toMoon)
+      lookTarget.set(0, 0, 0).lerp(MOON_POS, toMoon)
       if (raw > 0.82) {
         const landBlend = THREE.MathUtils.smoothstep(raw, 0.82, 1)
-        const surface = MOON_POS.clone().sub(dirMoon.clone().multiplyScalar(MOON_R - 0.6))
-        lookTarget.lerp(surface, landBlend)
+        TMP_SURFACE.copy(MOON_POS).addScaledVector(dirMoon, -(MOON_R - 0.6))
+        lookTarget.lerp(TMP_SURFACE, landBlend)
       }
       // 点火抖动（前 2s）
       if (t < T_BURN + 1.5) {
@@ -141,8 +148,8 @@ export default function MoonFlight() {
       }
     } else {
       // 落月：白闪 + 切月球
-      pos = MOON_POS.clone().sub(dirMoon.clone().multiplyScalar(MOON_R + 0.62))
-      lookTarget = MOON_POS.clone().sub(dirMoon.clone().multiplyScalar(MOON_R - 0.6))
+      pos.copy(MOON_POS).addScaledVector(dirMoon, -(MOON_R + 0.62))
+      lookTarget.copy(MOON_POS).addScaledVector(dirMoon, -(MOON_R - 0.6))
     }
     camera.position.copy(pos)
     camera.lookAt(lookTarget)

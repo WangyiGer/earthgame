@@ -23,6 +23,11 @@ const SUIT = PLAYER_BODY_SUIT
 const SUIT_DARK = PLAYER_BODY_SUIT_DARK
 const ACCENT = PLAYER_BODY_ACCENT
 
+// 每帧复用的临时对象：useFrame 里不再 new Vector3/Quaternion/Euler
+const TMP_POS = new THREE.Vector3()
+const TMP_QUAT = new THREE.Quaternion()
+const TMP_EULER = new THREE.Euler()
+
 type V3 = [number, number, number]
 function capsule(radius: number, length: number, capSeg: number, radialSeg: number, p: V3, rz = 0): THREE.BufferGeometry {
   const g = new THREE.CapsuleGeometry(radius, length, capSeg, radialSeg)
@@ -86,11 +91,11 @@ export default function PlayerBody() {
     const k = eye / WALK_EYE.luna
     g.scale.setScalar(k)
 
-    const p = camera.getWorldPosition(new THREE.Vector3())
+    const p = camera.getWorldPosition(TMP_POS)
     g.position.set(p.x, p.y - eye, p.z)
     // 只取水平朝向：pitch 时不把身体跟着仰俯，否则低头会看到自己的大腿
-    const q = camera.getWorldQuaternion(new THREE.Quaternion())
-    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ')
+    const q = camera.getWorldQuaternion(TMP_QUAT)
+    const e = TMP_EULER.setFromQuaternion(q, 'YXZ')
     g.rotation.set(0, e.y, 0)
   })
 

@@ -34,6 +34,21 @@ import { markRideArrival } from './stationRuntime'
 const ANCHOR_LON = Math.PI * 0.6
 const ANCHOR_LAT = 0.02
 
+/** 锚点局部坐标是常量：每帧只需 copy 进临时对象再 localToWorld */
+const ANCHOR_LOCAL = new THREE.Vector3(...lonLatToPos(ANCHOR_LON, ANCHOR_LAT, EARTH_R))
+
+// 每帧复用的临时对象（乘梯全程零分配，避免长过场里持续制造 GC 垃圾）
+const TMP_ANCHOR = new THREE.Vector3()
+const TMP_DIR = new THREE.Vector3()
+const TMP_SIDE = new THREE.Vector3()
+const TMP_TOWARD = new THREE.Vector3()
+const TMP_CAM_POS = new THREE.Vector3()
+const TMP_LOOK_ANCHOR = new THREE.Vector3()
+const TMP_LOOK_TERMINAL = new THREE.Vector3()
+const TMP_LOOK = new THREE.Vector3()
+const TMP_AUX = new THREE.Vector3()
+const EARTH_CENTER = new THREE.Vector3(0, 0, 0)
+
 interface ElevatorRideProps {
   rootRef: React.RefObject<THREE.Group | null>
 }
@@ -111,11 +126,10 @@ export default function ElevatorRide({ rootRef }: ElevatorRideProps) {
     const t = state.clock.elapsedTime - t0.current
 
     // 锚点局部 → 世界（随地球自转动态求）
-    const anchorLocal = new THREE.Vector3(...lonLatToPos(ANCHOR_LON, ANCHOR_LAT, EARTH_R))
-    const anchor = root.localToWorld(anchorLocal.clone())
-    const dir = anchor.clone().normalize() // 径向（球心 → 锚点，赤道处近似水平）
+    const anchor = root.localToWorld(TMP_ANCHOR.copy(ANCHOR_LOCAL))
+    const dir = TMP_DIR.copy(anchor).normalize() // 径向（球心 → 锚点，赤道处近似水平）
     // 水平切向：让相机稍稍离开缆绳轴线，缆绳斜穿画面，构图更自然
-    const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize()
+    const side = TMP_SIDE.set(-dir.z, 0, dir.x).normalize()
 
     const p = rideProgress(state.clock.elapsedTime)
     const rideR = rideAltitude(p)
@@ -138,7 +152,7 @@ export default function ElevatorRide({ rootRef }: ElevatorRideProps) {
     const strafeIn = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'))
     const upIn = Number(k.has('Space'))
     // 舱内局部轴：横 = side；纵 = 地心方向的水平投影（W 朝地球观察窗）
-    const toward = new THREE.Vector3(0, 0, 0).sub(anchor).setY(0).normalize()
+    const toward = TMP_TOWARD.set(0, 0, 0).sub(anchor).setY(0).normalize()
     cabinOffset.current.x = THREE.MathUtils.clamp(
       cabinOffset.current.x + strafeIn * CABIN_SPEED * dt * Math.sign(toward.dot(side) || 1),
       -0.28, 0.28)
@@ -147,8 +161,7 @@ export default function ElevatorRide({ rootRef }: ElevatorRideProps) {
       -0.45, 0.45)
     cabinOffset.current.y = THREE.MathUtils.clamp(
       cabinOffset.current.y + upIn * 0.3 * dt, 0.1, 0.75)
-    const camPos = anchor
-      .clone()
+    const camPos = TMP_CAM_POS.copy(anchor)
       .addScaledVector(dir, rideR + cabinOffset.current.y)
       .addScaledVector(side, offset + cabinOffset.current.x)
       .addScaledVector(toward, cabinOffset.current.z)
@@ -158,9 +171,9 @@ export default function ElevatorRide({ rootRef }: ElevatorRideProps) {
     camera.position.copy(camPos)
 
     // 四幕视线目标
-    const lookAnchor = anchor.clone().addScaledVector(dir, -0.4) // 下方锚地
-    const lookEarth = new THREE.Vector3(0, 0, 0) // 地球中心（弧面全景）
-    const lookTerminal = anchor.clone().addScaledVector(dir, TERMINAL_Y + 1.2) // 缆绳上端终点站
+    const lookAnchor = TMP_LOOK_ANCHOR.copy(anchor).addScaledVector(dir, -0.4) // 下方锚地
+    const lookEarth = EARTH_CENTER // 地球中心（弧面全景）
+    const lookTerminal = TMP_LOOK_TERMINAL.copy(anchor).addScaledVector(dir, TERMINAL_Y + 1.2) // 缆绳上端终点站
     let look: THREE.Vector3
     if (p <= 0) {
       // 登舱分幕（关门/预压）：正对舱门方向 + 强微震（气压均衡体感）
@@ -171,15 +184,15 @@ export default function ElevatorRide({ rootRef }: ElevatorRideProps) {
     if (p < 0.15) {
       // 幕1：锚地 → 地心弧面 渐变
       const t = THREE.MathUtils.smoothstep(p / 0.15, 0, 1)
-      look = lookAnchor.clone().lerp(lookEarth, t * 0.7)
+      look = TMP_LOOK.copy(lookAnchor).lerp(lookEarth, t * 0.7)
     } else if (p < 0.55) {
       // 幕2：地球弧面为主，缓慢扫向舷窗侧向
       const t = THREE.MathUtils.smoothstep((p - 0.15) / 0.4, 0, 1)
-      look = lookEarth.clone().lerp(lookEarth.clone().addScaledVector(side, 1.6), t * 0.6)
+      look = TMP_LOOK.copy(lookEarth).lerp(TMP_AUX.copy(lookEarth).addScaledVector(side, 1.6), t * 0.6)
     } else if (p < 0.85) {
       // 幕3：从弧面抬头 → 缆绳上端终点站
       const t = THREE.MathUtils.smoothstep((p - 0.55) / 0.3, 0, 1)
-      look = lookEarth.clone().lerp(lookTerminal, t)
+      look = TMP_LOOK.copy(lookEarth).lerp(lookTerminal, t)
     } else {
       // 幕4：正对终点站减速对接
       look = lookTerminal

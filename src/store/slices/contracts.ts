@@ -4,6 +4,8 @@
  * 仅类型导入，不产生运行时依赖。
  */
 import type { OfflineReport } from '../../game/offline'
+import type { AimTarget } from '../../game/aimShapes'
+import type { ProcureKey, ProcureResult, RushResult } from '../../game/dispatch'
 import type {
   BuildQueueResult,
   CinematicKind,
@@ -51,6 +53,10 @@ export interface GameActions {
   sweepDust: () => void
   /** §302 通用一次性扣费：资源不足时不改状态并返回 false（港区巨构基座施工用） */
   spendResources: (cost: Cost) => boolean
+  /** 下一阶段 · 后勤调度：用拨款采购合金 / 组件（每章配额 + 仓储余量封顶） */
+  procure: (key: ProcureKey, batches?: number) => ProcureResult
+  /** 下一阶段 · 后勤调度：赶工 —— 付费把正在施工的任务推进 1 游戏天工时（照常耗料） */
+  rushTask: (taskId: string) => RushResult
   chooseMorale: (c: 'overtime' | 'evacuate' | 'sacrifice') => void
   toggleEvents: () => void
   /** 设施名称标签（DOM 投影层）开关 */
@@ -192,6 +198,8 @@ export interface SessionState {
   bootWarm: 'idle' | 'running' | 'ready'
   /** 本次启动从存档结算出的离线收益（关闭即清空） */
   offlineReport: OfflineReport | null
+  /** 准星当前指向的建筑（步行态；由 AimInfoProbe 写入，null = 没有指向任何建筑） */
+  aimInfo: AimTarget | null
 }
 
 export type StoreState = GameState & GameActions & SessionState

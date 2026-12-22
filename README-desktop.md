@@ -1,28 +1,28 @@
-# EarthGame 桌面版与工作区
+# EarthGame 桌面版与工作区（D:\WangyiGer\EarthGame）
 
-本仓库工作区位于项目根目录，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
-工程沿革：项目经历过多轮本地工作区迁移，当前以仓库根目录为唯一工作区。
+本仓库当前唯一工作区为 **`D:\WangyiGer\EarthGame`**，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
+工程沿革：`E:\earthgame`（硬件级坏块）→ `C:\earthgame-app`（2026-12-13 健康盘重建）→ `K:\earthgame`（2026-12-15 迁移）→ `D:\WangyiGer\EarthGame`（2026-12-16 起唯一工作区，K 盘已从本机移除）。
 
-## 当前状态（2026-12-16 收口，本机实测）
+## 当前状态（2026-12-22 封版，D 盘实测）
 
 | 项 | 状态 |
 |---|---|
-| 分支 / 提交 | `main` @ `0b2fd85`，`git status` 干净，与 GitHub 一致 |
-| 源码 | `src/` 343 个 ts/tsx，`tsc -b` 0 报错（strict） |
-| 单元测试 | `vitest run`：19 个测试文件 / **154 条用例全通过** |
-| 静态检查 | `eslint src`：**0 error** / 77 warning（fast-refresh 存量规则） |
-| 覆盖率 | `vitest run --coverage`：语句 80.07% / 分支 71.39% / 函数 85.93% / 行 83.14% |
-| 工程门禁 | `npm run ci`（tsc + eslint + coverage）整链通过 |
-| 前端产物 | `dist/` 由 `vite build` 重建（约 1.01 GB / 458 文件，2 分钟左右） |
+| 分支 / 提交 | `main` @ `2063961`（阶段 CN）+ 阶段 CO 封版提交，`git status` 干净，与 GitHub 一致 |
+| 源码 | `src/` 483 个 ts/tsx，`tsc -b` 0 报错（strict） |
+| 单元测试 | `vitest run`：46 个测试文件 / **582 条用例全通过** |
+| 静态检查 | `eslint src`：**0 error / 0 warning**（483 文件） |
+| 覆盖率 | `vitest run --coverage`：语句 89.71% / 分支 84.87% / 函数 92.97% / 行 92.22% |
+| 工程门禁 | `npm run ci`（tsc + eslint + coverage + build）整链通过 |
+| 前端产物 | `dist/` 由 `vite build` 重建（约 1.03 GB / 481 文件，代码构建约 10 s + 资产复制） |
 | 模型资产 | `public/models/` 350 文件 / 0.96 GB，**唯一真源**，已随源码入库 |
 | 地形 WASM | `public/wasm/terrain_core.wasm` 34,151 B，`npm run build:terrain` 可复现（sha256 前 12 位 `960d41599a68`） |
 | 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建 |
-| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-16 重打，774,003,200 B，含 ASSET UPLINK 加载层） |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-22 封版重打，790,755,840 B，sha256 `238911B3…690A`，含 §CK–CM 与 §310–§312） |
 
 ## 目录
 
 ```
-<repo-root>\
+D:\WangyiGer\EarthGame\
 ├─ public\
 │  ├─ models\            350 个 GLB（0.96 GB，唯一真源，dev 与 build 都读这里）
 │  └─ textures\ audio\ draco\ wasm\
@@ -42,7 +42,7 @@
 ## 开发命令
 
 ```powershell
-cd <repo-root>
+cd D:\WangyiGer\EarthGame
 npm install          # 首次或依赖变更后
 npm run dev          # http://localhost:5190（strictPort）
 npm run build        # tsc -b && vite build
@@ -66,16 +66,16 @@ Node 侧要求 Node 22（本机实测 v22.23.2 / npm 10.9.8）。
 **2026-12-16 实测可用路径 = MSVC 工具链**（K 盘移除后默认的 GNU 工具链缺 `dlltool.exe`）。在 cmd 里先加载 VS 环境再构建：
 
 ```powershell
-cd <repo-root>
-cmd /c 'call <VS_BUILD_TOOLS>\VC\Auxiliary\Build\vcvars64.bat >nul && set RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc&& set CARGO_TARGET_DIR=<cargo-target-dir>&& set CARGO_BUILD_JOBS=2&& npx tauri build --no-bundle'
+cd D:\WangyiGer\EarthGame
+cmd /c 'call C:\VSBuild\VC\Auxiliary\Build\vcvars64.bat >nul && set RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc&& set CARGO_TARGET_DIR=D:\earthgame-cargo-target&& set CARGO_BUILD_JOBS=2&& npx tauri build --no-bundle'
 # 只要 exe，不要 NSIS 安装包；需要安装包时把 --no-bundle 换成 --bundles nsis
 ```
 
 | 项 | 值 |
 |---|---|
 | Rust 工具链 | 默认 `stable-x86_64-pc-windows-gnu`，另装有 `stable-x86_64-pc-windows-msvc`（打包用这个） |
-| MSVC 组件 | `<VS_BUILD_TOOLS>`（VS Build Tools，含 `link.exe` 与 `vcvars64.bat`） |
-| MinGW 组件 | **当前缺失**：原先依赖 `<old-toolchain>\mingw64\bin`（dlltool.exe 等），随 K 盘移除已不可用 |
+| MSVC 组件 | `C:\VSBuild`（VS Build Tools，含 `link.exe` 与 `vcvars64.bat`） |
+| MinGW 组件 | **当前缺失**：原先依赖 `K:\earthgame\_toolchain\mingw64\bin`（dlltool.exe 等），随 K 盘移除已不可用 |
 | 产物 | `%CARGO_TARGET_DIR%\release\earthgame.exe`（内嵌 `dist` 全部前端与模型，约 0.74 GB） |
 | 实测耗时 | 冷编译 6 分 45 秒（`CARGO_BUILD_JOBS=2`，MSVC） |
 | 安装目录 | `%LOCALAPPDATA%\EarthGame\`（NSIS `installMode: currentUser`） |

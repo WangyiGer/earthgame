@@ -10,10 +10,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
     "lint": "eslint src",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
-    "ci": "tsc -b && eslint src && vitest run --coverage",
+    "ci": "tsc -b && eslint src && vitest run --coverage && vite build",
     "preview": "vite preview",
     "capture": "node scripts/visual/capture.mjs",
     "visual:diff": "node scripts/visual/diff.mjs",
@@ -47,7 +48,7 @@
     "@types/react-dom": "^19.2.7",
     "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^6.1.1",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
@@ -57,7 +58,7 @@
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.73.0",
-    "vite": "^8.3.0",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }

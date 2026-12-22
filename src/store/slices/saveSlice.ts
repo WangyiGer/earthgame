@@ -23,7 +23,7 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
         eventsEnabled, log, stats, mode, missions, milestones, activeEvents, eventWarnings,
         nextEventDay, shipments, shipBuffer, earthSpin,
         techTree, rocketCargo, arrivalSettled, buildQueue, buildSeq, starSystem,
-        stress, dust, morale, moraleChoice,
+        stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch,
       } = s
       // T1-06：未显式指定槽位时跟随当前会话 activeSlot，使 5s 自动存档写入所选槽。
       // activeSlot=0 保持旧语义（写默认键 earthgame-save-v2），e2e-save 全量兼容。
@@ -36,7 +36,7 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
           eventsEnabled, log: log.slice(0, LOG_LIMIT), stats, mode, missions, milestones, activeEvents,
           eventWarnings, nextEventDay, shipments, shipBuffer, earthSpin,
           techTree, rocketCargo, arrivalSettled, buildQueue, buildSeq, starSystem,
-          stress, dust, morale, moraleChoice,
+          stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch,
         },
         { savedAt, mode },
       )

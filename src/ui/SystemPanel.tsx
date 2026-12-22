@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useGame } from '../store/useStore'
 import { getMasterVolume, setMasterVolume } from '../audio/sound'
 import { BUILDINGS } from '../game/constants'
+import DispatchPanel from './DispatchPanel'
 import { SATELLITE_FLEET } from '../three/earth/EarthSatellites'
 import type { ResourceKey } from '../game/types'
 
@@ -29,7 +30,7 @@ export default function SystemPanel() {
   // 暂停菜单「系统设置」、离线报告等外部入口经 setSystemOpen 打开本面板。
   const open = useGame((s) => s.systemOpen)
   const setOpen = useGame((s) => s.setSystemOpen)
-  const [tab, setTab] = useState<'rate' | 'settings' | 'catalog'>('settings')
+  const [tab, setTab] = useState<'rate' | 'dispatch' | 'settings' | 'catalog'>('settings')
   const [rateRow, setRateRow] = useState<{ key: string; perMin: number }[]>([])
   const [volume, setVol] = useState(getMasterVolume())
   const fxQuality = useGame((s) => s.fxQuality)
@@ -80,7 +81,7 @@ export default function SystemPanel() {
     <div data-testid="system-panel" className="pointer-events-auto fixed left-1/2 top-1/2 z-30 w-[320px] max-h-[86vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-line-strong bg-surface/92 p-3">
       <div className="mb-2 flex items-center justify-between">
         <div className="flex gap-1">
-          {([['rate', '产量统计'], ['settings', '设置'], ['catalog', '图鉴']] as const).map(([id, label]) => (
+          {([['rate', '产量统计'], ['dispatch', '调度'], ['settings', '设置'], ['catalog', '图鉴']] as const).map(([id, label]) => (
             <button
               key={id}
               onClick={() => setTab(id)}
@@ -128,6 +129,8 @@ export default function SystemPanel() {
           ))}
           <div className="mt-1 text-xs text-ink-faint">电力为实时库存不折算 · 信用点含拨款波动</div>
         </div>
+      ) : tab === 'dispatch' ? (
+        <DispatchPanel />
       ) : (
         <div className="space-y-3">
           <div>

@@ -2219,6 +2219,7 @@ node .tmp/bd-analyze.mjs bd-rocket-2     # pitch 曲线 / post-cut 冻结
   - 残留 3 处 0.25–0.47 s 单帧：① 交会切入的门户挂载提交（0.33 s，正好落在切镜帧）；② 门户 `compileAsync` 的同步段（0.47 s，切入后 ~1.5 s，43 个 program 的 material 准备 + 程序创建）；③ 换景揭幕（0.25–0.39 s）。都是 JS/提交一次性开销，不是驱动同步等待；再压需要把 43 个 program 的 compile 拆帧（three 的 `compile()` 不支持分批，子集编译又会重复计灯），未做。
   - 到站 `FPS_ACTIVE` 仍 +3 个 program（~40 ms，门户里的 PlayerBody 替身未完全命中实景灯表维度），未再追。
   - `checkShaderErrors` 的抹平只在 DEV 有意义（生产构建默认 false）；预热在两种构建下都省去首次现编。
+  - §BE-3 偶发：`be-rocket-8` 一轮出现门户晚挂（资源未命中 → 子树 Suspense 挂起）导致整轮预热落空、到站又现编 18.9 s；`StationPrewarm` 已改为**常驻轮询到 45 s 看门上限**（快照一变就在下一轮补编，已缓存的 key 直接命中），复跑 `be-rocket-7/9/final` 均 `maxStall 0.28–0.30 s`、`addedCount 0`。
   - 单次运行存在环境噪声（`be-stall8.log` 一轮在对接段多出 0.3–0.9 s 散点帧，同代码 `be-stall9.log` 不含），验收以多次运行与官方脚本为准。
   - 工作树另有一处与本阶段无关的既有未提交改动 `src/ui/GalleryFilmPlayer.tsx`，不纳入本次提交。
 - **复现命令**：
@@ -2230,6 +2231,7 @@ node .tmp/be-stall.mjs > .tmp/be-stall9.log        # >0.25s 仅 3 次（0.33 / 0
 node .tmp/be-render-calls.mjs                      # 直出画布 0 帧
 node .tmp/be-rocket.mjs be-rocket-2                # 648 张 + trace；gaps>0.25s = 0、errors []
 ```
+
 ---
 
 ## 坐火箭过场 · 阶段 BF：对接段侧位运镜重排 + RCS 微调姿（2026-12-20）

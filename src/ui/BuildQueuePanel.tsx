@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useShallow } from 'zustand/react/shallow'
 import { buildTaskViews, type BuildTaskUiStatus } from '../game/buildQueue'
+import { rushQuote, type RushFailReason } from '../game/dispatch'
 import { useGame } from '../store/useStore'
 
 /** DEV 渲染计数：e2e-n01 用它验证「无关状态变化不触发重渲染」 */
@@ -43,6 +44,17 @@ const STATUS_META: Record<
   },
 }
 
+/** 赶工不可用原因（与 dispatch.rushQuote 的 reason 一一对应） */
+const RUSH_REASON: Record<RushFailReason, string> = {
+  task_not_found: '任务已不存在',
+  paused: '任务已暂停',
+  already_done: '进度已到顶，等结算',
+  awaiting_repair: '设施受损，先维修',
+  awaiting_workers: '施工队不足，赶工不绕过工位',
+  insufficient_materials: '缺料，先补料',
+  insufficient_credits: '拨款不足',
+}
+
 /**
  * 工业建造队列（阶段 E · E1）
  * 全局一条队列；调度按星球工位在 buildQueue.ts 内完成。
@@ -51,16 +63,18 @@ const STATUS_META: Record<
 export default function BuildQueuePanel() {
   // N-01：只订阅派生视图真正用到的 4 个值。原先 `useGame()` 全量订阅会让
   // 每次 set（day / log / speed / cinematicPhase…）都重渲染整个队列面板。
-  const { facilities, buildQueue, alloy, components } = useGame(
+  const { facilities, buildQueue, alloy, components, credits } = useGame(
     useShallow((s) => ({
       facilities: s.facilities,
       buildQueue: s.buildQueue,
       alloy: s.resources.alloy,
       components: s.resources.components,
+      credits: s.resources.credits,
     })),
   )
   const cancel = useGame((s) => s.cancelBuildTask)
   const toggle = useGame((s) => s.toggleBuildTaskPause)
+  const rush = useGame((s) => s.rushTask)
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const views = buildTaskViews({ facilities, buildQueue, resources: { alloy, components } })
@@ -80,6 +94,12 @@ export default function BuildQueuePanel() {
     } else if (!result.ok) {
       setFeedback(`取消失败：${result.reason}`)
     }
+    window.setTimeout(() => setFeedback(null), 2600)
+  }
+
+  const onRush = (id: string) => {
+    const result = rush(id)
+    setFeedback(result.ok ? `赶工完成：推进 ${result.days} 天工时（−${result.cost}₵）` : `赶工失败：${RUSH_REASON[result.reason]}`)
     window.setTimeout(() => setFeedback(null), 2600)
   }
 
@@ -104,6 +124,15 @@ export default function BuildQueuePanel() {
           {views.map((v) => {
             const meta = STATUS_META[v.status]
             const isConfirm = confirmId === v.task.id
+            const quote = rushQuote(
+              { facilities, buildQueue, resources: { credits, alloy, components } },
+              v.task.id,
+            )
+            const rushHint = quote.ok
+              ? `赶工：立即推进 ${quote.days} 天工时，耗 ${quote.cost}₵` +
+                (quote.alloy > 0 ? ` + 合金 ${quote.alloy.toFixed(1)}` : '') +
+                (quote.components > 0 ? ` + 组件 ${quote.components.toFixed(1)}` : '')
+              : RUSH_REASON[quote.reason ?? 'task_not_found']
             return (
               <motion.div
                 key={v.task.id}
@@ -141,6 +170,16 @@ export default function BuildQueuePanel() {
                     {v.missingWorkers ? ` · 缺 ${v.missingWorkers}` : ''}
                   </span>
                   <span className="flex gap-1">
+                    <button
+                      type="button"
+                      data-testid={`rush-${v.task.id}`}
+                      disabled={!quote.ok}
+                      onClick={() => onRush(v.task.id)}
+                      title={rushHint}
+                      className="holo-btn rounded px-1.5 py-0.5 text-xs text-ink-dim disabled:opacity-40"
+                    >
+                      赶工 {quote.cost}₵
+                    </button>
                     <button
                       type="button"
                       onClick={() => toggle(v.task.id)}

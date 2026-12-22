@@ -91,6 +91,24 @@ export const badEndingAtStop = (state: GameState): boolean =>
 // ---- C 人事：士气（缺员缓降）+ 分支取舍（加班/撤离/牺牲） ----
 export const MORALE_MAX = 100
 export const MORALE_MIN_MULT = 0.8
+/**
+ * 人事分支的冷却（游戏天）：与月昼月夜周期同口径。
+ * 原实现是「整局一次性」，长局里这条线在第一次抉择后就形同虚设；
+ * 改成每个昼夜周期可再决策一次后，士气/工位/拨款的三向取舍才成为持续循环。
+ */
+export const MORALE_CHOICE_COOLDOWN_DAYS = 28
+/** 距离可再次抉择还剩多少天（0 = 现在就可以抉择；从未抉择过也为 0） */
+export function moraleChoiceCooldownLeft(
+  state: Pick<GameState, 'moraleChoiceDay' | 'day'>,
+): number {
+  const last = state.moraleChoiceDay
+  if (typeof last !== 'number' || !Number.isFinite(last)) return 0
+  return Math.max(0, MORALE_CHOICE_COOLDOWN_DAYS - (state.day - last))
+}
+/** 人事分支现在是否可选（冷却结束或从未抉择过） */
+export function canChooseMorale(state: Pick<GameState, 'moraleChoiceDay' | 'day'>): boolean {
+  return moraleChoiceCooldownLeft(state) <= 0
+}
 /** 士气→产能乘数（满士气=1，最低0.8；未初始化=1 保基线）。 */
 export function moraleMult(state: GameState): number {
   const m = state.morale ?? MORALE_MAX

@@ -16,62 +16,12 @@ import { walkProbeActive } from '../game/viewMachine'
 import { walkInteractBus, type WalkInteractHit } from '../lib/walkInteractBus'
 import { walkPoseBus } from '../lib/walkPoseBus'
 import { audioSpatialBus } from '../lib/audioSpatialBus'
+import { collectInteractRoots, interactLabelFor } from './facility/interactRoots'
 
 /** 命中距离上限（米） */
 export const WALK_INTERACT_RANGE = 3
 /** 探测节流（秒） */
 const PROBE_INTERVAL = 0.12
-
-/** 已知可交互对象名 → 中文设施名；运行时也支持对象自带 userData.interactLabel */
-const NAME_LABELS: Record<string, string> = {
-  'luna-base-external': '月面基地设施',
-  rocket_hull: '登月火箭',
-  rl1_hull: '登月火箭一级',
-  'facility-damaged-fx': '月面设施',
-}
-
-function labelFor(obj: THREE.Object3D): string | null {
-  let o: THREE.Object3D | null = obj
-  while (o) {
-    const own = o.userData?.interactLabel
-    if (typeof own === 'string' && own) return own
-    if (NAME_LABELS[o.name]) return NAME_LABELS[o.name]
-    o = o.parent
-  }
-  return null
-}
-
-function collectRoots(scene: THREE.Scene): THREE.Object3D[] {
-  const roots: THREE.Object3D[] = []
-  const seen = new Set<THREE.Object3D>()
-  // N-15：遍历所有挂了 interactLabel 的对象（ModelWrapper 自动挂），作为可交互根。
-  // 这是最优雅的解耦方式 —— 新增可交互模型无需改白名单。
-  // §BM：兼容旧对象（按名字白名单，如 luna-base-external / rocket_hull）并进同一趟 traverse：
-  // 旧版对每个白名单名各调一次 scene.getObjectByName()（每个名字最坏再扫一遍全树），
-  // 这里按深度优先序取首个同名节点 —— 与 getObjectByName 语义一致，扫描次数 1 + N → 1。
-  const byName: Record<string, THREE.Object3D | undefined> = Object.create(null)
-  scene.traverse((o) => {
-    if (o.userData?.interactLabel && !seen.has(o)) {
-      seen.add(o)
-      roots.push(o)
-    }
-    const n = o.name
-    if (n && NAME_LABELS[n] && byName[n] === undefined) byName[n] = o
-  })
-  for (const name of Object.keys(NAME_LABELS)) {
-    const o = byName[name]
-    if (o && !seen.has(o)) {
-      seen.add(o)
-      roots.push(o)
-    }
-  }
-  if (!roots.length) {
-    for (const child of scene.children) {
-      if (child.type === 'Group' && child.visible) roots.push(child)
-    }
-  }
-  return roots
-}
 
 export default function WalkInteractProbe() {
   const camera = useThree((s) => s.camera)
@@ -103,7 +53,7 @@ export default function WalkInteractProbe() {
     // 的陈旧窗口 —— 射线用旧 roots 命中不到刚挂载的对象（实测六足底盘因此漏识）。
     // 场景约 4500 节点，每 ~0.12s 全量 traverse 一次（≈3.6万次/秒）远低于射线本身开销，
     // 正确性优先于这个微优化。
-    roots.current = collectRoots(scene)
+    roots.current = collectInteractRoots(scene)
 
     ray.setFromCamera(center, camera)
     ray.far = WALK_INTERACT_RANGE
@@ -111,7 +61,7 @@ export default function WalkInteractProbe() {
     let next: WalkInteractHit = null
     for (const h of hits) {
       if (h.distance > WALK_INTERACT_RANGE) break
-      const label = labelFor(h.object)
+      const label = interactLabelFor(h.object)
       if (label) {
         next = { label, distance: h.distance }
         // T5-04：命中点即交互音源的世界坐标（射线本来就是世界系）。

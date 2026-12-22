@@ -12,6 +12,7 @@ import { useGame } from '../store/useStore'
 import { beginScenePointer, cancelScenePointer, endScenePointer } from './sceneGesture'
 import { bumpFrame, getBootTrace, markFirstFrame, markFirstMesh } from './boot/bootTrace'
 import { lastPortBeatAt } from './portReady'
+import AimInfoProbe from './AimInfoProbe'
 
 /**
  * 渲染信息累积器：关闭 three 的每遍自动清零，改为每帧最先清零一次，
@@ -604,6 +605,8 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
             改为进局即挂载（隐藏态 useFrame 首行就 return），让 PlayerBody 在空闲期预热。 */}
         {playerMode ? <PlayerBody /> : null}
         <InfoAccumulator />
+        {/* 准星信息探测：步行态每 120ms 找准星所指建筑，写 store.aimInfo（只读相机，不接管输入） */}
+        <AimInfoProbe />
         <BootFrameProbe />
         {/* DEV-only：远景验收用的自由相机钩子，生产构建摇树移除 */}
         <DevFreeCamera />

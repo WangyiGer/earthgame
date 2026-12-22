@@ -6,6 +6,7 @@
  *   读档后仍停在标题屏（started=false），由「继续存档」正式开局。
  */
 import { computeCapacities } from '../game/engine'
+import { emptyDispatch } from '../game/dispatch'
 import {
   BUILDING_MAP,
   EVENT_FIRST_DAY,
@@ -97,6 +98,8 @@ export function buildState(mode: GameMode, started: boolean): GameState {
     buildQueue: [],
     buildSeq: 1,
     offlineReport: null,
+    // 下一阶段 · 后勤调度：采购配额按章重置（新档从第 1 章起算）
+    dispatch: emptyDispatch(1),
   }
   const result: GameState = base
   result.offlineReport = null

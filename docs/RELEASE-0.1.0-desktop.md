@@ -1,5 +1,7 @@
 # 移山计划 · 地月方舟 — 桌面版 0.1.0 发布说明
 
+> **封版备注（2026-12-22）**：本文件是 2026-12-12 的 0.1.0 首次发布说明（NSIS 安装包形态），历史保留。最终封版交付形态为「内嵌 dist 的 `earthgame.exe`（790,755,840 B，sha256 `238911B3…690A`）→ `%LOCALAPPDATA%\EarthGame\earthgame.exe`」，重建与验收记录见 `PROGRESS.md` §313 与 `README-desktop.md`。
+
 署名：WangyiGer ｜ 构建日期：2026-12-12
 
 ## 一、交付物
@@ -60,14 +62,14 @@
 
 ```powershell
 # 1) 前端
-cd <legacy-workspace>
-$env:PATH = "%ProgramFiles%\nodejs;$env:PATH"
+cd C:\earthgame-app
+$env:PATH = "D:\develop\Node.js;$env:PATH"
 node node_modules\vite\bin\vite.js build      # 产物 dist/（注意：会清空 dist，先备份 dist\models）
 
 # 2) 桌面壳（需 VS Build Tools + rust stable-msvc）
-powershell -File build-bundle.ps1
-# 参数要点：CARGO_BUILD_JOBS=1（>=2 会 LLVM OOM）、CARGO_TARGET_DIR=<old-target-dir>、
+powershell -File C:\Users\WYG\DoubaoWork\earthgame-recovery\build-bundle.ps1
+# 参数要点：CARGO_BUILD_JOBS=1（>=2 会 LLVM OOM）、CARGO_TARGET_DIR=E:\egt2、
 #          lto=false / codegen-units=16 / opt-level=2（开启 lto 会 STACK_BUFFER_OVERRUN）
 ```
 
-产物路径：`<old-target-dir>\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`
+产物路径：`E:\egt2\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`

@@ -6252,3 +6252,139 @@ $env:CARGO_BUILD_JOBS='1'
 - 远征回归六种子通关，且节奏收敛：**386–399 游戏天（1× 约 13 分钟）**，断供损毁 0、维修 16–21 次、应急补给 1 次、地月往返 8 趟；CH.3 @ 26 天、CH.4 @ 61、CH.5 @ 176、CH.6 @ 325、CH.10 @ 387。开局三章的回归上限相应收紧到 150 游戏天。
 - 门禁：`tsc -b` 0 错；`eslint src/game` 0 问题；`vitest` 39 文件 / 500 通过；`vite build` 通过。
 - 未在浏览器 / 桌面版里实际试玩；以上均为纯逻辑层模拟结果。桌面版仍未重打（原因同 §308）。
+
+## §310 下一阶段 · 后期调度闭环：采购 / 赶工 / 人事冷却（2026-12-22）
+
+> 依据 §308「留给人工判读」的两条（后期拨款 3–4 万无去向、航次节奏）与 §309 之后的人事线现状。
+> 原则：只加玩家主动发起的一次性动作，不进 tick、不改产能与价格基线，因此既有经济回归（远征模拟、章节节奏）零影响。
+
+### 一、需求（本次落地）
+
+| 需求 | 解决的实际问题 | 边界 |
+|---|---|---|
+| 后勤调度 · 采购 | 后期拨款无去向；卡料时只能干等 | 每章配额（合金 300t / 组件 150 件）、按仓储余量封顶、单价高于返航卸货价（无套利） |
+| 后勤调度 · 赶工 | 施工节奏只能靠堆工位；拨款花不出去 | 只对「施工中」任务生效，照常耗当日材料，不绕过工位/材料/受损约束，不代替 tick 完工结算 |
+| 人事分支冷却 | 原为整局一次性，长局里第一次抉择后形同虚设 | 改为每个昼夜周期（28 游戏天）可再抉择一次；旧档（只有 moraleChoice 无 moraleChoiceDay）视为可重新抉择 |
+
+### 二、实现
+
+- 新增 `src/game/dispatch.ts`（纯函数）：`procureQuote / procure`、`rushQuote / rushBuildTask`、`dispatchOf / normalizeDispatch / emptyDispatch`。
+  - 采购单价 合金 9₵/t、组件 16₵/件（返航卸货价为 8 / 12），批量 50 / 25；失败原因 `quota_exhausted | storage_full | insufficient_credits | invalid_amount`。
+  - 赶工每次推进 1 游戏天工时，费用按设施等级 L0 60₵ / L1 160₵ / L2 360₵；材料口径复用 `buildQueue.materialNeed`（含打印站 75 折）。
+  - 赶工不写 `facility.phase`、不直接完工：进度顶到 `workRequired` 后由下一 tick 走既有 `finish`，避免复制完工副作用。
+- `src/game/buildQueue.ts`：`hasPrinter` / `materialNeed` 由私有改为导出（赶工与 tick 共用同一口径）。
+- `src/game/pressure.ts`：新增 `MORALE_CHOICE_COOLDOWN_DAYS = 28`、`moraleChoiceCooldownLeft`、`canChooseMorale`。
+- `src/game/objectives.ts`：`effectiveChapter` 入参放宽为 `Pick<GameState,'mode'|'chapter'>`，供调度配额复用同一章节口径。
+- 状态与存档：`types.ts` 新增 `DispatchState` / `GameState.dispatch` / `GameState.moraleChoiceDay`；`initial.ts` 默认值；`saveSlice` 白名单；`restore.ts` 用 `normalizeDispatch` 归一（坏档/旧档安全）。
+- store：`worldSlice` 新增 `procure` / `rushTask`，`chooseMorale` 改走冷却判定；`contracts.ts` 同步签名。
+- UI：`ui/DispatchPanel.tsx`（新增，系统面板「调度」Tab）、`BuildQueuePanel` 每条任务加「赶工 ₵N」按钮（不可用时 title 说明原因）、`PressurePanel` 显示上次抉择与冷却剩余天数并禁用按钮。
+
+### 三、验证
+
+- `npx tsc -b`：0 错；改动文件 `eslint`：0 问题。
+- `npx vitest run`：**43 文件 / 564 通过**（新增 `dispatch.test.ts` 14 项 + `pressure.test.ts` 冷却 1 项）；**远征回归六种子仍全部通关 CH.10**。
+- `npx vite build --emptyOutDir=false`：通过。
+- 浏览器实测（无头 Edge + SwiftShader，dev server）：开局 → 系统面板「调度」→ 点「采购 +50t（−450₵）」→ 拨款 800→350、合金 260→310、`dispatch.bought.alloy=50`；随后组件按钮因拨款不足自动禁用；`console error = 0`。截图 `screenshots/verify-opt/dispatch-panel.png`。
+
+### 四、边界与后续
+
+- 采购/赶工是「救急」而非「替代产线」：配额与单价刻意保守；如后续实测后期拨款仍无去向，可上调每章配额或加「科研拨款换科技点」。
+- 赶工未做浏览器实测（建造队列面板仅在俯瞰模式渲染），逻辑由单测覆盖（工位/缺料/暂停/受损/进度封顶/完工走 tick）。
+- 士气冷却放宽后，长局的士气/工位/拨款取舍成为持续循环；数值（加班 +4 工位 −15 士气等）未调，需真人试玩判断。
+- 桌面版 exe 未重打（同 §307 流程）。
+
+## §311 准星建筑信息面板：靠近 + 对准即显示（2026-12-22）
+
+> 需求：步行态下靠近建筑到交互距离内、准星对准模型时显示「名称 / 用途 / 描述 / 预设属性」；准星移开、换目标、离开范围自动隐藏或切换；不同建筑不混淆；不影响视角、移动与性能。
+
+### 一、实现
+
+- **信息模型** `src/game/buildingInfo.ts`（纯函数）：`buildingInfoOf(defId)` 从 `BUILDING_MAP` 派生名称 / 用途 / 描述 / 属性（造价、电力、工位、产出、消耗、容量、占地、建造阶段、拦截、选址、解锁章节），未知 defId 返回 null（坏档野建筑不显示）。
+- **命中数学** `src/game/aimShapes.ts`（纯函数）：`rayHitShape / pickShape`（OBB 带 yaw / 竖直圆柱含上下盖）、`aimRangeFor`（默认 30m，按包围半径 ×2.5 放大，封顶 90m）、`sameAimTarget`。
+- **静态目录** `src/three/aimStaticTargets.ts`：港区 11 栋 + UEG 基地 20 栋（按 `earthPortLayout` 尺寸生成解析包围体）+ 月面登月火箭；`staticInfoOf(id)`。
+- **探测** `src/three/AimInfoProbe.tsx`（挂在 SceneCanvas）：
+  - 仅步行态（playerMode + WALK + FPS_ACTIVE，非过场/航线/乘梯）运行，**每 120ms 一次**；
+  - 设施用 three Raycaster 打**真实网格**（精确到三角面），先做「距离 + 视线锥」预筛，包围半径按 uid 缓存；
+  - 静态建筑走解析包围体；两类目标取**最近命中**；
+  - 只在目标变化时 `setState({ aimInfo })`，不产生每帧重渲染；纯读相机，不接管输入、不改相机、不动指针锁。
+- **面板** `src/ui/AimInfoPanel.tsx`：`pointer-events-none`，位于准星右侧；显示名称 / 英文名 / 类别·等级、用途、描述、属性表；设施额外一行当前状态（施工中 x/y、等级、受损）。自身再门控一次步行态，避免标题屏等无帧循环时残留。
+- 状态：`SessionState.aimInfo`（UI 瞬态，不入存档），`useStore` 初始 null。
+
+### 二、验证
+
+- 单测：`aimShapes.test.ts`（8）+ `buildingInfo.test.ts`（4）+ `aimStaticTargets.test.ts`（4）；全量 **46 文件 / 581 通过**（远征六种子回归不受影响）。
+- `tsc -b` 0 错；改动文件 eslint 0 问题；`vite build` 通过。
+- 浏览器实测（无头 Edge + SwiftShader，`.tmp/verify/check-aim-info.mjs`，结果 `AIM_INFO_CHECK_OK`）：
+  - 月面：对准「太阳能毯阵列」→ 面板显示其名称/用途/描述/属性；换目标到「居住舱」→ 面板同步切换；抬头移开准星 → `aimInfo=null` 且面板消失；
+  - 港区：对准气闸楼 → 命中 `port:airlock` 并显示对应信息；
+  - `console error = 0`。截图 `screenshots/verify-opt/aim-info-luna.png` / `aim-info-port.png`。
+
+### 三、边界与后续
+
+- **遮挡口径**：只在「已注册目标」之间取最近命中，不与地形/装饰几何求交——被山体或未注册的静态模型挡住的建筑仍可能显示信息。
+- **未纳入**：月面外部装饰 GLB（`LunaBaseExternal`）、港区发射场火箭/塔架、空间站内部陈设、极地前哨、地球宏观远景建筑——这些没有权威名称/用途数据，需先补目录再登记包围体或网格引用。
+- 交互距离目前按包围半径自适应（30–90m）；若实测「贴脸才显示」或「太远就显示」，调 `AIM_INFO_RANGE / AIM_INFO_MAX_RANGE` 即可。
+- 桌面版 exe 未重打（同 §307 流程）。
+
+## §312 准星信息覆盖扩展：并入 interactLabel 体系 + 发射工位（2026-12-22）
+
+> 承 §311 的「未纳入」清单：月面带标签模型、港区发射场火箭/脐带塔。目标是**一套面板、一个口径**，不与既有「按 E 看档案」打架。
+
+### 一、改动
+
+- **并入既有 interactLabel 体系**（不再各写一份文案）：
+  - 抽出 `src/three/facility/interactRoots.ts`：`NAME_LABELS / interactLabelFor / collectInteractRoots` 成为唯一口径，`WalkInteractProbe`（3m 提示 + 按 E 档案）与 `AimInfoProbe`（更远距离的准星面板）共用；
+  - `AimTarget` 新增 `{ kind: 'interact'; label }`；面板用 `ui/interactCatalog` 的档案（标题/类别/说明/参数），并提示「按 E 查看完整档案」；
+  - 探测时 interact 根每 1s 重新收集一次（不是每周期全量 traverse）。
+- **港区发射工位**：新增 `src/three/facility/aimTargetRegistry.ts`（`registerAimTarget`），`PortLaunchSite` 登记 `port:launch-vehicle` / `port:launch-tower`；
+  - 关键点：这些模型走 `StaticMerge`，**网格被显式 `raycast={() => null}`**，网格求交打不到 → 探测侧改为**按运行时包围盒派生解析形状**（近方正规用圆柱，否则轴对齐盒），5s 缓存。
+- **月面登月火箭**：恢复解析包围体（`luna:rocket`）——箭体网格同样禁用了 raycast，且旧名称映射 `rocket_hull` 在当前场景已不存在。
+- **修复一个真实缺陷（验证抓出）**：探测原先用 `raycaster.set(origin, dir)`，未绑定相机，命中 `Sprite` 时 three 读 `raycaster.camera.matrixWorld` 抛错并每 120ms 刷屏 → 改用 `setFromCamera(屏幕中心, camera)`。
+
+### 二、验证
+
+- `tsc -b` 0 错；`eslint src` 0 error / 78 warning（与基线一致，新增导出已抽到非组件模块）；`vitest` **46 文件 / 582 通过**；`vite build` 通过。
+- 浏览器实测（`.tmp/verify/check-aim-info.mjs` → `AIM_INFO_CHECK_OK`）：154 次采样、**7 个不同目标**、**面板 key 与准星目标零不一致**（facility→defId / static→id / interact→label / null→无面板）、覆盖设施 + 月面火箭 + 港区气闸楼 + 发射工位火箭、准星移开后 aimInfo 与面板同时消失、`console/page error = 0`。
+
+### 三、边界与后续
+
+- 发射工位箭体/塔架、月面火箭用的是**包围体**而非三角面（模型禁用了 raycast）；若将来希望更精确，需给这些模型提供可求交的代理网格。
+- 仍未纳入：空间站内部结构、极地前哨、月面其余装饰 GLB（无权威名称/用途数据）。
+- interact 目标与既有 3m 提示/E 档案并存：面板给摘要，E 给完整档案，二者口径同源不会打架。
+- 桌面版 exe 未重打（同 §307 流程）。
+
+## §313 封版封装：全量收口提交 + 桌面版最终重打（2026-12-22）
+
+> 项目到此封版（0.1.0 最终态）。本轮把工作树里已完成、已验证但尚未提交的 §310–§312 一并归拢，重建最终 `dist`，按 §307 流程重打桌面 exe 并覆盖安装，再做生产包无头冒烟。
+
+### 一、收口提交
+
+- `2063961` 阶段 CN：后期调度闭环 + 准星信息面板 + 互动标签统一 + 过场每帧零分配 —— 51 files，+2771 / −353；即 §310（调度 / 赶工 / 人事冷却）、§311–§312（AimInfoProbe / AimInfoPanel / interactRoots / 发射工位 / 月面火箭）、`distantModelMerge` 静态件烘焙、过场临时向量复用、`GalleryFilmPlayer` 字号、`vitest` `pool: vmThreads`、`playwright` `trace: retain-on-failure`、`package.json` `test:e2e` 等。
+- 文档合并：`docs/REFACTOR-STATUS.md` 工作树副本比 index 旧（缺 §CK–CM），已重建为「index 版（含 §CK–CM）+ §BE-3 备注 2 行」，相对 index 的 diff 仅 +2 行。
+- 门禁复核（合并后工作树）：`tsc -b` 0 错；`eslint src` 483 文件 **0 error / 0 warning**；`vitest run` **46 文件 / 582 用例 ✓**；`vitest run --coverage` 语句 89.71% / 分支 84.87% / 函数 92.97% / 行 92.22%；`npm run build:terrain -- --check` 已是最新（sha256 `960d41599a68`）。
+
+### 二、最终构建
+
+| 项 | 值 |
+|---|---|
+| 前端产物 | `npm run build` ✓：`dist/` **481 文件 / 1,106,154,341 B（1.03 GB）**，18:33:09 重建（代码构建 10.09 s + 资产复制） |
+| 桌面 exe 命令 | MSVC 工具链：`vcvars64.bat` + `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `CARGO_TARGET_DIR=D:\earthgame-cargo-target` + `CARGO_BUILD_JOBS=1` + `npx tauri build --no-bundle`（日志 `.tmp/tbuild-final.log`） |
+| 耗时 | 冷编译 **10m 20s**（目标目录已不存在，全新编译；内存最紧时系统可用 0.3 GB，未 OOM） |
+| 产物 | `D:\earthgame-cargo-target\release\earthgame.exe`，**790,755,840 B**（754.1 MB），2026-12-22 18:43:25，sha256 `238911B302C4674B42020706F262E40848A77CC96BC188F6112634110342690A` |
+| 安装 | `Copy-Item -Force` 覆盖 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（旧 774,012,928 B / 12-16 23:14:30 → 新 790,755,840 B），安装副本 sha256 与产物一致；桌面快捷方式 `移山计划·地月方舟.lnk` 未改（目标仍指向该 exe） |
+
+### 三、生产包无头冒烟（不启动桌面 exe，不占屏）
+
+- `npx vite preview --port 4173 --strictPort --host 127.0.0.1` + `.tmp/co-prod-smoke.mjs`（无头 Edge + ANGLE D3D11，1600×900，脚本与输出 `.tmp/co-prod-smoke.log`）：
+  - 标题屏加载：canvas 2000×1125，标题与 HUD 文案正常；
+  - 点击「开始远征」→ `started: true`，`view: game`，`gameState: FPS_ACTIVE`，`planet: luna`；
+  - 60 帧均帧率 **156 fps**；`console / page error = 0`；
+  - 截图 `screenshots/co-final/prod-01-title.png` / `prod-02-game.png`。
+- 未启动桌面 exe 本体（避免抢占屏幕，同 §307 口径）。
+
+### 四、封版状态
+
+- 分支 `main`：`15d39ba`（CM）→ `2063961`（CN）→ 本提交（CO：封版封装），`git status` 干净，远端 `WangyiGer/earthgame` main 已同步至最终提交。
+- 版本：`package.json` / `src-tauri/tauri.conf.json` = `0.1.0`（标识 `com.wangyiger.earthgame`）。
+- 桌面交付形态：内嵌 `dist` 的单文件 `earthgame.exe`（不像 §RELEASE-0.1.0 那样出 NSIS 安装包）；`docs/RELEASE-0.1.0-desktop.md` 顶部已加封版备注指回本节。
+- 已知遗留（不阻塞封版）：单材质图集模型未重绘（`README-desktop.md` 已知限制 3）；港区步速 / 眼高未真人调手感；准星信息未覆盖空间站内部 / 极地前哨 / 月面其余装饰 GLB（§311–§312）；NSIS 安装包未重打。

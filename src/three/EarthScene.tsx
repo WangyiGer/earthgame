@@ -12,6 +12,8 @@ import EngineArk from './models/EngineArk'
 import EarthFacilities from './EarthFacilities'
 import WeatherFX from './WeatherFX'
 import { DistantEngine, DistantSteering } from './DistantModels'
+import { buildDistantEngineBases, buildDistantSteeringStatics } from './distantModelMerge'
+import { useDisposeOnUnmount } from './useDisposeOnUnmount'
 import { Moon } from './MoonFlight'
 import SolarSky from './sky/SolarSky'
 import CinematicCamera from './CinematicCamera'
@@ -237,6 +239,22 @@ function FaceCamera({ children }: { children: React.ReactNode }) {
 }
 
 /** 把子模型放到球面 (lon, lat) 处，+Y 沿径向贴地（EarthRoot 本地系） */
+const SURFACE_UP = new THREE.Vector3(0, 1, 0)
+
+/**
+ * 贴地挂载位姿（EarthRoot 局部系）：SurfacePlaced 与阶段 CD 静态件烘焙共用同一口径。
+ * 先 y=0 四元数对齐径向，再绕 Y 自旋 rotY。
+ */
+function surfacePose(lon: number, lat: number, rotY = 0): { pos: [number, number, number]; quat: THREE.Quaternion } {
+  const y = Math.sin(lat)
+  const c = Math.cos(lat)
+  const pos: [number, number, number] = [R * c * Math.cos(lon), R * y, R * c * Math.sin(lon)]
+  const radial = new THREE.Vector3(pos[0], pos[1], pos[2]).normalize()
+  const base = new THREE.Quaternion().setFromUnitVectors(SURFACE_UP, radial)
+  const spin = new THREE.Quaternion().setFromAxisAngle(SURFACE_UP, rotY)
+  return { pos, quat: base.multiply(spin) }
+}
+
 function SurfacePlaced({
   lon,
   lat,
@@ -250,23 +268,37 @@ function SurfacePlaced({
   rotY?: number
   children: React.ReactNode
 }) {
-  const pos = useMemo<[number, number, number]>(() => {
-    const y = Math.sin(lat)
-    const c = Math.cos(lat)
-    return [R * c * Math.cos(lon), R * y, R * c * Math.sin(lon)]
-  }, [lon, lat])
-  const quat = useMemo(() => {
-    const radial = new THREE.Vector3(...pos).normalize()
-    const base = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), radial)
-    const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY)
-    return base.multiply(spin)
-  }, [pos, rotY])
+  const { pos, quat } = useMemo(() => surfacePose(lon, lat, rotY), [lon, lat, rotY])
   return (
     <group position={pos} quaternion={quat} scale={scale}>
       {children}
     </group>
   )
 }
+
+/** 远景行星发动机挂点（12 处）：lon/lat 决定贴地位置，rotY 同时作为 SurfacePlaced 自旋与 DistantEngine 内部朝向（沿用原实现） */
+const ENGINE_SPOTS: { lon: number; lat: number; rotY: number }[] = [
+  { lon: IGNITION_ENGINE_SPOT.lon, lat: IGNITION_ENGINE_SPOT.lat, rotY: 0 },
+  { lon: Math.PI * 0.42, lat: 0.18, rotY: 0.5 },
+  { lon: Math.PI * 0.52, lat: 0.4, rotY: 1 },
+  { lon: Math.PI * 0.62, lat: 0.2, rotY: 0.3 },
+  { lon: Math.PI * 0.76, lat: 0.32, rotY: 0.8 },
+  { lon: Math.PI * 0.18, lat: 0.05, rotY: 0.2 },
+  { lon: Math.PI * 0.86, lat: 0.08, rotY: 0.6 },
+  { lon: Math.PI * 0.32, lat: -0.26, rotY: 0.4 },
+  { lon: Math.PI * 0.46, lat: -0.12, rotY: 1.1 },
+  { lon: Math.PI * 0.58, lat: -0.34, rotY: 0.2 },
+  { lon: Math.PI * 0.7, lat: -0.2, rotY: 0.9 },
+  { lon: Math.PI * 0.82, lat: -0.3, rotY: 0.7 },
+]
+
+/** 赤道转向发动机挂点（4 处） */
+const STEERING_SPOTS: { lon: number }[] = [
+  { lon: Math.PI * 0.3 },
+  { lon: Math.PI * 0.5 },
+  { lon: Math.PI * 0.7 },
+  { lon: Math.PI * 0.94 }, // 避让太空电梯基地群（原 0.88π 与电梯锚地重叠）
+]
 
 /**
  * 地球表面行星发动机群（万机点火氛围）。
@@ -279,23 +311,16 @@ function SurfaceEngines() {
   const doneEngines = useGame((s) => s.facilities.filter((f) => f.defId === 'earth_engine' && f.phase >= (BUILDING_MAP.earth_engine.phases ?? 1)).length)
   const firstIgnition = useGame((s) => s.milestones.firstIgnition)
   const globalIgnition = useGame((s) => s.milestones.globalIgnition)
-  const spots: { lon: number; lat: number; rotY: number }[] = [
-    { lon: IGNITION_ENGINE_SPOT.lon, lat: IGNITION_ENGINE_SPOT.lat, rotY: 0 },
-    { lon: Math.PI * 0.42, lat: 0.18, rotY: 0.5 },
-    { lon: Math.PI * 0.52, lat: 0.4, rotY: 1 },
-    { lon: Math.PI * 0.62, lat: 0.2, rotY: 0.3 },
-    { lon: Math.PI * 0.76, lat: 0.32, rotY: 0.8 },
-    { lon: Math.PI * 0.18, lat: 0.05, rotY: 0.2 },
-    { lon: Math.PI * 0.86, lat: 0.08, rotY: 0.6 },
-    { lon: Math.PI * 0.32, lat: -0.26, rotY: 0.4 },
-    { lon: Math.PI * 0.46, lat: -0.12, rotY: 1.1 },
-    { lon: Math.PI * 0.58, lat: -0.34, rotY: 0.2 },
-    { lon: Math.PI * 0.7, lat: -0.2, rotY: 0.9 },
-    { lon: Math.PI * 0.82, lat: -0.3, rotY: 0.7 },
-  ]
+  // 阶段 CD：12 台远景发动机的静态喷口基座烘焙为 1 个合并几何（EarthRoot 局部系）；
+  // 动态的辉光环 / 等离子光柱 / 待命光点仍由各自的 DistantEngine 渲染。
+  const engineBases = useMemo(
+    () => buildDistantEngineBases(ENGINE_SPOTS.map((s) => ({ ...surfacePose(s.lon, s.lat, s.rotY), rotY: s.rotY }))),
+    [],
+  )
+  useDisposeOnUnmount(engineBases)
   const litCount = globalIgnition
-    ? spots.length
-    : Math.min(spots.length, Math.max(firstIgnition ? 1 : 0, Math.round(spots.length * Math.min(1, doneEngines / 12))))
+    ? ENGINE_SPOTS.length
+    : Math.min(ENGINE_SPOTS.length, Math.max(firstIgnition ? 1 : 0, Math.round(ENGINE_SPOTS.length * Math.min(1, doneEngines / 12))))
   // 角色映射：spot0=首座点火 hero；其余按 3 波分组（万机点火波次增益，见 ignitionChoreo）
   const roleOf = (i: number): 'hero' | 'wave0' | 'wave1' | 'wave2' | 'normal' => {
     if (!globalIgnition) return i === 0 && firstIgnition ? 'hero' : 'normal'
@@ -304,7 +329,10 @@ function SurfaceEngines() {
   }
   return (
     <group>
-      {spots.map((s, i) => (
+      <mesh name="earth-distant-engine-bases" geometry={engineBases}>
+        <meshStandardMaterial color="#c9e2f0" metalness={0.35} roughness={0.35} emissive="#8fd0f0" emissiveIntensity={0.85} />
+      </mesh>
+      {ENGINE_SPOTS.map((s, i) => (
         <SurfacePlaced key={i} lon={s.lon} lat={s.lat} rotY={s.rotY}>
           <DistantEngine rotY={s.rotY} lit={i < litCount} role={roleOf(i)} />
           {/* 首座点火冲击光环（P2-1） */}
@@ -435,15 +463,21 @@ function SteeringChain() {
   const steeringActive = useGame(
     (s) => s.milestones.stoppedRotation || s.milestones.globalIgnition || s.milestones.departed,
   )
-  const spots: { lon: number }[] = [
-    { lon: Math.PI * 0.3 },
-    { lon: Math.PI * 0.5 },
-    { lon: Math.PI * 0.7 },
-    { lon: Math.PI * 0.94 }, // 避让太空电梯基地群（原 0.88π 与电梯锚地重叠）
-  ]
+  // 阶段 CD：4 台远景转向机的静态喷口基座与常亮光环各自烘焙为 1 个合并几何；切向喷流仍动态。
+  const steeringStatics = useMemo(
+    () => buildDistantSteeringStatics(STEERING_SPOTS.map((s) => ({ ...surfacePose(s.lon, 0), rotY: s.lon }))),
+    [],
+  )
+  useDisposeOnUnmount(steeringStatics.bases, steeringStatics.rings)
   return (
     <group>
-      {spots.map((s, i) => (
+      <mesh name="earth-steering-bases" geometry={steeringStatics.bases}>
+        <meshStandardMaterial color="#c9e2f0" metalness={0.35} roughness={0.35} emissive="#8fd0f0" emissiveIntensity={0.8} />
+      </mesh>
+      <mesh name="earth-steering-rings" geometry={steeringStatics.rings}>
+        <meshBasicMaterial color="#80c8ff" transparent opacity={0.3} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      {STEERING_SPOTS.map((s, i) => (
         <SurfacePlaced key={i} lon={s.lon} lat={0}>
           <DistantSteering rotY={s.lon} active={steeringActive} />
         </SurfacePlaced>

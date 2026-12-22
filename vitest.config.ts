@@ -7,6 +7,9 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     exclude: ['**/node_modules/**', '**/外部参考/**', '**/dist/**', '**/.tmp/**'],
     environment: 'node',
+    // 当前 Node 22 + Vite 8 下 forks/threads 会在文件收集前丢失 runner 上下文，
+    // 导致所有套件以 "reading 'config'" 失败；vmThreads 已验证可正常收集执行。
+    pool: 'vmThreads',
     // §175 工程DoD：src/game 核心纯函数单测覆盖 ≥80%
     coverage: {
       provider: 'v8',

@@ -4,7 +4,7 @@ import { computeCapacities } from '../../game/engine'
 import type { Facility, GameState } from '../../game/types'
 import { buildState, freshInitial } from '../../store/initial'
 import { decodeSave, encodeEnvelope, migratePayload } from '../migrations'
-import { createSaveRepository } from '../repository'
+import { createSaveRepository, MAX_SAVE_IMPORT_LENGTH } from '../repository'
 import { restoreGameState } from '../restore'
 import { SAVE_SCHEMA_VERSION, STORAGE_KEYS, saveKeyForSlot, type SavePayload } from '../schema'
 import { createMemoryStorage, type KeyValueStorage } from '../storage'
@@ -88,6 +88,19 @@ describe('persistence · 信封编码与解码', () => {
       expect(decodeSave(raw)).toBeNull()
     },
   )
+
+  it('decodeSave：拒绝未来版本与非法版本，避免旧客户端误迁移未知格式', () => {
+    const envelope = (schemaVersion: number) => JSON.stringify({
+      schemaVersion,
+      savedAt: 100,
+      slot: 0,
+      mode: 'campaign',
+      payload: minimalPayload(),
+    })
+    expect(decodeSave(envelope(SAVE_SCHEMA_VERSION + 1))).toBeNull()
+    expect(decodeSave(envelope(0))).toBeNull()
+    expect(decodeSave(envelope(3.5))).toBeNull()
+  })
 
   it('migratePayload：v2 以上不再改写 payload', () => {
     const p = minimalPayload()
@@ -183,6 +196,28 @@ describe('persistence · SaveRepository（内存存储）', () => {
     expect(repo.restorePrestop()).toBeNull()
   })
 
+  it('损坏检查点不得覆盖所属槽位的正常存档', () => {
+    const { storage, repo } = repoWith()
+    repo.write(2, minimalPayload({ day: 66 }), { savedAt: 500 })
+    storage.setItem(STORAGE_KEYS.prestop, '{broken')
+    storage.setItem(STORAGE_KEYS.prestopSlot, '2')
+
+    expect(repo.restorePrestop()).toBeNull()
+    expect(repo.read(2)!.payload.day).toBe(66)
+  })
+
+  it('检查点槽位元数据缺失时使用信封内 slot，不回退覆盖默认槽', () => {
+    const { storage, repo } = repoWith()
+    const env = repo.write(3, minimalPayload({ day: 33 }), { savedAt: 700 })!
+    repo.writePrestop(3, env)
+    storage.removeItem(STORAGE_KEYS.prestopSlot)
+    storage.removeItem(saveKeyForSlot(3))
+
+    expect(repo.restorePrestop()).toEqual({ slot: 3, raw: expect.any(String) })
+    expect(repo.read(3)!.payload.day).toBe(33)
+    expect(repo.readRaw(0)).toBeNull()
+  })
+
   it('readMeta：存在 / 缺失 / 旧档三种情况', () => {
     const { repo } = repoWith({
       [STORAGE_KEYS.save]: JSON.stringify({
@@ -220,6 +255,12 @@ describe('persistence · SaveRepository（内存存储）', () => {
     expect(bad.ok).toBe(false)
     expect(bad.error).toBeTruthy()
     expect(repo.importSlot('{"facilities":[]}', 2).ok).toBe(false)
+  })
+
+  it('importSlot：在 JSON.parse 前拒绝超长输入', () => {
+    const { repo } = repoWith()
+    const result = repo.importSlot(' '.repeat(MAX_SAVE_IMPORT_LENGTH + 1))
+    expect(result).toEqual({ ok: false, error: '存档文件过大（上限 5 MB）' })
   })
 
   it('write 失败（配额/隐私模式抛错）返回 null 而不抛异常', () => {

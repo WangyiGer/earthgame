@@ -160,7 +160,7 @@ export default function GalleryFilmPlayer({
                   {/* 合辑自带 Top-Left 章节胶囊，这里不再叠加角标避免遮挡；单场景短片才显示 */}
                   {film.id !== GALLERY_SHOWREEL_ID && (
                     <div
-                      className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded text-[11px] font-bold tracking-[0.2em]"
+                      className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded text-xs font-bold tracking-[0.2em]"
                       style={{
                         background: 'rgba(4,10,18,0.72)',
                         color: film.accent,
@@ -174,7 +174,7 @@ export default function GalleryFilmPlayer({
                 {/* 合辑章节跳转（仅 showreel）：片头 / 5 场景 / 片尾 */}
                 {isShowreel && (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="showreel-chapters">
-                    <span className="text-[10px] text-ink-faint tracking-[0.2em] mr-1">章节跳转</span>
+                    <span className="text-xs text-ink-faint tracking-[0.2em] mr-1">章节跳转</span>
                     {GALLERY_SHOWREEL_CHAPTERS.map((c, ci) => {
                       const active = ci === chapterIdx
                       return (
@@ -185,7 +185,7 @@ export default function GalleryFilmPlayer({
                           title={c.hint}
                           aria-label={`章节跳转：${c.label}`}
                           aria-pressed={active}
-                          className={`holo-btn rounded px-2 py-1 text-[11px] tracking-wide ${active ? 'active' : ''}`}
+                          className={`holo-btn rounded px-2 py-1 text-xs tracking-wide ${active ? 'active' : ''}`}
                           style={
                             active
                               ? { borderColor: film.accent, boxShadow: `0 0 10px ${film.accent}33` }
@@ -201,7 +201,7 @@ export default function GalleryFilmPlayer({
                 {/* 看点 + 规格 */}
                 <div className="mt-2.5 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2 md:gap-4 items-start">
                   <div className="text-[13px] leading-relaxed text-ink-dim">{film.desc}</div>
-                  <div className="text-[11px] text-ink-faint font-mono-num tracking-wide md:text-right leading-relaxed">
+                  <div className="text-xs text-ink-faint font-mono-num tracking-wide md:text-right leading-relaxed">
                     {film.meta.map((m) => (
                       <div key={m}>{m}</div>
                     ))}
@@ -212,10 +212,10 @@ export default function GalleryFilmPlayer({
               {/* 右：片目轨 */}
               <div className="min-w-0 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <div className="text-[11px] text-ink-faint tracking-[0.24em]">
+                  <div className="text-xs text-ink-faint tracking-[0.24em]">
                     片目 · {GALLERY_FILMS.length} 部（合辑 + 5 场景）
                   </div>
-                  <div className="text-[11px] text-ink-faint font-mono-num">
+                  <div className="text-xs text-ink-faint font-mono-num">
                     {String(idx + 1).padStart(2, '0')} / {String(GALLERY_FILMS.length).padStart(2, '0')}
                   </div>
                 </div>
@@ -248,7 +248,7 @@ export default function GalleryFilmPlayer({
                             className="w-full h-full object-cover block"
                           />
                           <span
-                            className="absolute left-0 top-0 px-1 font-mono-num text-[9px] font-bold leading-[14px]"
+                            className="absolute left-0 top-0 px-1 font-mono-num text-xs font-bold leading-[14px]"
                             style={{ background: 'rgba(4,10,18,0.8)', color: f.accent }}
                           >
                             {f.id === GALLERY_SHOWREEL_ID ? '▶' : f.no}
@@ -263,16 +263,16 @@ export default function GalleryFilmPlayer({
                               className="w-1.5 h-1.5 rounded-full shrink-0"
                               style={{ background: f.accent, boxShadow: `0 0 5px ${f.accent}` }}
                             />
-                            <span className="text-[10px] text-ink-faint font-mono-num">
+                            <span className="text-xs text-ink-faint font-mono-num">
                               {f.duration}
                             </span>
-                            <span className="text-[10px] text-ink-faint truncate">
+                            <span className="text-xs text-ink-faint truncate">
                               {f.assetId ? ASSET_NAME[f.assetId] ?? '' : '片头 + 5 场景 + 片尾'}
                             </span>
                           </span>
                         </span>
                         {isCurrentExhibit && (
-                          <span className="text-[9px] text-gold-2/90 tracking-wider shrink-0">当前展品</span>
+                          <span className="text-xs text-gold-2/90 tracking-wider shrink-0">当前展品</span>
                         )}
                       </button>
                     )
@@ -288,7 +288,7 @@ export default function GalleryFilmPlayer({
                   type="button"
                   onClick={() => go(-1)}
                   aria-label="上一部短片"
-                  className="holo-btn rounded px-2.5 py-1 text-[11px] tracking-wider"
+                  className="holo-btn rounded px-2.5 py-1 text-xs tracking-wider"
                 >
                   ‹ 上一部
                 </button>
@@ -296,7 +296,7 @@ export default function GalleryFilmPlayer({
                   type="button"
                   onClick={() => go(1)}
                   aria-label="下一部短片"
-                  className="holo-btn rounded px-2.5 py-1 text-[11px] tracking-wider"
+                  className="holo-btn rounded px-2.5 py-1 text-xs tracking-wider"
                 >
                   下一部 ›
                 </button>
@@ -312,7 +312,7 @@ export default function GalleryFilmPlayer({
                   />
                 ))}
               </div>
-              <div className="text-[11px] text-ink-faint tracking-wide leading-relaxed text-right hidden md:block">
+              <div className="text-xs text-ink-faint tracking-wide leading-relaxed text-right hidden md:block">
                 Blender 5.3 无头 Cycles（真体积尾焰 / 4D 湍流 + 地球自转 / 云层漂移 / 景深）
                 → Pillow + FFmpeg 剪辑 → NumPy 程序化配乐与音效
               </div>

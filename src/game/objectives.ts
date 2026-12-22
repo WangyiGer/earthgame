@@ -511,7 +511,7 @@ export function chapterComplete(state: GameState): boolean {
   return view.total > 0 && view.doneCount === view.total
 }
 
-/** 沙盒模式：全部章节解锁（chapter 视为 7） */
-export function effectiveChapter(state: GameState): number {
+/** 沙盒模式：全部章节解锁（chapter 视为 7）。入参放宽到只读 mode/chapter，供纯函数模块复用同一口径 */
+export function effectiveChapter(state: Pick<GameState, 'mode' | 'chapter'>): number {
   return state.mode === 'sandbox' ? 7 : state.chapter
 }

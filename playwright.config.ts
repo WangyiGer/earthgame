@@ -15,7 +15,8 @@ export default defineConfig({
     channel: 'msedge',
     viewport: { width: 1600, height: 900 },
     deviceScaleFactor: 2,
-    trace: 'off',
+    // 失败时保留完整操作与网络轨迹，避免重场景偶发失败无法定位。
+    trace: 'retain-on-failure',
   },
   webServer: {
     command: 'npm run dev',

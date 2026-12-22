@@ -20,6 +20,10 @@ import { NIGHT_MASK_ENABLED, SHARED_SUN_DIR, nightMaskFactor } from './earthDayN
 
 const D2R = Math.PI / 180
 
+/** 城核心柔光两端的颜色：模块级常量，避免每帧每城 new Color + 解析色串 */
+const HUB_WARM = new THREE.Color('#ffcf94')
+const HUB_COOL = new THREE.Color('#bfe8ff')
+
 /** 城市种子：经度 / 纬度（度） / 灯点数 / 扩散半径（度） */
 const HUBS: [number, number, number, number][] = [
   [116, 40, 30, 4.2], [121, 31, 28, 3.6], [113, 23, 24, 3.2], [139, 36, 26, 3.0],
@@ -203,7 +207,7 @@ export default function EnvironmentCityLights() {
       v.normalize()
       const night = NIGHT_MASK_ENABLED ? nightMaskFactor(v.dot(SHARED_SUN_DIR)) : 1
       m.opacity = 0.1 * k * night * boost
-      m.color.set('#ffcf94').lerp(new THREE.Color('#bfe8ff'), earthLights.ignition * relit * 0.8)
+      m.color.copy(HUB_WARM).lerp(HUB_COOL, earthLights.ignition * relit * 0.8)
     })
   })
 

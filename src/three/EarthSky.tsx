@@ -41,6 +41,10 @@ export const EARTH_SKY_POS: [number, number, number] = [
 ]
 const R = EARTH_SKY_RADIUS
 const EARTH_DIR_VEC = new THREE.Vector3(...EARTH_SKY_DIR)
+// 每帧复用的临时对象：避免 useFrame 里每帧 new Vector3 造成 GC 抖动
+const TMP_CAM = new THREE.Vector3()
+const TMP_EARTH = new THREE.Vector3()
+const TMP_TO_CAM = new THREE.Vector3()
 
 /**
  * §168 按屏幕占比降采样（AAA 红牌12/B18）：月面天空地球视角约 3.25°（≈50px 屏占），
@@ -104,10 +108,11 @@ export default function EarthSky() {
     if (earthRef.current) earthRef.current.rotation.y += dt * 0.02
     if (cloudRef.current) cloudRef.current.rotation.y += dt * 0.03
 
+    // 相机世界坐标一帧只算一次，天球锚定与光斑朝向共用
+    camera.getWorldPosition(TMP_CAM)
     if (groupRef.current) {
       // 天球锚定：永远在相机前方 4800m 的同一方向，走路不产生视差
-      const camPos = camera.getWorldPosition(new THREE.Vector3())
-      groupRef.current.position.copy(camPos).addScaledVector(EARTH_DIR_VEC, EARTH_SKY_DIST)
+      groupRef.current.position.copy(TMP_CAM).addScaledVector(EARTH_DIR_VEC, EARTH_SKY_DIST)
     }
 
     // §167 点火光斑：朝向镜头、随时间 bloom（真实时间，帧率无关）
@@ -115,10 +120,10 @@ export default function EarthSky() {
       const on = firstIgnition && flareStart.current !== null
       flareRef.current.visible = on
       if (on && groupRef.current) {
-        const earth = groupRef.current.getWorldPosition(new THREE.Vector3())
-        const toCam = camera.getWorldPosition(new THREE.Vector3()).sub(earth).normalize()
-        flareRef.current.position.copy(toCam.multiplyScalar(R * 1.02))
-        flareRef.current.lookAt(camera.getWorldPosition(new THREE.Vector3()))
+        groupRef.current.getWorldPosition(TMP_EARTH)
+        TMP_TO_CAM.copy(TMP_CAM).sub(TMP_EARTH).normalize()
+        flareRef.current.position.copy(TMP_TO_CAM.multiplyScalar(R * 1.02))
+        flareRef.current.lookAt(TMP_CAM)
         const t = Math.min(1, (Date.now() - (flareStart.current ?? Date.now())) / 1000 / 2.5)
         const pulse = 0.75 + 0.25 * Math.sin(Date.now() / 180)
         flareRef.current.traverse((o) => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { tick } from '../engine'
-import { supplyLevel, supplyMult, arkCompletion, badEndingAtStop, dustEff, DUST_EFF, DUST_PER_DAY, moraleMult, moraleBranchEffect, pressureLevel, MORALE_MAX } from '../pressure'
+import { supplyLevel, supplyMult, arkCompletion, badEndingAtStop, dustEff, DUST_EFF, DUST_PER_DAY, moraleMult, moraleBranchEffect, pressureLevel, MORALE_MAX, MORALE_CHOICE_COOLDOWN_DAYS, moraleChoiceCooldownLeft, canChooseMorale } from '../pressure'
 import { mkState, fac } from './helpers'
 
 // 断供链：月夜+零电池 → 光伏不发电 → powered=false → 工业降效→停摆→损毁
@@ -112,6 +112,19 @@ describe('M1-C 人事·士气', () => {
     const full = mkState({ facilities: [fac('luna_solar'), fac('luna_habitat')] })
     const r2 = tick({ ...full, morale: 50 }, 1)
     expect(r2.state.morale ?? 0).toBeGreaterThan(50)
+  })
+  it('分支冷却：从未抉择=立即可选；冷却期内不可；满一个昼夜周期后可再抉择', () => {
+    expect(moraleChoiceCooldownLeft({ day: 10 })).toBe(0)
+    expect(canChooseMorale({ day: 10 })).toBe(true)
+    // 旧档只有 moraleChoice 没有 moraleChoiceDay → 视为可重新抉择（不再是一次性）
+    expect(canChooseMorale({ day: 10, moraleChoiceDay: undefined })).toBe(true)
+
+    expect(moraleChoiceCooldownLeft({ moraleChoiceDay: 10, day: 20 })).toBe(
+      MORALE_CHOICE_COOLDOWN_DAYS - 10,
+    )
+    expect(canChooseMorale({ moraleChoiceDay: 10, day: 20 })).toBe(false)
+    expect(canChooseMorale({ moraleChoiceDay: 10, day: 10 + MORALE_CHOICE_COOLDOWN_DAYS })).toBe(true)
+    expect(moraleChoiceCooldownLeft({ moraleChoiceDay: 10, day: 999 })).toBe(0)
   })
 })
 

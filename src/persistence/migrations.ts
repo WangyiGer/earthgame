@@ -68,7 +68,16 @@ export function encodeEnvelope(
   }
 }
 
-/** 解析原始 JSON 字符串；损坏 / 非对象 / 缺核心字段 → null */
+/**
+ * 信封版本必须是 [1, SAVE_SCHEMA_VERSION] 内的整数：
+ * 高于当前版本的存档来自更新的客户端，结构未知，盲走迁移链会写坏玩家数据；
+ * 0 / 负数 / 小数属于非法值，同样拒绝。
+ */
+function isSupportedVersion(v: number): boolean {
+  return Number.isInteger(v) && v >= 1 && v <= SAVE_SCHEMA_VERSION
+}
+
+/** 解析原始 JSON 字符串；损坏 / 非对象 / 缺核心字段 / 版本不支持 → null */
 export function decodeSave(raw: string | null | undefined, slotHint = 0): DecodedSave | null {
   if (!raw) return null
   let obj: unknown
@@ -82,6 +91,8 @@ export function decodeSave(raw: string | null | undefined, slotHint = 0): Decode
   // ① v3+ 信封
   if (typeof obj.schemaVersion === 'number' && isObj(obj.payload)) {
     const env = obj as unknown as SaveEnvelope
+    // 版本超出已知范围：按「读不懂」处理（由调用方隔离备份），不做降级迁移
+    if (!isSupportedVersion(env.schemaVersion)) return null
     if (!hasCoreFields(env.payload as RawObj)) return null
     const version = env.schemaVersion
     const payload = migratePayload(env.payload, version)

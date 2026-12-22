@@ -101,6 +101,7 @@ import DangerVignette from './ui/fx/DangerVignette'
 import ModeFadeOverlay from './ui/fx/ModeFadeOverlay'
 import LaunchHaze from './ui/fx/LaunchHaze'
 import CameraModeLayer from './ui/CameraModeLayer'
+import AimInfoPanel from './ui/AimInfoPanel'
 
 // ===== 场景懒加载：主菜单不再提前加载任何 3D 场景 chunk =====
 // React.lazy 只在组件首次渲染时才拉取对应 chunk 并执行模块代码，
@@ -436,6 +437,8 @@ export default function App() {
       <ChoicePanel />
       {/* M1 相机模式：V/ESC 输入 + 顶部模式徽标 */}
       <CameraModeLayer />
+      {/* 准星信息面板：步行态对准建筑模型时显示名称/用途/描述/属性（自门控，无目标即隐藏） */}
+      <AimInfoPanel />
       {/* 资源增量飘字桥：资源增加 → HUD 数字处向上飘 +N（青色） */}
       <ResourceFloaters />
       {view === 'gallery' ? (

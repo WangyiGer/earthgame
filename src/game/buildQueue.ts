@@ -61,7 +61,8 @@ export function workersRequiredFor(defId: string): number {
   return 1 + (def?.tier ?? 0)
 }
 
-function hasPrinter(state: BuildTaskViewInput): boolean {
+/** 月壤打印站是否完工（施工合金折扣的判据；赶工与 tick 共用同一口径） */
+export function hasPrinter(state: BuildTaskViewInput): boolean {
   return state.facilities.some((f) => {
     const def = BUILDING_MAP[f.defId]
     return f.defId === 'luna_printer' && !!def && isFacilityComplete(f, def)
@@ -105,7 +106,7 @@ export function planBuildAssignments(state: BuildTaskViewInput): Record<string, 
 }
 
 /** 每推进 days 天需投入的材料（build 任务才消耗；upgrade 完工时才改等级，不耗料） */
-function materialNeed(def: BuildingDef, task: BuildTask, days: number, discount: number) {
+export function materialNeed(def: BuildingDef, task: BuildTask, days: number, discount: number) {
   if (task.actionType !== 'build') return { alloy: 0, components: 0 }
   return {
     alloy: (def.cost.alloy ?? 0) * BUILD_ALLOY_PER_STAGE * discount * days,

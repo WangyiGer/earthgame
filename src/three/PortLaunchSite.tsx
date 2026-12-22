@@ -3,6 +3,8 @@ import type { V3 } from './portLaunchKit'
 import { useMats } from './portLaunchKit'
 import { LaunchMount, LaunchPadEffects, LaunchVehicle, ServiceTower } from './portLaunchRocket'
 import { Apron, Containers, ControlBunker, CrawlerTransporter, Floodlights, FuelFarm, LightningMasts, WaterTower } from './portLaunchSiteProps'
+import { registerAimTarget } from './facility/aimTargetRegistry'
+import { PORT_LAUNCH_TOWER_KEY, PORT_LAUNCH_VEHICLE_KEY } from './aimStaticTargets'
 
 export default function PortLaunchSite({
   position = [18, 0, -50],
@@ -14,9 +16,14 @@ export default function PortLaunchSite({
     <group name="port-launch-site" position={position}>
       <Apron mats={mats} />
       <LaunchMount mats={mats} />
-      <LaunchVehicle mats={mats} />
+      {/* 准星信息：火箭与脐带塔登记真实网格目标（按三角面精确命中，不靠包围体近似） */}
+      <group ref={(g) => registerAimTarget(PORT_LAUNCH_VEHICLE_KEY, g)}>
+        <LaunchVehicle mats={mats} />
+      </group>
       <LaunchPadEffects />
-      <ServiceTower mats={mats} />
+      <group ref={(g) => registerAimTarget(PORT_LAUNCH_TOWER_KEY, g)}>
+        <ServiceTower mats={mats} />
+      </group>
       <LightningMasts mats={mats} />
       <Floodlights mats={mats} />
       <FuelFarm mats={mats} />

@@ -8,6 +8,10 @@ import {
 } from '../../game/buildQueue'
 import { choiceRadio } from '../../game/choices'
 import {
+  procure as procurePure,
+  rushBuildTask as rushBuildTaskPure,
+} from '../../game/dispatch'
+import {
   demolishFacility as engineDemolish,
   placeFacility as enginePlace,
   repairFacility as engineRepair,
@@ -15,7 +19,7 @@ import {
   tick as engineTick,
   upgradeFacility as engineUpgrade,
 } from '../../game/engine'
-import { moraleBranchEffect, MORALE_MAX } from '../../game/pressure'
+import { canChooseMorale, moraleBranchEffect, MORALE_MAX } from '../../game/pressure'
 import { applyTechUnlock, canUnlockTech } from '../../game/tech'
 import { isCameraCinematic, type Cinematic } from '../../game/viewTypes'
 import type { GameActions, GetState, SetState, StoreState } from './contracts'
@@ -34,6 +38,8 @@ type WorldActions = Pick<
   | 'scheduleRepair'
   | 'sweepDust'
   | 'spendResources'
+  | 'procure'
+  | 'rushTask'
   | 'chooseMorale'
   | 'toggleEvents'
   | 'toggleLabels'
@@ -128,13 +134,25 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
       })
       return true
     },
-    // §180 M1-C 人事分支：加班/撤离/牺牲，一次性永久后果
+    // 下一阶段 · 后勤调度：采购（每章配额 + 仓储余量封顶）与赶工（付费推进工时）
+    procure: (key, batches = 1) => {
+      const { state, result } = procurePure(get(), key, batches)
+      if (result.ok) set(state)
+      return result
+    },
+    rushTask: (taskId) => {
+      const { state, result } = rushBuildTaskPure(get(), taskId)
+      if (result.ok) set(state)
+      return result
+    },
+    // §180 M1-C 人事分支：加班/撤离/牺牲。原为整局一次性，改为每个昼夜周期（28 天）可再抉择
     chooseMorale: (c) =>
       set((s) => {
-        if (s.moraleChoice) return {}
+        if (!canChooseMorale(s)) return {}
         const e = moraleBranchEffect(c)
         return {
           moraleChoice: c,
+          moraleChoiceDay: s.day,
           morale: Math.max(0, Math.min(MORALE_MAX, (s.morale ?? MORALE_MAX) + e.morale)),
           resources: {
             ...s.resources,

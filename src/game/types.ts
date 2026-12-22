@@ -263,6 +263,16 @@ export type TechUnlockResult =
       missingCost?: TechCost
     }
 
+/** 后勤调度状态：采购配额按章重置，赶工次数只增不减 */
+export interface DispatchState {
+  /** 本章已采购量（合金吨 / 组件件） */
+  bought: { alloy: number; components: number }
+  /** 配额所属章节；跨章时 bought 归零 */
+  chapter: number
+  /** 累计赶工次数 */
+  rushed: number
+}
+
 export interface GameState {
   resources: Record<ResourceKey, number>
   capacities: Record<ResourceKey, number>
@@ -330,8 +340,12 @@ export interface GameState {
   dust?: number
   /** §180 M1-C 人事：士气 0~100（缺员缓降，分支取舍） */
   morale?: number
-  /** §180 M1-C 人事分支：overtime 加班 / evacuate 撤离 / sacrifice 牺牲 */
+  /** §180 M1-C 人事分支：overtime 加班 / evacuate 撤离 / sacrifice 牺牲（记录上一次抉择） */
   moraleChoice?: 'overtime' | 'evacuate' | 'sacrifice' | null
+  /** 人事分支上次抉择的游戏天：与 moraleChoiceDay 相差不足一个昼夜周期时不可再抉择 */
+  moraleChoiceDay?: number
+  /** 下一阶段 · 后勤调度：采购配额（按章重置）与赶工统计 */
+  dispatch?: DispatchState
   /** §189 M1-B 微陨石：已打击的月面周期（floor(day/28)），每周期一次 */
   lastImpactCycle?: number
 }

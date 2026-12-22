@@ -5,6 +5,8 @@
  * 行为逐行保持：老档缺字段以 fresh 初始态补齐，缺 savedAt 的 v1 老档不结算离线收益。
  */
 import { legacyTasksFromFacilities } from '../game/buildQueue'
+import { normalizeDispatch } from '../game/dispatch'
+import { effectiveChapter } from '../game/objectives'
 import { EVENT_FIRST_DAY } from '../game/constants'
 import { computeCapacities } from '../game/engine'
 import { simulateOffline, type OfflineReport } from '../game/offline'
@@ -63,6 +65,9 @@ export function restoreGameState(
     merged.buildQueue = legacy
     merged.buildSeq = Math.max(1, legacy.length + 1)
   }
+
+  // 后勤调度：旧档无该字段 / 坏档里的脏数据都收敛成可用状态（配额按当前章节重算）
+  merged.dispatch = normalizeDispatch(parsed.dispatch, effectiveChapter(merged))
 
   // T1-06 口径：读档后按设施重算容量（存档里的 capacities 只是上次保存时的缓存）
   merged.capacities = computeCapacities(merged)

@@ -4,6 +4,11 @@ import { useFrame } from '@react-three/fiber'
 import { choreo } from './ignitionChoreo'
 import { radialGlowTexture } from './earth/glowTexture'
 
+/**
+ * 阶段 CD：远景发动机 / 转向机的静态件（喷口基座、转向机常亮光环）已由 EarthScene 调用
+ * `distantModelMerge.ts` 的 buildDistantEngineBases / buildDistantSteeringStatics 烘焙合并；
+ * 本文件只保留逐帧动画的动态件组件。
+
 /** 复用临时向量：远景淡入淡出计算零分配 */
 const TMP_WORLD = new THREE.Vector3()
 const TMP_RADIAL = new THREE.Vector3()
@@ -48,12 +53,8 @@ export function DistantEngine({ rotY = 0, color = '#80c8ff', lit = true, role = 
 
   return (
     <group rotation={[0, rotY, 0]}>
-      {/* 喷口基座：缩小到半径 0.055/0.085，材质改成自发光冷白钢，
-          白天在云层/大陆上只留一粒亮芯，不再出现黑色实心圆斑。 */}
-      <mesh position={[0, 0.035, 0]}>
-        <cylinderGeometry args={[0.055, 0.085, 0.06, 8]} />
-        <meshStandardMaterial color="#c9e2f0" metalness={0.35} roughness={0.35} emissive="#8fd0f0" emissiveIntensity={0.85} />
-      </mesh>
+      {/* 喷口基座（静态：缩小到半径 0.055/0.085 的自发光冷白钢）已由 EarthScene.SurfaceEngines
+          按挂载位姿烘焙合并为 1 个 mesh「earth-distant-engine-bases」（阶段 CD，材质与参数与此处一致）。 */}
       {/* 待命辉光：柔边径向 Sprite，白天也保有冰蓝光点，夜间与点火环叠成灯芯 */}
       <sprite position={[0, 0.09, 0]} scale={[0.4, 0.4, 1]} raycast={() => null}>
         <spriteMaterial
@@ -184,10 +185,8 @@ export function DistantSteering({ rotY = 0, color = '#80c8ff', active = false }:
 
   return (
     <group rotation={[0, rotY, 0]}>
-      <mesh position={[0, 0.03, 0]}>
-        <cylinderGeometry args={[0.07, 0.1, 0.055, 10]} />
-        <meshStandardMaterial color="#c9e2f0" metalness={0.35} roughness={0.35} emissive="#8fd0f0" emissiveIntensity={0.8} />
-      </mesh>
+      {/* 喷口基座（静态）与常亮光环（静态）已由 EarthScene.SteeringChain 烘焙合并为
+          「earth-steering-bases」「earth-steering-rings」两个 mesh（阶段 CD，材质与参数与此处一致）。 */}
       {/* 待命冷光点：与行星发动机同一套冰蓝灯芯语言 */}
       <sprite position={[0, 0.07, 0]} scale={[0.34, 0.34, 1]} raycast={() => null}>
         <spriteMaterial
@@ -201,10 +200,6 @@ export function DistantSteering({ rotY = 0, color = '#80c8ff', active = false }:
           toneMapped={false}
         />
       </sprite>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.065, 0]}>
-        <ringGeometry args={[0.05, 0.067, 20]} />
-        <meshBasicMaterial color={color} transparent opacity={0.3} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
-      </mesh>
       {/* 切向短喷流（沿局部 -X）：仅停转/启航阶段可见 */}
       <mesh position={[-0.34, 0.09, 0]} rotation={[0, 0, -Math.PI / 2]}>
         <cylinderGeometry args={[0.01, 0.028, 0.56, 8, 1, true]} />

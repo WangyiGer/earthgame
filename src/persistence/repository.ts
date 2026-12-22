@@ -17,6 +17,17 @@ import {
 } from './schema'
 import type { KeyValueStorage } from './storage'
 
+/** 外部存档导入上限：正常存档远低于该值，先在解析前阻断异常大输入。 */
+export const MAX_SAVE_IMPORT_LENGTH = 5_000_000
+
+/** 槽位哨兵：作为 slotHint 传给 decodeSave，用来识别「信封里没有 slot 字段」 */
+const UNKNOWN_SLOT = -1
+
+/** 槽位号必须是 0 起的整数；其余（NaN / 负数 / 小数）一律视为未知 */
+function toSlot(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null
+}
+
 export interface WriteSaveOptions {
   savedAt?: number
   mode?: GameMode
@@ -109,6 +120,16 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     }
   }
 
+  /** 不可用的检查点：挪到 .bak 隔离并清除，避免 hasPrestop 永久拦住后续新检查点 */
+  const quarantinePrestop = (raw: string): void => {
+    try {
+      storage.setItem(`${STORAGE_KEYS.prestop}.bak`, raw)
+    } catch {
+      /* 存不下备份也不影响降级 */
+    }
+    clearPrestop()
+  }
+
   const remove = (slot = 0): void => {
     try {
       storage.removeItem(saveKeyForSlot(slot))
@@ -134,8 +155,15 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     try {
       const raw = storage.getItem(STORAGE_KEYS.prestop)
       if (!raw) return null
+      // 先校验再写回：损坏的检查点绝不能覆盖所属槽位里仍然完好的存档。
+      // 槽位哨兵 UNKNOWN_SLOT 用于识别「信封里没有 slot 字段」，此时宁可拒绝恢复也不猜默认槽。
+      const decoded = decodeSave(raw, UNKNOWN_SLOT)
       const slotRaw = storage.getItem(STORAGE_KEYS.prestopSlot)
-      const slot = slotRaw === null ? 0 : Number(slotRaw) || 0
+      const slot = toSlot(slotRaw === null ? NaN : Number(slotRaw)) ?? toSlot(decoded?.slot)
+      if (!decoded || slot === null) {
+        quarantinePrestop(raw)
+        return null
+      }
       // 把检查点写回所属槽位，再走既有 read/restore 迁移与离线结算，避免复制第二套反序列化逻辑
       storage.setItem(saveKeyForSlot(slot), raw)
       return { slot, raw }
@@ -173,6 +201,10 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
   }
 
   const importSlot = (json: string, slot = 0): ImportResult => {
+    // 先按长度阻断异常大输入，避免对不可信内容做整串 JSON.parse
+    if (json.length > MAX_SAVE_IMPORT_LENGTH) {
+      return { ok: false, error: '存档文件过大（上限 5 MB）' }
+    }
     const decoded = decodeSave(json, slot)
     if (!decoded) return { ok: false, error: '存档数据无法解析或缺少必要字段' }
     const written = write(slot, decoded.payload, {

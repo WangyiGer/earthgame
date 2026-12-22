@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useGame } from '../store/useStore'
-import { supplyLevel, dustEff, moraleMult, MORALE_MAX, radiationMult, microMeteorForecast } from '../game/pressure'
+import { supplyLevel, dustEff, moraleMult, MORALE_MAX, radiationMult, microMeteorForecast, moraleChoiceCooldownLeft } from '../game/pressure'
 
 /** 基地状态：正常时只留摘要；断供、月尘、辐射或陨石预警自动展开。 */
 export default function PressurePanel() {
@@ -11,8 +11,11 @@ export default function PressurePanel() {
   const alloy = useGame((s) => s.resources.alloy)
   const morale = useGame((s) => s.morale ?? MORALE_MAX)
   const moraleChoice = useGame((s) => s.moraleChoice)
+  const moraleChoiceDay = useGame((s) => s.moraleChoiceDay)
   const chooseMorale = useGame((s) => s.chooseMorale)
   const day = useGame((s) => s.day)
+  /** 人事分支冷却剩余天数：0 = 现在就能再抉择（每个昼夜周期一次） */
+  const moraleCooldown = moraleChoiceCooldownLeft({ moraleChoiceDay, day })
   const [expanded, setExpanded] = useState(false)
   const rad = radiationMult({ day } as never)
   const meteor = microMeteorForecast({ day } as never)
@@ -93,17 +96,17 @@ export default function PressurePanel() {
                 产能 ×{moraleMult({ morale } as never).toFixed(2)}
               </span>
             </div>
-            {moraleChoice ? (
+            {moraleChoice && (
               <div className="mt-1.5 text-xs text-ink-muted">
-                已抉择：{moraleChoice === 'overtime' ? '加班' : moraleChoice === 'evacuate' ? '撤离' : '牺牲'}
-              </div>
-            ) : (
-              <div className="mt-1.5 flex gap-1.5">
-                <button data-testid="morale-overtime" onClick={() => chooseMorale('overtime')} title="+4工位 −15士气" className="holo-btn rounded px-2 py-1 text-xs">加班</button>
-                <button data-testid="morale-evacuate" onClick={() => chooseMorale('evacuate')} title="−4工位 +10士气" className="holo-btn rounded px-2 py-1 text-xs">撤离</button>
-                <button data-testid="morale-sacrifice" onClick={() => chooseMorale('sacrifice')} title="−2工位 +5士气 +500₵" className="holo-btn rounded px-2 py-1 text-xs">牺牲</button>
+                上次抉择：{moraleChoice === 'overtime' ? '加班' : moraleChoice === 'evacuate' ? '撤离' : '牺牲'}
+                {moraleCooldown > 0 ? ` · ${Math.ceil(moraleCooldown)} 天后可再决策` : ''}
               </div>
             )}
+            <div className="mt-1.5 flex gap-1.5">
+              <button data-testid="morale-overtime" disabled={moraleCooldown > 0} onClick={() => chooseMorale('overtime')} title="+4工位 −15士气" className="holo-btn rounded px-2 py-1 text-xs disabled:opacity-40">加班</button>
+              <button data-testid="morale-evacuate" disabled={moraleCooldown > 0} onClick={() => chooseMorale('evacuate')} title="−4工位 +10士气" className="holo-btn rounded px-2 py-1 text-xs disabled:opacity-40">撤离</button>
+              <button data-testid="morale-sacrifice" disabled={moraleCooldown > 0} onClick={() => chooseMorale('sacrifice')} title="−2工位 +5士气 +500₵" className="holo-btn rounded px-2 py-1 text-xs disabled:opacity-40">牺牲</button>
+            </div>
           </div>
         </div>
       )}

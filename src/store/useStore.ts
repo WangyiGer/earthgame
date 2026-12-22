@@ -71,6 +71,7 @@ export const useGame = create<StoreState>()((set, get) => ({
   pointerLockDegraded: false,
   orbitControlsEnabled: true,
   bootWarm: 'idle',
+  aimInfo: null,
 
   ...createWorldSlice(set, get),
   ...createSessionSlice(set, get),

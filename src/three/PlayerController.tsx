@@ -19,6 +19,11 @@ const RAY_ORIGIN = new THREE.Vector2(0, 0)
 const EARTH_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0, 0), EARTH_R)
 /** 登舰互动点（避免每帧 new Vector3） */
 const INTERACT_POINT = new THREE.Vector3()
+/** 移动 / 探针共用的临时对象（避免 useFrame 里逐帧分配） */
+const TMP_PLAYER_QUAT = new THREE.Quaternion()
+const TMP_MOVE_FWD = new THREE.Vector3()
+const TMP_MOVE_RIGHT = new THREE.Vector3()
+const TMP_WORLD_POS = new THREE.Vector3()
 
 /** 登舰互动：靠近范围内显示提示，按 E 进入 ROCKET_BOARDING */
 export interface PlayerInteract {
@@ -501,14 +506,14 @@ export default function PlayerController({
     const strafeInput = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'))
     if (forwardInput !== 0 || strafeInput !== 0) {
       camera.getWorldDirection(FORWARD)
-      const inversePlayerRotation = player.getWorldQuaternion(new THREE.Quaternion()).invert()
+      const inversePlayerRotation = player.getWorldQuaternion(TMP_PLAYER_QUAT).invert()
       LOCAL_FORWARD.copy(FORWARD).applyQuaternion(inversePlayerRotation)
       LOCAL_FORWARD.y = 0
       if (LOCAL_FORWARD.lengthSq() > 1e-6) {
         LOCAL_FORWARD.normalize()
         const yaw = Math.atan2(-LOCAL_FORWARD.x, -LOCAL_FORWARD.z)
-        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))
-        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
+        const forward = TMP_MOVE_FWD.set(-Math.sin(yaw), 0, -Math.cos(yaw))
+        const right = TMP_MOVE_RIGHT.set(Math.cos(yaw), 0, -Math.sin(yaw))
         MOVE.set(0, 0, 0).addScaledVector(forward, forwardInput).addScaledVector(right, strafeInput).normalize()
         player.position.addScaledVector(MOVE, MOVE_SPEED * Math.min(delta, 0.05))
       }
@@ -555,7 +560,7 @@ export default function PlayerController({
         earthLocal = ground.worldToLocal(hit.point.clone())
       } else {
         // 地表网格尚未挂载/可见时，用解析球体兜底（地球固定于原点，FPS 期间不自转）。
-        const sphereHit = raycaster.current.ray.intersectSphere(EARTH_SPHERE, new THREE.Vector3())
+        const sphereHit = raycaster.current.ray.intersectSphere(EARTH_SPHERE, TMP_WORLD_POS)
         if (sphereHit) earthLocal = sphereHit
       }
       if (!lunaPoint && !earthLocal) {
@@ -588,9 +593,11 @@ export default function PlayerController({
       lastGhostKey.current = ''
     }
 
-    const worldPosition = new THREE.Vector3()
-    camera.getWorldPosition(worldPosition)
-    ;(window as unknown as { __playerPosition?: number[] }).__playerPosition = worldPosition.toArray().map((n) => Number(n.toFixed(3)))
+    // P01：生产包不写探针窗口变量；仅 DEV 构建保留（e2e / 诊断脚本读取）
+    if (import.meta.env.DEV) {
+      camera.getWorldPosition(TMP_WORLD_POS)
+      ;(window as unknown as { __playerPosition?: number[] }).__playerPosition = TMP_WORLD_POS.toArray().map((n) => Number(n.toFixed(3)))
+    }
   })
 
   return (
