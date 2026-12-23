@@ -7,9 +7,11 @@
 //! - 写入采用「同目录临时文件 + rename 原子替换」，崩溃/断电不会留下半个 JSON 把存档写坏。
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::Duration;
 
 const MAX_KEY_BYTES: usize = 120;
 const MAX_VALUE_BYTES: usize = 10 * 1024 * 1024;
@@ -35,6 +37,20 @@ fn item_path(root: &Path, key: &str) -> io::Result<PathBuf> {
     Ok(root.join(format!("{}.txt", key_to_hex(key)?)))
 }
 
+/// 写临时文件并 sync_all 强制落盘：防止断电时目录项先持久化而数据块未刷盘产生 0 字节损坏档。
+fn write_tmp_synced(tmp: &Path, bytes: &[u8]) -> io::Result<()> {
+    let res = (|| {
+        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    res
+}
+
 pub fn save_item(root: &Path, key: &str, value: &str) -> io::Result<()> {
     if value.len() > MAX_VALUE_BYTES {
         return Err(io::Error::new(
@@ -47,24 +63,33 @@ pub fn save_item(root: &Path, key: &str, value: &str) -> io::Result<()> {
     let dest = root.join(format!("{hex}.txt"));
     let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let tmp = root.join(format!(".{hex}.{}.{}.tmp", std::process::id(), seq));
-    fs::write(&tmp, value.as_bytes())?;
+    write_tmp_synced(&tmp, value.as_bytes())?;
+
     match fs::rename(&tmp, &dest) {
         Ok(()) => Ok(()),
         Err(first_err) => {
-            // 兜底：个别平台/杀软占用目标句柄时先删再改名；临时文件清理失败不影响返回原始错误。
+            // 阶段 CU 数据安全铁律：绝不再执行「先 remove_file(dest) 再 rename」！
+            // 杀软/索引器瞬时锁句柄时，先删旧档会导致第二次 rename 失败后玩家唯一存档永久丢失。
+            // 策略：先把原档字节读入内存兜底 → 退避重试原子 rename（Windows 同卷原子替换）→
+            // 全部失败则清理本次临时文件、确保原档字节完好（若意外丢失则用内存备份恢复）并返回错误。
+            let orig_bytes = if dest.exists() { fs::read(&dest).ok() } else { None };
             if dest.exists() {
-                fs::remove_file(&dest)?;
-                match fs::rename(&tmp, &dest) {
-                    Ok(()) => Ok(()),
-                    Err(e) => {
-                        let _ = fs::remove_file(&tmp);
-                        Err(e)
+                for attempt in 1..=5u64 {
+                    thread::sleep(Duration::from_millis(20 * attempt));
+                    if fs::rename(&tmp, &dest).is_ok() {
+                        return Ok(());
                     }
                 }
-            } else {
-                let _ = fs::remove_file(&tmp);
-                Err(first_err)
             }
+            // 所有重试均失败：清理临时文件，确认原档内容完好
+            let _ = fs::remove_file(&tmp);
+            if let Some(bytes) = &orig_bytes {
+                let intact = fs::read(&dest).map(|cur| &cur == bytes).unwrap_or(false);
+                if !intact {
+                    let _ = fs::write(&dest, bytes);
+                }
+            }
+            Err(first_err)
         }
     }
 }
@@ -144,6 +169,64 @@ mod tests {
         assert!(save_item(&root, "", "x").is_err());
         assert!(save_item(&root, &"a".repeat(121), "x").is_err());
         assert!(save_item(&root, "ok", &"x".repeat(MAX_VALUE_BYTES + 1)).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn failed_overwrite_never_deletes_or_corrupts_existing_save() {
+        let root = temp_root("no-loss");
+        let key = "earthgame-save-v2-slot2";
+        save_item(&root, key, "chapter-3-day-88-valuable-save").unwrap();
+        let dest = item_path(&root, key).unwrap();
+
+        // Windows 下把已有存档设为只读可稳定触发 rename 覆盖失败（模拟外部占用/权限拒绝）；
+        // 非 Windows 平台 root 运行可能忽略只读位，此时覆盖成功也属于合法原子替换，同样不得丢数据或残留 tmp。
+        let mut perms = fs::metadata(&dest).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&dest, perms).unwrap();
+
+        let res = save_item(&root, key, "short-overwrite-attempt");
+        if res.is_err() {
+            assert_eq!(
+                load_item(&root, key).unwrap().as_deref(),
+                Some("chapter-3-day-88-valuable-save"),
+                "覆盖失败时玩家原存档必须一字节不少"
+            );
+        } else {
+            assert_eq!(
+                load_item(&root, key).unwrap().as_deref(),
+                Some("short-overwrite-attempt")
+            );
+        }
+        // 无论成败，目录里只能有最终的正式文件，绝不能留下 .tmp 半成品
+        let names: Vec<_> = fs::read_dir(&root)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names.len(), 1, "不允许残留临时文件: {names:?}");
+
+        // 恢复可写权限后必须能正常覆盖写，不被前次失败卡死
+        let mut restore_perms = fs::metadata(&dest).unwrap().permissions();
+        restore_perms.set_readonly(false);
+        fs::set_permissions(&dest, restore_perms).unwrap();
+        save_item(&root, key, "recovered-new-save").unwrap();
+        assert_eq!(load_item(&root, key).unwrap().as_deref(), Some("recovered-new-save"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn multi_slot_keys_write_isolated_files_with_chinese_payload() {
+        let root = temp_root("multislot");
+        for slot in 0..4usize {
+            let key = format!("earthgame-save-v2-slot{slot}");
+            let payload = format!("{{\"slot\":{slot},\"day\":{},\"name\":\"月面基地-{slot}\"}}", 10 + slot);
+            save_item(&root, &key, &payload).unwrap();
+        }
+        for slot in 0..4usize {
+            let key = format!("earthgame-save-v2-slot{slot}");
+            assert!(load_item(&root, &key).unwrap().unwrap().contains(&format!("月面基地-{slot}")));
+        }
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 4);
         let _ = fs::remove_dir_all(&root);
     }
 }

@@ -84,6 +84,15 @@ export default function CameraModeLayer() {
     const onEscapeCapture = (e: KeyboardEvent) => {
       const s = useGame.getState()
       if (e.code !== 'Escape') return
+      // 阶段 CU 最高优先级：存档面板内的覆盖/导入二次确认框打开时，ESC 只关闭确认框本身，
+      // 绝不连带关闭外层系统设置面板、退出 WALK 或触发 PAUSED（capture 在 window 最顶端截停整条传播链）。
+      const confirmCancel = document.querySelector<HTMLButtonElement>('[data-modal-confirm="1"] [data-testid="save-confirm-cancel"]')
+      if (confirmCancel) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        confirmCancel.click()
+        return
+      }
       // 弹窗优先于一切视角 / 暂停切换（capture 阶段统一拦截，避免后方 PlayerController / App 双触发）
       if (s.settingsOpen) {
         e.preventDefault()

@@ -2,7 +2,7 @@
  * SaveManagerPanel 纯辅助函数：文案格式化、导出文件名与导入前校验。
  * 不访问 DOM / localStorage / React 状态，可在 Node 单测与浏览器两侧直接复用。
  */
-import { MAX_SAVE_IMPORT_LENGTH, type ImportResult, type SaveMeta } from '../persistence'
+import { MAX_SAVE_IMPORT_LENGTH, decodeSave, sanitizeSavePayload, type ImportResult, type SaveMeta } from '../persistence'
 import type { GameMode } from '../game/types'
 
 /** 存档管理面板固定覆盖的槽位范围（与 StartScreen 一致：内部 0..3，界面另标第 1..4 槽） */
@@ -100,4 +100,43 @@ export function saveResultFeedback(slot: number, ok: boolean): PanelMessage {
 export function exportResultFeedback(slot: number, ok: boolean, reason?: string): PanelMessage {
   if (ok) return { ok: true, text: `导出成功：槽位 ${slot} 存档 JSON 已开始下载` }
   return { ok: false, text: `导出失败（error: ${reason ?? '无法导出该槽位存档'}）` }
+}
+
+/** 阶段 CU：游戏内载入指定槽结果反馈 */
+export function loadResultFeedback(slot: number, ok: boolean): PanelMessage {
+  if (ok) return { ok: true, text: `载入成功：已读取槽位 ${slot}（${slotDisplayName(slot)}，第 ${slot + 1} 槽）并开始游玩` }
+  return { ok: false, text: `载入失败（error: 槽位 ${slot} 无存档或存档数据损坏）` }
+}
+
+/** 阶段 CU：撤销上次覆盖（从 .prev 备份还原）结果反馈 */
+export function rollbackResultFeedback(slot: number, ok: boolean): PanelMessage {
+  if (ok) return { ok: true, text: `已撤销覆盖：槽位 ${slot}（${slotDisplayName(slot)}）已恢复为上次覆盖前的存档` }
+  return { ok: false, text: `撤销失败（error: 槽位 ${slot} 无可用的覆盖前备份或备份已损坏）` }
+}
+
+export type ImportCandidateInfo =
+  | { ok: true; day: number; chapter: number; mode: GameMode }
+  | { ok: false; error: string }
+
+/** 阶段 CU：在弹确认框之前深度预检导入文件（语法 + 核心字段 + 白名单清洗），返回展示给玩家的进度摘要 */
+export function inspectImportCandidate(text: string): ImportCandidateInfo {
+  const basic = validateImportText(text)
+  if (!basic.ok) return basic
+  try {
+    const decoded = decodeSave(text, 0)
+    if (!decoded || !sanitizeSavePayload(decoded.payload)) {
+      return { ok: false, error: '导入失败（error: 存档缺少有效设施/资源字段或包含非法数值）' }
+    }
+    const clean = sanitizeSavePayload(decoded.payload)!
+    const p = clean as { day?: number; chapter?: number }
+    return {
+      ok: true,
+      day: normalizeDay(p.day),
+      chapter: typeof p.chapter === 'number' && Number.isFinite(p.chapter) && p.chapter >= 1 ? Math.floor(p.chapter) : 1,
+      mode: decoded.mode,
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : '解析异常'
+    return { ok: false, error: `导入失败（error: ${reason}）` }
+  }
 }

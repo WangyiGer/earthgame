@@ -58,6 +58,11 @@ export function saveKeyForSlot(slot: number): string {
   return slot ? `${STORAGE_KEYS.slotPrefix}${slot}` : STORAGE_KEYS.save
 }
 
+/** 阶段 CU：手动覆盖 / 导入覆盖前的原档安全备份键（供「撤销上次覆盖」回滚，不参与自动存档写入） */
+export function prevSaveKeyForSlot(slot: number): string {
+  return `${saveKeyForSlot(slot)}.prev`
+}
+
 /** 槽位专属检查点键：slot 0（或非整数异常值）沿用历史全局键名，非 0 整数槽位独立隔离 */
 export function prestopKeyForSlot(slot: number): string {
   return Number.isInteger(slot) && slot !== 0 ? `${STORAGE_KEYS.prestop}-${slot}` : STORAGE_KEYS.prestop

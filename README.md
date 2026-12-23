@@ -20,11 +20,12 @@
 npm install
 npm run dev        # http://localhost:5190（strictPort）
 npm run build      # tsc -b && vite build
-npm test           # vitest 核心纯函数单测（63 文件 / 672 用例）
+npm test           # vitest 核心纯函数单测（66 文件 / 685 用例）
 npm run test:e2e   # Playwright 启动/进入游戏冒烟
 npm run test:prod  # 生产包标题屏 → 开始远征冒烟（自动启动 preview）
 npm run test:settings # 设置/暂停/ESC/HUD/多视图无头交互验收（29 项断言，自动起停 preview）
 npm run test:ct       # 阶段 CT 专项无头门禁（真暂停/隐藏节能/分组音量灵敏度/多槽存档导入导出，16 项断言）
+npm run test:cu       # 阶段 CU 存档安全专项门禁（防回冲/覆盖确认与撤销/跨槽载入/恶意 JSON 清洗，13 项断言）
 npm run test:offline  # 零外网拦截 + 本地 Draco WASM 真实解码门禁（7 项断言，自动起停 preview）
 ```
 
@@ -86,6 +87,7 @@ docs/        GDD / 玩法设计 / 评审与验收
 - 生产包冒烟：`npm run test:prod`（自动启动/关闭 `vite preview`）
 - 设置 / 暂停 / ESC / HUD 与多视图无头验收：`npm run test:settings`（29 项断言，自动起停 `vite preview` 并清理端口）
 - 阶段 CT 专项（真暂停、后台隐藏节能、分组音量与鼠标灵敏度、多槽存档隔离与 JSON 导入导出）：`npm run test:ct`（16 项断言）
+- 阶段 CU 存档安全专项（覆盖二次确认与 `.prev` 撤销回滚、导入当前槽防回冲自动载入、游戏内跨槽载入、外部 JSON 白名单清洗）：`npm run test:cu`（13 项断言）
 - 离线自足与本地 Draco 解码：`npm run test:offline`（拦截全部外网请求，验证本地 `/draco/` WASM 解码与零外网依赖）
 - 覆盖率：`npm run test:coverage`（统计口径为 `src/game/`）
 - 截图与报告：`screenshots/`；进度与验收：`PROGRESS.md`
@@ -100,9 +102,10 @@ docs/        GDD / 玩法设计 / 评审与验收
 
 - TypeScript `strict: true` 全量开启，0 错。
 - ESLint 0 error / 0 warning；`npm run lint` / `npm run ci`。
-- 单测 **63 个文件 / 672 条用例**（阶段 CS 覆盖率为语句 94.25% / 分支 86.45% / 函数 98.08% / 行 97.00%，口径统计 `src/game/`；阶段 CT 新增 simClock/spatialIndex 等纯函数专项测试）。
+- 单测 **66 个文件 / 685 条用例**（较 CT 63/672 净增 3 文件 +13 用例，100% 通过；阶段 CS 覆盖率为语句 94.25% / 分支 86.45% / 函数 98.08% / 行 97.00%，口径统计 `src/game/`）。
 - 浏览器全链路 **47/47**，事件/两难/结局/电梯链路 **30/30**，控制台 0 报错；`npm run test:settings` **29/29**（设置/暂停/ESC/偏好持久化/HUD 与 7 视图资源零 404）。
 - 阶段 CT 专项：`npm run test:ct` **16/16**、`npm run test:offline` **7/7**（零外网请求、本地 Draco WASM 实解码通过）；「模拟已暂停」期间 speed=1 也不推进游戏 day。
+- 阶段 CU 专项：`npm run test:cu` **13/13**（导入当前槽防自动存档回冲、覆盖确认前不落盘与 `.prev` 撤销、游戏内跨槽载入互不污染、恶意 JSON 字段与 `1e999` 注入清洗），Rust 存储原子写防丢档单测 **5/5**。
 - CI：`.github/workflows/ci.yml`（浅克隆 fetch-depth 1 + timeout 20m；typecheck + lint + 单测覆盖 + build，去除重复二次构建）。
 - 桌面构建与校验和：`README-desktop.md` / `docs/RELEASE-0.1.0-desktop.md`。
 

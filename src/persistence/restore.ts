@@ -11,6 +11,7 @@ import { EVENT_FIRST_DAY } from '../game/constants'
 import { computeCapacities } from '../game/engine'
 import { simulateOffline, type OfflineReport } from '../game/offline'
 import type { GameState } from '../game/types'
+import { sanitizeSavePayload } from './sanitize'
 import type { DecodedSave } from './schema'
 
 export interface RestoreResult {
@@ -24,7 +25,8 @@ export function restoreGameState(
   base: GameState,
   now: number = Date.now(),
 ): RestoreResult {
-  const parsed = decoded.payload as Partial<GameState>
+  // 阶段 CU 双保险：即便磁盘里的旧档曾被混入 UI 瞬态 / 非白名单脏字段，还原进 GameState 前一律白名单清洗
+  const parsed = (sanitizeSavePayload(decoded.payload) ?? {}) as Partial<GameState>
   let merged: GameState = {
     ...base,
     ...parsed,

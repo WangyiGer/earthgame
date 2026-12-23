@@ -3,7 +3,7 @@
  * Web 使用 localStorage；Tauri 使用 AppData 文件仓库，并在首次启动迁移 WebView 旧存档。
  */
 import { createSaveRepository, type SaveRepository } from './repository'
-import { LEGACY_SAVE_KEYS, STORAGE_KEYS, prestopKeyForSlot, prestopSlotKeyForSlot, saveKeyForSlot } from './schema'
+import { LEGACY_SAVE_KEYS, STORAGE_KEYS, prestopKeyForSlot, prestopSlotKeyForSlot, prevSaveKeyForSlot, saveKeyForSlot } from './schema'
 import {
   createTauriStorage,
   isTauriRuntime,
@@ -17,12 +17,14 @@ export * from './migrations'
 export * from './storage'
 export * from './repository'
 export * from './restore'
+export * from './sanitize'
 
 /** 0–3 号槽位、各槽检查点与损坏隔离备份；去重后统一迁移存储介质。 */
 export const DESKTOP_MIGRATION_KEYS: readonly string[] = Array.from(
   new Set([
     ...Array.from({ length: 4 }, (_, slot) => saveKeyForSlot(slot)),
     ...Array.from({ length: 4 }, (_, slot) => `${saveKeyForSlot(slot)}.bak`),
+    ...Array.from({ length: 4 }, (_, slot) => prevSaveKeyForSlot(slot)),
     ...LEGACY_SAVE_KEYS,
     ...Array.from({ length: 4 }, (_, slot) => prestopKeyForSlot(slot)),
     ...Array.from({ length: 4 }, (_, slot) => prestopSlotKeyForSlot(slot)),
@@ -81,6 +83,9 @@ export const saveRepo: SaveRepository = {
   readMeta: (slot) => withRepo((r) => r.readMeta(slot)),
   exportSlot: (slot) => withRepo((r) => r.exportSlot(slot)),
   importSlot: (json, slot) => withRepo((r) => r.importSlot(json, slot)),
+  backupBeforeOverwrite: (slot) => withRepo((r) => r.backupBeforeOverwrite(slot)),
+  hasPreviousBackup: (slot) => withRepo((r) => r.hasPreviousBackup(slot)),
+  restorePrevious: (slot) => withRepo((r) => r.restorePrevious(slot)),
 }
 
 /** 测试注入点：替换默认仓库解析结果，不污染生产单例。 */

@@ -9,7 +9,7 @@ import type { GameActions, GetState, SetState } from './contracts'
 
 type SaveActions = Pick<
   GameActions,
-  'save' | 'reset' | 'startNewGame' | 'continueGame' | 'retryPreStop' | 'backToTitle'
+  'save' | 'reset' | 'startNewGame' | 'continueGame' | 'loadSlot' | 'retryPreStop' | 'backToTitle'
 >
 
 export function createSaveSlice(set: SetState, get: GetState): SaveActions {
@@ -30,6 +30,8 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
 
   // ifChanged 自动存档去重缓存：key=生效槽位，value=上次成功写入的 payload 序列化 JSON（不含 savedAt）。
   const lastWrittenPayload = new Map<number, string>()
+  // 阶段 CU：读档进行计数（loadSlot 期间禁止一切 save 写入，防 5s 自动存档用旧内存回冲刚导入/正在读取的槽位）
+  let activeLoadCount = 0
 
   return {
     save: (slot?: number, opts?: { ifChanged?: boolean }): Promise<boolean> => {
@@ -37,7 +39,7 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
       const ifChanged = opts?.ifChanged === true
       return enqueueWrite(async () => {
         const s = get()
-        if (!s.started) return false
+        if (!s.started || activeLoadCount > 0) return false
         const {
           facilities, resources, capacities, day, phases, uidSeq, speed, planet, chapter, thrust, escort,
           eventsEnabled, log, stats, mode, missions, milestones, activeEvents, eventWarnings,
@@ -150,6 +152,53 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
         rocketRoute: null,
         arrivalPending: false,
       })
+    },
+
+    loadSlot: async (slot: number): Promise<boolean> => {
+      if (typeof window === 'undefined') return false
+      if (!Number.isInteger(slot) || slot < 0 || slot > 3) return false
+      activeLoadCount += 1
+      try {
+        // 1) 先探明目标槽确有有效存档：loadInitial 对空槽会回退 fresh 新档，绝不能因此误把空槽载入成新局覆盖当前进度
+        const probe = await saveRepo.read(slot)
+        if (!probe || !probe.payload) return false
+        // 2) 写队列屏障：排在后面的写入会被 activeLoadCount>0 拦截，排在前面的慢写入先全部落盘完毕再读
+        await enqueueWrite(async () => undefined)
+        const base = await loadInitial(slot)
+        if (!Array.isArray(base.facilities)) return false
+        // §CJ 与 continueGame 对齐：读到 CH.5 之前的进度视为回到更早时间线，仅作废本槽停转检查点
+        if (base.chapter < 5) await saveRepo.clearPrestop(slot)
+        lastWrittenPayload.delete(slot)
+        const hasOfflineReport = !!base.offlineReport
+        set({
+          ...base,
+          started: true,
+          activeSlot: slot,
+          speed: hasOfflineReport ? 0 : 1,
+          view: 'game',
+          playerMode: true,
+          playerPrompt: null,
+          gameState: 'FPS_ACTIVE',
+          buildDefId: null,
+          selectedUid: null,
+          buildGhost: null,
+          systemOpen: false,
+          settingsOpen: false,
+          cinematic: null,
+          cinematicQueue: [],
+          cinematicPhase: 0,
+          cinematicCamera: false,
+          rocketRoute: null,
+          arrivalPending: false,
+          cameraTarget: [0, 0, 0],
+          fxQuality: get().fxQuality,
+        })
+        return true
+      } catch {
+        return false
+      } finally {
+        activeLoadCount -= 1
+      }
     },
 
     retryPreStop: async () => {

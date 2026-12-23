@@ -12,12 +12,14 @@ import {
   STORAGE_KEYS,
   prestopKeyForSlot,
   prestopSlotKeyForSlot,
+  prevSaveKeyForSlot,
   saveKeyForSlot,
   type DecodedSave,
   type SaveEnvelope,
   type SaveMeta,
   type SavePayload,
 } from './schema'
+import { sanitizeSavePayload } from './sanitize'
 import type { KeyValueStorage } from './storage'
 
 /** 外部存档导入上限：正常存档远低于该值，先在解析前阻断异常大输入。 */
@@ -60,8 +62,14 @@ export interface SaveRepository {
   readMeta(slot?: number): Promise<SaveMeta>
   /** 导出：当前槽位 → v3 信封 JSON 字符串（旧档自动升级后导出） */
   exportSlot(slot?: number): Promise<string | null>
-  /** 导入：校验收到的 JSON → 写入目标槽位（默认 slot 0） */
+  /** 导入：校验收到的 JSON + 白名单清洗 → 写入目标槽位（默认 slot 0） */
   importSlot(json: string, slot?: number): Promise<ImportResult>
+  /** 阶段 CU：手动覆盖/导入覆盖前，把目标槽现有有效原档备份到 `.prev`（自动存档绝不调用，避免冲掉手动撤销点） */
+  backupBeforeOverwrite(slot?: number): Promise<boolean>
+  /** 阶段 CU：目标槽是否存在可正常解码的 `.prev` 覆盖前备份 */
+  hasPreviousBackup(slot?: number): Promise<boolean>
+  /** 阶段 CU：撤销上次覆盖——先用 decodeSave 校验 `.prev` 有效再写回正式槽；原槽键无备份或损坏时原档不动 */
+  restorePrevious(slot?: number): Promise<boolean>
 }
 
 export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
@@ -273,12 +281,52 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     }
     const decoded = decodeSave(json, slot)
     if (!decoded) return { ok: false, error: '存档数据无法解析或缺少必要字段' }
-    const written = await write(slot, decoded.payload, {
+    // 阶段 CU：导入属于外部不可信输入，写入前强制白名单清洗（剥离 UI 瞬态字段、钳制越界数值、拒绝 Infinity）
+    const cleanPayload = sanitizeSavePayload(decoded.payload)
+    if (!cleanPayload) return { ok: false, error: '存档核心字段不完整或数值异常' }
+    const written = await write(slot, cleanPayload, {
       savedAt: decoded.savedAt ?? Date.now(),
       mode: decoded.mode,
     })
     if (!written) return { ok: false, error: '写入存储失败（空间不足或存储不可用）' }
     return { ok: true, slot }
+  }
+
+  const backupBeforeOverwrite = async (slot = 0): Promise<boolean> => {
+    try {
+      // 只从当前正式槽键取原档（不读 legacy 回退），确保备份就是即将被覆盖的那一份
+      const prevRaw = await storage.getItem(saveKeyForSlot(slot))
+      if (prevRaw === null) return true // 空槽覆盖无需备份
+      if (!decodeSave(prevRaw, slot)) return true // 原档已损坏时不拿坏档占用撤销位
+      await storage.setItem(prevSaveKeyForSlot(slot), prevRaw)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const hasPreviousBackup = async (slot = 0): Promise<boolean> => {
+    try {
+      const raw = await storage.getItem(prevSaveKeyForSlot(slot))
+      return raw !== null && decodeSave(raw, slot) !== null
+    } catch {
+      return false
+    }
+  }
+
+  const restorePrevious = async (slot = 0): Promise<boolean> => {
+    try {
+      const key = prevSaveKeyForSlot(slot)
+      const raw = await storage.getItem(key)
+      if (raw === null) return false
+      // 先验证备份本身完好再写回正式槽，绝不把损坏备份覆盖到玩家当前可用存档上
+      if (!decodeSave(raw, slot)) return false
+      await storage.setItem(saveKeyForSlot(slot), raw)
+      await storage.removeItem(key)
+      return true
+    } catch {
+      return false
+    }
   }
 
   return {
@@ -293,5 +341,8 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     readMeta,
     exportSlot,
     importSlot,
+    backupBeforeOverwrite,
+    hasPreviousBackup,
+    restorePrevious,
   }
 }

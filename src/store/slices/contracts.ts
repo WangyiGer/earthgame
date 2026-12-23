@@ -69,6 +69,8 @@ export interface GameActions {
   startNewGame: (mode: GameMode, slot?: number) => void
   /** 从已读入的存档继续；slot 指定读取的多槽位存档（0/undefined = 默认自动存档） */
   continueGame: (slot?: number) => Promise<void>
+  /** 阶段 CU：游戏内从指定槽位载入存档并立即开局游玩（支持开局后切槽；空槽/损坏槽返回 false 不动当前局） */
+  loadSlot: (slot: number) => Promise<boolean>
   /** §286 坏结局重试：加载 CH.5 停转前检查点；没有检查点返回 false */
   retryPreStop: () => Promise<boolean>
   /** 回到标题屏 */

@@ -6822,3 +6822,60 @@ $env:CARGO_BUILD_JOBS='1'
 - 构建同源：基于当前工作区独立 `npx vite build --outDir .tmp/dist-verify-clean --emptyOutDir`，与内嵌进已安装 exe/NSIS 的 `dist/` 做全量 SHA256 比对：**377/377 文件一致，missing=0 / extra=0 / mismatch=0（`allMatch: true`）**（校验后已删除临时目录）。
 - 静态与回归：`npx tsc -b` 0 错、`npx eslint src` 0 错；`npm run test:settings` 复跑 **29/29 PASS**（含小地图标签零重叠断言，`consoleErrors=0, httpErrors=0`）；推送脚本 PowerShell AST 语法解析 0 错 + `-DryRun` 通过。
 - 二进制未受影响：三处便携 `earthgame.exe` 与两处 NSIS 安装包哈希保持 CT 封版值不变（无需重打包，本节无任何 `src/` 改动）。CT-A 子 Organizer（`o_000QNISYhf3`）随后回传的完成通知中列出的全部待接线项（`SaveManagerPanel` 挂载、自动存档 `ifChanged` 去重、契约测试对齐）均已在本阶段前序集成完成，无新增遗漏。
+
+
+---
+
+## §321 阶段 CU：存档数据安全与多槽闭环全方位加固及封版交付（2026-12-24）
+
+> 承接 §320（工作区纯净恢复与 `push-github-api.ps1` 假成功修复，本地 `6b52972` / 远端 `34e83700`）。本阶段聚焦「玩家最输不起的东西——存档」：先只读取证桌面端、store 与持久化全链路，确认 6 个有源码铁证的真实缺陷后再动手；严格遵守 `AGENTS.md` 红线（`src/game/` 纯函数未动、UI 全 Tailwind、小步精准编辑、不引入后期依赖），并由 MainAgent 独立完成编码、单测、无头门禁、人眼看图、MSVC 重打封版与推送。
+
+### 321.1 只读取证确认的 6 个真实缺陷
+
+1. **导入当前槽后的「自动存档回冲」P0**：`SaveManagerPanel` 旧导入逻辑只把 JSON 写入 `saveRepo.importSlot` 而不改变内存状态，且面板没有「载入」按钮；标题屏 `continueGame` 又有 `if (get().started) return`。`useStore.ts` 每 5 秒执行 `save(undefined, { ifChanged: true })` 写当前 `activeSlot`，而 `ifChanged` 比对的是内存缓存 `lastWrittenPayload`（不是磁盘内容）——导入到当前槽后内存稍变，就会把旧进度写回磁盘，**直接冲掉刚导入的新档**。另外 `backToTitle` 会把 `activeSlot` 重置为 0。
+2. **误覆盖零保护**：向已有档槽点「保存」、导入 JSON（默认目标槽 `0` 即 AUTO 当前槽）均无二次确认、无覆盖前备份，`repository.write` 直接覆盖唯一原档。
+3. **外部 JSON 字段注入与数值污染**：`migrations.ts` 的 `decodeSave` 对 v1/v2 裸 JSON 直接取整个顶层对象为 payload，只粗查 `facilities` 与 `resources`；`restore.ts` 用 `{...base, ...parsed}` 展开，可注入 `settingsOpen` / `systemOpen` / `cinematic` / `gameState` 等非 GameState 运行时键；`JSON.parse` 会把字面量 `1e999` 解析为 `Infinity` 资源，`"log": 123` 会导致后续 `.slice` TypeError 崩溃。
+4. **Rust 原子写入丢档风险**：`src-tauri/src/storage_store.rs` 旧 `save_item` 在 `fs::rename` 失败时兜底执行 `fs::remove_file(&dest)` 再 `rename`——杀软实时扫描或句柄短暂占用时，若删完原档再 rename 失败，玩家唯一原档**永久丢失**；且 `fs::write` 未做 `sync_all` 刷盘。
+5. **游戏内无多槽读档入口**：只有标题屏 `continueGame` 能读档，多槽并行游玩 / 分支读档链路断裂。
+6. **ESC 冒泡风险**：新增确认框若未在 capture 阶段最优先拦截，`CameraModeLayer` 的 ESC 会直接关掉整个 `settingsOpen` 或触发 `PAUSED` 暂停切换。
+
+### 321.2 修复设计与实现（严守持久化同步落盘既有硬语义）
+
+- **白名单清洗器 `src/persistence/sanitize.ts`**（纯函数）：`sanitizeSavePayload(input): SavePayload | null` 与 `SAVE_PAYLOAD_FIELDS` 白名单。只放行合法 `GameState` 存档字段（天然剔除 `settingsOpen`/`cinematic`/`gameState` 等注入键）；`facilities` 非数组、`resources` 非对象或清洗后为空返回 `null`；逐项校验数值 `Number.isFinite` 并限制边界（`power`/`powerEarth` 允许负值但限 `-1e12..1e15`，`day` 限 `[1, 1e6]`，`speed` 限 `0|1|2|4`，`planet` 限 `'luna'|'earth'`，`log` 非数组回退合法空表/默认表）。
+- **双层清洗兜底**：`repository.ts` 的 `importSlot` 强制走清洗（导入外部 JSON 唯一入口必清洗），`restore.ts` 在合并恢复前也过一遍清洗（兼容磁盘历史脏数据）。**刻意不改变 `write` 主保存路径、不在 `write` 前插入 `await`**，完整保留 Web localStorage 在 `save()` 调用栈内同步落盘的既有硬语义。
+- **`.prev` 覆盖前自动备份与一键撤销**：`schema.ts` 新增 `prevSaveKeyForSlot(slot)`（槽 0 为 `earthgame-save-v2.prev`，槽 2 为 `earthgame-save-v2-slot2.prev`）；`SaveRepository` 新增 `backupBeforeOverwrite` / `hasPreviousBackup` / `restorePrevious` 三接口（恢复成功后删除 `.prev`，不会反复回滚）。桌面迁移键 `DESKTOP_MIGRATION_KEYS` 同步补齐 `.prev` 键，`saveRepo` 门面代理同步暴露。
+- **`loadSlot(slot)` 与防回冲写锁**：`contracts.ts` 的 `GameActions` 新增 `loadSlot(slot): Promise<boolean>`；`saveSlice.ts` 实现 `loadSlot`：先用 `saveRepo.read(slot)` 探明目标槽非空，通过 `enqueueWrite` 空任务做写队列屏障，并引入闭包计数 `activeLoadCount`（读档期间任何并发 `save()` 直接返回 `false` 拒绝写入，含 `loadSlot` 内部触发的保存请求，杜绝自我覆盖刚读出的档）。载入成功后 `set({ settingsOpen: false, systemOpen: false, gameState: 'FPS_ACTIVE', activeSlot: slot, speed: hasOfflineReport ? 0 : 1, ... })` 直接切到目标槽实景。
+- **`SaveManagerPanel.tsx` 多槽闭环 UI（紧凑单列、全 Tailwind、`whitespace-nowrap`）**：每张槽卡新增「载入」按钮（`save-slot-load-${slot}`，空槽禁用）与「撤销」按钮（`save-slot-undo-${slot}`，仅 `data-has-prev="1"` 时显示）；覆盖已有档保存、导入到非空槽均弹二次确认框（`data-testid="save-confirm-box"`，`data-modal-confirm="1"`，打开自动聚焦「取消」按钮并做 Tab 焦点圈定，防误触直接回车覆盖）。
+  - 按钮文案明确区分场景：覆盖保存→「确认覆盖」；导入当前游玩槽→「导入并载入」（执行 `importSlot` 时传 `saveCurrentToSlot` 先备份当前进度，成功后立即 `loadSlot(slot)` 切到新档根除回冲）；导入非当前已有档槽→「导入并游玩」与「仅写入」（`save-confirm-write-only`）可选。
+  - **向后兼容 CT**：空槽保存、空槽且非当前槽导入均**直接写入不弹确认框**，`saveResultFeedback` / `importResultFeedback` 文案格式与 CT 完全一致。
+- **ESC 优先级**：`CameraModeLayer.tsx` 在 window capture 阶段最优先检查 `[data-modal-confirm="1"]`，确认框存在时只关闭确认框（不冒泡关 `settingsOpen`、不切 `PAUSED`）。
+- **Rust 原子写防丢档加固（`src-tauri/src/storage_store.rs`）**：改为 `write_tmp_synced`（`OpenOptions.create_new(true)` + `write_all` + `sync_all` 落盘刷写）。`fs::rename(&tmp, &dest)` 首次失败**绝不删除 `dest`**：先把原档完整字节读入内存兜底，做 5 次退避重试（`20ms * attempt`）；若仍全部失败，清理 tmp、校验原档字节未受损（若意外丢失立即用内存字节恢复）并返回原 IO 错误，从机制上根除「删完旧档新档又没写上」的丢档窗口。
+
+### 321.3 全量测试与无头门禁验收（全部实跑通过）
+
+- **新增测试**：`src/persistence/__tests__/saveSafetyCu.test.ts`（7 例）、`src/store/__tests__/loadSlotCu.test.ts`（3 例）、`src/ui/__tests__/saveManagerCu.test.ts`（3 例），共 **+13 例**；Rust `storage_store.rs` 内嵌单测 **5/5 通过**（MSVC `vcvars64.bat` 独立 `rustc --test` 实跑 0.34s）。
+- **CU 正式门禁 `npm run test:cu`**（`scripts/visual/check-cu.mjs`，生产包 `dist`，系统 Edge 无头 + `--use-angle=d3d11`）：**13/13 PASS**（0 console error / 0 pageerror）：
+  - U1–U2：4 槽渲染、空槽「载入」禁用、空槽保存一键直写不弹框；
+  - U3：覆盖槽 2 弹确认且未确认磁盘原档不动（`3.125 → 3.125`）、确认框在 348px 面板内宽度 322px 不溢出且全部按钮单行（高 25px 无横向 overflow）、ESC 只关确认框而 `settingsOpen` 保持 `true` 且不进 `PAUSED`；
+  - U4：确认覆盖写入第 42 天档并生成 `.prev`，「撤销上次覆盖」精确回滚到 `3.125`；
+  - U5：向当前槽 AUTO 导入第 77 天 JSON → 确认「导入并载入」→ 自动切回第一人称实景（`day=77`）→ 跨过一次 5 秒自动存档后磁盘实测写入 `77.75` 天、与内存完全一致，**旧第 5 天内存零回冲**；
+  - U6：游戏内一键「载入」槽 2 立即切到槽 2 进度并关闭设置面板，槽 0 存档保持 `77.75` 不受污染；
+  - U7：注入 `settingsOpen:true` / `cinematic` / `gameState:'PAUSED'` / `log:12345` / `day:-888` / `speed:999` / `he3:1e999`（Infinity）的恶意 JSON 导入槽 1 并载入后，全部被中和为安全默认值（`gameState='FPS_ACTIVE'`、`cinematic=null`、`settingsOpen=false`、`day>=1`、`he3` 为有限值、`log` 为数组）。
+- **既有门禁零回归复跑**：
+  - `npx tsc -b` **exit 0**，`npx eslint src` **exit 0（0 warning）**；
+  - `npx vitest run`：**66 个文件 / 685 条用例全部 PASS**（较 CT 63/672 净增 3 文件 / +13 用例，原 672 条零回归）；
+  - `npm run test:ct`：**16/16 PASS**（CT 兼容性实证）；
+  - `npm run test:settings`：**29/29 PASS**（`consoleErrors=0, httpErrors=0`）；
+  - `npm run test:offline`：**7/7 PASS**（零外网请求、本地 Draco WASM 解码 5,836 面成功）；
+  - `npm run test:prod`：**`ok: true`**（fps 62，控制台 0 报错）。
+- **调试期两个非缺陷现象的根因记录（供后续门禁编写避坑）**：① 运行中的模拟时钟持续按墙钟推进 `day`（1 游戏天 = 2 现实秒），设 `day=42` 到点击确认落盘间会自然推进到 `42.x`，断言应允许合理小数容差而非死等整数；② 分两次独立 CDP `page.evaluate` 先读内存再读 localStorage，在软渲染长帧/定时器交错下会出现后读的磁盘值大于先读内存值的假象，应改为**单次同步 `page.evaluate` 原子同读**。另无头 SwiftShader 在载入新进度首次编译新材质 shader 时偶有 15–20s 软渲染长帧（真机 RTX 独显无此问题），门禁交互 timeout 已放宽到 60s 吸收环境抖动。
+- **人眼逐张看图验收**：`screenshots/cu-optimize/` 下 `cu-01-overwrite-confirm-layout.png`、`cu-02-import-current-slot-confirm.png`、`cu-03-imported-loaded-in-game.png`、`cu-04-sanitized-malicious-loaded.png` 4 张全部经多模态 Read 实看：确认框与三按钮全部单行无竖排挤压、琥珀/青色警示层级清晰、导入后实景天数显示 `T+78d` 正常推进、恶意档清洗后无 UI 叠屏污染。
+
+### 321.4 CU 封版二进制重打、替换与哈希
+
+- **构建与替换**：源码冻结后执行 `npm run build` 产出最终 CU `dist`（377 文件），再执行 MSVC `npx tauri build --bundles nsis --ci`（内嵌同一 `dist`）。完成后替换三处便携 `earthgame.exe`（`D:\earthgame-cargo-target\release\earthgame.exe`、仓库 `release\earthgame.exe`、桌面快捷方式目标 `%LOCALAPPDATA%\EarthGame\earthgame.exe`）与两处 NSIS（构建产物目录与 `release\EarthGame_0.1.0_x64-setup.exe`），同步更新 `release/SHA256SUMS.txt`。
+- **最终哈希与大小（`tauri build` exit 0 结束定格后实测）**：
+  - 便携 `earthgame.exe`：`673585152` B（`642.38` MiB），sha256 `d243ffd232ac319ea35c327be764af8278bc21a5f767df4de4a783458aeb3fe7`（与 CT 旧版 `858d4621…` 不同，确认换新）；
+  - NSIS `EarthGame_0.1.0_x64-setup.exe`：`669342249` B（`638.33` MiB），sha256 `658ededd8159d1f90bd9d256f426eee81f37c13d11c55292e897c7127ed8cb60`（与 CT 旧版 `f76af560…` 不同，确认换新）；
+  - `dist` ↔ 独立 `vite build` 同源比对：`377/377 个文件 SHA256 100% 一致（文件名含内容 hash 的 JS/CSS 与全部 GLB/贴图/音频/WASM 全部逐一相等）`。
+- **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包（含静默安装）；全部验证通过 Playwright 无头 Edge、只读文件/字节哈希与多模态看图完成。
