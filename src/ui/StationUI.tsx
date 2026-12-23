@@ -13,8 +13,13 @@ export default function StationUI() {
   const setSystemOpen = useGame((s) => s.setSystemOpen)
   const day = useGame((s) => s.day)
   const cameraMode = useGame((s) => s.cameraMode)
+  const systemOpen = useGame((s) => s.systemOpen)
+  const settingsOpen = useGame((s) => s.settingsOpen)
+  // 阶段 CS：科技树（z-50、55% 半透明遮罩）或系统设置打开时，隐藏下方亮色站内 HUD 装饰，防止透过玻璃层叠字/误点。
+  const modalOpen = systemOpen || settingsOpen
 
   const openTechTree = () => {
+    if (modalOpen) return
     setSystemOpen(true)
     // 面板接管输入所有权；真实指针锁由 UI 侧主动释放，等关闭后玩家再点画布锁定。
     document.exitPointerLock?.()
@@ -22,6 +27,8 @@ export default function StationUI() {
 
   return (
     <>
+      {!modalOpen && (
+        <>
       {/* 到站横幅（顶部居中，入场动画）：下移到 top-[52px] 让开顶部的「行走 WALK」徽标，
           7 秒后淡出 —— 墙面大屏本身已经写着站名，常驻横幅只会和它叠字。 */}
       <motion.div
@@ -85,6 +92,8 @@ export default function StationUI() {
         >
           <div className="text-xs tracking-[0.35em] text-ink-dim/80">DRAG TO LOOK · SCROLL TO ZOOM · 按 V 进入行走</div>
         </motion.div>
+      )}
+        </>
       )}
 
       <TechTreePanel />

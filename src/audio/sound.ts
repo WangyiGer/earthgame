@@ -17,6 +17,7 @@
 
 
 import { STORAGE_KEYS } from '../persistence'
+import { readAudioVolume, writeAudioVolume } from '../persistence/prefs'
 import { SOUND_SPECS, type SoundBus, type SoundId, type SoundLayer } from './soundSpecs'
 import { SPATIAL, spatialDistanceAt, spatialGainAt, spatialPanAt } from './soundSpatial'
 import { SAMPLE_MAP } from './samples'
@@ -24,14 +25,20 @@ import { audioSpatialBus, type SpatialListener, type Vec3 } from '../lib/audioSp
 /** 总线增益：alert 最响，ui 克制，world 居中 */
 const BUS_LEVEL: Record<SoundBus, number> = { ui: 0.55, world: 0.75, alert: 0.95, ambience: 0.5, music: 0.4 }
 const MASTER_LEVEL = 0.6
-/** T2-19 设置菜单：用户可调主音量（0-1），未调整时沿用默认 0.6 */
-let masterVolume = MASTER_LEVEL
-/** 设置主音量（0-1）；AudioContext 已建时立即生效 */
+/** T2-19 设置菜单：用户可调主音量（0-1），localStorage 持久化（阶段 CS 补齐跨会话记忆） */
+let masterVolume = readAudioVolume(MASTER_LEVEL)
+/** 设置主音量（0-1）；AudioContext 已建时立即平滑生效并持久化 */
 export function setMasterVolume(v: number): void {
-  masterVolume = Math.max(0, Math.min(1, v))
-  const runtimeAny = runtime as unknown as { master?: { gain: { value: number } }; muted?: boolean }
+  masterVolume = writeAudioVolume(v)
+  const runtimeAny = runtime as unknown as {
+    master?: { gain: AudioParam }
+    ctx?: AudioContext | null
+    muted?: boolean
+  }
   if (runtimeAny.master && runtimeAny.master.gain) {
-    runtimeAny.master.gain.value = runtimeAny.muted ? 0 : masterVolume
+    const target = runtimeAny.muted ? 0 : masterVolume
+    if (runtimeAny.ctx) runtimeAny.master.gain.setTargetAtTime(target, runtimeAny.ctx.currentTime, 0.03)
+    else runtimeAny.master.gain.value = target
   }
 }
 export function getMasterVolume(): number {

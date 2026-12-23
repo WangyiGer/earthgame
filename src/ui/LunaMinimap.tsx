@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LUNA_HUB, LUNA_LANDMARKS, LUNA_ZONES, lunaRingPath } from '../three/lunaBaseLayout'
+import { computeMinimapLabelLayout } from './minimapLabels'
 import { useGame } from '../store/useStore'
 import { walkPlayer, orbitPan } from '../three/walkPlayerRuntime'
 
@@ -19,10 +20,9 @@ import { walkPlayer, orbitPan } from '../three/walkPlayerRuntime'
 const MAP_HALF_LUNA = 200
 const MAP_HALF_EARTH = 60
 
-let mapHalf = MAP_HALF_LUNA
-const worldToMap = (x: number, z: number) => ({
-  left: ((x + mapHalf) / (mapHalf * 2)) * 100,
-  top: ((mapHalf - z) / (mapHalf * 2)) * 100,
+const worldToMap = (x: number, z: number, half: number) => ({
+  left: ((x + half) / (half * 2)) * 100,
+  top: ((half - z) / (half * 2)) * 100,
 })
 
 /**
@@ -51,33 +51,55 @@ const RING_SVG_PATH = (() => {
 /** 高模档案馆弧线中点（与 LunaHighArchive 的 7 座展台同一条弧线；地图专用） */
 const ARCHIVE_AT: [number, number] = [72, -82]
 
-/** 地标图标：与 LUNA_LANDMARKS 键对应 */
+/** 地标图标键：与 LUNA_LANDMARKS 键对应；图标用 SVG 矢量绘制，杜绝缺字体环境下 Unicode 符号变豆腐块 */
 const MARKERS: { key: keyof typeof LUNA_LANDMARKS; icon: string; label: string }[] = [
-  { key: 'rocket', icon: '▲', label: '登月火箭' },
-  { key: 'hexapod', icon: '⬢', label: '六足货运' },
-  { key: 'rover', icon: '▦', label: '重型运输车' },
-  { key: 'elevatorPod', icon: '⇡', label: '电梯轿厢' },
-  { key: 'enginePipes', icon: '⚙', label: '管道组件' },
+  { key: 'rocket', icon: 'rocket', label: '登月火箭' },
+  { key: 'hexapod', icon: 'hexapod', label: '六足货运' },
+  { key: 'rover', icon: 'rover', label: '运输车' },
+  { key: 'elevatorPod', icon: 'pod', label: '电梯轿厢' },
+  { key: 'enginePipes', icon: 'pipes', label: '管道组件' },
 ]
+
+function MarkerGlyph({ kind }: { kind: string }) {
+  return (
+    <svg viewBox="0 0 12 12" className="block h-2.5 w-2.5 text-gold-2" fill="currentColor" aria-hidden>
+      {kind === 'rocket' && <path d="M6 1L10 10H2L6 1Z" />}
+      {kind === 'hexapod' && <path d="M6 1L10.3 3.5V8.5L6 11 1.7 8.5V3.5L6 1Z" />}
+      {kind === 'rover' && <path d="M2 3h8v6H2z" />}
+      {kind === 'pod' && <path d="M6 1l4 4H7v6H5V5H2l4-4z" />}
+      {kind === 'pipes' && <circle cx="6" cy="6" r="4" />}
+    </svg>
+  )
+}
 
 export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'earth' }) {
   const [open, setOpen] = useState(true)
-  mapHalf = planet === 'earth' ? MAP_HALF_EARTH : MAP_HALF_LUNA
+  const mapHalf = planet === 'earth' ? MAP_HALF_EARTH : MAP_HALF_LUNA
   const facilities = useGame((s) => s.facilities).filter((f) => f.planet === planet)
   const playerRef = useRef<HTMLDivElement>(null)
   const playerRef2 = useRef<HTMLDivElement>(null)
-  // E-缺陷（§125.4 标签重叠）：地标图面距离过近时后者只显示图标，不铺文字
-  const markerLayout = useMemo(() => {
-    const placed: { left: number; top: number }[] = []
-    return MARKERS.map((m) => {
-      const at = LUNA_LANDMARKS[m.key] as [number, number]
-      const p = worldToMap(at[0], at[1])
-      const hideLabel = placed.some((q) => Math.abs(q.left - p.left) < 17 && Math.abs(q.top - p.top) < 11)
-      placed.push(p)
-      return { key: m.key, icon: m.icon, label: m.label, at, p, hideLabel }
+  // 阶段 CS：标签防碰撞 v2——图标固定锚点居中，文字在最顶层 overlay 按精确 px 落位，文字×文字、文字×图标双不重叠。
+  const labelLayout = useMemo(() => {
+    if (planet !== 'luna') return { zoneLabels: [], markerLabels: [], archiveLabel: null }
+    return computeMinimapLabelLayout({
+      mapPx: 260,
+      halfRange: mapHalf,
+      zones: LUNA_ZONES.filter((z) => ZONE_STYLE[z.id]).map((z) => ({
+        id: z.id,
+        x0: z.x0,
+        z0: z.z0,
+        x1: z.x1,
+        z1: z.z1,
+        label: ZONE_STYLE[z.id].label,
+      })),
+      markers: MARKERS.map((m) => {
+        const at = LUNA_LANDMARKS[m.key] as [number, number]
+        return { key: m.key, x: at[0], z: at[1], label: m.label }
+      }),
+      archiveAt: ARCHIVE_AT,
+      archiveLabel: '高模档案馆',
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- worldToMap 读模块级 mapHalf，planet 变化后需重算
-  }, [planet])
+  }, [planet, mapHalf])
 
   // M 键切换（keydown 监听：WALK 的指针锁下 keydown 仍到 window）
   useEffect(() => {
@@ -107,7 +129,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
   // 玩家位姿：150ms 低频直改 DOM（不走 setState，不与每帧渲染互抢）
   useEffect(() => {
     const timer = window.setInterval(() => {
-      const p = worldToMap(walkPlayer.x, walkPlayer.z)
+      const p = worldToMap(walkPlayer.x, walkPlayer.z, mapHalf)
       const rot = `rotate(${walkPlayer.yaw + Math.PI}rad)`
       if (playerRef.current) {
         playerRef.current.style.left = `${p.left}%`
@@ -121,7 +143,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
       }
     }, 150)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [mapHalf])
 
   if (!open) {
     return (
@@ -153,8 +175,8 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
       <div className="relative h-[260px] w-[260px] overflow-hidden rounded border border-line bg-panel">
         {/* 四区色块（仅月面） */}
         {planet === 'luna' && LUNA_ZONES.filter((z) => ZONE_STYLE[z.id]).map((z) => {
-          const p0 = worldToMap(z.x0, z.z1)
-          const p1 = worldToMap(z.x1, z.z0)
+          const p0 = worldToMap(z.x0, z.z1, mapHalf)
+          const p1 = worldToMap(z.x1, z.z0, mapHalf)
           const st = ZONE_STYLE[z.id]
           return (
             <div
@@ -169,14 +191,7 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
                 borderColor: withAlpha(st.color, 33),
                 background: withAlpha(st.color, 7),
               }}
-            >
-              <span
-                className="absolute left-0.5 top-0.5 whitespace-nowrap text-[9px] leading-none tracking-[0.04em] pointer-events-none"
-                style={{ color: withAlpha(st.color, 85) }}
-              >
-                {st.label}
-              </span>
-            </div>
+            />
           )
         })}
 
@@ -200,53 +215,90 @@ export default function LunaMinimap({ planet = 'luna' }: { planet?: 'luna' | 'ea
           </svg>
         )}
 
-        {/* 地标（仅月面；重叠时后者只显示图标） */}
-        {planet === 'luna' && markerLayout.map((m) => (
-          <button
-            key={m.key}
-            onClick={() => focusOn(m.at[0], m.at[1])}
-            title={`聚焦 ${m.label}`}
-            className="absolute -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer hover:scale-125 transition-transform"
-            style={{ left: `${m.p.left}%`, top: `${m.p.top}%` }}
-          >
-            <div className="text-[10px] leading-none text-gold-2">{m.icon}</div>
-            {!m.hideLabel && (
-              <div className="mt-0.5 whitespace-nowrap text-[9px] leading-none tracking-[0.04em] text-ink-2">{m.label}</div>
-            )}
-          </button>
-        ))}
-
-        {/* 高模档案馆（2026-11-27）：7 座用户高模的弧线展台，点击聚焦 */}
-        {planet === 'luna' && (() => {
-          const p = worldToMap(ARCHIVE_AT[0], ARCHIVE_AT[1])
-          return (
-            <button
-              onClick={() => focusOn(ARCHIVE_AT[0], ARCHIVE_AT[1])}
-              title="聚焦 高模档案馆"
-              className="absolute -translate-x-1/2 -translate-y-1/2 text-center cursor-pointer hover:scale-125 transition-transform"
-              style={{ left: `${p.left}%`, top: `${p.top}%` }}
-            >
-              <div className="text-[11px] leading-none text-accent-2 drop-shadow-[0_0_4px_rgba(127,233,255,0.8)]">◈</div>
-              <div className="mt-0.5 whitespace-nowrap text-[9px] leading-none tracking-[0.04em] text-accent-2">高模档案馆</div>
-            </button>
-          )
-        })()}
-
-        {/* 已建设施点 */}
+        {/* 已建设施点（画在图标与文字下层；文字另有深色底衬，绝不盖字） */}
         {facilities.map((f) => {
           // 设施网格坐标 → 世界（gridToWorld 同口径：gx*GRID, gy*GRID+GRID_Z_OFFSET）
           const wx = f.gx * 2
           const wz = f.gy * 2 - 6
-          const p = worldToMap(wx, wz)
+          const p = worldToMap(wx, wz, mapHalf)
           return (
             <div
               key={f.uid}
-              className="absolute h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/80"
+              className="pointer-events-none absolute h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/60"
               style={{ left: `${p.left}%`, top: `${p.top}%` }}
               title={f.defId}
             />
           )
         })}
+
+        {/* 地标图标（仅月面；按钮固定 10×10 盒严格居中于世界坐标锚点，文字在顶层 overlay） */}
+        {planet === 'luna' && MARKERS.map((m) => {
+          const at = LUNA_LANDMARKS[m.key] as [number, number]
+          const p = worldToMap(at[0], at[1], mapHalf)
+          return (
+            <button
+              key={m.key}
+              data-mm-icon={m.key}
+              onClick={() => focusOn(at[0], at[1])}
+              title={`聚焦 ${m.label}`}
+              className="absolute z-10 flex h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center cursor-pointer transition-transform hover:scale-125"
+              style={{ left: `${p.left}%`, top: `${p.top}%` }}
+            >
+              <MarkerGlyph kind={m.icon} />
+            </button>
+          )
+        })}
+
+        {/* 高模档案馆图标（7 座高模的弧线展台，点击聚焦；固定 12×12 盒居中） */}
+        {planet === 'luna' && (() => {
+          const p = worldToMap(ARCHIVE_AT[0], ARCHIVE_AT[1], mapHalf)
+          return (
+            <button
+              data-mm-icon="__archive"
+              onClick={() => focusOn(ARCHIVE_AT[0], ARCHIVE_AT[1])}
+              title="聚焦 高模档案馆"
+              className="absolute z-10 flex h-3 w-3 -translate-x-1/2 -translate-y-1/2 items-center justify-center cursor-pointer transition-transform hover:scale-125"
+              style={{ left: `${p.left}%`, top: `${p.top}%` }}
+            >
+              <svg viewBox="0 0 12 12" className="block h-3 w-3 text-accent-2 drop-shadow-[0_0_4px_rgba(127,233,255,0.8)]" fill="currentColor" aria-hidden>
+                <path d="M6 1L11 6 6 11 1 6 6 1Z" />
+              </svg>
+            </button>
+          )
+        })()}
+
+        {/* 顶层文字 overlay（pointer-events-none，点击穿透到下方色块/图标；零 letter-spacing 保证宽度精确） */}
+        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden>
+          {labelLayout.zoneLabels.map((l) => (
+            <span
+              key={`z-${l.id}`}
+              data-mm-label={l.id}
+              className="absolute whitespace-nowrap rounded-[2px] bg-[#07131c]/88 px-[2px] text-[9px] leading-[11px] tracking-normal"
+              style={{ left: l.x, top: l.y, color: withAlpha(ZONE_STYLE[l.id]?.color ?? '#7fe9ff', 92) }}
+            >
+              {l.text}
+            </span>
+          ))}
+          {labelLayout.markerLabels.map((l) => (
+            <span
+              key={`m-${l.id}`}
+              data-mm-label={l.id}
+              className="absolute whitespace-nowrap rounded-[2px] bg-[#07131c]/88 px-[2px] text-[9px] leading-[11px] text-ink-2 tracking-normal"
+              style={{ left: l.x, top: l.y }}
+            >
+              {l.text}
+            </span>
+          ))}
+          {labelLayout.archiveLabel && (
+            <span
+              data-mm-label="__archive"
+              className="absolute whitespace-nowrap rounded-[2px] bg-[#07131c]/88 px-[2px] text-[9px] leading-[11px] text-accent-2 tracking-normal"
+              style={{ left: labelLayout.archiveLabel.x, top: labelLayout.archiveLabel.y }}
+            >
+              {labelLayout.archiveLabel.text}
+            </span>
+          )}
+        </div>
 
         {/* 玩家（双 ref：开放/收合状态共用一个写入循环） */}
         <div ref={playerRef} className="absolute left-0 top-0">

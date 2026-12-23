@@ -83,7 +83,27 @@ export default function CameraModeLayer() {
   useEffect(() => {
     const onEscapeCapture = (e: KeyboardEvent) => {
       const s = useGame.getState()
-      if (s.cameraMode !== 'WALK' || e.code !== 'Escape') return
+      if (e.code !== 'Escape') return
+      // 弹窗优先于一切视角 / 暂停切换（capture 阶段统一拦截，避免后方 PlayerController / App 双触发）
+      if (s.settingsOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        s.setSettingsOpen(false)
+        return
+      }
+      if (s.systemOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        s.setSystemOpen(false)
+        return
+      }
+      if (s.holoPanelOpen) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        s.setHoloPanelOpen(false)
+        return
+      }
+      if (s.cameraMode !== 'WALK') return
       // §306 港区只有玩家视角，没有可退回的俯瞰机位：ESC 交给浏览器释放指针锁，
       // 不调用 exitWalk（否则会切到已废除的港区轨道视角）。
       if (s.view === 'port') return
@@ -101,6 +121,9 @@ export default function CameraModeLayer() {
       // §306 极地 / 港区：不做 ORBIT↔WALK 切换（港区只保留玩家视角）；建模展示馆同样是纯观察视图
       if (view === 'polar' || view === 'port' || view === 'gallery') return
       if (e.repeat || e.code !== 'KeyV') return
+      const cur = useGame.getState()
+      // 弹窗 / 暂停 / 标题屏期间 V 不切换视角
+      if (cur.settingsOpen || cur.systemOpen || cur.holoPanelOpen || cur.gameState === 'PAUSED' || !cur.started) return
       // §BI/§BO 坐火箭过场（含 EVA）期间 V 不切相机模式（同 ESC：镜头归导演，
       // 避免 exitWalk 摘掉 walk-mode 让月面 HUD 叠回画面 / 与过场抢相机所有权）
       if (inRocketSequence(useGame.getState().gameState)) return

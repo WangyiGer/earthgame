@@ -1,5 +1,6 @@
 /**
- * §167 电台字幕条（AAA 红牌7：叙事要有人物）。左下角电影字幕：角色名+身份+台词。
+ * §167 电台字幕条（AAA 红牌7：叙事要有人物）。角色名+身份+台词。
+ * 阶段 CS 移至右下角（与左下小地图对称，避开左下小地图、底部中央 PlayerHUD 提示与「进入行走 · V」按钮）。
  * 纯 CSS/Tailwind + framer-motion；data-walk-hide 使 WALK/Hero Shot 时让位。
  */
 import { AnimatePresence, motion } from 'framer-motion'
@@ -19,7 +20,7 @@ export default function RadioPanel() {
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.5 }}
-        className="pointer-events-none absolute left-4 bottom-[190px] z-20 max-w-[420px] max-lg:hidden"
+        className="pointer-events-none fixed bottom-28 right-4 z-20 w-[340px] max-w-[calc(100vw-360px)] max-lg:hidden"
       >
         <div className="holo-panel holo-cut scanlines px-3.5 py-2.5 border-l-2 border-l-gold">
           <div className="flex items-baseline gap-2">

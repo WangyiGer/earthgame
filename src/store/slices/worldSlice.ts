@@ -21,6 +21,7 @@ import {
 } from '../../game/engine'
 import { canChooseMorale, moraleBranchEffect, MORALE_MAX } from '../../game/pressure'
 import { applyTechUnlock, canUnlockTech } from '../../game/tech'
+import { writeFxQuality, writeLabelsEnabled } from '../../persistence/prefs'
 import { isCameraCinematic, type Cinematic } from '../../game/viewTypes'
 import type { GameActions, GetState, SetState, StoreState } from './contracts'
 
@@ -97,6 +98,7 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
             patch.cinematicReturn = s.gameState
             patch.gameState = 'CINEMATIC'
             patch.systemOpen = false
+          patch.settingsOpen = false
             patch.buildDefId = null
             patch.selectedUid = null
           }
@@ -163,7 +165,11 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
       }),
 
     toggleEvents: () => set((s) => ({ eventsEnabled: !s.eventsEnabled })),
-    toggleLabels: () => set((s) => ({ labelsEnabled: !s.labelsEnabled })),
+    toggleLabels: () => {
+      const next = !get().labelsEnabled
+      writeLabelsEnabled(next)
+      set({ labelsEnabled: next })
+    },
 
     // §174 两难选择：仅首次有效（永久后果），并触发电台牺牲反应
     makeChoice: (c) =>
@@ -176,7 +182,10 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
       }),
 
     setDoorOpen: (id, open) => set((s) => ({ doors: { ...s.doors, [id]: open } })),
-    setFxQuality: (q) => set({ fxQuality: q }),
+    setFxQuality: (q) => {
+      writeFxQuality(q)
+      set({ fxQuality: q })
+    },
     setHoloPanelOpen: (open) => set({ holoPanelOpen: open }),
     focusCamera: (target) =>
       set((s) => ({
@@ -191,7 +200,7 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
       return result
     },
 
-    dismissOfflineReport: () => set({ offlineReport: null, systemOpen: false, speed: 1 }),
+    dismissOfflineReport: () => set({ offlineReport: null, speed: 1 }),
 
     cancelBuildTask: (taskId) => {
       const { state, result } = cancelBuildTaskPure(get(), taskId)

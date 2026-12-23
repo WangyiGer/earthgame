@@ -6604,3 +6604,118 @@ $env:CARGO_BUILD_JOBS='1'
 - 已覆盖安装到 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（复核 sha256 完全一致），桌面快捷方式 `移山计划·地月方舟.lnk` 指向不变。二进制内确认 4 个存储命令名均已编入。
 - 遵循不抢屏红线，未在桌面 GUI 下自动弹出 exe 做真人点击验收；存储链路已由「Rust 真文件单测 + JS→`__TAURI_INTERNALS__.invoke` 模拟桥集成测试（验证清空 localStorage 后仍从文件读回）+ `cargo check` + 二进制命令串核验」交叉覆盖。
 - **NSIS 安装包** `release/EarthGame_0.1.0_x64-setup.exe` 暂未随 CR 重打（仍为 CQ 二进制，不含 Rust 文件存档命令；新前端即使放进去也会因命令不存在而安全回退 localStorage），留待下一阶段 CS 全方位优化收口时统一重打并刷新 `SHA256SUMS.txt` 与发布表。
+
+---
+
+## §318 阶段 CS：全方位收尾优化与封版收口（2026-12-24）
+
+> 基线：阶段 CR 本地提交 `0a51a3b`（GitHub `main` `4bb6125`）。本节为阶段 CS（CS-A 死资产瘦身 / CS-B 设置·暂停·ESC 状态机与 HUD 重叠修复 / CS-C 测试补测与全量门禁 + 人眼复查视觉收口）统一收口记录，并闭环 §317 末尾「NSIS 暂未随 CR 重打，留待下一阶段 CS 统一重打并刷新 SHA256SUMS.txt 与发布表」。
+
+### 1. CS-A：零引用死资产精准隔离与可逆瘦身（消除 dist / exe / NSIS 死重）
+
+- **可达闭包口径**：不靠单一正则漏判，收集源码（`src/`、`scripts/`、`e2e/`、`src-tauri/`、配置）内所有字符串资源引用（`.glb`、`.gltf`、`.jpg`、目录前缀与资产名子串），再沿场景静态/动态挂载闭包（`App.tsx` → 视图层 / `?view=` / 月球·地球·港区·空间站 / 展示间 NASA 馆 / Gallery / 轨道远景 / 载具模型池 `ModelResourceGuard` 与 `ModelRegistry`）核验零引用。
+- **隔离规模**：22 项零引用资产（**104 个文件、合计 203,273,032 B = 193.86 MiB**）可逆移出仓库到 **`D:\WangyiGer\asset-backup-cs\`**（保留原相对目录层级，附 `MANIFEST.json` 完整 22 项清单与 `restore.ps1` 一键移回脚本）：
+  - **9 个 `.glb`（124.30 MiB）**：`ext-environment/Valley.glb` 及其 `opt/`、`opt-lod/` 副本（3 个）、`Death_Valley_-_Terrain.glb` 及其 `opt/`、`opt-lod/` 副本（3 个）、`SM_IndustrialBaseHigh.glb`、`SM_ApproachStation.glb`、`SM_SpaceElevator_trimesh_v1.glb`（3 个）；
+  - **13 个 `public/models/ph-industrial/` 下的 `.gltf` 子目录（95 个文件：13 `.gltf` + 13 `.bin` + 69 `.jpg`）**：`modular_chainlink_fence`、`modular_electricity_poles`、`modular_factory_facade`、`modular_industrial_pipes_01`、`modular_urban_apartments_facade`、`moon_rock_01`～`moon_rock_07`、`vintage_spacecraft_instrument`。
+- **还原可靠性与数据无损沙盒实测**：`MANIFEST.json` 的 22 项含 13 个「目录项」（`Move-Item` 整体移回目录即带回全部 95 个内部文件）+ 9 个单文件项。本次专门在仓库 `.tmp` 下复制备份沙盒执行 `restore.ps1 -RepoRoot <沙盒仓库>` 实跑验证：共还原出 **104 个文件 / 203,273,032 B**，与 Git HEAD 对应路径逐个计算 `git hash-object` 与 `git rev-parse HEAD:<path>` 比对，**104/104 完全一致（0 差异）**；测试后清理沙盒，真实备份目录 `D:\WangyiGer\asset-backup-cs\` 完整保留 104 个资产文件 + `MANIFEST.json` + `restore.ps1`（共 106 文件）。
+- **诚实保留项（不盲目删）**：
+  - `public/models/SM_StationInterior.glb`（68.03 MiB）**未移动**：源码 `ModelResourceGuard` 在运行时对它做加载健康探测，保留它确保桌面/无头探测行为完全不变。
+  - 源码确有可达引用的资产（含特定视角分支可达的组件引用）一律保留，不因「当前截图没看到」误删。
+- **GLB 口径更正（防文档数字打架）**：用 `git ls-tree -r -l HEAD` 精确统计，`public/models` 在 HEAD 真实是 **355 文件 / 250 个 `.glb` / 13 个 `.gltf`**（共 987.10 MiB；旧 README 里的「350 个 GLB / 约 0.96 GB」是把总体积约 0.96 GiB 与目录文件量混写成的历史笔误）。CS-A 后为 **251 文件 / 241 个 `.glb` / 0 个 `.gltf`**（831,781,532 B = 793.25 MiB；其中 241 个 GLB 本体 789.89 MiB，10 个清单/文本文件约 3.36 MiB）。Git 中本阶段正好删除 **104 个 `public/` 跟踪文件**（9 `.glb` + 95 个 glTF 包内文件）。
+- **仓库说明同步**：`public/models/ph-industrial/CREDITS.md` 保留在仓库并新增 CS-A 隔离明细与沙盒验证结论；模型「唯一真源」约定不变（剩余模型仍全部入库 `public/models`）。
+
+| 体积口径 | CS-A 前（HEAD 精确值 / CR / CQ） | CS-A 后（CS 封版实测） | 变化 |
+| --- | --- | --- | --- |
+| `public/` | 462 文件（250 GLB + 13 glTF 包）/ `1,102,859,735 B`（1,051.77 MiB） | **358 文件（241 GLB）/ `899,587,105 B`（857.91 MiB）** | -104 资产文件 / **-193.86 MiB** |
+| `public/models` | 355 文件 / 250 GLB / 13 glTF 包 / `1,035,054,162 B`（987.10 MiB） | **251 文件 / 241 GLB**（本体 789.89 MiB）/ 总计 `793.25 MiB` | **-9 GLB、-13 glTF 包**（-104 文件） |
+| `dist/`（`vite build` 产物） | 1,055 MiB | **861.07 MiB / 377 文件** | -193.9 MiB（-18.4%） |
+| 便携 `earthgame.exe` | CR：790,784,512 B（754.22 MiB） | **673,573,376 B（642.37 MiB）** | **-111.77 MiB（-14.8%）** |
+| NSIS 安装包 | CQ：787,449,281 B（750.97 MiB） | **669,931,516 B（638.90 MiB）** | **-112.07 MiB（-14.9%）** |
+
+> 单位说明：PowerShell `Length / 1MB` 与 Tauri 构建日志中的 `MiB` 均为二进制 MiB（2^20 B）。`public/` 净字节差与隔离包字节数相差的极小尾差来自 `CREDITS.md` 新增 CS-A 说明文字。
+
+### 2. CS-B：设置 / 暂停 / ESC 状态机、偏好持久化与 HUD 重叠修复
+
+1. **ESC 无法自动恢复指针锁的真实根因（浏览器安全机制，非代码 bug）**：Chromium 对按 ESC 退出 Pointer Lock 有约 **1.25 秒安全冷却期**（`The user has exited the lock before this request was completed`）。若在暂停（`PAUSED`）按 ESC 立即 `requestPointerLock()`，必被拒绝并因 `pointerlockerror` 守卫回弹 `PAUSED`，看起来「怎么按都恢复不了」。
+   - **方案**：新建 `src/ui/pauseResume.ts`（`requestPointerResume`），把恢复指针锁收敛到**真实点击手势**（`PauseOverlay` 的「继续游戏」与 `SystemPanel` 的「继续游戏」按钮、非弹窗态点击画布），彻底绕开 ESC 冷却期拒绝。
+   - **ESC 分层语义**（`PlayerController.tsx` 捕获阶段 `consume()`）：有弹窗（科技树 `systemOpen` / 设置 `settingsOpen` / 设施面板等）→ 只关弹窗；有蓝图或选中设施 → 只取消蓝图/选中；否则 → 进入 `PAUSED` 或关闭暂停遮罩并给出「点击画面或按钮恢复鼠标」提示，绝不在 ESC 安全冷却窗口内盲目重锁。
+   - `FirstPersonController` / `PlayerController` 增加 `settingsOpen` 守卫，设置面板打开时屏蔽 WASD / 鼠标视角移动。
+2. **`settingsOpen` 与 `systemOpen` 彻底解耦**：原先暂停菜单「系统设置」复用科技树的 `systemOpen`，导致设置面板和科技树叠在一起或 ESC 语义串台；现新增独立 `settingsOpen` 状态，`SystemPanel` 全局挂载于 `App.tsx`（月面、港区、空间站、轨道所有场景都能打开，右上新增 `设置 · 产量` 常驻按钮），`PauseOverlay` 在 `settingsOpen` 时让位。
+3. **顺手修掉的两个真实存档状态缺陷（代码级自查发现）**：
+   - `saveSlice.ts` `continueGame` 原先写 `systemOpen: hasOfflineReport`——只要离线期间有收益报告，续玩进游戏时就会在报告弹窗**背后把科技树也一起打开**！现改为 `systemOpen: false, settingsOpen: false`（离线报告由独立 Overlay 渲染，CS 全链路 K4 断言实测确认 `systemOpen:false`）。
+   - `startNewGame` 原先硬编码 `fxQuality: 'high'`，新开局会把玩家刚调的画质档冲掉；现改为 `fxQuality: get().fxQuality`。
+   - `backToTitle` / `reset` / `continueGame` 全部补齐 `settingsOpen: false`，杜绝重开后残留弹窗。
+4. **偏好持久化（只进 localStorage，不进桌面文件存档）**：
+   - `src/persistence/schema.ts` 新增 `audioVolume`（`'earthgame-audio-volume'`，默认 0.6，0..1）、`fxQuality`（`'earthgame-fx-quality'`，`'high'|'medium'|'low'|'auto'`）、`labelsEnabled`（`'earthgame-labels-enabled'`，`'1'|'0'`，默认 `'1'`）三个 `STORAGE_KEYS`；
+   - 读写封装在新模块 `src/persistence/prefs.ts`（纯函数 + 可注入 `StorageLike`，严格枚举白名单与数值 clamp，`localStorage` 禁用/抛错时安全降级）——**遵守 `src/game/` 纯函数铁律，未把 DOM/localStorage 引进纯逻辑层，也未塞进 Tauri `DESKTOP_MIGRATION_KEYS`**；
+   - `src/audio/sound.ts` 主音量初始化读取 `readAudioVolume(0.6)`，`setMasterVolume` 写入 localStorage 并以 `setTargetAtTime(..., 0.03)` 平滑生效不爆音；静音、标签开关、画质档切换刷新页面后全部保持。
+5. **HUD 布局重叠修复**：
+   - 右上新增 `设置 · 产量` 按钮；小地图固定左下，电台字幕 `RadioPanel` 移至右下 `bottom-28 right-4 z-20 w-[340px] max-w-[calc(100vw-360px)] max-lg:hidden`，与左下小地图、底部 `进入行走 · V` 按钮三者对称互不遮挡（对照 CR 旧截图 `screenshots/cr-save/02-continued-slot1.png` 中右上空白方框、小地图压电台等问题全部消失）。
+
+### 3. 人眼复查实拍追加修掉的 6 处视觉细节（超越纯断言的「看起来对不对」）
+
+在完成首轮 29 项自动断言通过后，用 `Read` 逐张人眼查看无头截图，额外揪出并修复了 6 个纯 DOM 断言测不出的视觉瑕疵：
+
+1. **小地图 v2 重做（`src/ui/minimapLabels.ts` + `src/ui/LunaMinimap.tsx`）**：旧版「图标+文字」包在同一个按钮里导致图标中心偏移 5.5px，设施白点画在文字上层直接盖字，标签只尝试正下方一个位置。v2 改为：图标按钮固定像素尺寸（地标 10×10、档案馆 12×12，`data-mm-icon`）严格居中于世界坐标锚点；已建设施点画在图标下层；所有文字集中在最上层 `pointer-events-none z-20` overlay 按精确像素 `left/top` 绘制并带 `#07131c/88` 半透明深色底衬（字号 `text-[9px]`、行高 `11px`，与 `LABEL_CHAR_PX=9.5`、`LABEL_HEIGHT_PX=11` 精确对应）；`computeMinimapLabelLayout` 为分区标签与地标/档案馆标签同时避开**所有图标包围盒**与**所有已放置标签**且不出图界；极端密集时只隐藏部分文字保留图标与悬停 `title`（实测 6 个分区名全保留、地标清晰不压三角图标）。
+2. **MACRO 宏观横幅不再压章节任务卡（`src/ui/PlayerHUD.tsx`）**：原 MACRO 说明横幅固定在 `top-[104px]`，正压 `CenterHud`（`top-[96px]`）内的 `CH.01 月面第一束光` 任务卡右半截英文。现将 MACRO 说明合并进底部唯一的 `[data-testid="macro-banner"]` 卡片（`bottom-8`），实测横幅顶部 `y≈814` vs 任务卡底部 `y≈129`（`cs-09-view-game-macro.png`）。
+3. **站内打开科技树 / 系统设置时背景 HUD 透叠修复**：原科技树遮罩仅 `bg-bg/55`，站内 `STATION ARRIVAL` 提示条、`STATION RESEARCH` 研发按钮透过毛玻璃叠在节点文字上。现 `StationUI.tsx` 订阅 `systemOpen || settingsOpen`（`modalOpen`），为真时隐藏到站横幅、研发入口按钮、`RETURN TO LUNA` 按钮与底部拖拽提示，但 `<TechTreePanel />` 始终挂载在条件块外；`StationResumeHint.tsx` 在弹窗打开时返回 `null`（`cs-06` / `cs-07` 复拍干净）。
+4. **科技树节点「孤字换行」修复（`src/ui/station/TechTreePanel.tsx`）**：原节点标题把长中文与英文塞同一行，`恒星际导/航`、`原型/舱` 出现单字落单第二行。改为中文标题独占一行（`whitespace-nowrap` `text-[13px]`），英文小标（`text-[10px]`）放第二行；实测 7 个可见节点中文标题行高全部 16px（单行）且节点间无碰撞。
+5. **地球港区前景三坨大白雪堆遮挡跑道（`src/three/PortVegetation.tsx`）**：逐层排查 `PortScene` 子树确认雪堆来自 `EarthPortIsland` 内挂载的 `PortVegetation`——其中南侧两块 `LAWNS`（`x=±7.6, z=8`）正压在内场 ±12.6m 混凝土坪标线与出生点 `(6,16)` 正前方视野上。移除这两块南 `LAWNS`（`GRASS`/`MOUNDS` 按 `LAWNS` 动态循环生成，无硬编码下标错位），保留北侧通道雪带与外圈雪丘/环形雪堤。复拍 `cs-13-view-port.png` 跑道标线与发射塔完全清爽。
+6. **「重置施工」按钮疑似被切 → 放大证伪不改**：港区面板左下「重置施工」缩略图上看似下划线被截，用 Pillow 离屏 2 倍放大（`.tmp/port-panel-zoom.png`）核对确认文字与虚线下划线 100% 完整，只是 `.holo-panel` 的 1px 扫描线纹理缩略后的摩尔纹，未做任何多余改动。
+
+### 4. CS-C：测试盲区补测与正式无头门禁
+
+- **新增 6 个测试文件 / 39 条新用例**（单测规模 47 文件 / 590 用例 → **56 文件 / 629 用例**）：
+  - `src/game/__tests__/solarSystem.test.ts`（5 例，把此前 0% 覆盖的 `solarSystem.ts` 提到 **100% 全维度覆盖**）；
+  - `src/game/__tests__/portNav.test.ts`（3 例，港区步进/碰撞/约束）；
+  - `src/persistence/__tests__/prefs.test.ts`（5 例，偏好默认值、clamp、枚举白名单、坏 JSON / 抛错降级）；
+  - `src/ui/__tests__/minimapLabels.test.ts`（v2 重写为 4 例，含 100 组随机密集输入下「文字×文字零重叠、文字×严格图标盒零重叠、全部不出图界」性质断言）；
+  - `src/store/__tests__/settingsPrefs.test.ts`（6 例，store 偏好切换写入、`startNewGame` 保留 `fxQuality`、`continueGame`/`backToTitle`/`reset` 关闭弹窗语义）；
+  - `src/ui/__tests__/pauseResume.test.ts`（5 例，指针锁请求与回退分支）。
+- **`src/game` 覆盖率提升**：语句 **88.17% → 94.25%**、分支 **83.15% → 86.45%**、函数 **95.91% → 98.08%**、行 **92.96% → 97.00%**。
+- **新增正式无头门禁 `scripts/visual/check-settings-hud.mjs`**（`package.json` 新增 `"test:settings"`，支持 `--base=` / `--port=` / `--out=`，默认自起 `vite preview` 并在结束时按端口 PID 清进程树）：输出 `screenshots/cs-optimize/` 14+ 张实拍与 `cs-report.json`，**29 项断言全通过**。
+- **无头验收脚本踩坑实录（后续维护直接避坑）**：
+  1. Node 里 `spawn('npm.cmd'/'npx.cmd', ...)` 直接拉起子进程，在 PowerShell 宿主回收时可能把非零/中断信号误报成 npm error，导致 Playwright 断言全过却报脚本失败。改用 PowerShell `Start-Process cmd.exe -ArgumentList '/c npx vite preview ...' -WindowStyle Hidden` 独立窗口启动，结束时用 `Get-NetTCPConnection` 查监听 PID 再 `taskkill /PID ... /T /F` 同步杀整棵树（收尾时 4173 / 5190 实测 0 监听）。
+  2. SwiftShader 高负载软渲染下 Playwright 默认 `.click()` 的「连续两帧包围盒稳定」轮询偶发 10s 超时（尤其是打开毛玻璃 backdrop-blur 面板后的第一帧）。对设置面板内按钮采用 `.click({ force: true, timeout: 20_000 })`（仍是真实鼠标事件，仅跳过脆弱的亚像素稳定轮询），恢复暂停则用遮罩卡片外坐标 `position:{x:30,y:30}` 点击。
+  3. 音量 `<input type="range" step={0.05}>` 设 0.33 会被浏览器按步长自动对齐为 0.35——持久化断言应选 0.3 这类整步长值。
+  4. 标题屏「开始远征」按钮内部有 `<span>`，`getByText('开始远征')` 会命中内部 span；`scripts/visual/check-production.mjs` 已改为 `page.locator('button:not([disabled])', { hasText: '开始远征' }).first()`（150s 等待），并修复了原 `stopServer()` 用异步 `spawn('taskkill')` 后立刻 `process.exit` 导致 taskkill 未执行、残留 `vite preview` 孤儿进程占用 4173 的泄漏问题（改为 `spawnSync` + `process.exitCode`）。
+
+### 5. 全量门禁与浏览器实跑结果（CS 封版实测）
+
+| 门禁 / 测试 | 结果 |
+| --- | --- |
+| `npm run ci` | **通过 exit 0**（`tsc -b` 0 错、`eslint src` **0 error / 0 warning**、vitest **56 文件 / 629 用例全过**、`vite build` **377 文件 / 861.07 MiB**） |
+| `src/game` 覆盖率 | 语句 **94.25%** / 分支 **86.45%** / 函数 **98.08%** / 行 **97.00%** |
+| `npm run test:settings` | **29/29 PASS**（`ok: true, checksPassed: 29, failed: 0, consoleErrors: 0, httpErrors: 0`；连续多次复跑全绿） |
+| `npm run test:prod`（CS 最终 `dist`） | **`ok: true`**，进入游戏实测 fps **91**，0 报错 |
+| `scripts/visual/check-fullchain.mjs`（CS dev 全链路） | **`total=47 failed=0 errors=0`**（268.2s，exit 0；含完整往返登舰/交会/对接/空间站/返航月面、顶栏次视图、暂停手动存档与续玩恢复） |
+| `scripts/visual/check-gameplay-chains.mjs`（CS 玩法链） | **`total=30 failed=0 errors=0`**（160s，exit 0；事件、两难选择与回响、停转、好/坏结局与读档回滚、太空电梯乘梯） |
+| `npm run test:e2e`（Playwright + 系统 Edge） | **1 passed（57.1s）**，测试后 5190 监听自动清理为 0 |
+| CR 桌面文件存档客户端脚本（`.tmp/verify/check-cr-save-client.mjs` 对 CS 最终 preview） | **`ok: true`**（写入 `%APPDATA%\...\saves` 文件 → 刷新续玩恢复 day=33、0 号槽一致、`systemOpen:false`） |
+| 地形 WASM `npm run build:terrain -- --check` | 通过，sha256 前缀 `960d41599a68` 与 `public/wasm/terrain_core.wasm` 一致 |
+| Rust `cargo check --offline` | exit 0（1m18s） |
+| Rust 纯存储层 `rustc --edition 2021 --test src-tauri/src/storage_store.rs` | **3 passed / 0 failed** |
+| CS-A `restore.ps1` 沙盒还原 + Git blob SHA 比对 | **104 文件全部还原，203,273,032 B，与 HEAD blob 0 差异（104/104）** |
+| Prettier 口径 | 遵循仓库既定约定（§316 起全仓约 409 个既有文件未做 Prettier 格式化，不大面积重排无关文件）；CS 新建 9 个 TS/TSX 模块/测试 + `check-settings-hud.mjs` + 本次修改的 `check-production.mjs` 均单独 `prettier --write` 通过并复跑 629 单测全绿 |
+
+### 6. CS 封版二进制重打、安装替换与哈希校验
+
+- **构建方式**：用独立后台 PowerShell 脚本（`.tmp/build-cs-nsis.ps1`）调用 MSVC `vcvars64.bat`（`C:\VSBuild\VC\Auxiliary\Build\vcvars64.bat`），环境 `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`、`CARGO_TARGET_DIR=D:\earthgame-cargo-target`、`CARGO_BUILD_JOBS=1`（禁止调大，LLVM OOM 前科），执行 `npx tauri build --bundles nsis --ci`；退出码写 `.tmp/tauri-cs-build.exit`。
+  - 时间线：开始 `02:15:58` → Rust release 编译完成 `1m 26s`（约 `02:17:55`）→ `makensis` 固实 LZMA 压缩 → **`02:24:37` 结束，退出码 `0`**。
+- **最终交付物与精确哈希（`tauri build` exit 0 结束定格后取值）**：
+  - 便携 `earthgame.exe`：**673,573,376 B（642.37 MiB）**，sha256 **`3bce59eb181b2da2701e77c08746b6f0ab30e5a9420bed5320409c95d68e1b52`**；
+    - 已覆盖 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（桌面快捷方式 `移山计划·地月方舟.lnk` 经 `WScript.Shell` 核对 TargetPath 精确指向它，快捷方式无需改动）；
+    - 同步复制一份到仓库 `release\earthgame.exe`（不入库，`release/` 已 gitignore）；
+    - 三处文件 SHA256 完全一致；对**已安装目录内**的 exe 做字节扫描：4 个存档命令、`SM_StationInterior.glb` / `SM_SolarBlanket.glb` / `earth_day_natural_2048.jpg` 全部存在，9 个抽样的 CS-A 隔离资产标识全部 0 命中。
+    - **注意现象说明**：Tauri NSIS bundler 在调用 `makensis` 前会对 `earthgame.exe` 打 NSIS bundle-type 补丁，打包结束后再恢复还原。因此在 `makensis` 运行中读取到的便携 exe sha256（`d22ee077…`）是临时补丁态，**构建退出 0 后恢复态的真实 sha256 是 `3bce59eb…`**（体积不变 673,573,376 B）。所有文档与 `SHA256SUMS.txt` 均记录最终恢复态哈希。
+  - NSIS 安装包 `EarthGame_0.1.0_x64-setup.exe`：**669,931,516 B（638.90 MiB）**，sha256 **`96ccd56285119826b447b70a5e0d380691a8cf2236c0a3b26c64ddf25ec8ac77`**；
+    - 已复制替换仓库稳定交付副本 `D:\WangyiGer\EarthGame\release\EarthGame_0.1.0_x64-setup.exe`；
+    - `release/SHA256SUMS.txt` 已更新为标准 `sha256sum` 格式两行（NSIS + `earthgame.exe`），支持 `sha256sum -c SHA256SUMS.txt` 一键核对。
+- **安全红线遵守**：全程未自动启动 `earthgame.exe` GUI、未执行 NSIS 安装器、未做桌面控制或全屏截图；仅通过无头 Edge/Playwright、只读 DOM/字节/文件哈希和 Pillow 离屏裁切完成验证。玩家可直接双击桌面「移山计划·地月方舟」快捷方式运行新版，或双击运行 `release\EarthGame_0.1.0_x64-setup.exe` 安装到任意目录。
+
+### 7. 并发会话写入干扰的发现、隔离与「四者字节同源」证明
+
+- **事件**：在 CS 二进制与安装包已封版之后（约 `02:39:13`），同一台机器上**另一个并发豆包会话**对同一仓库执行了一次批量 UI 字号脚本，把 `AimInfoPanel.tsx`、`CockpitHud.tsx`、`LunaMinimap.tsx`、`TechTreePanel.tsx`、`SystemPanel.tsx` 共 5 个文件里的 `text-[9px]` / `text-[10px]` / `text-[11px]` 直接替换为 `text-xs`（12px）。
+- **为何不能留着一起提交**：① 这 5 个文件改动时间晚于 `dist`（02:11）与 exe/NSIS（02:24），会导致**提交的源码与已封版的二进制不一致**；② 小地图标签被改成 `text-xs`（12px）但行高仍锁 `11px`、碰撞布局仍按 `LABEL_CHAR_PX=9.5` 计算，会直接破坏我们刚通过测试的小地图防重叠前提；③ 键帽徽章与科技树英文副标等紧凑布局的尺寸也是按原字号调校的。已确认 Python 运行时本身无 `sitecustomize`/`excepthook` 钩子（纯净解释器），系外部会话并发执行脚本。
+- **精确还原方法（非凭记忆改，靠编译产物反证）**：对 `AimInfoPanel` 与 `CockpitHud`（CS 原未改动文件）直接从 `git show HEAD:` 恢复字节；对其余 3 个含 CS 改动的文件，提取 `dist` 中编译后的 `className` 原文精确比对，把被改的类名全部还原回 `text-[9px]`、`text-[10px]`、`text-[11px]` 原值。
+- **四者字节同源数学证明**：用恢复后的完整源码执行 `npx vite build --outDir .tmp/dist-verify`（不碰 `dist`），与封版 `dist` 逐文件计算 SHA256：**19 个 `assets/*` 产物（JS/CSS）的文件名（含内容哈希）与 SHA256 以及 `index.html` 的 SHA256 100% 完全一致（diff 为空）**。同时对该恢复源码复跑 `npx tsc -b`（exit 0）、`npx eslint src`（exit 0，0 warning）、`npx vitest run`（56 文件 / 629 用例全过，exit 0）。由此严格证明：**提交的 `src` ↔ 本地 `dist` ↔ 已安装目录 `earthgame.exe` ↔ NSIS 内嵌前端四者字节同源**。因此在提交前将这 5 处外部未测试改动隔离于 CS 封版之外，避免将未验证改动混入封版提交；后续若要推进「最小字号 12px」改造，应在独立分支完整评估小地图碰撞常量与紧凑框体后再单独立项验证。

@@ -15,6 +15,8 @@ export default function StationResumeHint() {
   const started = useGame((s) => s.started)
   const view = useGame((s) => s.view)
   const gameState = useGame((s) => s.gameState)
+  const systemOpen = useGame((s) => s.systemOpen)
+  const settingsOpen = useGame((s) => s.settingsOpen)
   const [locked, setLocked] = useState(() => !!document.pointerLockElement)
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export default function StationResumeHint() {
     return () => document.removeEventListener('pointerlockchange', onChange)
   }, [])
 
-  if (!started || view !== 'station' || gameState !== 'FPS_ACTIVE' || locked) return null
+  if (!started || view !== 'station' || gameState !== 'FPS_ACTIVE' || locked || systemOpen || settingsOpen) return null
 
   return (
     <div

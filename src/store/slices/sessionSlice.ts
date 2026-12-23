@@ -25,6 +25,7 @@ type SessionActions = Pick<
   GameActions,
   | 'setView'
   | 'setSystemOpen'
+  | 'setSettingsOpen'
   | 'setGameState'
   | 'startCinematic'
   | 'endCinematic'
@@ -75,6 +76,7 @@ export function createSessionSlice(set: SetState, get: GetState): SessionActions
           gameState: takeover ? 'CINEMATIC' : s.gameState,
           cinematicCamera: false,
           systemOpen: false,
+          settingsOpen: false,
           buildDefId: null,
           buildGhost: null,
           selectedUid: null,
@@ -124,10 +126,12 @@ export function createSessionSlice(set: SetState, get: GetState): SessionActions
         cinematicCamera: false,
         cinematicReturn: 'FPS_ACTIVE',
         systemOpen: false,
+        settingsOpen: false,
         view: 'game',
       })),
 
     setSystemOpen: (open) => set({ systemOpen: open }),
+    setSettingsOpen: (open) => set({ settingsOpen: open }),
 
     startElevatorRide: () =>
       set({ elevatorRide: true, selectedUid: null, buildDefId: null, playerPrompt: null }),

@@ -1,5 +1,7 @@
 # Poly Haven CC0 建模素材（ph-industrial/）
 
+> **阶段 CS-A 说明（2026-12-24）**：下表 13 个原始 `.gltf` 目录经全库引用审计（含 `optUrl` 拼接、`.gltf` URI 传递闭包与脚本清单）确认零引用，已作为死资产隔离移出 `public/`（Git 删除），13 个目录合计 95 个文件（13 `.gltf` + 13 `.bin` + 69 `.jpg`，净字节以 `MANIFEST.json` 汇总为准；连同 9 个 `.glb` 共 22 项 / 104 文件 / 203,273,032 B = 193.86 MiB）；本地备份与一键还原脚本见仓库外 `D:\WangyiGer\asset-backup-cs\restore.ps1`。本 `CREDITS.md` 保留作来源与许可溯源。
+
 > 下载时间：2026-11-06 ｜ 来源：polyhaven.com ｜ 许可：**CC0 1.0 Universal**（公共领域，可商用、可修改、免署名）
 > 本文件为自愿登记，非许可要求。
 
@@ -41,3 +43,11 @@ curl https://api.polyhaven.com/files/{name}
 # 下载（需 User-Agent）
 curl -A "Mozilla/5.0" https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/{name}/{name}_1k.gltf
 ```
+
+## 阶段 CS-A 完整隔离明细与还原验证（2026-12-24）
+
+- **22 项（104 个文件，合计 203,273,032 B = 193.86 MiB）**：
+  1. 9 个 `.glb`（124.30 MiB）：`ext-environment/Valley.glb`、`opt/ext-environment/Valley.glb`、`opt-lod/ext-environment/Valley.glb`、`ext-environment/Death_Valley_-_Terrain.glb`、`opt/ext-environment/Death_Valley_-_Terrain.glb`、`opt-lod/ext-environment/Death_Valley_-_Terrain.glb`、`SM_IndustrialBaseHigh.glb`、`SM_ApproachStation.glb`、`SM_SpaceElevator_trimesh_v1.glb`；
+  2. 本目录上述 13 个 `.gltf` 子目录（13 个 `.gltf` + 13 个 `.bin` + 69 张 `.jpg` = 95 个文件）。
+- **还原脚本沙盒实测**：在仓库 `.tmp` 沙盒副本上运行 `restore.ps1` 后，104 个文件全部落回原相对路径（203,273,032 B），与 Git HEAD 对应文件的 `git hash-object`（blob SHA）逐一比对 **0 差异（104/104 逐字节一致）**。真实备份目录 `D:\WangyiGer\asset-backup-cs\` 保留完整 104 个资产文件。
+- **GLB 数口径更正**：`public/models` 的 GLB 真实数量由 HEAD 的 **250 个**降为 **241 个**（减少 9 个，总文件 355 → 251；旧版 README 曾把目录总体积约 0.96 GiB 对应的总量误写成「350 个 GLB」，本次一并更正说明）。

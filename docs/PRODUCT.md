@@ -49,7 +49,7 @@
 
 - 开发：`npm run dev`（端口 5190，strictPort）；构建：`npm run build`（`tsc -b && vite build`）。
 - Web 产物：`dist/` 静态包；桌面产物：Tauri 2 + WebView2，资源随 `frontendDist` 内嵌。
-- 质量门禁：`npm run ci`（strict TS + ESLint + 覆盖率 + build）、`npm run test:e2e`、`npm run test:prod`；完整玩家链路见 `README.md`。
+- 质量门禁：`npm run ci`（strict TS + ESLint + 覆盖率 + build）、`npm run test:e2e`、`npm run test:prod`、`npm run test:settings`（设置/暂停/ESC/偏好持久化/HUD 与 7 视图无头验收，29 项断言）；完整玩家链路见 `README.md`。
 
 ## 不做什么
 

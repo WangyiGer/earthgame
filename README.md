@@ -20,19 +20,20 @@
 npm install
 npm run dev        # http://localhost:5190（strictPort）
 npm run build      # tsc -b && vite build
-npm test           # vitest 核心纯函数单测
+npm test           # vitest 核心纯函数单测（56 文件 / 629 用例）
 npm run test:e2e   # Playwright 启动/进入游戏冒烟
 npm run test:prod  # 生产包标题屏 → 开始远征冒烟（自动启动 preview）
+npm run test:settings # 设置/暂停/ESC/HUD/多视图无头交互验收（29 项断言，自动起停 preview）
 ```
 
-> 仓库已内置 `public/models` 全部 350 个 GLB（约 0.96 GB），clone 后不需要再单独下载模型；
-> 完整仓库约 1.1 GB，首次 clone / 首次 `npm install` 会稍慢。GitHub `main` 即完整可启动版本。
+> 仓库已内置 `public/models` 全部 **241 个 GLB**（789.9 MiB，约 0.77 GiB），clone 后不需要再单独下载模型；
+> 阶段 CS-A 已将 22 项零引用死资产（193.86 MiB）可逆移出仓库（清单说明见 `public/models/ph-industrial/CREDITS.md`），首次 clone / 构建更快。
 
 开发工具（模型展示间 / NASA 馆 / 无限资源）默认**不**出现在正式 HUD，
 仅 `?tools=1`（或 dev 构建）启用，见 `src/lib/devTools.ts`。
 
 桌面版：Tauri 2 打包，`?view=port` 港区与月面/空间站同在主流程内；
-模型单一真源为 `public/models`（350 文件 / 0.97 GB），dev 与 build 都读这里。
+模型单一真源为 `public/models`（241 个 GLB；含 `CREDITS.md` 等清单文件共 251 个文件 / 793.2 MiB），dev 与 build 都读这里。
 安装包与打包参数见 `README-desktop.md`。
 
 ## 操作说明
@@ -41,11 +42,13 @@ npm run test:prod  # 生产包标题屏 → 开始远征冒烟（自动启动 pr
 | --- | --- |
 | 鼠标拖拽 / 滚轮 | 轨道视角旋转 / 缩放 |
 | 点击地面 | 建造模式下放置选中设施 |
-| 右键 / ESC | 取消建造模式 |
+| 右键 / ESC | 取消建造模式；ESC 分层处理：先关弹窗 / 取消蓝图或选中 → 再进入暂停 |
 | 点击设施 | 打开设施面板（升级/紧急维修/计划维修/拆除/聚焦） |
 | WASD / 鼠标 | 第一人称行走 / 视角（WALK 模式） |
 | E | 交互（登舰 / 气闸 / 电梯） |
-| M | 月面小地图开关（第一人称） |
+| Tab | 展开 / 收起基地小地图 |
+| M | 宏观规划 ↔ 第一人称切换 |
+| 暂停后点击画面 / 「继续游戏」 | 重新锁定鼠标并恢复游戏（避免 ESC 后立即重锁触发浏览器指针锁安全冷却回弹） |
 | 空格 / 1 / 2 / 4 | 时间暂停 / 1× / 2× / 4× |
 | 顶栏「⚓ 港区」或 `?view=port` | 进入地球港区独立视图（可切 1:1 步行进入港区） |
 | 港区 E | 发射工位 10 m 内启动/中止 20 秒发射时序；升降梯旁返回轨道 |
@@ -79,6 +82,8 @@ docs/        GDD / 玩法设计 / 评审与验收
 - 完整玩家链路：`npm run dev` 后执行 `node scripts/visual/check-fullchain.mjs`
 - 事件/结局链路：`npm run dev` 后执行 `node scripts/visual/check-gameplay-chains.mjs`
 - 生产包冒烟：`npm run test:prod`（自动启动/关闭 `vite preview`）
+- 设置 / 暂停 / ESC / HUD 与多视图无头验收：`npm run test:settings`（29 项断言，自动起停 `vite preview` 并清理端口）
+- 覆盖率：`npm run test:coverage`（统计口径为 `src/game/`）
 - 截图与报告：`screenshots/`；进度与验收：`PROGRESS.md`
 
 ## 资产与许可
@@ -91,8 +96,8 @@ docs/        GDD / 玩法设计 / 评审与验收
 
 - TypeScript `strict: true` 全量开启，0 错。
 - ESLint 0 error / 0 warning；`npm run lint` / `npm run ci`。
-- 单测 **50 个文件 / 601 条用例**；`src/game/` 行覆盖 92.22%（覆盖率口径仅统计 `src/game/`）。
-- 浏览器全链路 **47/47**，事件/两难/结局/电梯链路 **30/30**，控制台 0 报错。
+- 单测 **56 个文件 / 629 条用例**；`src/game/` 覆盖率为语句 94.25% / 分支 86.45% / 函数 98.08% / 行 97.00%（覆盖率口径仅统计 `src/game/`）。
+- 浏览器全链路 **47/47**，事件/两难/结局/电梯链路 **30/30**，控制台 0 报错；`npm run test:settings` **29/29**（设置/暂停/ESC/偏好持久化/HUD 与 7 视图资源零 404）。
 - CI：`.github/workflows/ci.yml`（typecheck + lint + 单测覆盖 + build）。
 - 桌面构建与校验和：`README-desktop.md` / `docs/RELEASE-0.1.0-desktop.md`。
 

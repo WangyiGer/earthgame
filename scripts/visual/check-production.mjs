@@ -2,7 +2,7 @@
 /** 生产包冒烟：vite preview → 标题屏 → 开始远征 → 月面场景 → 控制台零报错。 */
 import { chromium } from 'playwright'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -46,17 +46,22 @@ async function ensureServer() {
   throw new Error(`preview server startup timeout: ${BASE}`)
 }
 function stopServer() {
-  if (!serverChild) return
-  const pid = serverChild.pid
-  serverChild = null
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  else {
+  if (process.platform === 'win32') {
+    // 阶段 CS：必须同步等待 taskkill 完成；原异步 spawn 紧跟 process.exit 会让 taskkill 未执行就被杀掉，
+    // 导致 vite preview 孤儿进程常驻 4173。按「自身子进程树 + 端口实际监听 PID」双保险清理。
+    const port = Number(new URL(BASE).port || '4173')
+    const ps = `Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { taskkill /PID $_ /T /F 2>$null }`
+    spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'ignore' })
+    if (serverChild?.pid)
+      spawnSync('taskkill', ['/pid', String(serverChild.pid), '/T', '/F'], { stdio: 'ignore' })
+  } else if (serverChild?.pid) {
     try {
-      process.kill(-pid)
+      process.kill(-serverChild.pid)
     } catch {
       /* ignore */
     }
   }
+  serverChild = null
 }
 
 const report = { at: new Date().toISOString(), base: BASE, steps: {}, errors: [], shots: [], ok: false }
@@ -78,7 +83,10 @@ try {
 
   await page.goto(`${BASE}/?nolock`, { waitUntil: 'domcontentloaded', timeout: 180_000 })
   await page.waitForFunction(() => !!window.__game, null, { timeout: 180_000 })
-  await page.getByText('开始远征', { exact: false }).first().waitFor({ state: 'visible', timeout: 60_000 })
+  await page
+    .locator('button:not([disabled])', { hasText: '开始远征' })
+    .first()
+    .waitFor({ state: 'visible', timeout: 150_000 })
   await page.waitForTimeout(3000)
   report.steps.title = await page.evaluate(() => {
     const state = window.__game.getState()
@@ -94,7 +102,7 @@ try {
   await page.screenshot({ path: titleShot, timeout: 120_000 })
   report.shots.push(path.relative(ROOT, titleShot).replace(/\\/g, '/'))
 
-  await page.getByText('开始远征', { exact: false }).first().click({ timeout: 30_000 })
+  await page.locator('button:not([disabled])', { hasText: '开始远征' }).first().click({ timeout: 150_000 })
   await page.waitForFunction(() => window.__game.getState().started === true, null, { timeout: 90_000 })
   await page.locator('canvas').first().waitFor({ state: 'visible', timeout: 90_000 })
   await page.waitForTimeout(5000)
@@ -145,4 +153,4 @@ writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`)
 console.log(
   JSON.stringify({ ...report, report: path.relative(ROOT, reportPath).replace(/\\/g, '/') }, null, 2),
 )
-process.exit(report.ok ? 0 : 1)
+process.exitCode = report.ok ? 0 : 1

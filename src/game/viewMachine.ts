@@ -253,10 +253,11 @@ export function deriveInputOwner(s: {
   elevatorRide: boolean
   travel: TravelRoute | null
   systemOpen: boolean
+  settingsOpen?: boolean
   offlineReport: unknown
   cameraMode?: CameraMode
 }): InputOwner {
-  if (s.systemOpen) return 'none'
+  if (s.systemOpen || s.settingsOpen) return 'none'
   if (s.offlineReport) return 'none'
   // 交会段玩家还要环视 + 按 E，鼠标仍归座舱；对接演出才交回过场
   if (s.gameState === 'ROCKET_COCKPIT' || s.gameState === 'ROCKET_APPROACH') return 'cockpit'

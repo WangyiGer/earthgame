@@ -410,11 +410,14 @@ export default function App() {
     return () => clearInterval(timer)
   }, [speed, advance, view, started, cinematic])
 
-  // ESC 取消建造 / 取消选中（仅游戏视图）
+  // ESC 兜底（弹窗已由 CameraModeLayer capture 阶段拦截并 stopImmediatePropagation；
+  // 月面第一人称分支已由 PlayerController 消费并 stopImmediatePropagation）。这里只补取消蓝图/选中，绝不把未锁定的 PAUSED 硬切回 FPS_ACTIVE。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       const s = useGame.getState()
+      if (s.settingsOpen || s.systemOpen || s.holoPanelOpen || s.offlineReport || s.cinematic) return
+      if (s.gameState === 'PAUSED') return
       if (s.view !== 'game') return
       if (s.buildDefId) s.setBuildDef(null)
       else if (s.selectedUid) s.select(null)
@@ -621,8 +624,6 @@ export default function App() {
               §BO 坐火箭过场期间不渲染 —— 与 FacilityAlerts 同口径；此前只靠 body.walk-mode
               隐藏，过场中 cameraMode 一旦不是 WALK（V/ESC 或非 WALK 入场）小地图就叠回座舱画面。 */}
           {playerMode && planet === 'luna' && !inRocketSequence(gameState) && <LunaMinimap planet={planet} />}
-          {/* T2-19：系统面板（产量统计 / 设置） */}
-          <SystemPanel />
           {/* T2-18：首次 WALK 教学浮层 + 新家园纪元结算画面 */}
           {playerMode && <WalkTutorial />}
           {/* C1：首次突发事件引导浮层（战役第一次出现预警/激活事件时弹一次） */}
@@ -652,6 +653,8 @@ export default function App() {
       {/* §201 交会白闪：月面 → 地球轨道航段转场（座舱段结束的COCKPIT→APPROACH 边沿） */}
       <ApproachFlash />
       <PauseOverlay />
+      {/* T2-19：系统面板（产量统计 / 调度 / 设置 / 图鉴）——全局挂载，game 与 station 视图及暂停菜单均可打开 */}
+      <SystemPanel />
       <OfflineReportOverlay />
       {/* 高危红色 Vignette 呼吸灯：陨石/电力赤字等危险态屏幕边缘红色呼吸 */}
       <DangerVignette />

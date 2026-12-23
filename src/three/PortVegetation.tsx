@@ -38,11 +38,11 @@ const DRIFTS = (() => {
 })()
 
 /** 中央通道两侧的积雪带（贴地薄雪床，被上方雕塑雪包打散边缘） */
+// 阶段 CS 视觉收口：南侧原本位于 (±7.6, 8) 的两块雪床压在内场 ±12.6m 混凝土坪标线及出生点 (6,16) 正前方视野上，
+// 像突兀雪包压住跑道划线；移除南侧两块后，主广场标线干净通透，保留气闸北侧通道两侧雪带 + 外圈雪丘/环形雪堤。
 const LAWNS = [
   { p: [-8.8, 0.02, -14] as [number, number, number], s: [3.0, 0.07, 12.6] as [number, number, number] },
   { p: [8.8, 0.02, -14] as [number, number, number], s: [3.0, 0.07, 12.6] as [number, number, number] },
-  { p: [-7.6, 0.02, 8] as [number, number, number], s: [2.6, 0.07, 9.6] as [number, number, number] },
-  { p: [7.6, 0.02, 8] as [number, number, number], s: [2.6, 0.07, 9.6] as [number, number, number] },
 ]
 
 /** 雪床上的起伏雪包：打破矩形边界，让积雪像被风吹堆出来 */

@@ -318,6 +318,13 @@ export default function FirstPersonController({
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (!active) return
+      const g = useGame.getState()
+      if (g.systemOpen || g.settingsOpen || g.holoPanelOpen) {
+        // 弹窗打开期间所有移动 / 跳跃 / 交互键让位（只清移动键，不动相机与 walkPoseBus）
+        keys.current.clear()
+        crouched.current = false
+        return
+      }
       keys.current.add(e.code)
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault()

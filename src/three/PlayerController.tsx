@@ -113,6 +113,7 @@ export default function PlayerController({
   const playerMode = useGame((s) => s.playerMode)
   const gameState = useGame((s) => s.gameState)
   const systemOpen = useGame((s) => s.systemOpen)
+  const settingsOpen = useGame((s) => s.settingsOpen)
   const inputOwner = useGame((s) => s.inputOwner)
   const setGameState = useGame((s) => s.setGameState)
   const setBuildGhost = useGame((s) => s.setBuildGhost)
@@ -135,6 +136,7 @@ export default function PlayerController({
     started &&
     playerMode &&
     !systemOpen &&
+    !settingsOpen &&
     (gameState === 'FPS_ACTIVE' || gameState === 'FPS_BUILD')
   const macro = gameState === 'MACRO'
 
@@ -351,21 +353,63 @@ export default function PlayerController({
     const onKeyDown = (e: KeyboardEvent) => {
       const state = useGame.getState()
       if (e.code === 'Escape') {
-        if (state.gameState === 'MACRO') {
+        // 每个已消费的分支都 stopImmediatePropagation：避免同一次 ESC 冒泡到 App.tsx 兜底逻辑造成二次切换/连消蓝图与选中
+        const consume = () => {
           e.preventDefault()
+          e.stopImmediatePropagation()
+        }
+        // 弹窗优先于暂停：关闭弹窗本身，绝不在弹窗背后切 PAUSED
+        if (state.settingsOpen) {
+          consume()
+          state.setSettingsOpen(false)
+          return
+        }
+        if (state.systemOpen) {
+          consume()
+          state.setSystemOpen(false)
+          return
+        }
+        if (state.holoPanelOpen && state.view === 'station') {
+          consume()
+          state.setHoloPanelOpen(false)
+          return
+        }
+        if (state.gameState === 'MACRO') {
+          consume()
           state.setBuildGhost(null)
           state.setGameState('FPS_ACTIVE')
           return
         }
-        if (state.gameState === 'FPS_ACTIVE' || state.gameState === 'FPS_BUILD') {
-          e.preventDefault()
+        // 取消蓝图 / 取消选中优先于暂停：此前按 ESC 取消建造会同时弹出暂停菜单（App.tsx 与这里双触发）
+        if (state.buildDefId || state.gameState === 'FPS_BUILD') {
+          consume()
+          state.setBuildDef(null)
+          state.setBuildGhost(null)
+          if (state.gameState === 'FPS_BUILD') state.setGameState('FPS_ACTIVE')
+          return
+        }
+        if (state.selectedUid) {
+          consume()
+          state.select(null)
+          return
+        }
+        if (state.offlineReport || state.cinematic) {
+          consume()
+          return
+        }
+        if (state.gameState === 'FPS_ACTIVE') {
+          consume()
           state.setBuildGhost(null)
           state.setGameState('PAUSED')
           document.exitPointerLock()
+        } else if (state.gameState === 'PAUSED') {
+          // 暂停态 ESC 只吞掉事件、不直接改 FPS_ACTIVE：ESC 刚释放指针锁处于浏览器冷却期，
+          // 立即重锁必被拒并触发看门狗回弹 PAUSED。恢复请点画面（点击手势同步重锁）。
+          consume()
         }
         return
       }
-      if (e.repeat || state.gameState === 'PAUSED') return
+      if (e.repeat || state.gameState === 'PAUSED' || state.settingsOpen || state.systemOpen) return
 
       if (e.code === 'KeyE') {
         const spec = interactRef.current

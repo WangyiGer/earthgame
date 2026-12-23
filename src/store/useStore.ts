@@ -50,6 +50,7 @@ export const useGame = create<StoreState>()((set, get) => ({
   cinematicReturn: 'FPS_ACTIVE',
   cinematicCamera: false,
   systemOpen: false,
+  settingsOpen: false,
   elevatorRide: false,
   moonFlight: false,
   playerMode: false,

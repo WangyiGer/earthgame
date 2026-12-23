@@ -101,9 +101,10 @@ function TechNodeCard({
       }`}
       style={{ left: `${def.ui.x}%`, top: `${def.ui.y}%`, clipPath: 'polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)' }}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[13px] font-bold tracking-wide">{def.name}</span>
-        <span className="text-xs tracking-[0.18em] opacity-80">{def.enName}</span>
+      {/* 阶段 CS：中文标题独占一行不挤压，英文名作小号副标，消除「恒星际导/航」「原型/舱」单字孤行 */}
+      <div className="flex flex-col items-start leading-tight">
+        <span className="whitespace-nowrap text-[13px] font-bold tracking-wide">{def.name}</span>
+        <span className="mt-0.5 text-[10px] tracking-[0.14em] opacity-70">{def.enName}</span>
       </div>
       <div className="mt-1"><CostLine cost={def.cost} /></div>
       <div className="mt-1"><EffectLine def={def} /></div>

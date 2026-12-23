@@ -33,6 +33,12 @@ export const STORAGE_KEYS = {
   campaignBoard: 'eg-campaign-board',
   /** 音频静音开关 */
   audioMuted: 'earthgame-audio-muted',
+  /** 主音量（0..1 数字字符串） */
+  audioVolume: 'earthgame-audio-volume',
+  /** 后效画质档（high / medium / low / auto） */
+  fxQuality: 'earthgame-fx-quality',
+  /** 设施标签开关（'1' / '0'） */
+  labelsEnabled: 'earthgame-labels-enabled',
   /** 事件教程已读旗标 */
   eventTutorial: 'eg-event-tutorial-v1',
   /** 行走教程已读旗标 */

@@ -84,8 +84,10 @@ export interface GameActions {
   continueSandbox: () => void
   /** §174 停转窗口两难选择（永久后果+牺牲电台反应），仅首次有效 */
   makeChoice: (c: 'save-city' | 'save-engines') => void
-  /** 系统菜单开关 */
+  /** 全息科技树面板开关（与系统设置面板 settingsOpen 解耦，避免双窗叠开） */
   setSystemOpen: (open: boolean) => void
+  /** 系统设置 / 产量统计 / 调度 / 图鉴面板开关（阶段 CS 独立于 systemOpen） */
+  setSettingsOpen: (open: boolean) => void
   /** 乘坐太空电梯过场：进入（接管相机沿缆绳升空）/ 结束（回俯瞰） */
   startElevatorRide: () => void
   endElevatorRide: () => void
@@ -159,6 +161,8 @@ export interface SessionState {
   /** 相机被演出接管中（UI 层据此禁用 OrbitControls） */
   cinematicCamera: boolean
   systemOpen: boolean
+  /** 系统设置 / 产量统计 / 调度 / 图鉴面板开关（独立于 systemOpen 科技树开关） */
+  settingsOpen: boolean
   elevatorRide: boolean
   /** 地月航线：空间站乘穿梭飞船去月球基地（第一视角演出） */
   moonFlight: boolean

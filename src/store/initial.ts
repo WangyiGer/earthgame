@@ -16,6 +16,7 @@ import {
 import type { Facility, GameMode, GameState, ResourceKey } from '../game/types'
 import type { OfflineReport } from '../game/offline'
 import { restoreGameState, saveRepo } from '../persistence'
+import { readFxQuality, readLabelsEnabled } from '../persistence/prefs'
 
 /** loadInitial 在模块加载时执行，报告先落这里，再由 store 初始状态接管 */
 export let pendingOfflineReport: OfflineReport | null = null
@@ -51,7 +52,7 @@ export function buildState(mode: GameMode, started: boolean): GameState {
       : { ...INITIAL_RESOURCES }
   const base: GameState = {
     resources,
-    fxQuality: 'high',
+    fxQuality: readFxQuality('high'),
     capacities: { power: 0, powerEarth: 0, he3: 120, water: 100, alloy: 1500, components: 400, crew: 0, credits: 0 },
     facilities,
     day: 1,
@@ -63,7 +64,7 @@ export function buildState(mode: GameMode, started: boolean): GameState {
     thrust: 0,
     escort: 4,
     eventsEnabled: mode === 'campaign',
-    labelsEnabled: true,
+    labelsEnabled: readLabelsEnabled(true),
     buildDefId: null,
     selectedUid: null,
     log: [

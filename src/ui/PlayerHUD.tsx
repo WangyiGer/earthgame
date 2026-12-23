@@ -45,15 +45,20 @@ export default function PlayerHUD() {
   if (view === 'station' && cameraMode !== 'WALK') return null
 
   if (gameState === 'MACRO') {
+    // 阶段 CS：原顶部 top-[104px] 横幅会压住 CenterHud（top-[96px] 的章节任务卡/设施告警/事件条）。
+    // 合并进底部 MAP CONTROLS 卡片（底部中央无任何上层卡片），彻底消除宏观视角顶部遮挡。
     return (
       <div data-walk-hide className="absolute inset-0 z-20 pointer-events-none select-none">
-        <div className="absolute top-[104px] left-1/2 -translate-x-1/2 holo-panel holo-cut px-5 py-2 text-center">
-          <div className="text-xs tracking-[0.4em] text-accent-2">MACRO OBSERVATION</div>
-          <div className="text-[12px] font-semibold tracking-[0.15em] text-white mt-0.5">宏观观察 · 玩家位置已冻结</div>
-        </div>
-        <div className="absolute left-1/2 bottom-8 -translate-x-1/2 holo-panel holo-cut px-4 py-2 text-center">
-          <div className="text-xs tracking-[0.25em] text-accent-2">MAP CONTROLS</div>
-          <div className="text-xs text-ink-dim mt-0.5">右键拖拽平移 · 中键拖拽旋转 · 滚轮缩放 · 按 M 返回第一人称</div>
+        <div data-testid="macro-banner" className="absolute left-1/2 bottom-8 -translate-x-1/2 holo-panel holo-cut px-5 py-2 text-center">
+          <div className="flex items-center justify-center gap-2 text-xs tracking-[0.22em] text-accent-2">
+            <span>MACRO OBSERVATION</span>
+            <span className="text-ink-faint">·</span>
+            <span className="tracking-[0.1em] text-white/90">宏观观察 · 玩家位置已冻结</span>
+          </div>
+          <div className="mt-1 text-xs text-ink-dim">
+            <span className="mr-2 tracking-[0.2em] text-accent-2/80">MAP CONTROLS</span>
+            右键拖拽平移 · 中键拖拽旋转 · 滚轮缩放 · 按 M 返回第一人称
+          </div>
         </div>
       </div>
     )
