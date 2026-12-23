@@ -3,7 +3,7 @@
  * Web 使用 localStorage；Tauri 使用 AppData 文件仓库，并在首次启动迁移 WebView 旧存档。
  */
 import { createSaveRepository, type SaveRepository } from './repository'
-import { LEGACY_SAVE_KEYS, STORAGE_KEYS, saveKeyForSlot } from './schema'
+import { LEGACY_SAVE_KEYS, STORAGE_KEYS, prestopKeyForSlot, prestopSlotKeyForSlot, saveKeyForSlot } from './schema'
 import {
   createTauriStorage,
   isTauriRuntime,
@@ -18,15 +18,20 @@ export * from './storage'
 export * from './repository'
 export * from './restore'
 
-/** 0–3 号槽位、检查点与损坏隔离备份；键名保持不变，只迁移存储介质。 */
-const DESKTOP_MIGRATION_KEYS: readonly string[] = [
-  ...Array.from({ length: 4 }, (_, slot) => saveKeyForSlot(slot)),
-  ...Array.from({ length: 4 }, (_, slot) => `${saveKeyForSlot(slot)}.bak`),
-  ...LEGACY_SAVE_KEYS,
-  STORAGE_KEYS.prestop,
-  STORAGE_KEYS.prestopSlot,
-  `${STORAGE_KEYS.prestop}.bak`,
-]
+/** 0–3 号槽位、各槽检查点与损坏隔离备份；去重后统一迁移存储介质。 */
+export const DESKTOP_MIGRATION_KEYS: readonly string[] = Array.from(
+  new Set([
+    ...Array.from({ length: 4 }, (_, slot) => saveKeyForSlot(slot)),
+    ...Array.from({ length: 4 }, (_, slot) => `${saveKeyForSlot(slot)}.bak`),
+    ...LEGACY_SAVE_KEYS,
+    ...Array.from({ length: 4 }, (_, slot) => prestopKeyForSlot(slot)),
+    ...Array.from({ length: 4 }, (_, slot) => prestopSlotKeyForSlot(slot)),
+    ...Array.from({ length: 4 }, (_, slot) => `${prestopKeyForSlot(slot)}.bak`),
+    STORAGE_KEYS.prestop,
+    STORAGE_KEYS.prestopSlot,
+    `${STORAGE_KEYS.prestop}.bak`,
+  ]),
+)
 
 let activeRepo: SaveRepository = createSaveRepository(resolveWebStorage())
 let testOverride = false
@@ -70,9 +75,9 @@ export const saveRepo: SaveRepository = {
   write: (slot, payload, opts) => withRepo((r) => r.write(slot, payload, opts)),
   remove: (slot) => withRepo((r) => r.remove(slot)),
   writePrestop: (slot, envelope) => withRepo((r) => r.writePrestop(slot, envelope)),
-  hasPrestop: () => withRepo((r) => r.hasPrestop()),
-  clearPrestop: () => withRepo((r) => r.clearPrestop()),
-  restorePrestop: () => withRepo((r) => r.restorePrestop()),
+  hasPrestop: (slot) => withRepo((r) => r.hasPrestop(slot)),
+  clearPrestop: (slot) => withRepo((r) => r.clearPrestop(slot)),
+  restorePrestop: (slot) => withRepo((r) => r.restorePrestop(slot)),
   readMeta: (slot) => withRepo((r) => r.readMeta(slot)),
   exportSlot: (slot) => withRepo((r) => r.exportSlot(slot)),
   importSlot: (json, slot) => withRepo((r) => r.importSlot(json, slot)),

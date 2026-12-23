@@ -3,9 +3,10 @@
 // 规则（同星球、已完工、曼哈顿距离≤ADJ_RANGE）：
 //   太阳能毯 → 相邻打印站/冶炼带 产出 +15%（光伏直供工业）
 //   打印站/冶炼带 → 相邻斗轮采矿场/水冰钻机 产出 +15%（就地取材）
-//   聚变电站 → 相邻行星发动机 推力效率 +10%（冷却/供电就近，体现在产出乘数）
+// 阶段 CT 性能优化：以 all 数组引用缓存空间索引，只考察曼哈顿 ≤3 的局部候选桶，
+// 候选下标严格按原数组升序遍历，保证 bonus 浮点累加顺序与原实现逐位一致（Object.is 相等）。
 import { BUILDING_MAP } from './constants'
-import { isCompletedFacility } from './workforce'
+import { completedNeighborIndices } from './spatialIndex'
 import type { Facility } from './types'
 
 export const ADJ_RANGE = 3
@@ -44,27 +45,44 @@ export function adjacencyHint(defId: string): string | null {
   return parts.length ? parts.join('；') : null
 }
 
-export function clusterMult(f: Facility, all: readonly Facility[]): number {
+function clusterMultFromCandidates(f: Facility, cand: readonly number[], all: readonly Facility[]): number {
   const cat = BUILDING_MAP[f.defId]?.category
   if (!cat || !CLUSTER_CATS.has(cat)) return 1
-  const peers = all.filter(
-    (o) => o.uid !== f.uid && o.planet === f.planet && isCompletedFacility(o) && CLUSTER_CATS.has(BUILDING_MAP[o.defId]?.category ?? '') && near(f, o),
-  )
+  const peers: Facility[] = []
+  for (let i = 0; i < cand.length; i++) {
+    const o = all[cand[i]]
+    if (o.uid !== f.uid && o.planet === f.planet && CLUSTER_CATS.has(BUILDING_MAP[o.defId]?.category ?? '') && near(f, o)) {
+      peers.push(o)
+    }
+  }
   // 需要 f + ≥2 邻居 且邻居间也互邻（成簇而非链）
   if (peers.length < CLUSTER_MIN - 1) return 1
   const linked = peers.some((a, i) => peers.slice(i + 1).some((b) => near(a, b)))
   return linked ? 1 + CLUSTER_BONUS : 1
 }
 
+export function clusterMult(f: Facility, all: readonly Facility[]): number {
+  const cat = BUILDING_MAP[f.defId]?.category
+  if (!cat || !CLUSTER_CATS.has(cat)) return 1
+  return clusterMultFromCandidates(f, completedNeighborIndices(f, all), all)
+}
+
 /** 设施的邻接产出乘数（≥1）。只数已完工邻居，避免施工中设施白嫖加成。 */
 export function adjacencyMult(f: Facility, all: readonly Facility[]): number {
-  let bonus = 0
   const industryTargets = POWER_TO_INDUSTRY[f.defId]
   const miningTargets = INDUSTRY_TO_MINING[f.defId]
-  for (const o of all) {
-    if (o.uid === f.uid || !isCompletedFacility(o) || !near(f, o)) continue
+  const cat = BUILDING_MAP[f.defId]?.category
+  const hasCluster = !!cat && CLUSTER_CATS.has(cat)
+  // 快速通道：既不是邻接规则源，也不属于工业/采矿簇类别 → 原逻辑恒返回 (1+0)*1 = 1
+  if (!industryTargets && !miningTargets && !hasCluster) return 1
+
+  let bonus = 0
+  const cand = completedNeighborIndices(f, all)
+  for (let i = 0; i < cand.length; i++) {
+    const o = all[cand[i]]
+    if (o.uid === f.uid || !near(f, o)) continue
     if (industryTargets?.includes(o.defId)) bonus += ADJ_BONUS
     else if (miningTargets?.includes(o.defId)) bonus += ADJ_BONUS
   }
-  return (1 + bonus) * clusterMult(f, all)
+  return (1 + bonus) * clusterMultFromCandidates(f, cand, all)
 }

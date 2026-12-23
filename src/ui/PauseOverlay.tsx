@@ -22,13 +22,13 @@ export default function PauseOverlay() {
   const setSettingsOpen = useGame((s) => s.setSettingsOpen)
   const backToTitle = useGame((s) => s.backToTitle)
   const [muted, setMuted] = useState(isAudioMuted)
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState<boolean | null>(null)
 
-  // 每次进入暂停时同步真实静音状态，并复位「已保存」提示（否则上次保存后按钮永远停在「已保存」）
+  // 每次进入暂停时同步真实静音状态，并复位保存结果提示（否则上次结果会一直留在按钮上）
   useEffect(() => {
     if (gameState === 'PAUSED') {
       setMuted(isAudioMuted())
-      setSaved(false)
+      setSaved(null)
     }
   }, [gameState, view])
 
@@ -59,14 +59,17 @@ export default function PauseOverlay() {
           <Button
             variant="ghost"
             data-testid="pause-save"
+            data-save-ok={saved === null ? undefined : saved ? '1' : '0'}
             onClick={(e) => {
               e.stopPropagation()
-              void save().then(() => setSaved(true))
+              void save()
+                .then((ok) => setSaved(ok))
+                .catch(() => setSaved(false))
             }}
             className="holo-cut px-3 py-1.5 tracking-[0.16em]"
           >
-            <Icon name={saved ? 'check' : 'save'} className="h-3.5 w-3.5" />
-            {saved ? '已保存' : '保存进度'}
+            <Icon name={saved === null ? 'save' : saved ? 'check' : 'warning'} className="h-3.5 w-3.5" />
+            {saved === null ? '保存进度' : saved ? '已保存' : '保存失败'}
           </Button>
           <Button
             variant="ghost"

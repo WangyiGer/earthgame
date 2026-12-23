@@ -16,6 +16,7 @@
  * PlayerController 的 PointerLockControls 在 'eva' 下自动禁用。
  */
 import { useEffect, useRef, type RefObject } from 'react'
+import { getMouseSensitivity } from '../persistence/prefs'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
@@ -180,9 +181,10 @@ export default function EvaView({ stage2Ref }: { stage2Ref: RefObject<THREE.Grou
     const onMove = (e: MouseEvent) => {
       if (!active.current || useGame.getState().inputOwner !== 'eva') return
       if (document.pointerLockElement !== gl.domElement) return
-      yaw.current -= e.movementX * EVA_TUNING.lookSens
+      const sens = getMouseSensitivity()
+      yaw.current -= e.movementX * EVA_TUNING.lookSens * sens
       pitch.current = THREE.MathUtils.clamp(
-        pitch.current - e.movementY * EVA_TUNING.lookSens,
+        pitch.current - e.movementY * EVA_TUNING.lookSens * sens,
         -1.4,
         1.4,
       )

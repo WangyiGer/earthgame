@@ -88,3 +88,100 @@ export function writeLabelsEnabled(enabled: boolean, store: StorageLike | null =
     /* 忽略存储不可写 */
   }
 }
+
+// ── 阶段 CT：分组音量（音乐 / 音效）与鼠标灵敏度偏好 ──
+// 键名与 schema.ts STORAGE_KEYS 对齐（带安全回退，兼容并行开发期 schema 尚未追加键常量的情况）
+const MUSIC_VOLUME_KEY = (STORAGE_KEYS as Record<string, string>).musicVolume ?? 'earthgame-music-volume'
+const SFX_VOLUME_KEY = (STORAGE_KEYS as Record<string, string>).sfxVolume ?? 'earthgame-sfx-volume'
+const MOUSE_SENSITIVITY_KEY =
+  (STORAGE_KEYS as Record<string, string>).mouseSensitivity ?? 'earthgame-mouse-sensitivity'
+
+export const MUSIC_VOLUME_DEFAULT = 1
+export const SFX_VOLUME_DEFAULT = 1
+export const MOUSE_SENSITIVITY_DEFAULT = 1
+export const MOUSE_SENSITIVITY_MIN = 0.25
+export const MOUSE_SENSITIVITY_MAX = 3
+
+export function clamp01(v: number, fallback: number): number {
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback
+}
+
+export function clampMouseSensitivity(v: number): number {
+  return Number.isFinite(v)
+    ? Math.max(MOUSE_SENSITIVITY_MIN, Math.min(MOUSE_SENSITIVITY_MAX, v))
+    : MOUSE_SENSITIVITY_DEFAULT
+}
+
+function readUnitPref(key: string, fallback: number, store: StorageLike | null): number {
+  try {
+    const raw = store?.getItem(key)
+    if (raw == null || raw.trim() === '') return fallback
+    return clamp01(Number(raw), fallback)
+  } catch {
+    return fallback
+  }
+}
+
+function writeUnitPref(key: string, value: number, fallback: number, store: StorageLike | null): number {
+  const clamped = clamp01(value, fallback)
+  try {
+    store?.setItem(key, String(clamped))
+  } catch {
+    /* 忽略存储不可写 */
+  }
+  return clamped
+}
+
+export function readMusicVolume(
+  fallback: number = MUSIC_VOLUME_DEFAULT,
+  store: StorageLike | null = defaultStorage(),
+): number {
+  return readUnitPref(MUSIC_VOLUME_KEY, fallback, store)
+}
+
+export function writeMusicVolume(value: number, store: StorageLike | null = defaultStorage()): number {
+  return writeUnitPref(MUSIC_VOLUME_KEY, value, MUSIC_VOLUME_DEFAULT, store)
+}
+
+export function readSfxVolume(
+  fallback: number = SFX_VOLUME_DEFAULT,
+  store: StorageLike | null = defaultStorage(),
+): number {
+  return readUnitPref(SFX_VOLUME_KEY, fallback, store)
+}
+
+export function writeSfxVolume(value: number, store: StorageLike | null = defaultStorage()): number {
+  return writeUnitPref(SFX_VOLUME_KEY, value, SFX_VOLUME_DEFAULT, store)
+}
+
+export function readMouseSensitivity(
+  fallback: number = MOUSE_SENSITIVITY_DEFAULT,
+  store: StorageLike | null = defaultStorage(),
+): number {
+  try {
+    const raw = store?.getItem(MOUSE_SENSITIVITY_KEY)
+    if (raw == null || raw.trim() === '') return fallback
+    return clampMouseSensitivity(Number(raw))
+  } catch {
+    return fallback
+  }
+}
+
+export function writeMouseSensitivity(value: number, store: StorageLike | null = defaultStorage()): number {
+  const clamped = clampMouseSensitivity(value)
+  mouseSensitivityCache = clamped
+  try {
+    store?.setItem(MOUSE_SENSITIVITY_KEY, String(clamped))
+  } catch {
+    /* 忽略存储不可写 */
+  }
+  return clamped
+}
+
+/** mousemove 高频读取缓存（不在每次鼠标事件中同步读 localStorage） */
+let mouseSensitivityCache: number | null = null
+
+export function getMouseSensitivity(): number {
+  if (mouseSensitivityCache === null) mouseSensitivityCache = readMouseSensitivity()
+  return mouseSensitivityCache
+}

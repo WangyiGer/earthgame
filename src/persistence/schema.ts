@@ -35,6 +35,12 @@ export const STORAGE_KEYS = {
   audioMuted: 'earthgame-audio-muted',
   /** 主音量（0..1 数字字符串） */
   audioVolume: 'earthgame-audio-volume',
+  /** 鼠标灵敏度（设置面板持久化） */
+  mouseSensitivity: 'earthgame-mouse-sensitivity',
+  /** 音乐音量（0..1 数字字符串） */
+  musicVolume: 'earthgame-music-volume',
+  /** 音效音量（0..1 数字字符串） */
+  sfxVolume: 'earthgame-sfx-volume',
   /** 后效画质档（high / medium / low / auto） */
   fxQuality: 'earthgame-fx-quality',
   /** 设施标签开关（'1' / '0'） */
@@ -50,6 +56,16 @@ export const LEGACY_SAVE_KEYS: readonly string[] = [STORAGE_KEYS.legacySave]
 /** slot 0 = 默认自动存档键；slot n>0 = 独立槽位键 */
 export function saveKeyForSlot(slot: number): string {
   return slot ? `${STORAGE_KEYS.slotPrefix}${slot}` : STORAGE_KEYS.save
+}
+
+/** 槽位专属检查点键：slot 0（或非整数异常值）沿用历史全局键名，非 0 整数槽位独立隔离 */
+export function prestopKeyForSlot(slot: number): string {
+  return Number.isInteger(slot) && slot !== 0 ? `${STORAGE_KEYS.prestop}-${slot}` : STORAGE_KEYS.prestop
+}
+
+/** 槽位专属检查点归属槽键：槽 0 键名与历史 prestopSlot 完全不变 */
+export function prestopSlotKeyForSlot(slot: number): string {
+  return Number.isInteger(slot) && slot !== 0 ? `${STORAGE_KEYS.prestopSlot}-${slot}` : STORAGE_KEYS.prestopSlot
 }
 
 /**

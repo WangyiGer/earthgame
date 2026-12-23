@@ -10,6 +10,9 @@ import './index.css'
 import './lib/pointerLockNoLock'
 // §195 A2 · e2e 固定步长时钟：URL ?fixedStep 时 Clock.getDelta 固定 1/60s（生产零影响）
 import './three/testClock'
+// 阶段 CT：必须在 App 之前导入——先把 useGLTF 默认 Draco 解码器指向本地 /draco/，
+// 避免模块顶层 useGLTF.preload 与后续加载触发 gstatic.com 外网请求。
+import './three/gltfSetup'
 import App from './App'
 import AssetUplinkBridge from './ui/AssetUplinkBridge'
 

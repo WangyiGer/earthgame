@@ -17,16 +17,57 @@
 
 
 import { STORAGE_KEYS } from '../persistence'
-import { readAudioVolume, writeAudioVolume } from '../persistence/prefs'
+import {
+  readAudioVolume,
+  writeAudioVolume,
+  readMusicVolume,
+  writeMusicVolume,
+  readSfxVolume,
+  writeSfxVolume,
+} from '../persistence/prefs'
 import { SOUND_SPECS, type SoundBus, type SoundId, type SoundLayer } from './soundSpecs'
 import { SPATIAL, spatialDistanceAt, spatialGainAt, spatialPanAt } from './soundSpatial'
 import { SAMPLE_MAP } from './samples'
 import { audioSpatialBus, type SpatialListener, type Vec3 } from '../lib/audioSpatialBus'
-/** 总线增益：alert 最响，ui 克制，world 居中 */
-const BUS_LEVEL: Record<SoundBus, number> = { ui: 0.55, world: 0.75, alert: 0.95, ambience: 0.5, music: 0.4 }
+import { BUS_LEVEL, computeBusGain } from './busLevels'
+export { BUS_LEVEL }
 const MASTER_LEVEL = 0.6
 /** T2-19 设置菜单：用户可调主音量（0-1），localStorage 持久化（阶段 CS 补齐跨会话记忆） */
 let masterVolume = readAudioVolume(MASTER_LEVEL)
+/** 阶段 CT：音乐 / 音效分组音量（持久化于 localStorage，总线级平滑生效，与主音量独立叠加） */
+let musicVolume = readMusicVolume(1)
+let sfxVolume = readSfxVolume(1)
+
+/** 统一按当前分组音量刷新所有已创建总线的增益（静音由 master=0 控制，绝不混入总线） */
+function applyBusGains(smooth = true): void {
+  if (!runtime.buses) return
+  const now = runtime.ctx?.currentTime ?? 0
+  for (const bus of ['ui', 'world', 'alert', 'ambience', 'music'] as SoundBus[]) {
+    const g = runtime.buses[bus]
+    if (!g) continue
+    const target = computeBusGain(bus, BUS_LEVEL[bus], musicVolume, sfxVolume)
+    if (smooth && runtime.ctx && typeof g.gain.setTargetAtTime === 'function') {
+      g.gain.setTargetAtTime(target, now, 0.03)
+    } else {
+      g.gain.value = target
+    }
+  }
+}
+
+export function setMusicVolume(v: number): void {
+  musicVolume = writeMusicVolume(v)
+  applyBusGains(true)
+}
+export function getMusicVolume(): number {
+  return musicVolume
+}
+export function setSfxVolume(v: number): void {
+  sfxVolume = writeSfxVolume(v)
+  applyBusGains(true)
+}
+export function getSfxVolume(): number {
+  return sfxVolume
+}
 /** 设置主音量（0-1）；AudioContext 已建时立即平滑生效并持久化 */
 export function setMasterVolume(v: number): void {
   masterVolume = writeAudioVolume(v)
@@ -126,13 +167,14 @@ function ensureContext(): AudioContext | null {
     const buses = {} as Record<SoundBus, GainNode>
     for (const bus of ['ui', 'world', 'alert', 'ambience', 'music'] as SoundBus[]) {
       const g = ctx.createGain()
-      g.gain.value = BUS_LEVEL[bus]
+      g.gain.value = computeBusGain(bus, BUS_LEVEL[bus], musicVolume, sfxVolume)
       g.connect(master)
       buses[bus] = g
     }
     runtime.ctx = ctx
     runtime.master = master
     runtime.buses = buses
+    applyBusGains(false)
     return ctx
   } catch {
     return null

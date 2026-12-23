@@ -1,12 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGame } from '../store/useStore'
-import { getMasterVolume, isAudioMuted, setAudioMuted, setMasterVolume, toggleAudioMuted } from '../audio/sound'
+import {
+  getMasterVolume,
+  getMusicVolume,
+  getSfxVolume,
+  isAudioMuted,
+  setAudioMuted,
+  setMasterVolume,
+  setMusicVolume,
+  setSfxVolume,
+  toggleAudioMuted,
+} from '../audio/sound'
+import {
+  getMouseSensitivity,
+  MOUSE_SENSITIVITY_DEFAULT,
+  MOUSE_SENSITIVITY_MAX,
+  MOUSE_SENSITIVITY_MIN,
+  writeMouseSensitivity,
+} from '../persistence/prefs'
 import { BUILDINGS } from '../game/constants'
 import DispatchPanel from './DispatchPanel'
 import { SATELLITE_FLEET } from '../three/earth/EarthSatellites'
 import { Icon } from './icons'
 import type { ResourceKey } from '../game/types'
 import { requestPointerResume } from './pauseResume'
+import SaveManagerPanel from './SaveManagerPanel'
 
 /**
  * 系统面板（T2-19 · §127 清单 3/4）：产量统计 + 调度 + 设置 + 图鉴。
@@ -42,9 +60,12 @@ export default function SystemPanel() {
   const setGameState = useGame((s) => s.setGameState)
   const offlineReport = useGame((s) => s.offlineReport)
   const cinematic = useGame((s) => s.cinematic)
-  const [tab, setTab] = useState<'rate' | 'dispatch' | 'settings' | 'catalog'>('settings')
+  const [tab, setTab] = useState<'rate' | 'dispatch' | 'settings' | 'catalog' | 'saves'>('settings')
   const [rateRow, setRateRow] = useState<{ key: string; perMin: number }[]>([])
   const [volume, setVol] = useState(getMasterVolume())
+  const [musicVol, setMusicVol] = useState(getMusicVolume())
+  const [sfxVol, setSfxVol] = useState(getSfxVolume())
+  const [mouseSens, setMouseSens] = useState(getMouseSensitivity())
   const [muted, setMuted] = useState(isAudioMuted)
   const fxQuality = useGame((s) => s.fxQuality)
   const setFxQuality = useGame((s) => s.setFxQuality)
@@ -57,6 +78,9 @@ export default function SystemPanel() {
   useEffect(() => {
     if (!open) return
     setVol(getMasterVolume())
+    setMusicVol(getMusicVolume())
+    setSfxVol(getSfxVolume())
+    setMouseSens(getMouseSensitivity())
     setMuted(isAudioMuted())
   }, [open])
 
@@ -123,19 +147,28 @@ export default function SystemPanel() {
       aria-label="系统设置与基地统计"
       className="holo-panel pointer-events-auto fixed left-1/2 top-1/2 z-[90] max-h-[88vh] w-[348px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-line-strong bg-surface/95 p-3 shadow-[0_0_40px_rgba(0,0,0,0.55)]"
     >
-      <div className="mb-2 flex items-center justify-between">
-        <div className="flex gap-1">
-          {([['rate', '产量统计'], ['dispatch', '调度'], ['settings', '设置'], ['catalog', '图鉴']] as const).map(([id, label]) => (
+      <div className="mb-2 flex items-center justify-between gap-1">
+        <div className="flex flex-wrap gap-1">
+          {(
+            [
+              ['rate', '产量统计'],
+              ['dispatch', '调度'],
+              ['settings', '设置'],
+              ['catalog', '图鉴'],
+              ['saves', '存档'],
+            ] as const
+          ).map(([id, label]) => (
             <button
               key={id}
+              data-testid={`system-tab-${id}`}
               onClick={() => setTab(id)}
-              className={`rounded px-2 py-1 text-xs tracking-[0.14em] ${tab === id ? 'bg-surface-2 text-accent' : 'text-ink-muted hover:text-ink'}`}
+              className={`rounded px-1.5 py-1 text-[11px] tracking-[0.03em] ${tab === id ? 'bg-surface-2 text-accent' : 'text-ink-muted hover:text-ink'}`}
             >
               {label}
             </button>
           ))}
         </div>
-        <button data-testid="system-panel-close" onClick={() => setOpen(false)} className="text-xs text-ink-muted hover:text-ink">
+        <button data-testid="system-panel-close" onClick={() => setOpen(false)} className="shrink-0 text-xs text-ink-muted hover:text-ink">
           关闭 ESC
         </button>
       </div>
@@ -181,6 +214,8 @@ export default function SystemPanel() {
         </div>
       ) : tab === 'dispatch' ? (
         <DispatchPanel />
+      ) : tab === 'saves' ? (
+        <SaveManagerPanel />
       ) : (
         <div className="space-y-3">
           <div>
@@ -212,6 +247,77 @@ export default function SystemPanel() {
                 className="w-full accent-accent"
               />
             </div>
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs text-ink-muted">
+              <span>音乐音量</span>
+              <span className="num-glow font-bold text-accent-2">{Math.round(musicVol * 100)}%</span>
+            </div>
+            <input
+              data-testid="music-volume-slider"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={musicVol}
+              onChange={(e) => {
+                const v = +e.target.value
+                setMusicVol(v)
+                setMusicVolume(v)
+              }}
+              className="w-full accent-accent"
+            />
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs text-ink-muted">
+              <span>音效与环境声</span>
+              <span className="num-glow font-bold text-accent-2">{Math.round(sfxVol * 100)}%</span>
+            </div>
+            <input
+              data-testid="sfx-volume-slider"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={sfxVol}
+              onChange={(e) => {
+                const v = +e.target.value
+                setSfxVol(v)
+                setSfxVolume(v)
+              }}
+              className="w-full accent-accent"
+            />
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs text-ink-muted">
+              <span>鼠标灵敏度</span>
+              <div className="flex items-center gap-1.5">
+                <span className="num-glow font-bold text-accent-2">{mouseSens.toFixed(2)}×</span>
+                <button
+                  data-testid="mouse-sensitivity-reset"
+                  onClick={() => {
+                    setMouseSens(writeMouseSensitivity(MOUSE_SENSITIVITY_DEFAULT))
+                  }}
+                  className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-faint hover:border-accent/40 hover:text-accent"
+                >
+                  默认
+                </button>
+              </div>
+            </div>
+            <input
+              data-testid="mouse-sensitivity-slider"
+              type="range"
+              min={MOUSE_SENSITIVITY_MIN}
+              max={MOUSE_SENSITIVITY_MAX}
+              step={0.05}
+              value={mouseSens}
+              onChange={(e) => {
+                const v = +e.target.value
+                setMouseSens(writeMouseSensitivity(v))
+              }}
+              className="w-full accent-accent"
+            />
+            <div className="mt-0.5 text-[10px] text-ink-faint">作用于步行 / EVA / 座舱观察视角，实时生效</div>
           </div>
           <div className="flex items-center justify-between">
             <div className="text-xs text-ink-muted">设施标签</div>

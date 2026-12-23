@@ -6719,3 +6719,80 @@ $env:CARGO_BUILD_JOBS='1'
 - **为何不能留着一起提交**：① 这 5 个文件改动时间晚于 `dist`（02:11）与 exe/NSIS（02:24），会导致**提交的源码与已封版的二进制不一致**；② 小地图标签被改成 `text-xs`（12px）但行高仍锁 `11px`、碰撞布局仍按 `LABEL_CHAR_PX=9.5` 计算，会直接破坏我们刚通过测试的小地图防重叠前提；③ 键帽徽章与科技树英文副标等紧凑布局的尺寸也是按原字号调校的。已确认 Python 运行时本身无 `sitecustomize`/`excepthook` 钩子（纯净解释器），系外部会话并发执行脚本。
 - **精确还原方法（非凭记忆改，靠编译产物反证）**：对 `AimInfoPanel` 与 `CockpitHud`（CS 原未改动文件）直接从 `git show HEAD:` 恢复字节；对其余 3 个含 CS 改动的文件，提取 `dist` 中编译后的 `className` 原文精确比对，把被改的类名全部还原回 `text-[9px]`、`text-[10px]`、`text-[11px]` 原值。
 - **四者字节同源数学证明**：用恢复后的完整源码执行 `npx vite build --outDir .tmp/dist-verify`（不碰 `dist`），与封版 `dist` 逐文件计算 SHA256：**19 个 `assets/*` 产物（JS/CSS）的文件名（含内容哈希）与 SHA256 以及 `index.html` 的 SHA256 100% 完全一致（diff 为空）**。同时对该恢复源码复跑 `npx tsc -b`（exit 0）、`npx eslint src`（exit 0，0 warning）、`npx vitest run`（56 文件 / 629 用例全过，exit 0）。由此严格证明：**提交的 `src` ↔ 本地 `dist` ↔ 已安装目录 `earthgame.exe` ↔ NSIS 内嵌前端四者字节同源**。因此在提交前将这 5 处外部未测试改动隔离于 CS 封版之外，避免将未验证改动混入封版提交；后续若要推进「最小字号 12px」改造，应在独立分支完整评估小地图碰撞常量与紧凑框体后再单独立项验证。
+
+
+## §319 阶段 CT：全方位深度优化、真暂停修复、离线解码与存档隔离封版（2026-12-24）
+
+> 承接阶段 CS（本地基线提交 `24851cb96cc427393a2eadbb13e3d2036346b28d`）。本阶段采用「MainAgent 统筹 + 1 个后台 Organizer 子代理负责存档域（平台单次请求限制每用户最多 1 个 Organizer，其余方向由 MainAgent 主线并行落地）」的分工模式，文件边界严格互斥、各自跑定向测试，最后由 MainAgent 统一接线、串行跑全量门禁、人眼逐张看图、MSVC 重打二进制并封版推送。全程未触碰桌面控制、未自动弹 `earthgame.exe` GUI、未运行安装器。
+
+### 1. 审计新查实的代码/体验问题与 9 项落地优化
+
+#### CT-A 存档隔离、多槽检查点与存档管理面板（后台子代理 `o_000QNISYhf3` 实现，MainAgent 审计集成）
+
+1. **停转检查点（prestop）槽位隔离**：旧实现 4 个槽位共用同一把 `earthgame-save-v2-prestop`，在槽 2 玩坏结局重试会读到槽 0 的检查点。现 `schema.ts` 新增 `prestopKeyForSlot(slot)` / `prestopSlotKeyForSlot(slot)`——**槽 0 保持旧键名完全不变（向后兼容）**，槽 1..3 追加 `-{slot}` 后缀；`repository.ts` 的 `writePrestop` / `hasPrestop` / `clearPrestop` / `restorePrestop` 全部支持 `slot` 参数（含旧 legacy 键归属回退、`restorePrestop(slot)` 只回写指定槽、损坏隔离 `.bak` 不覆盖好档、`remove(slot)` 只清本槽 prestop），`DESKTOP_MIGRATION_KEYS` 补齐 0–3 槽 prestop 键与 `.bak`，桌面首次启动迁移不丢检查点。
+2. **自动存档写盘去重与返回值契约**：`save(slot?, opts?: { ifChanged?: boolean })` 返回 `Promise<boolean>`（未开局/失败 `false`，成功 `true`）；`ifChanged` 按槽位缓存不含 `savedAt` 的序列化负载做比对，内容未变时跳过磁盘写入。`useStore.ts` 的 5 秒自动存档改为 `if (st.started) void st.save(undefined, { ifChanged: true })`，消除「挂机每秒空转写盘 / 触发 localStorage 序列化抖动」。写盘经 `enqueueWrite` 串行化，`reset` / `startNewGame` / `continueGame` / `retryPreStop` 同步清理去重缓存；`startNewGame` / `continueGame` 只清本槽 prestop，`retryPreStop` 先 `restorePrestop(currentSlot)`、非 0 槽无专属检查点时回退旧 legacy 键以兼容 CS 及更早存档。
+3. **暂停保存真实反馈与存档管理面板**：
+   - `PauseOverlay.tsx` 保存按钮新增三态（保存进度 / 已保存 / 保存失败，对应 `data-save-ok` 缺省/`'1'`/`'0'`），不再把失败静默吞掉。
+   - 新增 `src/ui/SaveManagerPanel.tsx` 与纯辅助 `src/ui/saveManagerHelpers.ts`，作为第 5 个页签「存档」挂入 `SystemPanel`（页签条新增 `data-testid="system-tab-*"`）：支持 4 槽元信息卡片（章节/天数/模式/时间/相对时间）、跨槽一键保存、导出 `.json` 下载、选择目标槽从 JSON 导入（空文本 / >5MB / JSON 语法错误 / 非对象顶层前置拒绝 + `saveRepo.importSlot` 二次校验，坏文件绝不污染目标槽好档）。
+
+#### CT-B 分组音量、鼠标灵敏度与 3 处第一人称视角接入（MainAgent 实现）
+
+4. **音乐 / 音效与环境声分组音量**：
+   - 新增纯函数模块 `src/audio/busLevels.ts`（`BUS_LEVEL` 基准配比 ui 0.55 / world 0.75 / alert 0.95 / ambience 0.5 / music 0.4；`computeBusGain(bus, baseLevel, musicVolume, sfxVolume)`：`music` 总线乘音乐音量，`ui/world/alert/ambience` 乘音效音量；**总线增益不乘 masterVolume**，主音量与静音仍由 master GainNode 统一施加，互不覆盖）。
+   - `prefs.ts` 新增 `musicVolume`（`'earthgame-music-volume'`）、`sfxVolume`（`'earthgame-sfx-volume'`）读写与 clamp（0..1，默认 1），并在 `schema.ts` 正式登记 `STORAGE_KEYS`；与主音量一致只存 localStorage，不混入 Tauri 存档文件迁移。
+   - `sound.ts` 新增 `get/setMusicVolume`、`get/setSfxVolume` 与 `applyBusGains(smooth)`（`setTargetAtTime(..., 0.03)` 平滑无爆音），静音只控 master=0 不改总线配比。
+   - `SystemPanel` 设置页新增 `music-volume-slider`（步长 0.05）、`sfx-volume-slider`（步长 0.05）。
+5. **鼠标观察灵敏度（0.25×–3.0×，默认 1×）**：`prefs.ts` 新增 `read/writeMouseSensitivity` 与带缓存的 `getMouseSensitivity()`；三处视角控制器接入且**不改各自基准灵敏度常量**（`FirstPersonController` `0.0022*sens`/`0.002*sens`、`EvaView` `EVA_TUNING.lookSens*sens`、`CockpitView` `SENS*sens`），步行、EVA、座舱观察实时一致生效。设置页新增滑条（步长 0.05）与「默认」重置按钮（`mouse-sensitivity-reset`）。
+
+#### CT-C 真暂停、墙钟模拟时钟、后台停渲染与空间索引提速（MainAgent 实现）
+
+6. **修复「模拟已暂停」名不副实的真 bug（人眼/实测双实锤）**：
+   - 原 `App.tsx` 用 `setInterval(..., 250)` 驱动模拟，effect 依赖里**没有 `gameState`**：玩家按 ESC 打开暂停菜单（UI 明确写着「模拟已暂停」，但 `speed` 仍为 1）后，模拟仍在后台每 0.25 秒推进！在 CT 门禁里实测确认：修复前等效每秒涨 0.5 游戏天；修复后 `gameState === 'PAUSED'` 期间 **3.5 秒 `day` 严格 `===` 零推进（4.75 → 4.75）**，同时 `speed` 仍为 1（没有靠偷偷改 `speed=0` 造假）。
+   - 时钟重构为纯函数 `src/game/simClock.ts`（`stepSimClock` 按累计真实毫秒折算整 250ms 步数，单次最多追赶 8 步防死亡螺旋，NaN/Infinity/负输入安全归零）+ `App.tsx` 的 `requestAnimationFrame` 累加器循环。每次步进仍调 `advance((0.25 / 2) * speed)`，**保持与原 `setInterval` 完全一致的离散积分量子**，因此 6 种子战役回归（`sim.campaign.test.ts` 打到 CH.10、开局节奏 ≤150 天）原样全过、数值零漂移；墙钟驱动还消除了低帧率机器上 `setInterval` 被节流导致的「现实过了 10 秒游戏只走 3 秒」的时钟变慢问题。
+   - 监听 `visibilitychange` 重置 `last` 与 `accMs`，`document.hidden` 时**零推进且不积累欠账**，切回前台不补算隐藏期时间（实测隐藏 3s `delta=0`，恢复 1.8s 精确推进 `0.875` 游戏天而非 `0.875+1.5=2.375`）。
+7. **后台停渲染、auto 画质 DPR 联动与桌面后台节流恢复**：
+   - 新增 `src/ui/usePageVisibility.ts`（基于 `useSyncExternalStore` 订阅页面可见性）、`src/three/autoQualityBus.ts`（仅在 `autoLevel` 变化时广播订阅）、纯函数 `src/three/renderQuality.ts`（`resolveFrameloop`：页面隐藏、或 `view==='game' && !started` 时返回 `'never'`，其余 `'always'`；`resolveRenderDpr`：手动 low/medium/high 与 flightCloak 分支与原式逐字一致，`auto` 档按 `PostFX` 发布的 `autoLevel` 映射 `[1,1.5]` / `[1,1.25]` / `[0.75,1]`，不在 auto 档叠加 SSAA 避免升档降档振荡）。`SceneCanvas.tsx` 改用这两个纯函数，修复了切后台时 Canvas 空转烧 GPU 和 auto 档 DPR 恒不随自动降档调整的问题。
+   - `src-tauri/src/main.rs` 移除 `--disable-background-timer-throttling`、`--disable-backgrounding-occluded-windows`、`--disable-renderer-backgrounding` 三个强制禁止后台节流的 Chromium 参数（保留 GPU 加速三参数），配合前端 hidden 停模拟/停渲染，桌面最小化或遮挡时真正节能降温。
+8. **邻接 / 电网 / 物流查询空间索引提速（严格等价 `Object.is`）**：
+   - 新增 `src/game/spatialIndex.ts`：利用 `buildQueue.patchFacility` / `engine` 对 `facilities` 数组严格写时复制（COW）的特性，以 `WeakMap<Facility[], Index>` 缓存按星球分桶（桶边长 4）的空间网格，预存已完工设施下标、电网节点下标、物流节点下标、`luna_massdriver` 下标与 `hasSubstation` / `hasAnyRelay` 标记。桶互不重叠、下标严格升序，**浮点 `bonus` 累加顺序与原循环完全一致**。
+   - 改造 `grid.ts`（`nearestSourceDist` 只遍历电网节点候选）、`synergy.ts`（非规则源/非簇类别直接返回 1，簇与邻接共享一次候选收集不重复计数）、`logistics.ts`（物流距离与质驱/中继判定走预索引，保持全局中继语义），并提供只读诊断计数 `spatialIndexStats`。
+   - 等价性验证：独立照抄原版 O(N²) 朴素参考函数，边界距离（3/4、6/7、12/13、8/9、16/17）、重复 uid、负数/浮点坐标、外部探针、跨星球变电站、COW 缓存失效与 **300 组确定性 PRNG 随机场景**全部 `Object.is` 逐位相等断言通过。2000 设施稀疏基准：邻接候选访问从 **4,000,000 次降到 2,018 次（降低约 1982 倍）**，冷跑含 JIT 与首次建索引耗时 **1377.28ms → 262.44ms（约 5.2× 加速）**。
+
+#### CT-D 本地 Draco 离线解码、CI 提速与打包配套（MainAgent 实现）
+
+9. **Draco 解码器离线本地化与 CI 去重复构建**：
+   - 核查发现 `@react-three/drei` 的 `useGLTF` 默认把 Draco 解码器指向公网 `https://www.gstatic.com/draco/...`，桌面离线环境下玩家遇到 Draco 压缩 GLB 时需联网或回退。新增 `src/three/gltfSetup.ts` 调 `useGLTF.setDecoderPath('/draco/')`，并在 `src/main.tsx` **先于 `import App`** 导入执行（确保任何模型懒加载前就完成注册）。
+   - 用 `node_modules/three`（0.186.1）自带匹配的 `draco_decoder.js`（512,465 B）、`draco_decoder.wasm`（192,420 B）、`draco_wasm_wrapper.js`（58,456 B）覆盖刷新 `public/draco/`，三件套随包内嵌（Web 静态部署与 Tauri 内嵌同源路径 `/draco/` 均可直接加载）。新建 `scripts/visual/dracoScan.mjs` 只读 GLB JSON chunk 快速扫描扩展（实测 117ms 扫出全库 31 个 Draco GLB）。
+   - `.github/workflows/ci.yml`：新增 `timeout-minutes: 20`，`actions/checkout@v4` 配 `fetch-depth: 1`（仓库含大模型历史，浅克隆大幅缩短 CI checkout），删除 job 末尾重复执行一次的 `npx vite build --outDir .tmp/dist-ci`（前面 `vite build` 已产出 `dist`），改为 `test -f dist/index.html` 校验。
+   - `package.json` 新增正式脚本：`test:ct`（`scripts/visual/check-ct.mjs`）与 `test:offline`（`scripts/visual/check-offline-ct.mjs`）。
+
+### 2. 人眼看图发现并已修复的 UI 瑕疵
+
+对 CT 实拍图逐张用多模态 `Read` 人眼检查（而非只看 DOM 断言）：
+
+- 首版 `SaveManagerPanel` 在 `w-[348px]` 的 `SystemPanel` 里又套了一层 `holo-panel p-4` 并使用 `sm:grid-cols-2`（Tailwind 的 `sm:` 按 1600px 视口宽度命中而非容器宽度），导致每张卡实际只有约 140px 宽——「保存到此槽」被挤压成竖排一行一个字、「导出 JSON」折行、「槽位 1」竖排，并出现「内部 3」这类内部实现细节字样。
+- 已重构为适配窄栏的**单列 4 槽紧凑卡片**（去掉嵌套面板冗余外框与 `Button` 挤压，按钮改为「保存 / 导出」短文案横排 `whitespace-nowrap`，明确区分「自动槽 / 手动槽 1..3」与「当前槽」徽章，时间精简为 `MM-DD HH:mm`），复拍 `screenshots/ct-optimize/ct-02-save-manager-panel.png` 人眼复检：4 卡整齐、零竖排折行、导入导出控件与成功/失败提示条清爽完整。
+
+### 3. 全量门禁与浏览器实跑结果（CT 封版实测）
+
+| 门禁 / 测试 | 结果 |
+| --- | --- |
+| `tsc -b` + `eslint src` | **exit 0**，TypeScript strict 0 错，ESLint **0 error / 0 warning** |
+| `vitest run` | **63 文件 / 672 用例全过**（较 CS 基线 56/629 净增 7 个测试文件、+43 条用例，100% 通过）；`src/game` 32 文件 / 300 用例单独全过（含 6 种子战役模拟回归） |
+| `npm run test:ct`（`check-ct.mjs`，新增） | **16/16 PASS**（生产包 `dist`）：含 speed=1 正常推进、PAUSED 3.5s 严格零推进、暂停保存显示「已保存」、音乐 0.4 / 音效 0.7 / 灵敏度 1.85 落盘与重置、刷新后保留、4 槽面板渲染、跨槽保存、JSON 导出下载与导入槽 3、坏 JSON 拒绝且原档完好、隐藏 3s 零推进且回前台不补算、auto 画质档切换、0 console error / 0 pageerror |
+| `npm run test:offline`（`check-offline-ct.mjs`，新增） | **7/7 PASS**：网络层拦截全部非本机请求下 `externalRequests = []`、离线正常开局进入月面、0 console/page error、本地 `/draco/` 三件套字节数与磁盘一致、真实加载本地 `DracoDecoderModule` WASM 解码 `/models/nasa/mir.glb` 成功（解出 1 个 mesh / **5,836 个三角面**） |
+| `npm run test:settings` | **29/29 PASS**（`consoleErrors=0, httpErrors=0`；ESC 分层、设置持久化、小地图零重叠、7 视图零 404 全绿） |
+| `npm run test:prod` | **`ok: true`**（标题屏 → 开始远征 → 月面场景，0 报错） |
+| `scripts/visual/check-gameplay-chains.mjs` | **30/30 PASS**（`total=30 failed=0 errors=0 aborted=false`，含 CH.5 停转前检查点锚定与坏结局恢复回滚） |
+| `scripts/visual/check-fullchain.mjs` | ****47/47 PASS**（`total=47 failed=0 errors=0 aborted=false`，315.0s；完整往返登舰/升空/座舱/交会/对接/到站卸货/站内行走/返航月面、顶栏次视图、暂停手动保存显示「已保存」与刷新续玩恢复、0 控制台报错）** |
+
+### 4. CT 封版二进制重打、安装替换、同源证明与哈希
+
+- **构建方式**：`.tmp/build-tauri-ct.cmd` 调用 MSVC `vcvars64.bat`，环境 `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`、`CARGO_TARGET_DIR=D:\earthgame-cargo-target`、`CARGO_BUILD_JOBS=1`（严禁调大，LLVM OOM 前科），执行 `npx tauri build --bundles nsis --ci`（`beforeBuildCommand` 为空，内嵌打包前冻结的最终 CT `dist`），退出码写 `.tmp/tauri-ct-build.exit`。
+  - 时间线：开始 `03:39:11` → 结束 `03:49:30（Rust release 编译 1m35s + makensis 固实 LZMA，总耗时约 10m19s）`（退出码 `0`）。
+- **最终交付物与精确哈希（`tauri build` exit 0 结束、NSIS 补丁恢复后取值）**：
+  - 便携 `earthgame.exe`：**673,577,984 B（642.37 MiB）**，sha256 **`858d462119e20963dcf8df845bc83ba1aac1ecf0929e4c8b4d76a06d3538e41f`**（与 CS 版 `3bce59eb…` 不同，确认换新）；已覆盖三处并实测 SHA256 全等：`D:\earthgame-cargo-target\release\earthgame.exe`、仓库 `D:\WangyiGer\EarthGame\release\earthgame.exe`、桌面快捷方式目标 `C:\Users\WYG\AppData\Local\EarthGame\earthgame.exe`（覆盖前已确认无 `earthgame.exe` 进程运行，快捷方式 TargetPath 未变无需改动）。
+  - NSIS 安装包 `EarthGame_0.1.0_x64-setup.exe`：**669,547,157 B（638.53 MiB）**，sha256 **`f76af56062b86dcd07931e103ec100a1fd2aa6581d47d92ba1684d7820b1bc78`**（与 CS 版 `96ccd562…` 不同）；已同步替换构建缓存产物与 `D:\WangyiGer\EarthGame\release\EarthGame_0.1.0_x64-setup.exe`。
+  - `release/SHA256SUMS.txt` 已更新为新哈希标准两行格式；桌面快捷方式 `.lnk` 经 COM 只读核对指向 `C:\Users\WYG\AppData\Local\EarthGame\earthgame.exe`。
+- **dist ↔ 源码字节同源证明**：源码冻结后用 `npx vite build --outDir .tmp/dist-verify --emptyOutDir` 独立构建到旁路目录，与封版 `dist` 的 `assets/*`（文件名含内容 hash）+ 全部产物文件 SHA256 及 `index.html` SHA256 逐一比对：**377/377 个文件（含全部 JS/CSS/HTML/GLB/贴图/音频/WASM）SHA256 100% 一致**（missing=0, extra=0, mismatch=0）；比对完成后删除 `.tmp/dist-verify` 释放磁盘。由于 `tauri build` 直接内嵌同一 `dist`，严格证明 **Git 提交的源码 ↔ `dist` ↔ 便携 exe ↔ NSIS 内嵌前端同源**。
+- **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包（含静默安装）；全部验证通过 Playwright 无头 Edge、只读 DOM/文件字节/SHA256 与多模态图片查看完成。

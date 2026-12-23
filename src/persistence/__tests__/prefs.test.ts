@@ -102,3 +102,49 @@ describe('prefs · 玩家设置持久化', () => {
     expect(sound.getMasterVolume()).toBe(0.45)
   })
 })
+
+describe('prefs · 阶段 CT 分组音量与鼠标灵敏度', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('音乐 / 音效音量：默认 1、0..1 夹紧、持久化与坏值回退', async () => {
+    const { readMusicVolume, writeMusicVolume, readSfxVolume, writeSfxVolume } = await import('../prefs')
+    const { map, store } = fakeStore()
+    expect(readMusicVolume(1, store)).toBe(1)
+    expect(writeMusicVolume(0.35, store)).toBe(0.35)
+    expect(readMusicVolume(1, store)).toBe(0.35)
+    expect(writeMusicVolume(5, store)).toBe(1)
+    expect(writeSfxVolume(-2, store)).toBe(0)
+    expect(writeSfxVolume(0.65, store)).toBe(0.65)
+    expect(readSfxVolume(1, store)).toBe(0.65)
+    map.set('earthgame-music-volume', 'abc')
+    expect(readMusicVolume(0.7, store)).toBe(0.7)
+    const throwing: StorageLike = {
+      getItem() {
+        throw new Error('denied')
+      },
+      setItem() {
+        throw new Error('quota')
+      },
+    }
+    expect(readMusicVolume(0.8, throwing)).toBe(0.8)
+    expect(readSfxVolume(0.6, throwing)).toBe(0.6)
+    expect(() => writeMusicVolume(0.2, throwing)).not.toThrow()
+  })
+
+  it('鼠标灵敏度：0.25..3 夹紧、默认 1、getMouseSensitivity 缓存同步更新', async () => {
+    const { readMouseSensitivity, writeMouseSensitivity, getMouseSensitivity, MOUSE_SENSITIVITY_DEFAULT } =
+      await import('../prefs')
+    const { map, store } = fakeStore()
+    expect(readMouseSensitivity(1, store)).toBe(1)
+    expect(writeMouseSensitivity(0.1, store)).toBe(0.25)
+    expect(writeMouseSensitivity(9, store)).toBe(3)
+    expect(writeMouseSensitivity(Number.NaN, store)).toBe(1)
+    writeMouseSensitivity(1.85, store)
+    expect(getMouseSensitivity()).toBe(1.85)
+    expect(map.get('earthgame-mouse-sensitivity')).toBe('1.85')
+    writeMouseSensitivity(MOUSE_SENSITIVITY_DEFAULT)
+    expect(getMouseSensitivity()).toBe(1)
+  })
+})

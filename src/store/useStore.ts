@@ -112,10 +112,11 @@ useGame.subscribe((s) => {
   if (s.inputOwner !== next) useGame.setState({ inputOwner: next })
 })
 
-// 每 5 秒自动存档（仅开局后）
+// 每 5 秒自动存档（仅开局后；ifChanged 去重：内容未变化不写盘/不触发 IPC，手动 save() 仍每次必写）
 if (typeof window !== 'undefined') {
   setInterval(() => {
-    void useGame.getState().save()
+    const st = useGame.getState()
+    if (st.started) void st.save(undefined, { ifChanged: true })
   }, 5000)
 }
 

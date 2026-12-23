@@ -54,12 +54,12 @@ fn main() {
                 .min_inner_size(1280.0, 720.0)
                 .theme(Some(tauri::Theme::Dark))
                 .decorations(true)
-                // 关掉浏览器后台节流与显卡黑名单：桌面版最大的性能收益来自这里
+                // 保留显卡黑名单豁免与 GPU 光栅化/零拷贝参数；阶段 CT 移除
+                // --disable-background-timer-throttling 等后台不节流参数：
+                // 桌面版切后台（遮挡/最小化）后允许系统节流，配合前端 document.hidden
+                // 停掉 R3F frameloop 与挂起 AudioContext，避免后台 GPU/CPU 空烧。
                 .additional_browser_args(
-                    "--disable-background-timer-throttling \
-                     --disable-backgrounding-occluded-windows \
-                     --disable-renderer-backgrounding \
-                     --ignore-gpu-blocklist \
+                    "--ignore-gpu-blocklist \
                      --enable-gpu-rasterization \
                      --enable-zero-copy",
                 )

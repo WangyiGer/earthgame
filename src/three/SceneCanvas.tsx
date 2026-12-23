@@ -13,6 +13,9 @@ import { beginScenePointer, cancelScenePointer, endScenePointer } from './sceneG
 import { bumpFrame, getBootTrace, markFirstFrame, markFirstMesh } from './boot/bootTrace'
 import { lastPortBeatAt } from './portReady'
 import AimInfoProbe from './AimInfoProbe'
+import { usePageVisibility } from '../ui/usePageVisibility'
+import { useAutoQualityLevel } from './autoQualityBus'
+import { resolveFrameloop, resolveRenderDpr } from './renderQuality'
 
 /**
  * 渲染信息累积器：关闭 three 的每遍自动清零，改为每帧最先清零一次，
@@ -505,22 +508,11 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
    * 因此 gallery 视图恒开 preserveDrawingBuffer（仅此视图；其余场景仍只在 ?capture 出图会话开启）。
    */
   const preserveDrawingBuffer = captureMode || view === 'gallery'
-  // A2 画质分档：dpr 上限随档位走（high 1.5 / medium·auto 1.25 / low 1.0）
+  // A2 画质分档 + 阶段 CT：auto 档联动 DPR 上限（high 1.5 / medium 1.25 / low 0.75–1），
+  // 手动 high 保留 §CF 宏观管线 1.25× SSAA；flightCloak 恒 [1,1]。
   const fxQuality = useGame((s) => s.fxQuality)
-  const dprBase: [number, number] =
-    fxQuality === 'low' ? [0.75, 1] : fxQuality === 'high' ? [1, 1.5] : [1, 1.25]
-  /**
-   * §CF 画面质量：高画质档给三条 multisampling=0 的宏观管线（月面 / 地球轨道 / 极地）加 1.25× 线性超采样（SSAA）：
-   *   dpr = min(devicePixelRatio × 1.25, 2)。1706×1067 CSS @ 1.5× 屏：原生 2559×1600 → 超采样 3198×2000 渲染、
-   *   由浏览器下采样回 2559×1600 —— 给没有 MSAA 的管线补等效 1.56× 像素采样，在 SMAA 之后再收一档阶梯与细杆闪烁。
-   *   站内 / 展示馆 / 港区原本走 4× MSAA，且站内 2560×1600 实测已 ~50fps，保持原 dpr 不加采样。
-   *   R3F 的 dpr 只会把 devicePixelRatio 夹到 [min,max] 而不会乘系数，所以这里直接算成数值 dpr 传入。
-   */
-  const ssaaView = view === 'polar' || (view === 'game' && (planet === 'luna' || planet === 'earth'))
-  const ssaaDpr =
-    fxQuality === 'high' && ssaaView && typeof window !== 'undefined'
-      ? Math.min((window.devicePixelRatio || 1) * 1.25, 2)
-      : 0
+  const autoLevel = useAutoQualityLevel()
+  const pageVisible = usePageVisibility()
   /** §254 升空段降采样：离塔后是速度镜头，把 dpr 压到 1 换 1.5× 填充率（BOARDING 不动）。 */
   const flightCloak =
     gameState === 'ROCKET_FLIGHT' ||
@@ -528,7 +520,14 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
     gameState === 'ROCKET_APPROACH' ||
     gameState === 'ROCKET_DOCKING' ||
     gameState === 'SCENE_TRANSITION'
-  const dpr: number | [number, number] = flightCloak ? [1, 1] : ssaaDpr > 0 ? ssaaDpr : dprBase
+  const dpr: number | [number, number] = resolveRenderDpr({
+    fxQuality,
+    autoLevel,
+    view,
+    planet,
+    flightCloak,
+    devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+  })
   /**
    * §BE 到站预热窗口：坐火箭去空间站时，交会段切入（被交会白闪盖住）→ 对接段 → 换景白幕，
    * 由 `<StationPrewarm/>` 在游离场景里把站内 ~39 个着色器程序异步编完；
@@ -544,7 +543,7 @@ export default function SceneCanvas({ cameraPosition, target, minDistance, maxDi
       <Canvas
         // far 默认 1200：座舱段 500m 高空俯视，远景月面盘铺到 1100 才不被裁圆
         camera={{ position: cameraPosition, fov: 50, near: 0.02, far }}
-        frameloop={view === 'game' && !started ? 'never' : 'always'}
+        frameloop={resolveFrameloop(view, started, pageVisible)}
         dpr={dpr}
         shadows="percentage"
         gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer }}

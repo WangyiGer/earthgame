@@ -6,7 +6,14 @@ import { buildState, freshInitial } from '../../store/initial'
 import { decodeSave, encodeEnvelope, migratePayload } from '../migrations'
 import { createSaveRepository, MAX_SAVE_IMPORT_LENGTH } from '../repository'
 import { restoreGameState } from '../restore'
-import { SAVE_SCHEMA_VERSION, STORAGE_KEYS, saveKeyForSlot, type SavePayload } from '../schema'
+import {
+  SAVE_SCHEMA_VERSION,
+  STORAGE_KEYS,
+  prestopKeyForSlot,
+  prestopSlotKeyForSlot,
+  saveKeyForSlot,
+  type SavePayload,
+} from '../schema'
 import { createMemoryStorage, type KeyValueStorage } from '../storage'
 
 /** 最小合法 payload：设施数组 + 资源表（其余由 restoreGameState 用新档默认值补齐） */
@@ -179,18 +186,38 @@ describe('persistence · SaveRepository（内存存储）', () => {
     expect(storage.getItem(STORAGE_KEYS.legacySave)).toBeTruthy()
   })
 
-  it('检查点：writePrestop → hasPrestop/restorePrestop 写回槽位并返回槽号；clearPrestop 清除', async () => {
+  it('检查点：writePrestop → hasPrestop/restorePrestop 写回槽位并返回槽号；clearPrestop 只清本槽', async () => {
+    const { storage, repo } = repoWith()
+    expect(await repo.hasPrestop(3)).toBe(false)
+    const env = (await repo.write(3, minimalPayload({ day: 30, chapter: 5 }), { savedAt: 777 }))!
+    await repo.writePrestop(3, env)
+    expect(await repo.hasPrestop(3)).toBe(true)
+    expect(await repo.hasPrestop()).toBe(false) // 默认查槽 0，不受槽 3 影响
+    expect(storage.getItem(prestopSlotKeyForSlot(3))).toBe('3')
+    storage.removeItem('earthgame-save-v2-slot3')
+    const restored = await repo.restorePrestop(3)
+    expect(restored).toEqual({ slot: 3, raw: expect.any(String) })
+    expect((await repo.read(3))!.payload.day).toBe(30)
+    await repo.clearPrestop(3)
+    expect(await repo.hasPrestop(3)).toBe(false)
+    expect(storage.getItem(prestopKeyForSlot(3))).toBeNull()
+    expect(await repo.restorePrestop(3)).toBeNull()
+  })
+
+  it('legacy 全局检查点兼容：槽 0 键名不变；无参 restorePrestop 按 prestopSlot 归属槽写回', async () => {
     const { storage, repo } = repoWith()
     expect(await repo.hasPrestop()).toBe(false)
     const env = (await repo.write(3, minimalPayload({ day: 30, chapter: 5 }), { savedAt: 777 }))!
-    await repo.writePrestop(3, env)
+    storage.setItem(STORAGE_KEYS.prestop, JSON.stringify(env))
+    storage.setItem(STORAGE_KEYS.prestopSlot, '3')
+
     expect(await repo.hasPrestop()).toBe(true)
-    expect(storage.getItem(STORAGE_KEYS.prestopSlot)).toBe('3')
-    storage.removeItem('earthgame-save-v2-slot3')
-    const restored = await repo.restorePrestop()
-    expect(restored).toEqual({ slot: 3, raw: expect.any(String) })
+    expect(await repo.hasPrestop(3)).toBe(true)
+    expect(await repo.hasPrestop(2)).toBe(false)
+    expect(await repo.restorePrestop()).toEqual({ slot: 3, raw: expect.any(String) })
     expect((await repo.read(3))!.payload.day).toBe(30)
-    await repo.clearPrestop()
+
+    await repo.clearPrestop() // 默认清槽 0 / legacy 全局
     expect(await repo.hasPrestop()).toBe(false)
     expect(storage.getItem(STORAGE_KEYS.prestop)).toBeNull()
     expect(await repo.restorePrestop()).toBeNull()
@@ -204,18 +231,32 @@ describe('persistence · SaveRepository（内存存储）', () => {
 
     expect(await repo.restorePrestop()).toBeNull()
     expect((await repo.read(2))!.payload.day).toBe(66)
+    expect(storage.getItem(`${STORAGE_KEYS.prestop}.bak`)).toBe('{broken')
+
+    // 槽位专属损坏检查点同样隔离 .bak 且不覆盖好档
+    storage.setItem(prestopKeyForSlot(2), '{broken-slot2')
+    expect(await repo.restorePrestop(2)).toBeNull()
+    expect((await repo.read(2))!.payload.day).toBe(66)
+    expect(storage.getItem(`${prestopKeyForSlot(2)}.bak`)).toBe('{broken-slot2')
+    expect(await repo.hasPrestop(2)).toBe(false)
   })
 
-  it('检查点槽位元数据缺失时使用信封内 slot，不回退覆盖默认槽', async () => {
+  it('检查点槽位元数据缺失时：显式 restorePrestop(slot) 写回指定槽；无参 legacy 回退信封内 slot', async () => {
     const { storage, repo } = repoWith()
     const env = (await repo.write(3, minimalPayload({ day: 33 }), { savedAt: 700 }))!
     await repo.writePrestop(3, env)
-    storage.removeItem(STORAGE_KEYS.prestopSlot)
+    storage.removeItem(prestopSlotKeyForSlot(3))
     storage.removeItem(saveKeyForSlot(3))
 
-    expect(await repo.restorePrestop()).toEqual({ slot: 3, raw: expect.any(String) })
+    expect(await repo.restorePrestop(3)).toEqual({ slot: 3, raw: expect.any(String) })
     expect((await repo.read(3))!.payload.day).toBe(33)
     expect(await repo.readRaw(0)).toBeNull()
+
+    // legacy 全局 + 无 prestopSlot 元数据 → 无参 restorePrestop 使用信封 slot=3
+    storage.setItem(STORAGE_KEYS.prestop, JSON.stringify(env))
+    storage.removeItem(saveKeyForSlot(3))
+    expect(await repo.restorePrestop()).toEqual({ slot: 3, raw: expect.any(String) })
+    expect((await repo.read(3))!.payload.day).toBe(33)
   })
 
   it('readMeta：存在 / 缺失 / 旧档三种情况', async () => {

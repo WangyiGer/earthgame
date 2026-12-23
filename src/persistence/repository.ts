@@ -10,6 +10,8 @@ import { decodeSave, encodeEnvelope } from './migrations'
 import {
   LEGACY_SAVE_KEYS,
   STORAGE_KEYS,
+  prestopKeyForSlot,
+  prestopSlotKeyForSlot,
   saveKeyForSlot,
   type DecodedSave,
   type SaveEnvelope,
@@ -47,13 +49,13 @@ export interface SaveRepository {
   read(slot?: number): Promise<DecodedSave | null>
   /** 写档：payload → v3 信封 → 写入槽位键；失败返回 null */
   write(slot: number, payload: SavePayload, opts?: WriteSaveOptions): Promise<SaveEnvelope | null>
-  /** 删档：槽位键 + 检查点；slot 0 同时清 legacy 键 */
+  /** 删档：槽位键 + 本槽检查点；slot 0 同时清 legacy 键 */
   remove(slot?: number): Promise<void>
-  /** 停转前检查点：写入 / 清除 / 恢复 / 是否已锚定 */
+  /** 停转前检查点：按槽写入 / 清除 / 恢复 / 是否已锚定（无参默认槽 0 并兼容 legacy 全局键） */
   writePrestop(slot: number, envelope: SaveEnvelope): Promise<void>
-  hasPrestop(): Promise<boolean>
-  clearPrestop(): Promise<void>
-  restorePrestop(): Promise<{ slot: number; raw: string } | null>
+  hasPrestop(slot?: number): Promise<boolean>
+  clearPrestop(slot?: number): Promise<void>
+  restorePrestop(slot?: number): Promise<{ slot: number; raw: string } | null>
   /** 标题屏元信息（失败/不存在 → { exists:false }） */
   readMeta(slot?: number): Promise<SaveMeta>
   /** 导出：当前槽位 → v3 信封 JSON 字符串（旧档自动升级后导出） */
@@ -104,31 +106,85 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     }
   }
 
-  const clearPrestop = async (): Promise<void> => {
+  /** 解析检查点归属槽：优先槽位元数据键，缺失/非法时回退信封内 slot */
+  const readPrestopOwner = async (raw: string, slotMetaKey: string): Promise<number | null> => {
     try {
-      await storage.removeItem(STORAGE_KEYS.prestop)
-      await storage.removeItem(STORAGE_KEYS.prestopSlot)
+      const slotRaw = await storage.getItem(slotMetaKey)
+      const fromMeta = toSlot(slotRaw === null ? NaN : Number(slotRaw))
+      if (fromMeta !== null) return fromMeta
+    } catch {
+      /* 元数据读取失败时回退信封 slot */
+    }
+    return toSlot(decodeSave(raw, UNKNOWN_SLOT)?.slot)
+  }
+
+  interface LocatedPrestop {
+    raw: string
+    key: string
+  }
+
+  /** 定位某槽的检查点：优先本槽独立键；slot>0 缺失时回退「归属本槽」的 legacy 全局检查点 */
+  const locatePrestop = async (slot: number): Promise<LocatedPrestop | null> => {
+    const key = prestopKeyForSlot(slot)
+    const raw = await storage.getItem(key)
+    if (raw !== null) return { raw, key }
+    if (slot > 0) {
+      const legacyRaw = await storage.getItem(STORAGE_KEYS.prestop)
+      if (legacyRaw !== null) {
+        const owner = await readPrestopOwner(legacyRaw, STORAGE_KEYS.prestopSlot)
+        if (owner === slot) return { raw: legacyRaw, key: STORAGE_KEYS.prestop }
+      }
+    }
+    return null
+  }
+
+  const clearPrestop = async (slot = 0): Promise<void> => {
+    try {
+      await storage.removeItem(prestopKeyForSlot(slot))
+      await storage.removeItem(prestopSlotKeyForSlot(slot))
     } catch {
       /* ignore */
     }
+    if (slot > 0) {
+      // 只清理「归属本槽」的 legacy 全局检查点，绝不误删槽 0 或其他槽的全局检查点
+      try {
+        const legacyRaw = await storage.getItem(STORAGE_KEYS.prestop)
+        if (legacyRaw !== null) {
+          const owner = await readPrestopOwner(legacyRaw, STORAGE_KEYS.prestopSlot)
+          if (owner === slot) {
+            await storage.removeItem(STORAGE_KEYS.prestop)
+            await storage.removeItem(STORAGE_KEYS.prestopSlot)
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
-  const hasPrestop = async (): Promise<boolean> => {
+  const hasPrestop = async (slot = 0): Promise<boolean> => {
     try {
-      return (await storage.getItem(STORAGE_KEYS.prestop)) !== null
+      return (await locatePrestop(slot)) !== null
     } catch {
       return false
     }
   }
 
-  /** 不可用的检查点：挪到 .bak 隔离并清除，避免 hasPrestop 永久拦住后续新检查点 */
-  const quarantinePrestop = async (raw: string): Promise<void> => {
+  /** 不可用的检查点：挪到 .bak 隔离并清除本槽对应键，避免 hasPrestop 永久拦住后续新检查点 */
+  const quarantinePrestop = async (raw: string, key: string, slot: number): Promise<void> => {
     try {
-      await storage.setItem(`${STORAGE_KEYS.prestop}.bak`, raw)
+      await storage.setItem(`${key}.bak`, raw)
     } catch {
       /* 存不下备份也不影响降级 */
     }
-    await clearPrestop()
+    await clearPrestop(slot)
+    try {
+      // 兜底清掉刚隔离的源键（覆盖损坏导致归属无法识别的极端情况），不触碰其他槽键
+      await storage.removeItem(key)
+      if (key === STORAGE_KEYS.prestop) await storage.removeItem(STORAGE_KEYS.prestopSlot)
+    } catch {
+      /* ignore */
+    }
   }
 
   const remove = async (slot = 0): Promise<void> => {
@@ -140,32 +196,44 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     } catch {
       /* ignore */
     }
-    await clearPrestop()
+    await clearPrestop(slot)
   }
 
   const writePrestop = async (slot: number, envelope: SaveEnvelope): Promise<void> => {
     try {
-      await storage.setItem(STORAGE_KEYS.prestop, JSON.stringify(envelope))
-      await storage.setItem(STORAGE_KEYS.prestopSlot, String(slot))
+      await storage.setItem(prestopKeyForSlot(slot), JSON.stringify(envelope))
+      await storage.setItem(prestopSlotKeyForSlot(slot), String(slot))
     } catch {
       /* 检查点写失败不打断游戏 */
     }
   }
 
-  const restorePrestop = async (): Promise<{ slot: number; raw: string } | null> => {
+  const restorePrestop = async (slot?: number): Promise<{ slot: number; raw: string } | null> => {
     try {
+      if (slot !== undefined) {
+        // 显式指定槽位：只读本槽（含归属本槽的 legacy 回退），回写目标槽强制为该 slot，绝不写进别的槽
+        const found = await locatePrestop(slot)
+        if (!found) return null
+        const decoded = decodeSave(found.raw, UNKNOWN_SLOT)
+        if (!decoded) {
+          await quarantinePrestop(found.raw, found.key, slot)
+          return null
+        }
+        await storage.setItem(saveKeyForSlot(slot), found.raw)
+        return { slot, raw: found.raw }
+      }
+      // 兼容无参调用：读 legacy / 槽 0 全局检查点，按 prestopSlot / envelope 归属槽写回
       const raw = await storage.getItem(STORAGE_KEYS.prestop)
       if (!raw) return null
       // 先校验再写回：损坏的检查点绝不能覆盖所属槽位里仍然完好的存档。
       const decoded = decodeSave(raw, UNKNOWN_SLOT)
-      const slotRaw = await storage.getItem(STORAGE_KEYS.prestopSlot)
-      const slot = toSlot(slotRaw === null ? NaN : Number(slotRaw)) ?? toSlot(decoded?.slot)
-      if (!decoded || slot === null) {
-        await quarantinePrestop(raw)
+      const owner = await readPrestopOwner(raw, STORAGE_KEYS.prestopSlot)
+      if (!decoded || owner === null) {
+        await quarantinePrestop(raw, STORAGE_KEYS.prestop, 0)
         return null
       }
-      await storage.setItem(saveKeyForSlot(slot), raw)
-      return { slot, raw }
+      await storage.setItem(saveKeyForSlot(owner), raw)
+      return { slot: owner, raw }
     } catch {
       return null
     }

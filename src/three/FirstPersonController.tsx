@@ -16,6 +16,7 @@ import { DIG_SITE_BOUNDS } from './digSite'
 import { walkTmpEnabled } from './boot/perfFlags'
 import { audioSpatialBus } from '../lib/audioSpatialBus'
 import { playSound } from '../audio/sound'
+import { getMouseSensitivity } from '../persistence/prefs'
 import type { WalkEntryPose } from './camera/walkTransition'
 import { EARTH_R, lonLatToPos, posToGrid, sinkY } from './earthMath'
 import { walkPoseBus } from '../lib/walkPoseBus'
@@ -303,8 +304,9 @@ export default function FirstPersonController({
     }
     const onMouseMove = (e: MouseEvent) => {
       if (!active || document.pointerLockElement !== canvas) return
-      yaw.current -= e.movementX * 0.0022
-      pitch.current = THREE.MathUtils.clamp(pitch.current - e.movementY * 0.002, -WALK_PITCH_CLAMP, WALK_PITCH_CLAMP)
+      const sens = getMouseSensitivity()
+      yaw.current -= e.movementX * 0.0022 * sens
+      pitch.current = THREE.MathUtils.clamp(pitch.current - e.movementY * 0.002 * sens, -WALK_PITCH_CLAMP, WALK_PITCH_CLAMP)
     }
     /**
      * §306：指针锁拿到后清掉降级提示。港区视图现在进入即 WALK（没有点击手势，

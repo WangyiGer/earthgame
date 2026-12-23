@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { getMouseSensitivity } from '../persistence/prefs'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGame } from '../store/useStore'
 import { liftTime, launchClock, launchFlightTime } from './rocketTimeline'
@@ -168,8 +169,9 @@ export default function CockpitView({ stage2Ref }: CockpitViewProps) {
       // 别让其它视角（EVA / 过场）与这里抢同一个 camera.quaternion。
       if (!active.current || useGame.getState().inputOwner !== 'cockpit') return
       if (document.pointerLockElement !== gl.domElement) return
-      yaw.current = THREE.MathUtils.clamp(yaw.current - e.movementX * SENS, -COCKPIT_YAW_LIMIT, COCKPIT_YAW_LIMIT)
-      pitch.current = THREE.MathUtils.clamp(pitch.current - e.movementY * SENS, COCKPIT_PITCH_MIN, COCKPIT_PITCH_MAX)
+      const sens = getMouseSensitivity()
+      yaw.current = THREE.MathUtils.clamp(yaw.current - e.movementX * SENS * sens, -COCKPIT_YAW_LIMIT, COCKPIT_YAW_LIMIT)
+      pitch.current = THREE.MathUtils.clamp(pitch.current - e.movementY * SENS * sens, COCKPIT_PITCH_MIN, COCKPIT_PITCH_MAX)
     }
     document.addEventListener('mousemove', onMove)
     return () => document.removeEventListener('mousemove', onMove)

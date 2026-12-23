@@ -61,7 +61,7 @@ export interface GameActions {
   toggleEvents: () => void
   /** 设施名称标签（DOM 投影层）开关 */
   toggleLabels: () => void
-  save: (slot?: number) => Promise<void>
+  save: (slot?: number, opts?: { ifChanged?: boolean }) => Promise<boolean>
   reset: (slot?: number) => void
   /** 视图：游戏主流程 / 模型展示间 / NASA 展示间 / 空间站 / 极地 / 港区 */
   setView: (v: View) => void

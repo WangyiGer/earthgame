@@ -3,7 +3,7 @@
  * 读写全部走持久化层 saveRepo（v3 信封 + 旧档迁移），不再直接碰 localStorage。
  */
 import { LOG_LIMIT } from '../../game/constants'
-import { saveRepo } from '../../persistence'
+import { saveRepo, type SavePayload } from '../../persistence'
 import { buildState, clearPendingOfflineReport, freshInitial, loadInitial } from '../initial'
 import type { GameActions, GetState, SetState } from './contracts'
 
@@ -28,12 +28,16 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
     return run
   }
 
+  // ifChanged 自动存档去重缓存：key=生效槽位，value=上次成功写入的 payload 序列化 JSON（不含 savedAt）。
+  const lastWrittenPayload = new Map<number, string>()
+
   return {
-    save: (slot?: number) => {
-      if (typeof window === 'undefined') return Promise.resolve()
+    save: (slot?: number, opts?: { ifChanged?: boolean }): Promise<boolean> => {
+      if (typeof window === 'undefined') return Promise.resolve(false)
+      const ifChanged = opts?.ifChanged === true
       return enqueueWrite(async () => {
         const s = get()
-        if (!s.started) return
+        if (!s.started) return false
         const {
           facilities, resources, capacities, day, phases, uidSeq, speed, planet, chapter, thrust, escort,
           eventsEnabled, log, stats, mode, missions, milestones, activeEvents, eventWarnings,
@@ -44,34 +48,38 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
         // T1-06：未显式指定槽位时跟随当前会话 activeSlot，使 5s 自动存档写入所选槽。
         // activeSlot=0 保持旧语义（写默认键 earthgame-save-v2），e2e-save 全量兼容。
         const effectiveSlot = slot ?? get().activeSlot ?? 0
-        const savedAt = Date.now()
-        const envelope = await saveRepo.write(
-          effectiveSlot,
-          {
-            facilities, resources, capacities, day, phases, uidSeq, speed, planet, chapter, thrust, escort,
-            eventsEnabled, log: log.slice(0, LOG_LIMIT), stats, mode, missions, milestones, activeEvents,
-            eventWarnings, nextEventDay, shipments, shipBuffer, earthSpin,
-            techTree, rocketCargo, arrivalSettled, buildQueue, buildSeq, starSystem,
-            stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch,
-          },
-          { savedAt, mode },
-        )
-        // §286 / §CJ：停转前检查点——一次战役只锚一次（CH.4→5 跨越瞬间由 advance 触发本函数写入；
-        // 读档回到 CH.5 中段且尚无检查点时，由下一次自动存档补锚）。
+        const payload: SavePayload = {
+          facilities, resources, capacities, day, phases, uidSeq, speed, planet, chapter, thrust, escort,
+          eventsEnabled, log: log.slice(0, LOG_LIMIT), stats, mode, missions, milestones, activeEvents,
+          eventWarnings, nextEventDay, shipments, shipBuffer, earthSpin,
+          techTree, rocketCargo, arrivalSettled, buildQueue, buildSeq, starSystem,
+          stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch,
+        }
+        const serialized = JSON.stringify(payload)
+        if (ifChanged && lastWrittenPayload.get(effectiveSlot) === serialized) {
+          return true
+        }
+        // 注意：saveRepo.write 之前不得插入任何 await，保证 Web localStorage.setItem 在 save() 调用栈内同步落盘。
+        const envelope = await saveRepo.write(effectiveSlot, payload, { savedAt: Date.now(), mode })
+        if (!envelope) return false
+        lastWrittenPayload.set(effectiveSlot, serialized)
+        // §286 / §CJ：停转前检查点——每条槽位时间线只锚一次（CH.4→5 跨越瞬间由 advance 触发本函数写入；
+        // 读档回到 CH.5 中段且本槽尚无检查点时，由下一次自动存档补锚）。
         if (
-          envelope &&
           mode === 'campaign' &&
           chapter === 5 &&
           !milestones.stoppedRotation &&
           !milestones.badEnding &&
-          !(await saveRepo.hasPrestop())
+          !(await saveRepo.hasPrestop(effectiveSlot))
         ) {
           await saveRepo.writePrestop(effectiveSlot, envelope)
         }
-      })
+        return true
+      }).catch(() => false)
     },
 
     reset: (slot?: number) => {
+      lastWrittenPayload.delete(slot ?? 0)
       void saveRepo.remove(slot ?? 0)
       const fresh = freshInitial()
       set({
@@ -92,7 +100,8 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
     startNewGame: (mode, slot) => {
       const fresh = buildState(mode, true)
       const activeSlot = slot ?? 0
-      void saveRepo.clearPrestop()
+      lastWrittenPayload.delete(activeSlot)
+      void saveRepo.clearPrestop(activeSlot)
       set({
         ...fresh,
         activeSlot,
@@ -121,8 +130,9 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
       const base = await loadInitial(slot)
       // 读档期间玩家已开局则不覆盖新局
       if (get().started) return
-      // §CJ：读到 CH.5 之前的进度 = 玩家回到了更早的时间线，上一条时间线的停转前检查点已作废
-      if (base.chapter < 5) await saveRepo.clearPrestop()
+      // §CJ：读到 CH.5 之前的进度 = 玩家回到了更早的时间线，本槽上一条时间线的停转前检查点已作废（不动其他槽）
+      if (base.chapter < 5) await saveRepo.clearPrestop(slot ?? 0)
+      lastWrittenPayload.delete(slot ?? 0)
       const hasOfflineReport = !!base.offlineReport
       set({
         ...base,
@@ -145,9 +155,15 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
     retryPreStop: async () => {
       if (typeof window === 'undefined') return false
       try {
-        const restored = await saveRepo.restorePrestop()
+        const currentSlot = get().activeSlot ?? 0
+        // 优先恢复当前槽检查点；本槽无检查点且非槽 0 时回退 legacy / 槽 0 全局检查点（兼容旧档与坏结局回滚脚本）
+        let restored = await saveRepo.restorePrestop(currentSlot)
+        if (!restored && currentSlot !== 0) {
+          restored = await saveRepo.restorePrestop()
+        }
         if (!restored) return false
         const slot = restored.slot
+        lastWrittenPayload.delete(slot)
         // 检查点已写回当前槽位：走既有 loadInitial 迁移/离线结算，避免复制一套反序列化逻辑。
         const base = await loadInitial(slot)
         if (!base.facilities.length) return false

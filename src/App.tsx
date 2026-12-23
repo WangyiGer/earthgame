@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { useGame } from './store/useStore'
+import { stepSimClock } from './game/simClock'
 import BootOverlay from './ui/BootOverlay'
 import { isSlowBoot } from './three/boot/flags'
 import { markBootClick, resetBootTrace } from './three/boot/bootTrace'
@@ -401,14 +402,49 @@ export default function App() {
     startedRef.current = started
   }, [started])
 
-  // 游戏时钟：仅游戏视图、已开局、非暂停且无过场时运行（250ms 一帧；1 游戏天 = 2 现实秒）
+  /**
+   * 游戏时钟（阶段 CT 重构）：
+   *  - 真暂停：gameState === 'PAUSED'（ESC / 丢指针锁弹出的「模拟已暂停」遮罩）与 speed === 0 一样停止推进；
+   *    保留 view === 'game' 门控（事件条 EventStrip 与两难 ChoicePanel 只在 game 视图渲染，切到站内不能偷跑事件让玩家盲选）。
+   *  - 墙钟无漂移：rAF 按真实经过毫秒累计折算 250ms 节拍；每次仍调 advance((0.25 / 2) * speed)，
+   *    与原 setInterval 保持完全相同的离散 tick 积分粒度（1 游戏天 = 2 现实秒 ÷ speed）。
+   *    单次最多补 8 步，防长卡顿恢复后连续追帧雪崩。
+   *  - 后台不偷跑：document.hidden 期间不推进；visibilitychange 切后台与回前台都重置时间锚点与余量，
+   *    切回前台绝不会把后台停留的真实时间一次性补算。
+   */
   useEffect(() => {
-    if (view !== 'game' || speed === 0 || !started || cinematic) return
-    const timer = setInterval(() => {
-      advance((0.25 / 2) * speed)
-    }, 250)
-    return () => clearInterval(timer)
-  }, [speed, advance, view, started, cinematic])
+    if (view !== 'game' || speed === 0 || !started || cinematic || gameState === 'PAUSED') return
+    let rafId = 0
+    let last = performance.now()
+    let accMs = 0
+    const resetAnchor = () => {
+      last = performance.now()
+      accMs = 0
+    }
+    const onVisibilityChange = () => {
+      resetAnchor()
+    }
+    const tick = (now: number) => {
+      const elapsed = now - last
+      last = now
+      if (!document.hidden) {
+        const r = stepSimClock(accMs, elapsed)
+        accMs = r.nextAccMs
+        for (let i = 0; i < r.steps; i++) {
+          advance((0.25 / 2) * speed)
+        }
+      } else {
+        accMs = 0
+      }
+      rafId = requestAnimationFrame(tick)
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    rafId = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(rafId)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [speed, advance, view, started, cinematic, gameState])
 
   // ESC 兜底（弹窗已由 CameraModeLayer capture 阶段拦截并 stopImmediatePropagation；
   // 月面第一人称分支已由 PlayerController 消费并 stopImmediatePropagation）。这里只补取消蓝图/选中，绝不把未锁定的 PAUSED 硬切回 FPS_ACTIVE。

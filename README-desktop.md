@@ -3,21 +3,21 @@
 本仓库当前唯一工作区为 **`D:\WangyiGer\EarthGame`**，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
 工程沿革：`E:\earthgame`（硬件级坏块）→ `C:\earthgame-app`（2026-12-13 健康盘重建）→ `K:\earthgame`（2026-12-15 迁移）→ `D:\WangyiGer\EarthGame`（2026-12-16 起唯一工作区，K 盘已从本机移除）。
 
-## 当前状态（2026-12-24 阶段 CR，D 盘实测）
+## 当前状态（2026-12-24 阶段 CT，D 盘实测）
 
 | 项 | 状态 |
 |---|---|
-| 分支 / 提交 | `main` 最新阶段 CS 收口提交（含 §317 桌面文件存档 CR 与 §318 阶段 CS 全方位优化；GitHub API 同步后的提交 SHA 见仓库提交历史，工作树与 GitHub 内容一致） |
+| 分支 / 提交 | `main` 最新阶段 CT 封版提交（含 §318 CS 与 §319 CT 全方位深度优化；GitHub API 同步后的提交 SHA 见仓库提交历史，工作树与 GitHub 内容一致） |
 | 源码 | `src/` 497 个 ts/tsx，`tsc -b` 0 报错（strict） |
-| 单元测试 | `vitest run`：56 个测试文件 / **629 条用例全通过** |
+| 单元测试 | `vitest run`：63 个测试文件 / **672 条用例全通过** |
 | 静态检查 | `eslint src`：**0 error / 0 warning** |
 | 覆盖率 | `vitest run --coverage`（`src/game/` 口径）：语句 94.25% / 分支 86.45% / 函数 98.08% / 行 97.00% |
-| 工程门禁 | `npm run ci`（tsc + eslint + coverage + build）与 `npm run test:settings`（29/29 断言）、`npm run test:prod` 全部通过 |
-| 前端产物 | `dist/` 由 `vite build` 重建（约 0.84 GiB / 861.1 MiB，377 文件；代码构建约 3 s + 资产复制） |
+| 工程门禁 | `tsc -b` + `eslint src`（0 warning）+ `vitest run`（672/672）与 `npm run test:settings`（29/29）、`npm run test:ct`（16/16）、`npm run test:offline`（7/7）、`npm run test:prod` 全部通过 |
+| 前端产物 | `dist/` 由 `vite build` 重建（约 0.84 GiB / 861.09 MiB，377 文件；代码构建约 3 s + 资产复制） |
 | 模型资产 | `public/models/` **241 个 GLB**（789.9 MiB ≈ 0.77 GiB；含 `CREDITS.md` 等共 251 文件 / 793.2 MiB），**唯一真源**，已随源码入库 |
 | 地形 WASM | `public/wasm/terrain_core.wasm` 34,151 B，`npm run build:terrain` 可复现（sha256 前 12 位 `960d41599a68`） |
 | 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建；自定义 `invoke_handler` 注册 `load_storage_item` / `save_storage_item` / `remove_storage_item` / `get_storage_root` 四个存档文件命令（实现在 `src-tauri/src/storage_store.rs`） |
-| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-24 阶段 CS 重打并覆盖安装目录，`673,573,376 B` ≈ `642.37 MiB`，sha256 `3bce59eb181b2da2701e77c08746b6f0ab30e5a9420bed5320409c95d68e1b52`，含 §CK–CM、§314–§317 与 §318 CS 全部优化）；NSIS 安装包 `release\EarthGame_0.1.0_x64-setup.exe` 已同步为 CS 构建（`669,931,516 B` ≈ `638.90 MiB`，sha256 `96ccd56285119826b447b70a5e0d380691a8cf2236c0a3b26c64ddf25ec8ac77`；另有仓库便携副本 `release\earthgame.exe`，校验和见 `release\SHA256SUMS.txt`） |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-24 阶段 CT 重打并覆盖安装目录，`673,577,984 B` ≈ `642.37 MiB`，sha256 `858d462119e20963dcf8df845bc83ba1aac1ecf0929e4c8b4d76a06d3538e41f`，含 §CK–CM、§314–§318 CS 与 §319 CT 全部优化）；NSIS 安装包 `release\EarthGame_0.1.0_x64-setup.exe` 已同步为 CT 构建（`669,547,157 B` ≈ `638.53 MiB`，sha256 `f76af56062b86dcd07931e103ec100a1fd2aa6581d47d92ba1684d7820b1bc78`；另有仓库便携副本 `release\earthgame.exe`，校验和见 `release\SHA256SUMS.txt`） |
 
 ## 目录
 
@@ -52,6 +52,8 @@ npm run build:terrain            # 重建地形 wasm 并写入 public/wasm
 npm run build:terrain -- --check # 只校验产物是否为最新
 npm run test:prod                # 生产包标题屏 → 开始远征冒烟（自动启动/关闭 preview）
 npm run test:settings            # 设置/暂停/ESC/HUD/多视图无头交互验收（29 项断言）
+npm run test:ct                  # 阶段 CT 专项无头门禁（真暂停/隐藏节能/分组音量灵敏度/多槽存档，16 项断言）
+npm run test:offline             # 零外网拦截 + 本地 Draco WASM 真实解码门禁（7 项断言）
 ```
 
 Node 侧要求 Node 22（本机实测 v22.23.2 / npm 10.9.8）。
@@ -78,7 +80,7 @@ cmd /c 'call C:\VSBuild\VC\Auxiliary\Build\vcvars64.bat >nul && set RUSTUP_TOOLC
 | Rust 工具链 | 默认 `stable-x86_64-pc-windows-gnu`，另装有 `stable-x86_64-pc-windows-msvc`（打包用这个） |
 | MSVC 组件 | `C:\VSBuild`（VS Build Tools，含 `link.exe` 与 `vcvars64.bat`） |
 | MinGW 组件 | **当前缺失**：原先依赖 `K:\earthgame\_toolchain\mingw64\bin`（dlltool.exe 等），随 K 盘移除已不可用 |
-| 产物 | `%CARGO_TARGET_DIR%\release\earthgame.exe`（内嵌 `dist` 全部前端与模型，CS 版 `673,573,376 B` / 642.37 MiB）；NSIS 安装包 CS 版 `669,931,516 B` / 638.90 MiB |
+| 产物 | `%CARGO_TARGET_DIR%\release\earthgame.exe`（内嵌 `dist` 全部前端与模型，CT 版 `673,577,984 B` / 642.37 MiB）；NSIS 安装包 CT 版 `669,547,157 B` / 638.53 MiB |
 | 实测耗时 | 冷编译 6 分 45 秒（`CARGO_BUILD_JOBS=2`，MSVC） |
 | 安装目录 | `%LOCALAPPDATA%\EarthGame\`（NSIS `installMode: currentUser`） |
 | 替换方式 | 产物直接覆盖 `%LOCALAPPDATA%\EarthGame\earthgame.exe`，快捷方式无需改动 |
@@ -130,8 +132,8 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 
 ## 已知限制
 
-1. 桌面只保留 `移山计划·地月方舟.lnk`，不再有 `.bat` 假封装；NSIS 安装包已在阶段 CS 收口重打（含 CR 文件存档与 CS 全部优化，见上表，构建缓存目录，不常驻、不入库）。
-2. `dist` 约 861.1 MiB（0.84 GiB），不入库；`.git` 仍含历史版本模型对象，clone 需留足空间。
+1. 桌面只保留 `移山计划·地月方舟.lnk`，不再有 `.bat` 假封装；NSIS 安装包与已安装 exe 已在阶段 CT 收口重打（含 CR 文件存档、CS 与 CT 全部优化，见上表）。
+2. `dist` 约 861.09 MiB（0.84 GiB），不入库；`.git` 仍含历史版本模型对象，clone 需留足空间。
 3. 单材质图集模型 `SM_NavigatorStationHigh` 未被源码引用；`SM_IndustrialBaseHigh` 同样 0 引用且已在阶段 CS-A 随其他 0 引用资产一并移出仓库（未删除用户数据，保留完整还原脚本与备份清单）。
 4. 港区 1:1 手感已按布局单一真源统一并实测（§314）：步速 4.2 m/s（引用 `earthPortLayout.PORT_WALK_SPEED`）、眼高 1.65 m、起跳初速 2.8 m/s（解析顶点 0.46 m）；实测为无头口径（4.24 / 7.56 m/s、眼高 1.65、顶点 +0.39 m），仍未经真人逐项微调。
 5. Playwright 探针（`e2e/`）需要 `npx playwright install chromium` 才能跑；CI 不依赖它。

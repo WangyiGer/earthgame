@@ -16,6 +16,7 @@ import { flightHazeAt } from './rocket/flightHaze'
 import { BOARD_DURATION } from './rocketTimeline'
 import { dofBokehScale, dofFocusRange } from './gallery-lights'
 import { galleryDofBridge, getGalleryDofEnabled, subscribeGalleryDof } from './gallery-dof'
+import { publishAutoQualityLevel } from './autoQualityBus'
 
 /**
  * 电影级后期特效（阶段⑩ · 用户指定「重工业氛围感」方向）
@@ -155,6 +156,10 @@ export default function PostFX() {
   // T2-19/A2 设置菜单画质档：low 强制降级口径，medium 折中（与滑窗自动降级同管线）
   const fxRaw = useGame((st) => (st as unknown as { fxQuality?: FxQuality }).fxQuality ?? 'high')
   const fxQuality: 'high' | 'medium' | 'low' = fxRaw === 'auto' ? autoLevel : fxRaw
+  // 阶段 CT：把自动档内部 autoLevel 发布给外部渲染分辨率（SceneCanvas DPR）联动，不改动任何后效 pass
+  useEffect(() => {
+    publishAutoQualityLevel(autoLevel)
+  }, [autoLevel])
   // §254：升空段不等 FpsProbe（90 帧才采样一次，8fps 下要 11s 才降级，全程才 10.5s），
   // 直接按 gameState 让氛围 pass 让位，确定性生效。
   const lowPerfEff = lowPerf || fxQuality === 'low' || flightCloak
