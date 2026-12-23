@@ -6796,3 +6796,29 @@ $env:CARGO_BUILD_JOBS='1'
   - `release/SHA256SUMS.txt` 已更新为新哈希标准两行格式；桌面快捷方式 `.lnk` 经 COM 只读核对指向 `C:\Users\WYG\AppData\Local\EarthGame\earthgame.exe`。
 - **dist ↔ 源码字节同源证明**：源码冻结后用 `npx vite build --outDir .tmp/dist-verify --emptyOutDir` 独立构建到旁路目录，与封版 `dist` 的 `assets/*`（文件名含内容 hash）+ 全部产物文件 SHA256 及 `index.html` SHA256 逐一比对：**377/377 个文件（含全部 JS/CSS/HTML/GLB/贴图/音频/WASM）SHA256 100% 一致**（missing=0, extra=0, mismatch=0）；比对完成后删除 `.tmp/dist-verify` 释放磁盘。由于 `tauri build` 直接内嵌同一 `dist`，严格证明 **Git 提交的源码 ↔ `dist` ↔ 便携 exe ↔ NSIS 内嵌前端同源**。
 - **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包（含静默安装）；全部验证通过 Playwright 无头 Edge、只读 DOM/文件字节/SHA256 与多模态图片查看完成。
+
+---
+
+## §320 阶段 CT 终末收口：外部并发字号污染隔离、工作区同源证明与推送脚本加固（2026-12-24 凌晨）
+
+### 320.1 外部并发会话字号脚本污染核查与零丢失隔离
+- 现象：CT 封版打包完成后（约 03:52），外部并发会话在共享工作区运行一次性字号批量脚本，将 6 个 UI 文件（`AimInfoPanel.tsx`、`CockpitHud.tsx`、`LunaMinimap.tsx`、`SaveManagerPanel.tsx`、`SystemPanel.tsx`、`station/TechTreePanel.tsx`）的 `text-[9px]` / `text-[10px]` / `text-[11px]` 替换为 `text-xs`（25 处）。
+- 危害实证：`LunaMinimap.tsx` 标签被改为 `text-xs leading-[11px]`（12px 字号塞进 11px 行高，且偏离标签碰撞计算常量 `LABEL_CHAR_PX=9.5`），破坏小地图零重叠前提；`SaveManagerPanel.tsx` 紧凑窄栏字号被放大，重新引入挤压风险。
+- 安全处置（不丢任何数据）：
+  1. 先将 6 个文件未提交副本与完整 `external-font-changes.patch` 备份至 `.tmp/external-font-script-backup-<ts>/`（不入库）。
+  2. 精确 `git restore --source=HEAD` 仅恢复这 6 个文件；对 Windows `core.autocrlf=true` 下同秒写入引发的 Git racy-timestamp 索引假阳性（表现为 `WT_clean == HEAD` 但 `status` 报 `M`），显式 `git add` 刷新 index stat。
+  3. 10 秒 20 次高频 SHA256 采样确认外部脚本已停止、无任何进程持续改写 `src/`。
+  4. 未改动任何 OpenClaw 常驻进程或用户其他文件。
+
+### 320.2 推送脚本 `scripts/sync/push-github-api.ps1` 假成功缺陷修复
+- 根因：CT 推送时 `.github/workflows/ci.yml` 因本机 `gh` token 缺 `workflow` scope 导致 `POST git/trees` 返回掩蔽性 404，原脚本 `Gh-Api` 不检查 `$LASTEXITCODE` 继续输出 `tree.sha=nil` → commit 422 → ref 未更新却打印 `synced` 并写入 `earthgame.synced-local-ref`。
+- 修复（仅改该脚本 35+/4- 行）：
+  1. `Gh-Api` 统一检查 `$LASTEXITCODE`，非 0 立即 `throw`（附完整 stderr），遇 `404` 自动提示 `workflow` scope 授权或改用 GitHub OAuth 连接器；
+  2. 创建 blob / tree / commit 显式加 `--method POST`；tree 创建增加最多 3 次重试（间隔 3s）与非空 `.sha` 断言；
+  3. `PATCH` ref 后强校验返回的 `ref.object.sha == commit.sha`，不一致立即抛错，绝不误写同步指针。
+
+### 320.3 终末纯净同源复验
+- 工作区状态：清理外部污染后 `git status --short` 只剩 `scripts/sync/push-github-api.ps1` 自身逻辑改动，`src/` 与 CT 封版提交 `63d3af586897e8bd577760f99aae8f44c4b1479c` 100% 一致。
+- 构建同源：基于当前工作区独立 `npx vite build --outDir .tmp/dist-verify-clean --emptyOutDir`，与内嵌进已安装 exe/NSIS 的 `dist/` 做全量 SHA256 比对：**377/377 文件一致，missing=0 / extra=0 / mismatch=0（`allMatch: true`）**（校验后已删除临时目录）。
+- 静态与回归：`npx tsc -b` 0 错、`npx eslint src` 0 错；`npm run test:settings` 复跑 **29/29 PASS**（含小地图标签零重叠断言，`consoleErrors=0, httpErrors=0`）；推送脚本 PowerShell AST 语法解析 0 错 + `-DryRun` 通过。
+- 二进制未受影响：三处便携 `earthgame.exe` 与两处 NSIS 安装包哈希保持 CT 封版值不变（无需重打包，本节无任何 `src/` 改动）。CT-A 子 Organizer（`o_000QNISYhf3`）随后回传的完成通知中列出的全部待接线项（`SaveManagerPanel` 挂载、自动存档 `ifChanged` 去重、契约测试对齐）均已在本阶段前序集成完成，无新增遗漏。

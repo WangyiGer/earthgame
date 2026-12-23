@@ -17,7 +17,7 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $root
 
-$ghCandidates = @("gh")
+$ghCandidates = @("gh", "D:\develop\GitHub CLI\bin\gh.exe")
 $gh = $null
 foreach ($c in $ghCandidates) {
   $cmd = Get-Command $c -ErrorAction SilentlyContinue
@@ -32,7 +32,25 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Write-Json([string]$path, $obj, [int]$depth = 8) {
   [IO.File]::WriteAllText($path, ($obj | ConvertTo-Json -Depth $depth -Compress), $utf8)
 }
-function Gh-Api { param([string[]]$ApiArgs) (& $gh api @ApiArgs) }
+function Gh-Api {
+  param([string[]]$ApiArgs)
+  # 显式关闭原生命令 stderr 自动转终止错误，统一靠 $LASTEXITCODE 判定成败，杜绝「404 后仍打印 synced」假成功
+  $prevNative = $PSNativeCommandUseErrorActionPreference
+  $PSNativeCommandUseErrorActionPreference = $false
+  try {
+    $out = & $gh api @ApiArgs 2>&1
+    $code = $LASTEXITCODE
+  } finally {
+    $PSNativeCommandUseErrorActionPreference = $prevNative
+  }
+  $text = ($out | ForEach-Object { $_.ToString() }) -join "`n"
+  if ($code -ne 0) {
+    $hint = ""
+    if ($text -match "404") { $hint = " [hint] 若变更包含 .github/workflows/ 下文件，当前 gh token 缺少 workflow scope 时 GitHub 会返回掩蔽性 404；请执行 gh auth refresh -h github.com -s workflow 授权，或改用 GitHub OAuth 连接器单独推送 workflow 文件。" }
+    throw "gh api failed (exit $code) [$($ApiArgs -join ' ')]: $text$hint"
+  }
+  return $text
+}
 
 if (-not $BaseRef) { $BaseRef = (git config --get earthgame.synced-local-ref) }
 if (-not $BaseRef) { $BaseRef = "HEAD~1" }
@@ -76,7 +94,7 @@ foreach ($c in $changes) {
   $b64 = [Convert]::ToBase64String($bytes)
   $bodyPath = Join-Path $tmpDir ("body-$idx.json")
   Write-Json $bodyPath @{ content = $b64; encoding = "base64" }
-  $blob = (Gh-Api @("repos/$Repo/git/blobs", "--input", $bodyPath) | ConvertFrom-Json)
+  $blob = (Gh-Api @("--method", "POST", "repos/$Repo/git/blobs", "--input", $bodyPath) | ConvertFrom-Json)
   Remove-Item -LiteralPath $bodyPath -Force
   $expected = (git rev-parse ("HEAD:" + $c.path)).Trim()
   if ($blob.sha -ne $expected) { throw "blob hash mismatch for $($c.path): $($blob.sha) != $expected" }
@@ -87,18 +105,31 @@ foreach ($c in $changes) {
 
 $treePath = Join-Path $tmpDir "tree.json"
 Write-Json $treePath @{ base_tree = $baseTree; tree = @($entries) }
-$tree = (Gh-Api @("repos/$Repo/git/trees", "--input", $treePath) | ConvertFrom-Json)
+$tree = $null
+for ($try = 1; $try -le 3; $try++) {
+  try {
+    $tree = (Gh-Api @("--method", "POST", "repos/$Repo/git/trees", "--input", $treePath) | ConvertFrom-Json)
+    if ($tree -and $tree.sha) { break }
+  } catch {
+    if ($try -eq 3) { throw }
+    Write-Output ("tree create attempt {0} failed, retrying in 3s: {1}" -f $try, $_.Exception.Message.Split("`n")[0])
+    Start-Sleep -Seconds 3
+  }
+}
 Remove-Item -LiteralPath $treePath -Force
+if (-not $tree -or -not $tree.sha) { throw "failed to create remote git tree" }
 
 $commitPath = Join-Path $tmpDir "commit.json"
 Write-Json $commitPath @{ message = $Message; tree = $tree.sha; parents = @($remoteSha) }
-$commit = (Gh-Api @("repos/$Repo/git/commits", "--input", $commitPath) | ConvertFrom-Json)
+$commit = (Gh-Api @("--method", "POST", "repos/$Repo/git/commits", "--input", $commitPath) | ConvertFrom-Json)
 Remove-Item -LiteralPath $commitPath -Force
+if (-not $commit -or -not $commit.sha) { throw "failed to create remote git commit" }
 
 $refPath = Join-Path $tmpDir "ref.json"
 Write-Json $refPath @{ sha = $commit.sha; force = $false }
 $ref = (Gh-Api @("--method", "PATCH", "repos/$Repo/git/refs/heads/$Branch", "--input", $refPath) | ConvertFrom-Json)
 Remove-Item -LiteralPath $refPath -Force
+if (-not $ref -or $ref.object.sha -ne $commit.sha) { throw "remote ref update verification failed: expected $($commit.sha), got $($ref.object.sha)" }
 
 git config earthgame.synced-local-ref $headSha
 git config earthgame.synced-remote-ref $ref.object.sha
