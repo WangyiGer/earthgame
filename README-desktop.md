@@ -3,21 +3,21 @@
 本仓库当前唯一工作区为 **`D:\WangyiGer\EarthGame`**，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
 工程沿革：`E:\earthgame`（硬件级坏块）→ `C:\earthgame-app`（2026-12-13 健康盘重建）→ `K:\earthgame`（2026-12-15 迁移）→ `D:\WangyiGer\EarthGame`（2026-12-16 起唯一工作区，K 盘已从本机移除）。
 
-## 当前状态（2026-12-23 封版 + 阶段 CQ，D 盘实测）
+## 当前状态（2026-12-24 阶段 CR，D 盘实测）
 
 | 项 | 状态 |
 |---|---|
 | 分支 / 提交 | `main` @ `e330e1a`（阶段 CP）+ 阶段 CQ 准星面板小瑕抛光提交（§315），`git status` 干净，与 GitHub 一致 |
-| 源码 | `src/` 485 个 ts/tsx，`tsc -b` 0 报错（strict） |
-| 单元测试 | `vitest run`：47 个测试文件 / **590 条用例全通过** |
-| 静态检查 | `eslint src`：**0 error / 0 warning**（485 文件） |
+| 源码 | `src/` 488 个 ts/tsx，`tsc -b` 0 报错（strict） |
+| 单元测试 | `vitest run`：50 个测试文件 / **601 条用例全通过** |
+| 静态检查 | `eslint src`：**0 error / 0 warning**（488 文件） |
 | 覆盖率 | `vitest run --coverage`：语句 89.71% / 分支 84.87% / 函数 92.97% / 行 92.22% |
 | 工程门禁 | `npm run ci`（tsc + eslint + coverage + build）整链通过 |
 | 前端产物 | `dist/` 由 `vite build` 重建（约 1.03 GB / 481 文件，代码构建约 10 s + 资产复制） |
 | 模型资产 | `public/models/` 350 文件 / 0.96 GB，**唯一真源**，已随源码入库 |
 | 地形 WASM | `public/wasm/terrain_core.wasm` 34,151 B，`npm run build:terrain` 可复现（sha256 前 12 位 `960d41599a68`） |
-| 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建 |
-| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-23 阶段 CQ 重打，790,757,888 B，sha256 `5F5E98A0…73328F`，含 §CK–CM、§310–§312、§314 与 §315）；NSIS 安装包 `D:\earthgame-cargo-target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`（787,449,281 B / 750.97 MiB，sha256 `480C9031…2406F`，未入库） |
+| 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建；自定义 `invoke_handler` 注册 `load_storage_item` / `save_storage_item` / `remove_storage_item` / `get_storage_root` 四个存档文件命令（实现在 `src-tauri/src/storage_store.rs`） |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-24 阶段 CR 重打，790,784,512 B，sha256 `39D11B7E…FF2464D7`，含 §CK–CM、§314、§315、§316 与 §317 桌面文件存档）；NSIS 稳定交付副本 `release\EarthGame_0.1.0_x64-setup.exe` 目前仍为 CQ 构建（787,449,281 B / 750.97 MiB，sha256 `480C9031…2406F`，校验和见 `release\SHA256SUMS.txt`），将在阶段 CS 收口统一重打以包含 CR 及后续优化 |
 
 ## 目录
 
@@ -50,6 +50,7 @@ npm test             # vitest 纯函数单测
 npm run ci           # 门禁：tsc + eslint + 覆盖率
 npm run build:terrain            # 重建地形 wasm 并写入 public/wasm
 npm run build:terrain -- --check # 只校验产物是否为最新
+npm run test:prod                # 生产包标题屏 → 开始远征冒烟（自动启动/关闭 preview）
 ```
 
 Node 侧要求 Node 22（本机实测 v22.23.2 / npm 10.9.8）。
@@ -106,7 +107,7 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 1. 不受浏览器标签页后台节流、扩展、缓存策略影响；
 2. `additional_browser_args` 关掉 occluded 窗口降频、开 GPU 光栅与 zero-copy；
 3. 资源从 `tauri://` 本地协议直读，无 HTTP 层与跨域限制；
-4. 可离线分发、独立全屏窗口，后续能接本地存档与系统能力。
+4. 可离线分发、独立全屏窗口，游戏进度存档直接落盘到 AppData 文件（不依赖 WebView localStorage 生命周期）。
 
 要再往上提性能，得动渲染本身（LOD、实例化、后期降级、贴图压缩），那是另一条线。
 
@@ -117,6 +118,14 @@ Tauri 在 Windows 上跑的是系统 WebView2，渲染内核仍是 Chromium，�
 `SM_SolarBlanket.glb` 等全部模型请求 `ERR_CONNECTION_REFUSED`。现在直接由
 `tauri://localhost` 提供 `frontendDist` 内嵌模型，不再需要外置目录。
 旧模块 `src/lib/tauriModelRoute.ts` 已废弃，禁止再从 `main.tsx` 导入。
+
+## 桌面存档落盘（阶段 CR）
+
+- 桌面端（`window.__TAURI_INTERNALS__` 存在）存档写入 `%APPDATA%\com.wangyiger.earthgame\saves\` 下 `<key 的 UTF-8 hex>.txt`；写入走「临时文件 + `rename` 原子替换」，单值上限 10 MiB。
+- 首次启动把 `DESKTOP_MIGRATION_KEYS`（0–3 号槽、`.bak`、legacy v1、停转前检查点）从 WebView `localStorage` 补入文件仓库；**只补缺失键，绝不覆盖桌面已有存档**，原 `localStorage` 副本保留不删。
+- 若 Rust 命令不可用或迁移抛错，自动回退继续使用 WebView `localStorage`，不丢档、不阻塞开局。
+- 删除存档请使用游戏内删档/重置操作（作用于当前生效的文件仓库）；手动删 `saves/` 目录会触发下次启动从保留的 `localStorage` 旧副本重新补入。
+- 浏览器 / Web 版仍使用 `localStorage`，且 `save()` 的 `localStorage.setItem` 保持同步执行（不引入异步竞态）。
 
 ## 已知限制
 

@@ -517,7 +517,9 @@ function BadEndScene() {
           <button
             onClick={(e) => {
               e.stopPropagation()
-              if (!retryPreStop()) setNotice('没有找到停转前检查点：请从标题屏读取更早的手动存档')
+              void retryPreStop().then((ok) => {
+                if (!ok) setNotice('没有找到停转前检查点：请从标题屏读取更早的手动存档')
+              })
             }}
             className="holo-btn holo-btn-gold rounded px-6 py-2 text-[12px] tracking-[0.24em]"
           >

@@ -103,7 +103,7 @@ export function createWorldSlice(set: SetState, get: GetState): WorldActions {
         }
         return patch
       })
-      if (enteredCh5) get().save()
+      if (enteredCh5) void get().save()
     },
 
     place: (defId, gx, gy) => set((s) => enginePlace(s, defId, gx, gy)),

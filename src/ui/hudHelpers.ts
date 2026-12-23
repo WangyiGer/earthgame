@@ -181,7 +181,7 @@ export function fmtCompact(n: number): string {
 }
 
 /** 读取存档元信息（仅标题屏/系统菜单展示用；解码 + 旧档兼容统一走持久化层） */
-export function readSaveMeta(slot?: number): SaveMeta {
+export function readSaveMeta(slot?: number): Promise<SaveMeta> {
   return saveRepo.readMeta(slot)
 }
 

@@ -22,7 +22,7 @@ function minimalPayload(over: SavePayload = {}): SavePayload {
 }
 
 describe('persistence · 信封编码与解码', () => {
-  it('encodeEnvelope：写入 v3 信封，savedAt 从 payload 挪到顶层', () => {
+  it('encodeEnvelope：写入 v3 信封，savedAt 从 payload 挪到顶层', async () => {
     const env = encodeEnvelope(minimalPayload({ savedAt: 12345 }), { slot: 2 })
     expect(env.schemaVersion).toBe(SAVE_SCHEMA_VERSION)
     expect(env.slot).toBe(2)
@@ -31,13 +31,13 @@ describe('persistence · 信封编码与解码', () => {
     expect('savedAt' in env.payload).toBe(false)
   })
 
-  it('encodeEnvelope：未指定 savedAt 时取当前时间；mode 从 payload 推断', () => {
+  it('encodeEnvelope：未指定 savedAt 时取当前时间；mode 从 payload 推断', async () => {
     const env = encodeEnvelope(minimalPayload({ mode: 'sandbox' }), { slot: 0 })
     expect(typeof env.savedAt).toBe('number')
     expect(env.mode).toBe('sandbox')
   })
 
-  it('decodeSave：v3 信封往返无损', () => {
+  it('decodeSave：v3 信封往返无损', async () => {
     const raw = JSON.stringify(encodeEnvelope(minimalPayload({ day: 12 }), { slot: 1, savedAt: 999 }))
     const d = decodeSave(raw, 1)
     expect(d).not.toBeNull()
@@ -49,7 +49,7 @@ describe('persistence · 信封编码与解码', () => {
     expect(d!.schemaVersion).toBe(SAVE_SCHEMA_VERSION)
   })
 
-  it('decodeSave：v2 裸 JSON 迁移为信封（保留字段、savedAt、标记 migrated）', () => {
+  it('decodeSave：v2 裸 JSON 迁移为信封（保留字段、savedAt、标记 migrated）', async () => {
     const legacy = JSON.stringify({ ...minimalPayload({ day: 9 }), savedAt: 555 })
     const d = decodeSave(legacy, 0)
     expect(d).not.toBeNull()
@@ -60,7 +60,7 @@ describe('persistence · 信封编码与解码', () => {
     expect(d!.payload.facilities).toEqual([])
   })
 
-  it('decodeSave：v1 老档的 phase 字段并入 phases.luna', () => {
+  it('decodeSave：v1 老档的 phase 字段并入 phases.luna', async () => {
     const v1 = { facilities: [], resources: { power: 0 }, phase: 0.42 }
     const d = decodeSave(JSON.stringify(v1))
     expect(d!.source).toBe('legacy-v1')
@@ -69,7 +69,7 @@ describe('persistence · 信封编码与解码', () => {
     expect(d!.savedAt).toBeNull()
   })
 
-  it('decodeSave：信封版本偏旧时也走迁移链', () => {
+  it('decodeSave：信封版本偏旧时也走迁移链', async () => {
     const oldEnvelope = JSON.stringify({
       schemaVersion: 1,
       savedAt: 100,
@@ -89,7 +89,7 @@ describe('persistence · 信封编码与解码', () => {
     },
   )
 
-  it('decodeSave：拒绝未来版本与非法版本，避免旧客户端误迁移未知格式', () => {
+  it('decodeSave：拒绝未来版本与非法版本，避免旧客户端误迁移未知格式', async () => {
     const envelope = (schemaVersion: number) => JSON.stringify({
       schemaVersion,
       savedAt: 100,
@@ -102,7 +102,7 @@ describe('persistence · 信封编码与解码', () => {
     expect(decodeSave(envelope(3.5))).toBeNull()
   })
 
-  it('migratePayload：v2 以上不再改写 payload', () => {
+  it('migratePayload：v2 以上不再改写 payload', async () => {
     const p = minimalPayload()
     expect(migratePayload(p, 2)).toBe(p)
     expect(migratePayload(p, 3)).toBe(p)
@@ -115,117 +115,117 @@ describe('persistence · SaveRepository（内存存储）', () => {
     return { storage, repo: createSaveRepository(storage) }
   }
 
-  it('write → read 往返；写入的原始值是 v3 信封', () => {
+  it('write → read 往返；写入的原始值是 v3 信封', async () => {
     const { storage, repo } = repoWith()
-    const env = repo.write(0, minimalPayload({ day: 3 }), { mode: 'campaign', savedAt: 42 })
+    const env = await repo.write(0, minimalPayload({ day: 3 }), { mode: 'campaign', savedAt: 42 })
     expect(env).not.toBeNull()
     const raw = storage.getItem(STORAGE_KEYS.save)!
     expect(JSON.parse(raw).schemaVersion).toBe(SAVE_SCHEMA_VERSION)
-    const d = repo.read(0)
+    const d = await repo.read(0)
     expect(d!.payload.day).toBe(3)
     expect(d!.savedAt).toBe(42)
   })
 
-  it('槽位键名：slot 0 → 默认键，slot n → earthgame-save-v2-slot{n}', () => {
+  it('槽位键名：slot 0 → 默认键，slot n → earthgame-save-v2-slot{n}', async () => {
     expect(saveKeyForSlot(0)).toBe(STORAGE_KEYS.save)
     expect(saveKeyForSlot(2)).toBe(`${STORAGE_KEYS.slotPrefix}2`)
     const { storage, repo } = repoWith()
-    repo.write(2, minimalPayload({ day: 22 }))
+    await repo.write(2, minimalPayload({ day: 22 }))
     expect(storage.getItem('earthgame-save-v2-slot2')).toBeTruthy()
     expect(storage.getItem(STORAGE_KEYS.save)).toBeNull()
-    expect(repo.read(2)!.payload.day).toBe(22)
-    expect(repo.read(0)).toBeNull()
+    expect((await repo.read(2))!.payload.day).toBe(22)
+    expect(await repo.read(0)).toBeNull()
   })
 
-  it('slot 0 缺档时回退 legacy v1 键', () => {
+  it('slot 0 缺档时回退 legacy v1 键', async () => {
     const { repo } = repoWith({
       [STORAGE_KEYS.legacySave]: JSON.stringify({ facilities: [], resources: { power: 5 }, day: 4 }),
     })
-    const d = repo.read(0)
+    const d = await repo.read(0)
     expect(d!.payload.day).toBe(4)
     expect(d!.source).toBe('legacy-v2')
   })
 
-  it('损坏存档被隔离到 .bak 并返回 null', () => {
+  it('损坏存档被隔离到 .bak 并返回 null', async () => {
     const { storage, repo } = repoWith({ [STORAGE_KEYS.save]: '{broken' })
-    expect(repo.read(0)).toBeNull()
+    expect(await repo.read(0)).toBeNull()
     expect(storage.getItem(`${STORAGE_KEYS.save}.bak`)).toBe('{broken')
-    expect(repo.readMeta(0).exists).toBe(false)
+    expect((await repo.readMeta(0)).exists).toBe(false)
   })
 
-  it('remove：清槽位键 + 检查点；slot 0 同时清 legacy 键', () => {
+  it('remove：清槽位键 + 检查点；slot 0 同时清 legacy 键', async () => {
     const { storage, repo } = repoWith({
       [STORAGE_KEYS.save]: JSON.stringify(minimalPayload()),
       [STORAGE_KEYS.legacySave]: '{}',
       [STORAGE_KEYS.prestop]: 'x',
       [STORAGE_KEYS.prestopSlot]: '0',
     })
-    repo.remove(0)
+    await repo.remove(0)
     expect(storage.getItem(STORAGE_KEYS.save)).toBeNull()
     expect(storage.getItem(STORAGE_KEYS.legacySave)).toBeNull()
     expect(storage.getItem(STORAGE_KEYS.prestop)).toBeNull()
     expect(storage.getItem(STORAGE_KEYS.prestopSlot)).toBeNull()
   })
 
-  it('remove(slot=2) 不动默认档和 legacy 键', () => {
+  it('remove(slot=2) 不动默认档和 legacy 键', async () => {
     const { storage, repo } = repoWith({
       [STORAGE_KEYS.save]: JSON.stringify(minimalPayload()),
       [STORAGE_KEYS.legacySave]: '{}',
     })
-    repo.write(2, minimalPayload())
-    repo.remove(2)
+    await repo.write(2, minimalPayload())
+    await repo.remove(2)
     expect(storage.getItem('earthgame-save-v2-slot2')).toBeNull()
     expect(storage.getItem(STORAGE_KEYS.save)).toBeTruthy()
     expect(storage.getItem(STORAGE_KEYS.legacySave)).toBeTruthy()
   })
 
-  it('检查点：writePrestop → hasPrestop/restorePrestop 写回槽位并返回槽号；clearPrestop 清除', () => {
+  it('检查点：writePrestop → hasPrestop/restorePrestop 写回槽位并返回槽号；clearPrestop 清除', async () => {
     const { storage, repo } = repoWith()
-    expect(repo.hasPrestop()).toBe(false)
-    const env = repo.write(3, minimalPayload({ day: 30, chapter: 5 }), { savedAt: 777 })!
-    repo.writePrestop(3, env)
-    expect(repo.hasPrestop()).toBe(true)
+    expect(await repo.hasPrestop()).toBe(false)
+    const env = (await repo.write(3, minimalPayload({ day: 30, chapter: 5 }), { savedAt: 777 }))!
+    await repo.writePrestop(3, env)
+    expect(await repo.hasPrestop()).toBe(true)
     expect(storage.getItem(STORAGE_KEYS.prestopSlot)).toBe('3')
     storage.removeItem('earthgame-save-v2-slot3')
-    const restored = repo.restorePrestop()
+    const restored = await repo.restorePrestop()
     expect(restored).toEqual({ slot: 3, raw: expect.any(String) })
-    expect(repo.read(3)!.payload.day).toBe(30)
-    repo.clearPrestop()
-    expect(repo.hasPrestop()).toBe(false)
+    expect((await repo.read(3))!.payload.day).toBe(30)
+    await repo.clearPrestop()
+    expect(await repo.hasPrestop()).toBe(false)
     expect(storage.getItem(STORAGE_KEYS.prestop)).toBeNull()
-    expect(repo.restorePrestop()).toBeNull()
+    expect(await repo.restorePrestop()).toBeNull()
   })
 
-  it('损坏检查点不得覆盖所属槽位的正常存档', () => {
+  it('损坏检查点不得覆盖所属槽位的正常存档', async () => {
     const { storage, repo } = repoWith()
-    repo.write(2, minimalPayload({ day: 66 }), { savedAt: 500 })
+    await repo.write(2, minimalPayload({ day: 66 }), { savedAt: 500 })
     storage.setItem(STORAGE_KEYS.prestop, '{broken')
     storage.setItem(STORAGE_KEYS.prestopSlot, '2')
 
-    expect(repo.restorePrestop()).toBeNull()
-    expect(repo.read(2)!.payload.day).toBe(66)
+    expect(await repo.restorePrestop()).toBeNull()
+    expect((await repo.read(2))!.payload.day).toBe(66)
   })
 
-  it('检查点槽位元数据缺失时使用信封内 slot，不回退覆盖默认槽', () => {
+  it('检查点槽位元数据缺失时使用信封内 slot，不回退覆盖默认槽', async () => {
     const { storage, repo } = repoWith()
-    const env = repo.write(3, minimalPayload({ day: 33 }), { savedAt: 700 })!
-    repo.writePrestop(3, env)
+    const env = (await repo.write(3, minimalPayload({ day: 33 }), { savedAt: 700 }))!
+    await repo.writePrestop(3, env)
     storage.removeItem(STORAGE_KEYS.prestopSlot)
     storage.removeItem(saveKeyForSlot(3))
 
-    expect(repo.restorePrestop()).toEqual({ slot: 3, raw: expect.any(String) })
-    expect(repo.read(3)!.payload.day).toBe(33)
-    expect(repo.readRaw(0)).toBeNull()
+    expect(await repo.restorePrestop()).toEqual({ slot: 3, raw: expect.any(String) })
+    expect((await repo.read(3))!.payload.day).toBe(33)
+    expect(await repo.readRaw(0)).toBeNull()
   })
 
-  it('readMeta：存在 / 缺失 / 旧档三种情况', () => {
+  it('readMeta：存在 / 缺失 / 旧档三种情况', async () => {
     const { repo } = repoWith({
       [STORAGE_KEYS.save]: JSON.stringify({
         ...minimalPayload({ chapter: 4, day: 88 }),
         savedAt: 123,
       }),
     })
-    const meta = repo.readMeta(0)
+    const meta = await repo.readMeta(0)
     expect(meta).toMatchObject({
       exists: true,
       chapter: 4,
@@ -235,35 +235,35 @@ describe('persistence · SaveRepository（内存存储）', () => {
       savedAt: 123,
       schemaVersion: SAVE_SCHEMA_VERSION,
     })
-    expect(repo.readMeta(1)).toEqual({ exists: false, slot: 1 })
+    expect(await repo.readMeta(1)).toEqual({ exists: false, slot: 1 })
   })
 
-  it('exportSlot / importSlot：导出 v3 信封，导入写进目标槽位；坏数据拒绝', () => {
+  it('exportSlot / importSlot：导出 v3 信封，导入写进目标槽位；坏数据拒绝', async () => {
     const { storage, repo } = repoWith({
       [STORAGE_KEYS.save]: JSON.stringify({ ...minimalPayload({ day: 15 }), savedAt: 200 }),
     })
-    const exported = repo.exportSlot(0)!
+    const exported = (await repo.exportSlot(0))!
     expect(JSON.parse(exported).schemaVersion).toBe(SAVE_SCHEMA_VERSION)
     expect(JSON.parse(exported).slot).toBe(0)
 
-    const res = repo.importSlot(exported, 2)
+    const res = await repo.importSlot(exported, 2)
     expect(res).toEqual({ ok: true, slot: 2 })
-    expect(repo.read(2)!.payload.day).toBe(15)
+    expect((await repo.read(2))!.payload.day).toBe(15)
     expect(storage.getItem('earthgame-save-v2-slot2')).toBeTruthy()
 
-    const bad = repo.importSlot('not-json', 2)
+    const bad = await repo.importSlot('not-json', 2)
     expect(bad.ok).toBe(false)
     expect(bad.error).toBeTruthy()
-    expect(repo.importSlot('{"facilities":[]}', 2).ok).toBe(false)
+    expect((await repo.importSlot('{"facilities":[]}', 2)).ok).toBe(false)
   })
 
-  it('importSlot：在 JSON.parse 前拒绝超长输入', () => {
+  it('importSlot：在 JSON.parse 前拒绝超长输入', async () => {
     const { repo } = repoWith()
-    const result = repo.importSlot(' '.repeat(MAX_SAVE_IMPORT_LENGTH + 1))
+    const result = await repo.importSlot(' '.repeat(MAX_SAVE_IMPORT_LENGTH + 1))
     expect(result).toEqual({ ok: false, error: '存档文件过大（上限 5 MB）' })
   })
 
-  it('write 失败（配额/隐私模式抛错）返回 null 而不抛异常', () => {
+  it('write 失败（配额/隐私模式抛错）返回 null 而不抛异常', async () => {
     const failing: KeyValueStorage = {
       getItem: () => null,
       setItem: () => {
@@ -272,18 +272,34 @@ describe('persistence · SaveRepository（内存存储）', () => {
       removeItem: () => {},
     }
     const repo = createSaveRepository(failing)
-    expect(repo.write(0, minimalPayload())).toBeNull()
-    expect(repo.importSlot(JSON.stringify(minimalPayload()))).toEqual({
+    expect(await repo.write(0, minimalPayload())).toBeNull()
+    expect(await repo.importSlot(JSON.stringify(minimalPayload()))).toEqual({
       ok: false,
-      error: '写入存储失败（空间不足或被浏览器拒绝）',
+      error: '写入存储失败（空间不足或存储不可用）',
     })
+  })
+  it('仓库统一等待异步存储，避免桌面文件写入尚未完成就返回成功', async () => {
+    const map = new Map<string, string>()
+    const storage: KeyValueStorage = {
+      getItem: async (key) => map.get(key) ?? null,
+      setItem: async (key, value) => {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        map.set(key, value)
+      },
+      removeItem: async (key) => {
+        map.delete(key)
+      },
+    }
+    const repo = createSaveRepository(storage)
+    expect(await repo.write(0, minimalPayload({ day: 44 }), { savedAt: 123 })).not.toBeNull()
+    expect(await repo.read(0)).toMatchObject({ savedAt: 123, payload: { day: 44 } })
   })
 })
 
 describe('persistence · restoreGameState（读档归一）', () => {
   const base = (): GameState => freshInitial()
 
-  it('最小 payload 用新档默认值补齐，并强制停在标题屏（started=false / speed=0）', () => {
+  it('最小 payload 用新档默认值补齐，并强制停在标题屏（started=false / speed=0）', async () => {
     const decoded = decodeSave(
       JSON.stringify({ schemaVersion: 3, savedAt: null, slot: 0, mode: 'campaign', payload: minimalPayload({ started: true, speed: 4 }) }),
     )!
@@ -297,7 +313,7 @@ describe('persistence · restoreGameState（读档归一）', () => {
     expect(state.capacities).toEqual(computeCapacities(state))
   })
 
-  it('缺 buildQueue 的老档把半成品设施补成队列任务', () => {
+  it('缺 buildQueue 的老档把半成品设施补成队列任务', async () => {
     const building = Object.entries(BUILDING_MAP).find(([, def]) => (def.phases ?? 1) > 1)
     expect(building).toBeTruthy()
     const [defId, def] = building!
@@ -325,7 +341,7 @@ describe('persistence · restoreGameState（读档归一）', () => {
     expect(state.buildSeq).toBeGreaterThanOrEqual(2)
   })
 
-  it('有 savedAt 且离线 ≥ 60s → 结算离线收益并写回 offlineReport', () => {
+  it('有 savedAt 且离线 ≥ 60s → 结算离线收益并写回 offlineReport', async () => {
     const now = 10_000_000
     const decoded = decodeSave(
       JSON.stringify({
@@ -342,7 +358,7 @@ describe('persistence · restoreGameState（读档归一）', () => {
     expect(state.offlineReport).toBe(offlineReport)
   })
 
-  it('缺 savedAt（v1 老档）→ 不结算离线收益（不凭空发收益）', () => {
+  it('缺 savedAt（v1 老档）→ 不结算离线收益（不凭空发收益）', async () => {
     const decoded = decodeSave(JSON.stringify({ facilities: [], resources: { power: 0 } }))!
     const { state, offlineReport } = restoreGameState(decoded, base(), 10_000_000)
     expect(offlineReport).toBeNull()

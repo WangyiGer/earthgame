@@ -1,9 +1,52 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+mod storage_store;
+
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+fn storage_root_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("saves");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+#[tauri::command]
+fn load_storage_item(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    let root = storage_root_dir(&app)?;
+    storage_store::load_item(&root, &key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_storage_item(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let root = storage_root_dir(&app)?;
+    storage_store::save_item(&root, &key, &value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn remove_storage_item(app: AppHandle, key: String) -> Result<(), String> {
+    let root = storage_root_dir(&app)?;
+    storage_store::remove_item(&root, &key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_storage_root(app: AppHandle) -> Result<String, String> {
+    let dir = storage_root_dir(&app)?;
+    Ok(dir.to_string_lossy().into_owned())
+}
 
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            load_storage_item,
+            save_storage_item,
+            remove_storage_item,
+            get_storage_root
+        ])
         .setup(|app| {
             let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("移山计划 · 地月方舟")

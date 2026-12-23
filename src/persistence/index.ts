@@ -1,9 +1,16 @@
 /**
  * 持久化层入口：存档 / 检查点 / 设置类键的统一出口。
- * 使用方式：import { saveRepo, STORAGE_KEYS } from '../persistence'
+ * Web 使用 localStorage；Tauri 使用 AppData 文件仓库，并在首次启动迁移 WebView 旧存档。
  */
 import { createSaveRepository, type SaveRepository } from './repository'
-import { resolveWebStorage } from './storage'
+import { LEGACY_SAVE_KEYS, STORAGE_KEYS, saveKeyForSlot } from './schema'
+import {
+  createTauriStorage,
+  isTauriRuntime,
+  migrateStorageKeys,
+  resolveWebStorage,
+  type KeyValueStorage,
+} from './storage'
 
 export * from './schema'
 export * from './migrations'
@@ -11,5 +18,76 @@ export * from './storage'
 export * from './repository'
 export * from './restore'
 
-/** 默认仓库：每台设备 / 每个 WebView 一份（底层按需解析 localStorage） */
-export const saveRepo: SaveRepository = createSaveRepository(resolveWebStorage())
+/** 0–3 号槽位、检查点与损坏隔离备份；键名保持不变，只迁移存储介质。 */
+const DESKTOP_MIGRATION_KEYS: readonly string[] = [
+  ...Array.from({ length: 4 }, (_, slot) => saveKeyForSlot(slot)),
+  ...Array.from({ length: 4 }, (_, slot) => `${saveKeyForSlot(slot)}.bak`),
+  ...LEGACY_SAVE_KEYS,
+  STORAGE_KEYS.prestop,
+  STORAGE_KEYS.prestopSlot,
+  `${STORAGE_KEYS.prestop}.bak`,
+]
+
+let activeRepo: SaveRepository = createSaveRepository(resolveWebStorage())
+let testOverride = false
+let desktopInit: Promise<void> | null = null
+
+/** Tauri 下完成 WebView → 文件迁移后切换 activeRepo；迁移失败保留 WebView 仓库。 */
+function ensureDesktopReady(): Promise<void> {
+  if (!desktopInit) {
+    desktopInit = (async () => {
+      const web = resolveWebStorage()
+      const desktop = createTauriStorage()
+      try {
+        await migrateStorageKeys(web, desktop, DESKTOP_MIGRATION_KEYS)
+        activeRepo = createSaveRepository(desktop)
+      } catch {
+        // 迁移失败时继续使用 WebView 存储，至少不丢失旧档；下次启动再尝试迁移。
+        activeRepo = createSaveRepository(web)
+      }
+    })()
+  }
+  return desktopInit
+}
+
+if (isTauriRuntime() && typeof window !== 'undefined' && !import.meta.env?.VITEST) {
+  void ensureDesktopReady()
+}
+
+/**
+ * Web 下同步直达 activeRepo：localStorage.setItem 在 save() 调用栈内立即执行，
+ * 保证「save() 后同一 tick 读 localStorage」的既有语义不变；Tauri 下先等迁移完成再读写。
+ */
+function withRepo<T>(fn: (repo: SaveRepository) => Promise<T>): Promise<T> {
+  if (testOverride || !isTauriRuntime()) return fn(activeRepo)
+  return ensureDesktopReady().then(() => fn(activeRepo))
+}
+
+/** 默认仓库：统一异步门面，调用方不需要知道当前是 localStorage 还是文件。 */
+export const saveRepo: SaveRepository = {
+  readRaw: (slot) => withRepo((r) => r.readRaw(slot)),
+  read: (slot) => withRepo((r) => r.read(slot)),
+  write: (slot, payload, opts) => withRepo((r) => r.write(slot, payload, opts)),
+  remove: (slot) => withRepo((r) => r.remove(slot)),
+  writePrestop: (slot, envelope) => withRepo((r) => r.writePrestop(slot, envelope)),
+  hasPrestop: () => withRepo((r) => r.hasPrestop()),
+  clearPrestop: () => withRepo((r) => r.clearPrestop()),
+  restorePrestop: () => withRepo((r) => r.restorePrestop()),
+  readMeta: (slot) => withRepo((r) => r.readMeta(slot)),
+  exportSlot: (slot) => withRepo((r) => r.exportSlot(slot)),
+  importSlot: (json, slot) => withRepo((r) => r.importSlot(json, slot)),
+}
+
+/** 测试注入点：替换默认仓库解析结果，不污染生产单例。 */
+export function setSaveRepositoryForTests(repository: SaveRepository | null): void {
+  if (repository) {
+    testOverride = true
+    activeRepo = repository
+  } else {
+    testOverride = false
+    desktopInit = null
+    activeRepo = createSaveRepository(resolveWebStorage())
+  }
+}
+
+export type { KeyValueStorage }

@@ -6530,3 +6530,77 @@ $env:CARGO_BUILD_JOBS='1'
 | NSIS 安装包 | `D:\earthgame-cargo-target\release\bundle\nsis\EarthGame_0.1.0_x64-setup.exe`，**787,449,281 B（750.97 MiB）**，sha256 `480C9031CEA36F6EE8E3B8B67AE1180F5A866CD45E2F732075E3C0B7F702406F`（替换 §314 的 `B6EC62C8…22D99`） |
 | 安装替换 | 覆盖 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（790,757,888 B / `5F5E98A0…73328F`，sha256 与构建 exe 一致）；桌面快捷方式 `移山计划·地月方舟.lnk` 目标不变（`%LOCALAPPDATA%\EarthGame\earthgame.exe`） |
 | 生产包冒烟 | `vite preview :4173` + `.tmp/cp-prod-smoke.mjs`：标题屏 → 开始远征 → 局内 `started/view/gameState/planet/playerMode` 正常，`ok: true`、fps **173**、error 0（日志 `.tmp/cq-prod-smoke.log`） |
+
+## §316 发布复现收口：生产冒烟门禁 + 稳定交付目录 + 文档校准（2026-12-23）
+
+> 目标：把「代码已封版」补成「发布可复现」。本轮不改游戏逻辑，只补验收脚本、发布命令与交付物路径。
+
+### 一、确认的基线
+
+- `npm run build`、`npm run lint`、`npm test` 全绿：strict TS 0 错；ESLint 0 error / 0 warning；47 文件 / 590 用例通过。
+- `npm run test:e2e` 1/1 通过；`check-fullchain.mjs` 47/47；`check-gameplay-chains.mjs` 30/30；控制台均 0 报错。
+- 原有生产冒烟脚本只在 `.tmp/`，README 仍指向不存在的 `scripts/regression.mjs` / `scripts/shot-stage1.mjs`，发布说明仍含旧盘符与旧构建参数。
+
+### 二、改动
+
+- 新增 `scripts/visual/check-production.mjs`：自动启动/关闭 `vite preview :4173`，验证标题屏 → 开始远征 → 月面场景、canvas、状态与控制台 0 报错，输出截图和 JSON 报告。
+- `package.json` 新增 `npm run test:prod`，生产验收从一次性临时脚本变为可重复门禁。
+- 重写 `docs/RELEASE-0.1.0-desktop.md` 为当前 0.1.0 交付口径；修正 `README.md` / `README-desktop.md` / `docs/PRODUCT.md` 的原型状态、旧测试数量、旧启动方式与失效脚本路径。
+- 将 NSIS 安装包复制到 `release/EarthGame_0.1.0_x64-setup.exe`，生成 `release/SHA256SUMS.txt`；`release/` 保持 gitignore，不作为源码入库。
+
+### 三、最终验证
+
+| 项 | 结果 |
+|---|---|
+| `npm run ci` | 通过；590/590；覆盖率语句 89.71% / 分支 84.87% / 函数 92.97% / 行 92.22%；Vite build 4.86 s |
+| `npm run test:e2e` | 1/1 通过，36.6 s |
+| `npm run test:prod` | `ok: true`，fps 139，error 0；报告 `screenshots/release-verify/prod-report.json` |
+| `npm run build:terrain -- --check` | 已是最新，sha256 `960d41599a68` |
+| 桌面 exe 启动 | 进程存活 10 s，窗口标题「移山计划 · 地月方舟」正确，验证后已关闭 |
+| 交付物 | NSIS 787,449,281 B / sha256 `480C9031…2406F`；便携 exe 与已安装副本 790,757,888 B / sha256 `5F5E98A0…73328F`，三者校验一致 |
+| 新增脚本 | `node --check`、Prettier 检查通过 |
+
+> 非阻断遗留：全仓 `npm run format:check` 仍有 409 个既有源码文件未按 Prettier 重排；本轮不做大规模格式化，避免无关 diff。新增脚本与 `package.json` 已单独通过 Prettier。
+---
+
+## §317 桌面存档文件落盘收口与多 agent 优化基线修复（阶段 CR，2026-12-24）
+
+### 一、接手现场（未提交的半截改造）
+- 用户开启新一轮「全方位优化（可多 agent）」前，工作树存在一批未提交改动（含 §316 发布复现收口文档/`test:prod` 脚本，以及未完成的 Tauri 文件存档改造）。
+- 实测接手基线 `npx tsc -b` **报错退出（exit 2）**：`initial.ts` / `saveSlice.ts` / `hudHelpers.ts` / `persistence.test.ts` 仍把已改为 `Promise` 的 `saveRepo` 返回值当同步值用；`storage.test.ts` 泛型 `StorageInvoker` 与 vitest `Mock` 签名不兼容。
+- 更关键的是：`src/persistence/storage.ts` 已在调用 `load_storage_item` / `save_storage_item` / `remove_storage_item`（以及 `get_storage_root`），但 `src-tauri/src/main.rs` **完全没有实现或注册这些命令**，一旦上桌面包会在迁移时报错并静默永久回退 `localStorage`。
+- 若直接开多 agent，并行子代理会在编译失败的基线上改码，或未提交文件被互相覆盖。故先把这批现场补全修绿、单独落一个干净基线提交，再开多 agent。
+
+### 二、补全内容
+1. **Rust 文件仓库（纯 std、无新增 crate 依赖）**：新增 `src-tauri/src/storage_store.rs`（纯函数式文件层，便于脱离 Tauri 独立 `rustc --test` 实测）+ `main.rs` 四个 `#[tauri::command]` 与 `.invoke_handler(tauri::generate_handler![...])`：
+   - 目录：`%APPDATA%\com.wangyiger.earthgame\saves\`（`app.path().app_data_dir()?.join("saves")`）。
+   - 键名安全：按 UTF-8 字节 hex 编码为 `<hex>.txt`，彻底免疫路径穿越（`..`、`/`、`\` 全变十六进制字符），双射无碰撞；键长限制 1..=120 B（文件名 ≤ 240 字符，低于 Windows 255 单段上限）。
+   - 原子写入：同目录临时文件（pid + 原子自增序号防并发撞名）写入后 `fs::rename` 覆盖替换；异常分支兜底清理临时文件；值上限 10 MiB。
+2. **TS 持久化门面（`src/persistence/index.ts` / `storage.ts`）**：
+   - `activeRepo` 默认同步就位为 `createSaveRepository(resolveWebStorage())`；`withRepo` 在 Web（非 Tauri）下**同步直达 `activeRepo`**，保证 `saveRepo.write()` 内部 `localStorage.setItem` 仍在 `save()` 调用栈内同步执行（同一 tick 读 localStorage 的既有 e2e 语义不破）。
+   - Tauri 下通过 `ensureDesktopReady()` 单例 Promise 完成 `migrateStorageKeys`（只补缺失键、不覆盖桌面已有文件存档）后切到 `activeRepo` 文件仓库；任何命令/迁移失败自动回退 `createSaveRepository(web)`，不丢档、不卡启动。`setSaveRepositoryForTests(repo | null)` 支持注入与复位。
+   - `StorageInvoker` 改为非泛型 `(command, args?) => Promise<unknown>` 由适配器内部收窄；新增 `SyncKeyValueStorage` 让 `createMemoryStorage` 保持精确同步返回类型。
+3. **store / UI 异步链与竞态收口**：
+   - `loadInitial` 改为 `async`；`contracts.ts` 中 `save` / `continueGame` / `retryPreStop` 改为 `Promise<void>` / `Promise<boolean>`。
+   - `saveSlice.ts` 新增 `enqueueWrite` 写档串行队列（空闲时立即启动 job，忙碌时按序排队，慢首写不会回盖快后写）；停转前检查点锚定逻辑（`chapter===5`、未停转未坏结局、`!hasPrestop()`）完整保留并 `await` 串行执行。`reset` / `startNewGame` 的 UI 同步切换保持不变（后台 `void saveRepo.remove/clearPrestop()`）。
+   - `useStore.ts` 初始状态改用同步 `freshInitial()`（`started=false` 停标题屏），不再在模块加载时阻塞/迟到覆盖玩家新开局（消除「玩家已点开始远征、迟到的启动读档才返回并覆盖新局」竞态）。
+   - `continueGame` 增加「读档期间已 `started` 则不覆盖」守卫；`StartScreen.tsx` 槽位元信息改为异步 `Promise.all` 读取 + `cancelled` 清理，`userPickedSlot` ref 保证异步元信息晚到时不会覆盖玩家手动点选/按 1–4 选择的槽位；`CinematicOverlay.tsx` 坏结局重试与 `PauseOverlay.tsx` 保存按钮改为 Promise 回调。
+4. **文档与脚本现场一并收拢**：保留并校准 §316 未提交的 `scripts/visual/check-production.mjs`（`package.json` `test:prod`）、`README.md` / `README-desktop.md` / `docs/PRODUCT.md` / `docs/RELEASE-0.1.0-desktop.md`（修正 `?view=port` 文案为「独立视图（可切 1:1 步行）」、单测计数 50/601、eslint 488 文件、桌面存档落盘说明与新 exe 哈希；核实覆盖率四项 `89.71/84.87/92.97/92.22%` 口径为 `src/game/` 且实测数值未变）。
+
+### 三、测试与门禁实测（全部通过）
+| 项 | 实测结果 |
+|---|---|
+| `npx tsc -b` | 0 错误（接手时 exit 2 → 收口后 0） |
+| `npx eslint src` | 488 文件，0 error / 0 warning |
+| `npx vitest run` | **50 文件 / 601 用例全通过**（CQ 590 → +11：Tauri saveRepo 全链路 1、saveSlice 4、storage 适配器等增量） |
+| `npm run test:coverage`（`src/game/` 口径） | 语句 89.71% / 分支 84.87% / 函数 92.97% / 行 92.22%（与封版口径一致） |
+| Rust 纯存储层 `rustc --edition 2021 --test src-tauri/src/storage_store.rs` | 3/3 通过（往返/覆盖写不残留临时文件/删除幂等；`../../escape/key` 路径穿越被 hex 隔离；空键/超长键/超 10 MiB 拒绝） |
+| `cargo check --offline`（MSVC、`CARGO_BUILD_JOBS=1`） | 通过（exit 0）。注：首次并行跑 `vite build` 时 `tauri::generate_context!` 因 `dist` 被清空重建而短暂读不到 `IndustrialReactorStructure.glb`，确认非代码问题后串行重跑通过 |
+| `npm run build` + `npm run test:prod` | 通过（`test:prod` `ok: true`、error 0、fps 76；截图 `screenshots/release-verify/prod-0{1,2}-*.png`） |
+| 生产包真实浏览器多槽位链路（无头 Edge d3d11，`?nolock`） | `ok: true`、0 报错：键盘 `2` 选 SLOT 1 → 开始远征 `activeSlot=1` → 写 `day=33` 落 `earthgame-save-v2-slot1` → `backToTitle()` 后「继续存档」自动亮起 → 点击恢复 `day=33, activeSlot=1, started=true`。脚本 `.tmp/verify/check-cr-save-client.mjs`，截图 `screenshots/cr-save/01-title-continue-ready.png` / `02-continued-slot1.png` |
+
+### 四、桌面二进制更新与待办
+- `npx tauri build --no-bundle --ci`（MSVC release，2m04s）通过：新 exe `790,784,512 B`，sha256 `39D11B7EE30D249BEF770DF1293C25B6B73EB550E05634404E066229FF2464D7`。
+- 已覆盖安装到 `%LOCALAPPDATA%\EarthGame\earthgame.exe`（复核 sha256 完全一致），桌面快捷方式 `移山计划·地月方舟.lnk` 指向不变。二进制内确认 4 个存储命令名均已编入。
+- 遵循不抢屏红线，未在桌面 GUI 下自动弹出 exe 做真人点击验收；存储链路已由「Rust 真文件单测 + JS→`__TAURI_INTERNALS__.invoke` 模拟桥集成测试（验证清空 localStorage 后仍从文件读回）+ `cargo check` + 二进制命令串核验」交叉覆盖。
+- **NSIS 安装包** `release/EarthGame_0.1.0_x64-setup.exe` 暂未随 CR 重打（仍为 CQ 二进制，不含 Rust 文件存档命令；新前端即使放进去也会因命令不存在而安全回退 localStorage），留待下一阶段 CS 全方位优化收口时统一重打并刷新 `SHA256SUMS.txt` 与发布表。

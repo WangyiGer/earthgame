@@ -13,7 +13,7 @@
 2. **地月双星经营**：月球负责氦-3 / 水冰 / 合金，地球负责总推力与万机点火；两套资源通过地月物流闭环。
 3. **《流浪地球》标志画面**：冰封昼面地球 + 2000+ 真实落在大陆上的行星发动机蓝白喷流（单 `Points` 着色器）+ 冷蓝星云深空 + 切入地球的深空推近运镜。
 4. **可读的战役节奏**：10 章主线（CH.01 月面第一束光 → 刹车时代 → 万机点火 → 启航 → 新家园），穿插突发事件（太阳风暴 / 月震）与可选沙盒。
-5. **零门槛启动**：桌面双击即开（见 `启动游戏.bat` / 桌面快捷方式），自动存档到本地槽位（schema v3 信封 + 迁移 + 损坏隔离）。
+5. **零门槛启动**：桌面双击即开（桌面快捷方式或 NSIS 安装包），自动存档到本地槽位（schema v3 信封 + 迁移 + 损坏隔离）。
 
 ## 核心循环
 
@@ -48,10 +48,10 @@
 ## 平台与运行
 
 - 开发：`npm run dev`（端口 5190，strictPort）；构建：`npm run build`（`tsc -b && vite build`）。
-- 产物：`dist/` 静态包；本机通过 `启动游戏.bat`（Node 静态服务 + 打开默认浏览器）或桌面快捷方式启动。
-- 质量门禁：`npx tsc -b`（0 错）、`npx eslint src`（0 error）、`npx vitest run`（21 文件 229 passed）、`npx vite build`；视觉验收用无头 Edge + Playwright 截图到 `screenshots/`。
+- Web 产物：`dist/` 静态包；桌面产物：Tauri 2 + WebView2，资源随 `frontendDist` 内嵌。
+- 质量门禁：`npm run ci`（strict TS + ESLint + 覆盖率 + build）、`npm run test:e2e`、`npm run test:prod`；完整玩家链路见 `README.md`。
 
 ## 不做什么
 
 - 不引入原生 three.js 命令式场景代码；不引入 CSS Module / styled-components；不把玩法逻辑写进组件。
-- 此前讨论过的 Tauri 桌面安装包暂不做（按用户指示：不打包安装包），但 `src/game` 纯函数与 `src/persistence` 已为桌面化预留。
+- 当前不引入服务端、账号、云存档或联机；桌面游戏进度存档使用本机 AppData 文件仓库（纯本地、原子写入）。

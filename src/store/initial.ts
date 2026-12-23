@@ -117,12 +117,12 @@ export function freshInitial(): GameState {
  * 启动 / 切槽读档：持久化层解码迁移 → restoreGameState 合并 + 离线结算。
  * 损坏 / 缺失 / 不匹配 → 回默认新档；pendingOfflineReport 同步写入模块级变量。
  */
-export function loadInitial(slot?: number): GameState {
+export async function loadInitial(slot?: number): Promise<GameState> {
   const base = freshInitial()
   pendingOfflineReport = null
   if (typeof window === 'undefined') return base
   try {
-    const decoded = saveRepo.read(slot ?? 0)
+    const decoded = await saveRepo.read(slot ?? 0)
     if (!decoded) return base
     const { state, offlineReport } = restoreGameState(decoded, base)
     if (offlineReport) pendingOfflineReport = offlineReport

@@ -61,16 +61,16 @@ export interface GameActions {
   toggleEvents: () => void
   /** 设施名称标签（DOM 投影层）开关 */
   toggleLabels: () => void
-  save: (slot?: number) => void
+  save: (slot?: number) => Promise<void>
   reset: (slot?: number) => void
   /** 视图：游戏主流程 / 模型展示间 / NASA 展示间 / 空间站 / 极地 / 港区 */
   setView: (v: View) => void
   /** 新开一局（远征 / 沙盒）；slot 指定写入的多槽位存档（0/undefined = 默认自动存档） */
   startNewGame: (mode: GameMode, slot?: number) => void
   /** 从已读入的存档继续；slot 指定读取的多槽位存档（0/undefined = 默认自动存档） */
-  continueGame: (slot?: number) => void
+  continueGame: (slot?: number) => Promise<void>
   /** §286 坏结局重试：加载 CH.5 停转前检查点；没有检查点返回 false */
-  retryPreStop: () => boolean
+  retryPreStop: () => Promise<boolean>
   /** 回到标题屏 */
   backToTitle: () => void
   /** 手动起演：只用于 stop / global / departure（e2e 与调试台也走同一入口） */

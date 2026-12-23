@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useProgress } from '@react-three/drei'
 import { useGame } from '../store/useStore'
+import type { SaveMeta } from '../persistence'
 import { readSaveMeta } from './hudHelpers'
 import { Icon } from './icons'
 import { ProgressBar } from './primitives'
+
+type SlotMeta = SaveMeta & { slot: number }
+const EMPTY_METAS: SlotMeta[] = [0, 1, 2, 3].map((slot) => ({ exists: false, slot }))
 
 /** 相对时间：标题屏只做「最近存档」提示，精度到分钟/小时/天即可 */
 function fmtAgo(ts?: number): string {
@@ -17,8 +21,7 @@ function fmtAgo(ts?: number): string {
 }
 
 /** 默认选中「最近保存」的槽位：多槽玩家回标题即可直接继续，不必先找档 */
-function latestSlot(): number {
-  const metas = [0, 1, 2, 3].map((slot) => ({ ...readSaveMeta(slot || undefined), slot }))
+function pickLatestSlot(metas: SlotMeta[]): number {
   const saved = metas.filter((m) => m.exists)
   if (!saved.length) return 0
   const timed = saved.filter((m) => typeof m.savedAt === 'number')
@@ -68,8 +71,10 @@ export default function StartScreen() {
   }, [assetsReady, graceOver, total, active, progress])
 
   // T1-06 三槽位存档：0=自动存档，1..3=独立档。
-  // saveRev 用于「从游戏返回标题」后重读 localStorage（组件常驻，不重挂）。
-  const [selectedSlot, setSelectedSlot] = useState(latestSlot)
+  // saveRev 用于「从游戏返回标题」后重读存档（组件常驻，不重挂）；支持异步文件存储。
+  const [selectedSlot, setSelectedSlot] = useState(0)
+  const [slotMeta, setSlotMeta] = useState<SlotMeta[]>(EMPTY_METAS)
+  const userPickedSlot = useRef(false)
   const [saveRev, setSaveRev] = useState(0)
   useEffect(() => {
     setSaveRev((v) => v + 1)
@@ -78,11 +83,19 @@ export default function StartScreen() {
     return () => window.removeEventListener('storage', onStorage)
   }, [started])
 
-  const slotMeta = useMemo(
-    () => [0, 1, 2, 3].map((slot) => ({ ...readSaveMeta(slot || undefined), slot })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveRev 是故意的重算触发器：递增即重读 localStorage 存档元信息（组件常驻不重挂）
-    [saveRev],
-  )
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([0, 1, 2, 3].map(async (slot) => ({ ...(await readSaveMeta(slot || undefined)), slot }))).then(
+      (metas) => {
+        if (cancelled) return
+        setSlotMeta(metas)
+        if (!userPickedSlot.current) setSelectedSlot(pickLatestSlot(metas))
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [saveRev])
   const activeSave = slotMeta[selectedSlot] ?? { exists: false, slot: selectedSlot }
   const canContinue = activeSave.exists
   const saveCount = slotMeta.filter((m) => m.exists).length
@@ -98,6 +111,7 @@ export default function StartScreen() {
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key >= '1' && e.key <= '4') {
+        userPickedSlot.current = true
         setSelectedSlot(Number(e.key) - 1)
         e.preventDefault()
         return
@@ -108,7 +122,7 @@ export default function StartScreen() {
       if (el && (el.tagName === 'BUTTON' || el.tagName === 'A')) return
       if (!assetsReady) return
       e.preventDefault()
-      if (canContinue) continueGame(selectedSlot || undefined)
+      if (canContinue) void continueGame(selectedSlot || undefined)
       else startNewGame('campaign', selectedSlot || undefined)
     }
     window.addEventListener('keydown', onKeyDown)
@@ -334,7 +348,10 @@ export default function StartScreen() {
                     type="button"
                     data-slot={slot}
                     aria-pressed={selectedSlot === slot}
-                    onClick={() => setSelectedSlot(slot)}
+                    onClick={() => {
+                      userPickedSlot.current = true
+                      setSelectedSlot(slot)
+                    }}
                     title={exists ? `CH.${chapter ?? 1} · T+${Math.floor(day ?? 1)}d${savedAt ? ` · ${fmtAgo(savedAt)}` : ''}` : '空槽位'}
                     className={`h-12 rounded-sm border px-1.5 text-left transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-gold ${
                       selectedSlot === slot
@@ -373,7 +390,9 @@ export default function StartScreen() {
               </div>
 
               <button
-                onClick={() => continueGame(selectedSlot || undefined)}
+                onClick={() => {
+                  void continueGame(selectedSlot || undefined)
+                }}
                 disabled={!canContinue || !assetsReady}
                 title={
                   !canContinue

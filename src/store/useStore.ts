@@ -14,7 +14,7 @@ import { transmissionEff } from '../game/grid'
 import { adjacencyMult } from '../game/synergy'
 import { deriveInputOwner } from '../game/viewMachine'
 import { INFINITE_RESOURCES_ENABLED, fillInfiniteResources } from '../lib/infiniteResources'
-import { loadInitial, pendingOfflineReport } from './initial'
+import { freshInitial } from './initial'
 import type { StoreState } from './slices/contracts'
 import { createSaveSlice } from './slices/saveSlice'
 import { createSessionSlice } from './slices/sessionSlice'
@@ -39,8 +39,10 @@ export { CAMERA_TRANSITION_MS } from '../game/viewTypes'
 export { deriveInputOwner } from '../game/viewMachine'
 
 export const useGame = create<StoreState>()((set, get) => ({
-  ...loadInitial(),
-  offlineReport: pendingOfflineReport,
+  // 启动先以干净新档落标题屏（started=false）；读档由 continueGame 异步完成后一次性 set，
+  // 避免异步存储尚未返回时玩家已点「开始远征」又被迟到读档覆盖。
+  ...freshInitial(),
+  offlineReport: null,
   view: 'game',
   cinematic: null,
   cinematicQueue: [],
@@ -111,7 +113,9 @@ useGame.subscribe((s) => {
 
 // 每 5 秒自动存档（仅开局后）
 if (typeof window !== 'undefined') {
-  setInterval(() => useGame.getState().save(), 5000)
+  setInterval(() => {
+    void useGame.getState().save()
+  }, 5000)
 }
 
 // §202b 无条件挂载（桌面诊断需要；只读引用零开销）

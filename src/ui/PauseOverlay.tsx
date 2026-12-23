@@ -62,8 +62,7 @@ export default function PauseOverlay() {
             data-testid="pause-save"
             onClick={(e) => {
               e.stopPropagation()
-              save()
-              setSaved(true)
+              void save().then(() => setSaved(true))
             }}
             className="holo-cut px-3 py-1.5 tracking-[0.16em]"
           >
