@@ -261,6 +261,7 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
       started: p.started !== false,
       savedAt: decoded.savedAt ?? undefined,
       schemaVersion: decoded.schemaVersion,
+      badEnding: !!p.milestones?.badEnding,
     }
   }
 

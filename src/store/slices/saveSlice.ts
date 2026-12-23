@@ -103,6 +103,9 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
       const fresh = buildState(mode, true)
       const activeSlot = slot ?? 0
       lastWrittenPayload.delete(activeSlot)
+      // 阶段 CW：开新局会清空本槽停转检查点并最终覆盖主档——所有入口（含直接 store 调用）先做 .prev 安全备份兜底。
+      // 标题屏 UI 确认路径会先 await backupBeforeOverwrite 再调本 action（异步 fire-and-forget 不阻塞同步开局契约）。
+      void saveRepo.backupBeforeOverwrite(activeSlot)
       void saveRepo.clearPrestop(activeSlot)
       set({
         ...fresh,
@@ -134,12 +137,13 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
         if (gen !== loadGeneration || get().started) return
         lastWrittenPayload.delete(target)
         const hasOfflineReport = !!base.offlineReport
+        // 阶段 CW：坏结局主档载入即同步锁 speed=0，不依赖 BadEndScene 挂载后的 useEffect 补设（消除中间窗口时钟推进）
         set({
           ...base,
           ...sessionResetPatch(),
           activeSlot: target,
           started: true,
-          speed: hasOfflineReport ? 0 : 1,
+          speed: hasOfflineReport || base.milestones?.badEnding ? 0 : 1,
           view: 'game',
           playerMode: true,
           // 离线报告由 OfflineReportOverlay 独立渲染与让位输入（base.offlineReport 由上面展开保留，不被重置）
@@ -174,7 +178,7 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
           ...sessionResetPatch(),
           started: true,
           activeSlot: slot,
-          speed: hasOfflineReport ? 0 : 1,
+          speed: hasOfflineReport || base.milestones?.badEnding ? 0 : 1,
           view: 'game',
           playerMode: true,
           fxQuality: get().fxQuality,
@@ -187,29 +191,37 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
       }
     },
 
-    retryPreStop: async () => {
+    retryPreStop: async (targetSlotArg?: number) => {
       if (typeof window === 'undefined') return false
-      // 阶段 CV：终局屏期间 started 仍为 true，必须纳入写锁与队列屏障，
+      if (
+        targetSlotArg !== undefined &&
+        (!Number.isInteger(targetSlotArg) || targetSlotArg < 0 || targetSlotArg > 3)
+      ) {
+        return false
+      }
+      // 阶段 CV：终局屏期间 started 仍为 true（标题屏自救调用时 started 为 false），统一纳入写锁与队列屏障，
       // 防止 restorePrestop 写回检查点后、loadInitial 读回前被 5s 自动存档用坏结局内存回冲。
       const gen = (loadGeneration += 1)
       activeLoadCount += 1
       try {
-        const currentSlot = get().activeSlot ?? 0
+        const currentSlot = targetSlotArg ?? get().activeSlot ?? 0
         // 先等已在排队的慢写入落盘，之后的新写入均被 activeLoadCount>0 拦截
         await enqueueWrite(async () => undefined)
         if (gen !== loadGeneration) return false
-        // 优先恢复当前槽检查点；本槽无检查点且非槽 0 时回退 legacy / 槽 0 全局检查点（兼容旧档与坏结局回滚脚本）
+        // 优先恢复目标槽检查点；不传参（游戏内终局屏）且本槽无检查点、非槽 0 时回退 legacy / 槽 0 全局检查点（保留既有契约）。
+        // 阶段 CW：显式传入 targetSlotArg（标题屏自救栏）时严格只恢复该指定槽，不跨槽回退污染另一局时间线。
         let restored = await saveRepo.restorePrestop(currentSlot)
         if (gen !== loadGeneration) return false
-        if (!restored && currentSlot !== 0) {
+        if (!restored && currentSlot !== 0 && targetSlotArg === undefined) {
           restored = await saveRepo.restorePrestop()
         }
         if (gen !== loadGeneration) return false
         if (!restored) return false
         const slot = restored.slot
         lastWrittenPayload.delete(slot)
-        // 检查点已写回当前槽位：走既有 loadInitial 迁移/离线结算，避免复制一套反序列化逻辑。
-        const base = await loadInitial(slot)
+        // 检查点已写回当前槽位：走既有 loadInitial 迁移（保留白名单清洗/容量重算/队列补全），
+        // 但阶段 CW 起 skipOffline=true——检查点恢复必须精确回到快照天数与资源，绝不被离线收益暗推天数。
+        const base = await loadInitial(slot, { skipOffline: true })
         if (gen !== loadGeneration) return false
         if (!base.facilities.length) return false
         clearPendingOfflineReport()

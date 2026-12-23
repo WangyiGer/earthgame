@@ -72,7 +72,7 @@ export interface GameActions {
   /** 阶段 CU：游戏内从指定槽位载入存档并立即开局游玩（支持开局后切槽；空槽/损坏槽返回 false 不动当前局） */
   loadSlot: (slot: number) => Promise<boolean>
   /** §286 坏结局重试：加载 CH.5 停转前检查点；没有检查点返回 false */
-  retryPreStop: () => Promise<boolean>
+  retryPreStop: (slot?: number) => Promise<boolean>
   /** 回到标题屏 */
   backToTitle: () => void
   /** 手动起演：只用于 stop / global / departure（e2e 与调试台也走同一入口） */

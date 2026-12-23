@@ -463,7 +463,7 @@ try {
 } finally {
   if (browser) await browser.close().catch(() => {})
   stopServer()
-  report.ok = report.checks.length > 0 && report.checks.every((c) => c.ok)
+  report.ok = !report.fatal && report.checks.length > 0 && report.checks.every((c) => c.ok)
   writeFileSync(path.join(OUT, 'cv-report.json'), JSON.stringify(report, null, 2), 'utf8')
   const passed = report.checks.filter((c) => c.ok).length
   console.log(`\nCV 门禁汇总：${passed}/${report.checks.length} 通过，总结果 ok=${report.ok}`)

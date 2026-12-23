@@ -6939,3 +6939,62 @@ $env:CARGO_BUILD_JOBS='1'
   - NSIS `EarthGame_0.1.0_x64-setup.exe`：`669217240` B（`669,217,240` B，`638.22` MiB），sha256 `7bc9d6358aea605b6b4bd38e51577a496dc44536f1a8570c31cc8dbbc1ec96dc`（与 CU 旧版 `658ededd…` 不同，确认换新）；
   - `dist` ↔ 独立 `vite build` 同源比对：`377/377 个文件 SHA256 100% 一致（文件名含内容 hash 的 JS/CSS 与全部 GLB/贴图/音频/WASM 全部逐一相等）`。
 - **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包；全部验证通过 Playwright 无头 Edge、只读文件/字节哈希与多模态看图完成。
+---
+
+## 323. 阶段 CW：离线结算事件纯净性修复与坏结局/标题屏存档自救闭环加固
+
+### 323.1 深度取证：定位并实锤 6 个真实缺陷（含门禁假绿漏洞）
+
+- **缺陷 ①（P0，影响每个离线战役玩家）：`simulateOffline` 永久关闭战役事件开关并清空离线前活动事件/预警。**
+  - 事实链：`src/game/offline.ts` 离线模拟起点构造 `sim = { ...state, speed: 0, eventsEnabled: false, activeEvents: [], eventWarnings: [], ... }` 并循环 `tick(sim, step, { offline: true })`，旧代码最终直接返回 `state: sim`。全 `src/game` 检索确认没有任何代码把 `eventsEnabled` 重新赋回 `true`；`tickEvents` 见到 `!state.eventsEnabled` 还会清空 `activeEvents` / `eventWarnings`。而 `restore.ts` 把该返回态带进 `continueGame` / `loadSlot` 展开进 store，5 秒后自动存档落盘——任何战役存档只要离线满 60 秒（`OFFLINE_MIN_AWAY_SECONDS`），读档后事件系统永久失效、离线前正在发生的事件全部丢失，与离线报告底部「离线只结算生产、施工与物流，不推进剧情与灾变事件」的承诺相悖。旧测试只断言报告非空与时长上限，完全未覆盖该字段。
+  - 修复：离线模拟内部仍临时关闭事件使生产/施工结算日志干净，但 `simulateOffline` 最终返回正式态时完整还原 `eventsEnabled: state.eventsEnabled` 并克隆恢复 `activeEvents: [...state.activeEvents]`、`eventWarnings: [...state.eventWarnings]`（新数组引用防串改；沙盒 `eventsEnabled: false` 保持 `false`）。
+- **缺陷 ②（P0，坏结局重试 100% 必中）：`retryPreStop` 把 prestop 检查点当成普通离线档结算，暗推几十到几百游戏天并隐藏报告。**
+  - 事实链：`retryPreStop` 先 `restorePrestop` 把检查点信封写回正式主档，再调 `loadInitial(slot)` → `restoreGameState` 对 prestop 信封里旧的 `savedAt` 执行 `simulateOffline`，随后 `retryPreStop` 又执行 `clearPendingOfflineReport()` 并 `set({ offlineReport: null, speed: 1 })`——**天数与资源被离线收益暗中篡改，玩家还看不到任何提示**。玩家在 CH.5 锚定 prestop（如 `day: 44`）后游玩 20–40 分钟触发坏结局，点「回到停转前」时 prestop 的 `savedAt` 已过去几十分钟。CV 门禁只在 3 秒内点重试，从未触发该路径。
+  - 修复前实测铁证：构造 `savedAt = Date.now() - 20*60*1000`、`day: 44` 的 prestop 执行 `retryPreStop`，修复前实测恢复到 `day = 224`（断言报 `expected 224 to be close to 44`，凭空多出 180 游戏天）。
+  - 修复：`src/store/initial.ts` 的 `loadInitial` 新增可选第二参 `opts?: { skipOffline?: boolean }`，为 `true` 时传 `now = decoded.savedAt ?? Date.now()` 令离线差严格为 0（走既有 `<60s` 不结算分支，白名单清洗、容量重算、施工队列补全照常执行）；`saveSlice.ts` 的 `retryPreStop` 改调 `loadInitial(slot, { skipOffline: true })`。正常 `continueGame` / `loadSlot` 读主档仍走默认 `Date.now()`，完整保留正常离线收益。
+- **缺陷 ③（P1）：坏结局主档离线 >60s 仍做离线结算 + 幽灵离线报告生成并被终局屏盖住吞输入。**
+  - 事实链：坏结局存档 `milestones.badEnding === true` 本不应再推进世界，但旧代码离线超 60 秒照样推进 `day` 并产出 `offlineReport`；`deriveInputOwner` 见 `offlineReport` 非空返回 `"none"`（吞掉键鼠），而 `OfflineReportOverlay`（`z-[70]`）又被坏结局终局屏（`fixed inset-0 z-[120]`）完全盖住——玩家看不见弹窗也关不掉，输入却被锁死。此外 `continueGame` / `loadSlot` 在终局档无报告时先设 `speed: 1` 再等 `BadEndScene` 挂载后异步压回 `0`，存在时钟推进窗口。
+  - 修复：`offline.ts` 开头对 `state.milestones?.badEnding` 原引用短路返回 `{ state, report: null }`；`restore.ts` 仅在 `savedAt && !merged.milestones?.badEnding` 时调 `simulateOffline`，且坏结局分支显式清掉 payload 残留的旧 `offlineReport`；`continueGame` / `loadSlot` 统一 `speed: hasOfflineReport || base.milestones?.badEnding ? 0 : 1`；`OfflineReportOverlay` 增加 `badEnding` 守卫（不调用 `exitPointerLock`、不渲染）。刻意不改 `deriveInputOwner`（其入参不含 `milestones`，源头保证 `offlineReport` 为 `null` 即可，不破坏既有单测）。
+- **缺陷 ④（P1）：标题屏非空槽零确认直接覆盖、坏结局档零标识零自救、终局重试无防连点。**
+  - 事实：标题屏选中非空槽点「开始远征」「沙盒模式」直接 `startNewGame`（内部 `clearPrestop` 删除检查点、无 `backupBeforeOverwrite`），5 秒自动存档后永久冲掉原档；坏结局页提示「返回标题读取更早的手动存档」，但标题屏只有 4 个自动槽的「继续存档」，坏结局主档在槽位上只显示 `CH.6` 与正常档无异，返回标题后玩家只能再点「继续存档」重进同一个死局终局屏；终局屏「回到停转前」无 `disabled` 防连点。
+  - 修复：
+    - 标题屏非空槽点「开始远征」或「沙盒模式」改为先弹 `start-overwrite-confirm` 二次确认对话框（显示目标槽当前 `CH.x · T+Xd`，`start-overwrite-cancel` 取消 / ESC 关闭绝不改动原档；`start-overwrite-ok` 确认后才开局），文案刻意避开「开始远征」「沙盒模式」「继续存档」完整词组以保证既有脚本 `locator('button', { hasText: ... })` strict 唯一命中；空槽仍一键直进（向后兼容全部既有门禁）。
+    - `startNewGame` 在 `clearPrestop` 前调用 `void saveRepo.backupBeforeOverwrite(activeSlot)`（异步触发不改同步 `void` 契约；对空槽/坏档不占 `.prev` 撤销位，空槽首次开局不产生虚假备份条）。标题屏在选中非空槽存在 `.prev` 时显示通用恢复条 `title-prev-backup-bar`（`title-restore-prev`「↩ 恢复覆盖前备份」，经 `restorePrevious` 写回原主档后载入并消费 `.prev`）。
+    - 存档元信息 `SaveMeta` 增加可选 `badEnding?: boolean`（`repository.readMeta` 读 `!!p.milestones?.badEnding`；空槽对象不新增该键以兼容既有 `toEqual` 断言）。标题屏槽位卡片标 `data-bad-ending="1"` 与「坏结局主档」，选中坏结局档显示专属自救栏 `title-bad-ending-bar`（深色实底防背景光柱穿透）：含 `title-retry-prestop`「↺ 回到停转前恢复」直接恢复本槽 prestop 进实景、无需重进终局屏。
+    - `retryPreStop` 签名扩展为 `(slot?: number) => Promise<boolean>`：显式传 `slot` 时严格校验 `0–3` 整数并**只恢复该槽 prestop、不跨槽回退**（防止在标题屏救槽 2 却偷换成槽 0 的时间线）；不传参时保留原有游戏内回退契约（非 0 槽无 prestop 回退槽 0，`saveSliceIsolation.test.ts` 与 `sessionCv.test.ts` 验证不变）。
+    - 终局屏 `BadEndScene`「回到停转前」按钮加 `data-testid="bad-ending-retry"`、`disabled={retrying}`、`aria-busy` 与点击重入守卫，失败/异常时复位并显示提示；按钮主文案保持 `↺ 回到停转前` 兼容 `test:cv`。
+- **缺陷 ⑤（P1，首轮 `test:cw` FATAL 实锤暴露）：离线收益报告（z-70）被自动弹出的暂停菜单（z-80）盖死。**
+  - 事实链：`PlayerController` 自动请求指针锁的 `useEffect` 只看 `gameState` 是否 `FPS_ACTIVE`，完全不看 `offlineReport`。离线 >1 分钟点「继续存档」进游戏 60ms 后发起 `canvas.requestPointerLock()`，而 `OfflineReportOverlay` 挂载时 `useEffect` 主动 `document.exitPointerLock()`——两者互搏触发 `pointerlockchange` / `pointerlockerror` / `requestPointerLock().catch` 或 600ms 看门狗，把 `gameState` 强切为 `PAUSED`，弹出 `z-[80]` 的 `PauseOverlay` 盖死 `z-[70]` 离线报告。真实玩家每次离线超 1 分钟续玩都会撞上「多点不掉、必须先关掉莫名弹出的暂停菜单」。
+  - 修复：`PlayerController` 在离线报告展示期间不自动请求指针锁（`hasOfflineReport` 纳入订阅与依赖），`onPointerLockChange`（含锁定/失锁两分支）、Drei `PointerLockControls` `onUnlock`、`.catch`、600ms 看门狗与 `pointerlockerror` 全部加 `offlineReport` 守卫；报告关闭（`hasOfflineReport` 由 `true` 变 `false`）后 effect 自动重跑恢复正常指针锁尝试。`PauseOverlay` 同步加 `offlineReport` 让位守卫（与 `SystemPanel` 既有惯例一致，即便异常态 `gameState` 已是 `PAUSED` 也绝不以 z-80 盖死报告）。
+- **缺陷 ⑥（P1 工程门禁漏洞）：`test:cw` 首轮 `FATAL` 却打印 `ok=true` 且进程退出码为 0。**
+  - 根因：`check-ct.mjs` / `check-cu.mjs` / `check-cv.mjs` / `check-cw.mjs` 的 `finally` 汇总仅按 `report.checks.every(c => c.ok)` 计算 `report.ok`，忽略了 `catch` 中写入的 `report.fatal`；当中途异常发生在 push 新失败 check 之前时，已完成的前几项 check 全为 true 便误判全绿。
+  - 修复：4 个门禁脚本统一改为 `report.ok = !report.fatal && report.checks.length > 0 && report.checks.every((c) => c.ok)`（CW 复跑验证有 FAIL 时 `ok=false` 且 `TEST_CW_EXIT=1`，假绿彻底堵死）。
+- **预研核实后推翻的误猜（避免后人误改）**：① 早期猜测 `StartScreen` 键盘 `keydown` 依赖 `[]` 导致闭包陈旧（按 1–4 后 Enter 走槽 0），逐字核对源码确认依赖数组本就已含 `selectedSlot` 等全部值，不存在该 bug；② 早期担心 `save` 持久化了 `gameState: "PAUSED"` 导致读档弹暂停菜单，核对 `saveSlice` 白名单与 `sessionResetPatch()` 确认 `save` 不含 `gameState` 且重置补丁本就含 `FPS_ACTIVE`，真凶即缺陷 ⑤ 的指针锁互搏。
+
+### 323.2 测试、反向变异与生产包无头门禁验收
+
+- **新增单元测试 12 例（2 个新文件）**：
+  - `src/game/__tests__/offlineCw.test.ts`（5 例）：离线 `eventsEnabled=true` 保留及 `activeEvents`/`eventWarnings` 还原且为新引用、沙盒保持 `false`、离线期间不推进结束活动事件、坏结局 `simulateOffline` 原引用短路返回 `report: null`、`restoreGameState` 端到端还原验证；
+  - `src/store/__tests__/sessionCw.test.ts`（7 例）：离线 2h `continueGame` 保留事件与活动事件快照、沙盒保持 `false`、`continueGame`/`loadSlot` 坏结局 `day` 不变且 `speed=0`、`offlineReport=null` 且 `inputOwner !== "none"`、`readMeta().badEnding`、`retryPreStop(slot)` 严格本槽与非法槽号返回 `false`、`retryPreStop` 对 20 分钟前 prestop 精确恢复到 `day≈44`（不被暗推至 224）与不传参回退契约、`startNewGame` 自动生成 `.prev` 且可解码回原 `day=77`。
+- **反向变异验证（证明测试非永绿假断言）**：
+  - 将 `offline.ts` 恢复分支临时变异为 `eventsEnabled: sim.eventsEnabled`，`offlineCw.test.ts` 立即 exit 1（2 处 `expected false to be true` 断言失败）；`try/finally` 还原并逐字节核对一致后复跑 5/5 PASS；
+  - `skipOffline` 缺失时在写修复前即被 `expected 224 to be close to 44` 实测捕获。
+- **静态与全量单测**：`npm run build`（`tsc -b` + `vite build`）exit 0；`npx eslint src` 与门禁脚本 exit 0（0 warning）；`npx vitest run` **70 个文件 / 714 条用例全部 PASS（exit 0）**（较 CV 68/702 净增 2 文件 +12 用例，原 702 条零回归）。
+- **新增生产包无头门禁 `npm run test:cw`（`scripts/visual/check-cw.mjs`，默认端口 4189，自动起停清理）**：**18/18 PASS（exit 0）**，页面异常 0、控制台 error 0（favicon 除外），覆盖：
+  - `W1a/W1b` 空槽点「开始远征」零确认弹窗一键直进、不产生虚假 `.prev`；
+  - `W2a–W2e` 非空槽如实显示 CH.5 覆盖提示、点「开始远征」弹二次确认不直接落盘、ESC 取消后原档 `day=44.5` 分毫未动、确认覆盖后新局开启且原档 `44.5` 已自动写入 `.prev`、点「恢复覆盖前备份」精确写回并载入原档（`prevConsumed=true`）；
+  - `W3a–W3d` 离线 2h 战役档读档后 `eventsEnabled=true`、`activeEvents`（`solar_storm`）与 `eventWarnings` 完整保留、离线收益报告正常弹出（`speed=0`），真实点击「确认接收 · RESUME」后 `offlineReport=null`、`speed=1`、`inputOwner="player"`、**无 `pause-overlay` 遮挡**且事件开关仍开启；
+  - `W4a–W4c` 标题屏槽位标 `data-bad-ending="1"` 与「坏结局主档」及本槽 prestop 自救按钮（testid 无重复），离线 2h 坏结局档点继续后 `day=59` 不被离线推进、`offlineReport=null` 无幽灵报告压屏、`speed=0` 且 `inputOwner !== "none"`、终局屏 `bad-ending-retry` 可点击，恢复 25 分钟前 prestop 精确回到 `day=44`、`badEnding=false`、`speed=1`；
+  - `W5a/W5b` 标题屏自救栏「↺ 回到停转前恢复」跳过终局屏直接恢复 40 分钟前 prestop（自 `day=44` 起仅正常时钟流动，远小于离线暗推的 400+ 天）、`retryPreStop(2)` 在槽 2 无 prestop 时严格返回 `false` 绝不跨槽偷换槽 0 检查点；
+  - `W6a/W6b` 全流程 `pageerror=0`、`console.error=0`。
+- **人眼多模态逐张看图复查与追加打磨**：首轮 `test:cw` 全绿后人眼实看 4 张截图（`cw-01` 覆盖确认弹窗、`cw-02` 标题屏坏结局自救栏、`cw-03` 坏结局终局屏、`cw-04` prestop 恢复后月面实景），其中 `cw-01` / `cw-03` / `cw-04` 排版清晰无叠字无遮罩残留；`cw-02` 拍到资产 `progress` 刚到 100% VERIFY 但 `assetsReady` 状态位未翻转的禁用半透明过渡帧，且自救栏 `bg-danger/5` 过透被背景发动机光束穿透——据此将自救栏底色加固为 `bg-[#160d12]/95`，门禁在 `cw-02` 拍摄前显式等待 `开始远征` 按钮解除禁用且 `asset-progress` 切换稳态后复拍确认。`OfflineReportOverlay` 根节点补充 `data-testid="offline-report-overlay"`（消除与常驻 `SceneTransitionOverlay`、`ChoicePanel` 共用 `z-[70]` class 的选择器歧义）。
+- **关联回归门禁**：`test:cv`（17/17）、`test:cu`（13/13）、`test:ct`（16/16）、`test:settings`（29/29）、`test:offline`（7/7）、`test:prod` 全部通过（含改后 `!report.fatal` 汇总逻辑的回归验证）。
+- **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包；全部验证通过 Playwright 无头 Edge（系统 `msedge.exe` + D3D11/SwiftShader 参数）、只读文件/字节哈希与多模态看图完成。
+
+### 323.3 CW 封版二进制重打、替换与哈希
+
+- **构建与替换**：源码冻结后执行 `npm run build` 产出最终 CW `dist`，再执行 MSVC `npx tauri build --bundles nsis --ci`（`tauri build` 退出码 `0`；`beforeBuildCommand` 为空，内嵌同一冻结 `dist`）。完成后替换三处便携 `earthgame.exe`（`D:\earthgame-cargo-target\release\earthgame.exe`、仓库 `release\earthgame.exe`、桌面快捷方式目标 `%LOCALAPPDATA%\EarthGame\earthgame.exe`）与两处 NSIS（构建产物目录与 `release\EarthGame_0.1.0_x64-setup.exe`），同步更新 `release/SHA256SUMS.txt`，桌面快捷方式 `移山计划·地月方舟.lnk` TargetPath 只读核对指向已安装目录 `earthgame.exe`。
+- **最终哈希与大小（`tauri build` 退出码 0 结束定格后实测）**：
+  - 便携 `earthgame.exe`：`673589248` B（`673,589,248` B，`642.38` MiB），sha256 `ea75c7ebbfd3fdcd4bd971405e4b0623690e0c0d45fa082463101e098c302246`（与 CT/CU/CV 历史哈希黑名单比对确认换新，非旧版残留）；
+  - NSIS `EarthGame_0.1.0_x64-setup.exe`：`669952879` B（`669,952,879` B，`638.92` MiB），sha256 `34bd38fca76c4b354d8095d3b5ceb661cdeb841f01d37300b9e83ce88629e23d`（同库黑名单校验确认换新）；
+  - `dist` ↔ 独立 `vite build` 同源比对：`377/377 个文件 SHA256 100% 一致（文件名含内容 hash 的 JS/CSS 与全部 GLB/贴图/音频/WASM 全部逐一相等）`。

@@ -37,6 +37,10 @@ export function simulateOffline(
   awaySeconds: number,
   now = Date.now(),
 ): { state: GameState; report: OfflineReport | null } {
+  // 阶段 CW：坏结局（终局锁死，设定「停转后 · 不可逆、不再自动推进时间」）绝不进行任何离线收益/天数结算
+  if (state.milestones?.badEnding) {
+    return { state, report: null }
+  }
   // 时钟回拨/坏时间戳：awaySeconds 为负或非有限值时直接放弃结算，绝不倒扣资源
   if (!Number.isFinite(awaySeconds) || awaySeconds < OFFLINE_MIN_AWAY_SECONDS) {
     return { state, report: null }
@@ -88,7 +92,15 @@ export function simulateOffline(
   }
 
   return {
-    state: sim,
+    // 阶段 CW：离线循环开始时临时把 sim 置为 eventsEnabled=false 并清空活动事件/预警（仅为离线期不掷新事件），
+    // 旧代码直接把 sim 作为返回状态带出，导致任何离线 >60s 的战役档读档后 eventsEnabled 永久变 false 并随自动存档落盘、
+    // 离线前正在进行的 activeEvents / eventWarnings 被抹掉。此处恢复全部原事件状态（数组浅拷贝防共享引用）。
+    state: {
+      ...sim,
+      eventsEnabled: state.eventsEnabled,
+      activeEvents: [...state.activeEvents],
+      eventWarnings: [...state.eventWarnings],
+    },
     report: {
       awaySeconds: Math.floor(awaySeconds),
       simulatedSeconds: Math.round(simulatedSeconds),

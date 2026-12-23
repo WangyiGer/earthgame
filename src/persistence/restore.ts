@@ -78,11 +78,15 @@ export function restoreGameState(
   // 缺 savedAt（v1 老档 / 首次迁移）→ 视为新档，不结算离线，避免假收益。
   let offlineReport: OfflineReport | null = null
   const savedAt = decoded.savedAt
-  if (savedAt) {
+  // 阶段 CW：坏结局终局档双保险跳过离线结算（offline.ts 内部亦有短路守卫），并显式清空可能随 payload 残留的旧离线报告
+  if (savedAt && !merged.milestones?.badEnding) {
     const result = simulateOffline(merged, (now - savedAt) / 1000)
     merged = result.state
     merged.offlineReport = result.report
     offlineReport = result.report
+  } else if (merged.milestones?.badEnding) {
+    merged.offlineReport = null
+    offlineReport = null
   }
   return { state: merged, offlineReport }
 }

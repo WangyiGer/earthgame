@@ -17,6 +17,7 @@ export default function PauseOverlay() {
   const view = useGame((s) => s.view)
   const gameState = useGame((s) => s.gameState)
   const settingsOpen = useGame((s) => s.settingsOpen)
+  const offlineReport = useGame((s) => s.offlineReport)
   const setGameState = useGame((s) => s.setGameState)
   const save = useGame((s) => s.save)
   const setSettingsOpen = useGame((s) => s.setSettingsOpen)
@@ -34,7 +35,8 @@ export default function PauseOverlay() {
     }
   }, [gameState, view])
 
-  if (!started || gameState !== 'PAUSED' || (view !== 'game' && view !== 'station') || settingsOpen) return null
+  // 阶段 CW：离线报告展示期间暂停菜单让位（即便异常态 gameState 已是 PAUSED，也绝不以 z-80 盖死 z-70 离线报告）
+  if (!started || gameState !== 'PAUSED' || (view !== 'game' && view !== 'station') || settingsOpen || offlineReport) return null
 
   const resume = () => requestPointerResume(setGameState)
 

@@ -118,14 +118,18 @@ export function freshInitial(): GameState {
  * 启动 / 切槽读档：持久化层解码迁移 → restoreGameState 合并 + 离线结算。
  * 损坏 / 缺失 / 不匹配 → 回默认新档；pendingOfflineReport 同步写入模块级变量。
  */
-export async function loadInitial(slot?: number): Promise<GameState> {
+export async function loadInitial(slot?: number, opts?: { skipOffline?: boolean }): Promise<GameState> {
   const base = freshInitial()
   pendingOfflineReport = null
   if (typeof window === 'undefined') return base
   try {
     const decoded = await saveRepo.read(slot ?? 0)
     if (!decoded) return base
-    const { state, offlineReport } = restoreGameState(decoded, base)
+    // 阶段 CW：检查点（prestop）恢复必须精确回到快照那一刻——skipOffline 时令离线时间差为 0，
+    // 避免检查点写入已过去几十分钟，恢复后被当成「离线挂机」结算并暗推上百游戏天/白送资源（报告还被隐藏）。
+    // 白名单清洗、容量重算、施工队列补全、章节里程碑合并仍照常执行。
+    const now = opts?.skipOffline ? (decoded.savedAt ?? Date.now()) : Date.now()
+    const { state, offlineReport } = restoreGameState(decoded, base, now)
     if (offlineReport) pendingOfflineReport = offlineReport
     return state
   } catch {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useProgress } from '@react-three/drei'
 import { useGame } from '../store/useStore'
-import type { SaveMeta } from '../persistence'
+import { saveRepo, type SaveMeta } from '../persistence'
 import { readSaveMeta } from './hudHelpers'
 import { Icon } from './icons'
 import { ProgressBar } from './primitives'
@@ -43,6 +43,8 @@ export default function StartScreen() {
   const view = useGame((s) => s.view)
   const startNewGame = useGame((s) => s.startNewGame)
   const continueGame = useGame((s) => s.continueGame)
+  const retryPreStop = useGame((s) => s.retryPreStop)
+  const loadSlot = useGame((s) => s.loadSlot)
   const setView = useGame((s) => s.setView)
 
   // T2-15 入场优化：装载进度直达标题屏。未就绪时禁用入口，
@@ -76,6 +78,12 @@ export default function StartScreen() {
   const [slotMeta, setSlotMeta] = useState<SlotMeta[]>(EMPTY_METAS)
   const userPickedSlot = useRef(false)
   const [saveRev, setSaveRev] = useState(0)
+  const [prestopMap, setPrestopMap] = useState<Record<number, boolean>>({})
+  const [prevMap, setPrevMap] = useState<Record<number, boolean>>({})
+  const [pendingOverwrite, setPendingOverwrite] = useState<{ slot: number; mode: 'campaign' | 'sandbox' } | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  const [rescueBusy, setRescueBusy] = useState<'prestop' | 'prev' | null>(null)
+  const [rescueMsg, setRescueMsg] = useState('')
   useEffect(() => {
     setSaveRev((v) => v + 1)
     const onStorage = () => setSaveRev((v) => v + 1)
@@ -85,13 +93,26 @@ export default function StartScreen() {
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([0, 1, 2, 3].map(async (slot) => ({ ...(await readSaveMeta(slot || undefined)), slot }))).then(
-      (metas) => {
-        if (cancelled) return
-        setSlotMeta(metas)
-        if (!userPickedSlot.current) setSelectedSlot(pickLatestSlot(metas))
-      },
-    )
+    void Promise.all(
+      [0, 1, 2, 3].map(async (slot) => {
+        const meta = { ...(await readSaveMeta(slot || undefined)), slot }
+        const [hp, hv] = await Promise.all([saveRepo.hasPrestop(slot), saveRepo.hasPreviousBackup(slot)])
+        return { meta, hp, hv }
+      }),
+    ).then((rows) => {
+      if (cancelled) return
+      const metas = rows.map((r) => r.meta)
+      setSlotMeta(metas)
+      const pm: Record<number, boolean> = {}
+      const vm: Record<number, boolean> = {}
+      for (const r of rows) {
+        pm[r.meta.slot] = r.hp
+        vm[r.meta.slot] = r.hv
+      }
+      setPrestopMap(pm)
+      setPrevMap(vm)
+      if (!userPickedSlot.current) setSelectedSlot(pickLatestSlot(metas))
+    })
     return () => {
       cancelled = true
     }
@@ -103,10 +124,17 @@ export default function StartScreen() {
   const modeLabel = activeSave.mode === 'sandbox' ? '沙盒' : '远征'
   const saveDay = Math.max(1, Math.floor(activeSave.day ?? 1))
 
-  // 键盘入口：1–4 切槽；Enter 在无焦点按钮时直接进入（有存档→继续，无存档→远征）。
+  // 键盘入口：1–4 切槽；Enter 在无焦点按钮时直接进入（有存档→继续，无存档→远征）。覆盖确认弹层打开时只响应 Esc。
   useEffect(() => {
     if (started || view !== 'game') return
     const onKeyDown = (e: KeyboardEvent) => {
+      if (pendingOverwrite) {
+        if (e.key === 'Escape' && !confirmBusy) {
+          e.preventDefault()
+          setPendingOverwrite(null)
+        }
+        return
+      }
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
@@ -127,7 +155,69 @@ export default function StartScreen() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [started, view, assetsReady, canContinue, selectedSlot, continueGame, startNewGame])
+  }, [started, view, assetsReady, canContinue, selectedSlot, continueGame, startNewGame, pendingOverwrite, confirmBusy])
+
+  // 阶段 CW：非空槽点「开始远征/沙盒模式」先弹二次确认并备份 .prev；空槽一键直进（保持全部既有脚本/e2e 契约）
+  const requestStartNew = (mode: 'campaign' | 'sandbox') => {
+    if (canContinue) {
+      setRescueMsg('')
+      setPendingOverwrite({ slot: selectedSlot, mode })
+      return
+    }
+    startNewGame(mode, selectedSlot || undefined)
+  }
+
+  const confirmOverwriteStart = async () => {
+    if (!pendingOverwrite || confirmBusy) return
+    const { slot, mode } = pendingOverwrite
+    setConfirmBusy(true)
+    try {
+      await saveRepo.backupBeforeOverwrite(slot)
+    } finally {
+      setPendingOverwrite(null)
+      setConfirmBusy(false)
+    }
+    startNewGame(mode, slot || undefined)
+  }
+
+  // 标题屏自救：严格恢复当前选中槽本槽的停转前检查点（不跨槽回退），成功后自动进入游戏
+  const onTitleRetryPreStop = async () => {
+    if (rescueBusy) return
+    setRescueBusy('prestop')
+    setRescueMsg('')
+    try {
+      const ok = await retryPreStop(selectedSlot)
+      if (!ok) setRescueMsg('本槽停转前检查点不可用或数据已变化，可尝试恢复覆盖前备份或切换其他槽继续')
+    } catch {
+      setRescueMsg('检查点恢复异常中断，原主档未破坏，可重试或点继续存档')
+    } finally {
+      setRescueBusy(null)
+    }
+  }
+
+  // 标题屏自救：把本槽 .prev 覆盖前备份写回正式槽并立即载入（成功即进入游戏）
+  const onTitleRestorePrev = async () => {
+    if (rescueBusy) return
+    setRescueBusy('prev')
+    setRescueMsg('')
+    try {
+      const restored = await saveRepo.restorePrevious(selectedSlot)
+      if (!restored) {
+        setRescueMsg('覆盖前备份不存在或已损坏，原槽数据未改动')
+        return
+      }
+      const loaded = await loadSlot(selectedSlot)
+      if (!loaded) {
+        setSaveRev((v) => v + 1)
+        setRescueMsg('备份已写回槽位，但自动载入未完成，请点击上方「继续存档」')
+      }
+    } catch {
+      setSaveRev((v) => v + 1)
+      setRescueMsg('恢复覆盖前备份出现异常，请重试')
+    } finally {
+      setRescueBusy(null)
+    }
+  }
 
   const stars = useMemo(() => {
     let seed = 20261020
@@ -342,17 +432,18 @@ export default function StartScreen() {
                 <span className="text-ink-faint">1–4 切换</span>
               </div>
               <div className="mt-1.5 grid grid-cols-4 gap-1.5" data-testid="save-slots" role="group" aria-label="存档槽位">
-                {slotMeta.map(({ slot, exists, chapter, day, savedAt }) => (
+                {slotMeta.map(({ slot, exists, chapter, day, savedAt, badEnding }) => (
                   <button
                     key={slot}
                     type="button"
                     data-slot={slot}
+                    data-bad-ending={badEnding ? '1' : '0'}
                     aria-pressed={selectedSlot === slot}
                     onClick={() => {
                       userPickedSlot.current = true
                       setSelectedSlot(slot)
                     }}
-                    title={exists ? `CH.${chapter ?? 1} · T+${Math.floor(day ?? 1)}d${savedAt ? ` · ${fmtAgo(savedAt)}` : ''}` : '空槽位'}
+                    title={exists ? `${badEnding ? '坏结局主档 · ' : ''}CH.${chapter ?? 1} · T+${Math.floor(day ?? 1)}d${savedAt ? ` · ${fmtAgo(savedAt)}` : ''}` : '空槽位'}
                     className={`h-12 rounded-sm border px-1.5 text-left transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-gold ${
                       selectedSlot === slot
                         ? 'border-gold/70 bg-gold/6 shadow-[0_0_12px_rgba(255,217,160,0.18)]'
@@ -369,7 +460,7 @@ export default function StartScreen() {
                     </span>
                     <span
                       className={`mt-1 block text-xs font-bold tracking-[0.08em] ${
-                        exists ? 'text-ink' : 'text-ink-faint'
+                        exists ? (badEnding ? 'text-danger' : 'text-ink') : 'text-ink-faint'
                       }`}
                     >
                       {exists ? `CH.${chapter ?? 1}` : '空槽'}
@@ -380,10 +471,17 @@ export default function StartScreen() {
 
               <div className="mt-2 h-[18px] text-xs tracking-[0.1em]" data-testid="save-slot-meta">
                 {canContinue ? (
-                  <span className="text-ink-muted">
-                    <span className="text-gold">● {slotName}</span> · CH.{activeSave.chapter ?? 1} · T+{saveDay}d
-                    <span className="text-amber/85"> · 新开局将覆盖此槽</span>
-                  </span>
+                  activeSave.badEnding ? (
+                    <span className="text-ink-muted">
+                      <span className="text-gold">● {slotName}</span> · CH.{activeSave.chapter ?? 1} · T+{saveDay}d
+                      <span className="text-danger"> · 坏结局主档</span>
+                    </span>
+                  ) : (
+                    <span className="text-ink-muted">
+                      <span className="text-gold">● {slotName}</span> · CH.{activeSave.chapter ?? 1} · T+{saveDay}d
+                      <span className="text-amber/85"> · 新开局将覆盖此槽</span>
+                    </span>
+                  )
                 ) : (
                   <span className="text-ink-faint">○ {slotName} · 空槽位，新开局将写入此处</span>
                 )}
@@ -450,9 +548,67 @@ export default function StartScreen() {
                 </span>
               </button>
 
+              {/* 阶段 CW：覆盖前备份（.prev）通用恢复条——任意非空槽有可用 .prev 时出现（普通档误覆盖后可一键找回，普通未覆盖槽不出现） */}
+              {canContinue && prevMap[selectedSlot] ? (
+                <div
+                  className="mt-1.5 flex items-center justify-between rounded border border-accent/20 bg-accent/5 px-2 py-1 text-xs"
+                  data-testid="title-prev-backup-bar"
+                >
+                  <span className="text-ink-muted">有可用覆盖前备份（可撤销上次覆盖）</span>
+                  <button
+                    type="button"
+                    data-testid="title-restore-prev"
+                    disabled={rescueBusy !== null}
+                    onClick={() => void onTitleRestorePrev()}
+                    className="rounded border border-accent/35 bg-accent/8 px-2 py-0.5 text-xs text-accent transition hover:bg-accent/15 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {rescueBusy === 'prev' ? '正在恢复…' : '↩ 恢复覆盖前备份'}
+                  </button>
+                </div>
+              ) : null}
+              {rescueMsg && !(canContinue && activeSave.badEnding) ? (
+                <div className="mt-1 text-xs leading-snug text-amber" data-testid="title-rescue-msg-standalone">
+                  {rescueMsg}
+                </div>
+              ) : null}
+
+              {/* 阶段 CW：坏结局主档自救栏（仅选中坏结局档时出现，普通档布局像素级不变） */}
+              {canContinue && activeSave.badEnding ? (
+                <div className="mt-2 rounded border border-danger/35 bg-[#160d12]/95 px-2.5 py-2 text-xs shadow-sm" data-testid="title-bad-ending-bar">
+                  <div className="text-xs leading-snug tracking-[0.04em] text-ink-muted">
+                    此槽为坏结局主档，点「继续」将重进终局画面：
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {prestopMap[selectedSlot] ? (
+                      <button
+                        type="button"
+                        data-testid="title-retry-prestop"
+                        disabled={rescueBusy !== null}
+                        onClick={() => void onTitleRetryPreStop()}
+                        className="rounded border border-gold/45 bg-gold/10 px-2 py-1 text-xs text-gold transition hover:bg-gold/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {rescueBusy === 'prestop' ? '正在恢复检查点…' : '↺ 回到停转前恢复'}
+                      </button>
+                    ) : null}
+                    <span className="text-ink-faint">
+                      {prestopMap[selectedSlot]
+                        ? '精确回到停转前快照天数'
+                        : prevMap[selectedSlot]
+                          ? '本槽暂无停转前检查点，可用上方覆盖前备份恢复'
+                          : '本槽暂无检查点或覆盖前备份，可切换其他槽继续'}
+                    </span>
+                  </div>
+                  {rescueMsg ? (
+                    <div className="mt-1.5 text-xs leading-relaxed text-amber" data-testid="title-rescue-msg">
+                      {rescueMsg}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => startNewGame('campaign', selectedSlot || undefined)}
+                  onClick={() => requestStartNew('campaign')}
                   disabled={!assetsReady}
                   title={assetsReady ? '开始 10 章战役' : '资源装载中，完成后自动解锁'}
                   className={`holo-btn group flex h-[56px] flex-col items-start justify-center rounded px-3 text-left ${
@@ -468,7 +624,7 @@ export default function StartScreen() {
                   <span className="mt-1 text-xs tracking-[0.1em] text-ink-muted">10 章 · 30–45 分钟</span>
                 </button>
                 <button
-                  onClick={() => startNewGame('sandbox', selectedSlot || undefined)}
+                  onClick={() => requestStartNew('sandbox')}
                   disabled={!assetsReady}
                   title={assetsReady ? '全解锁沙盒，事件关闭' : '资源装载中，完成后自动解锁'}
                   className="holo-btn group flex h-[56px] flex-col items-start justify-center rounded px-3 text-left"
@@ -595,6 +751,55 @@ export default function StartScreen() {
             <span>PROJECT BY WangyiGer</span>
           </div>
         </footer>
+
+        {/* 阶段 CW：非空槽覆盖确认弹层（文案刻意不包含「开始远征/沙盒模式/继续存档」按钮词组，确保既有选择器 strict mode 唯一命中） */}
+        {pendingOverwrite && !started ? (
+          <div
+            className="fixed inset-0 z-[130] flex items-center justify-center bg-bg/80 p-4 backdrop-blur-sm"
+            data-testid="start-overwrite-confirm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="start-overwrite-title"
+          >
+            <div className="holo-panel mx-4 w-full max-w-md p-5">
+              <div id="start-overwrite-title" className="text-base font-semibold tracking-widest text-gold">
+                覆盖该槽现有存档？
+              </div>
+              <div className="mt-3 space-y-2 text-xs leading-relaxed text-ink-muted">
+                <p>
+                  目标槽位 <span className="font-mono text-gold">{pendingOverwrite.slot === 0 ? 'AUTO' : `SLOT ${pendingOverwrite.slot}`}</span> 当前存有：
+                  <span className="text-ink"> CH.{activeSave.chapter ?? 1} · T+{saveDay}d</span>
+                  {activeSave.badEnding ? <span className="text-danger">（坏结局主档）</span> : null}。
+                </p>
+                <p>
+                  即将开启：{pendingOverwrite.mode === 'campaign' ? '全新战役远征' : '全新自由沙盒'}。
+                  确认后会先把该槽原主档自动备份为可撤销副本（覆盖前备份），再清空本槽停转前检查点并写入新进度。
+                </p>
+                <p className="text-gold/85">若误覆盖，可回到标题屏通过「恢复覆盖前备份」找回原档。</p>
+              </div>
+              <div className="mt-5 flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  data-testid="start-overwrite-cancel"
+                  disabled={confirmBusy}
+                  onClick={() => setPendingOverwrite(null)}
+                  className="rounded border border-accent/20 bg-accent/5 px-4 py-2 text-xs tracking-wider text-ink-muted transition hover:bg-accent/10 disabled:opacity-50"
+                >
+                  取消（Esc）
+                </button>
+                <button
+                  type="button"
+                  data-testid="start-overwrite-ok"
+                  disabled={confirmBusy}
+                  onClick={() => void confirmOverwriteStart()}
+                  className="rounded border border-gold/50 bg-gold/15 px-4 py-2 text-xs font-semibold tracking-wider text-gold transition hover:bg-gold/25 disabled:opacity-50"
+                >
+                  {confirmBusy ? '正在备份原档…' : '确认覆盖并开启新局'}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   )

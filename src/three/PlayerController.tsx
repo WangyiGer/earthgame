@@ -284,12 +284,14 @@ export default function PlayerController({
    * 原生的 pointerlockchange 兜底：不依赖 Drei 内部实例是否错过重连事件。
    * - 锁成功：同步 isLocked，并把 PAUSED 恢复为 FPS_ACTIVE。
    * - 锁丢失：仅在 FPS 状态进入 PAUSED，MACRO/过场主动解锁不受影响。
+   * - 阶段 CW：离线报告打开期间让位（不抢锁、不因主动 exitPointerLock 跳 PAUSED），避免 z-80 暂停菜单盖死 z-70 离线报告。
    */
   useEffect(() => {
     const onPointerLockChange = () => {
       const locked = document.pointerLockElement === gl.domElement
       const state = useGame.getState()
       if (pointerLockRef.current) pointerLockRef.current.isLocked = locked
+      if (state.offlineReport) return
       if (locked) {
         if (state.started && state.gameState === 'PAUSED') {
           if (fpsQuaternion.current) {
@@ -312,20 +314,25 @@ export default function PlayerController({
   }, [camera, gl, setGameState, setBuildGhost])
 
   // 进入可操作状态时请求指针锁；MapControls 退出后也走这里重新锁定。
+  // 阶段 CW：离线报告展示期间不请求指针锁、不跑失锁看门狗；报告关闭（hasOfflineReport → false）后再正常尝试恢复指针锁。
+  const hasOfflineReport = useGame((s) => !!s.offlineReport)
   useEffect(() => {
-    if (!started || !playerMode || !active) return
+    if (!started || !playerMode || !active || hasOfflineReport) return
     const canvas = gl.domElement
     let watchdog = 0
     let syncLock = 0
     const timer = window.setTimeout(() => {
-      if (!['FPS_ACTIVE', 'FPS_BUILD'].includes(useGame.getState().gameState)) return
+      const cur = useGame.getState()
+      if (cur.offlineReport || !['FPS_ACTIVE', 'FPS_BUILD'].includes(cur.gameState)) return
       if (document.pointerLockElement === canvas) {
         if (pointerLockRef.current) pointerLockRef.current.isLocked = true
         return
       }
       const result = canvas.requestPointerLock() as unknown
       if (result && typeof (result as Promise<void>).catch === 'function') {
-        ;(result as Promise<void>).catch(() => setGameState('PAUSED'))
+        ;(result as Promise<void>).catch(() => {
+          if (!useGame.getState().offlineReport) setGameState('PAUSED')
+        })
       }
       // enabled 重连后可能错过 pointerlockchange；锁成功后同步控件内部标志。
       syncLock = window.setTimeout(() => {
@@ -334,10 +341,12 @@ export default function PlayerController({
         }
       }, 120)
       watchdog = window.setTimeout(() => {
-        if (document.pointerLockElement !== canvas) setGameState('PAUSED')
+        if (document.pointerLockElement !== canvas && !useGame.getState().offlineReport) setGameState('PAUSED')
       }, 600)
     }, 60)
-    const onPointerLockError = () => setGameState('PAUSED')
+    const onPointerLockError = () => {
+      if (!useGame.getState().offlineReport) setGameState('PAUSED')
+    }
     document.addEventListener('pointerlockerror', onPointerLockError)
     return () => {
       window.clearTimeout(timer)
@@ -345,7 +354,7 @@ export default function PlayerController({
       window.clearTimeout(syncLock)
       document.removeEventListener('pointerlockerror', onPointerLockError)
     }
-  }, [started, playerMode, active, gl, setGameState])
+  }, [started, playerMode, active, gl, setGameState, hasOfflineReport])
 
   // 全局动作键：B 建造、M 宏观、Esc 暂停、1-9 选蓝图、F 放置。
   useEffect(() => {
@@ -673,6 +682,7 @@ export default function PlayerController({
           const state = useGame.getState()
           // MACRO 恢复时旧 PointerLockControls 可能派发迟到的 unlock；若指针实际仍锁定则忽略。
           if (document.pointerLockElement === gl.domElement) return
+          if (state.offlineReport) return
           if (state.started && state.playerMode && (state.gameState === 'FPS_ACTIVE' || state.gameState === 'FPS_BUILD')) {
             state.setBuildGhost(null)
             setGameState('PAUSED')

@@ -118,4 +118,6 @@ export interface SaveMeta {
   savedAt?: number
   /** 存档信封版本（读档后的当前版本） */
   schemaVersion?: number
+  /** 阶段 CW：是否为坏结局（终局锁定）存档——标题屏如实标识并提供检查点/覆盖前备份自救 */
+  badEnding?: boolean
 }

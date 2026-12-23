@@ -469,6 +469,7 @@ function BadEndScene() {
   const builtCount = useGame((s) => s.stats.builtCount)
   const he3Shipped = useGame((s) => s.stats.he3Shipped)
   const [notice, setNotice] = useState('')
+  const [retrying, setRetrying] = useState(false)
   // 终局屏期间锁死时间：坏结局不是可继续经营的沙盒
   useEffect(() => {
     useGame.getState().setSpeed(0)
@@ -515,13 +516,27 @@ function BadEndScene() {
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <button
+            type="button"
+            data-testid="bad-ending-retry"
+            disabled={retrying}
+            aria-busy={retrying}
             onClick={(e) => {
               e.stopPropagation()
-              void retryPreStop().then((ok) => {
-                if (!ok) setNotice('没有找到停转前检查点：请从标题屏读取更早的手动存档')
-              })
+              if (retrying) return
+              setRetrying(true)
+              void retryPreStop()
+                .then((ok) => {
+                  if (!ok) {
+                    setNotice('没有找到停转前检查点：请从标题屏读取更早的手动存档')
+                    setRetrying(false)
+                  }
+                })
+                .catch(() => {
+                  setNotice('检查点恢复异常中断，请重试或返回标题读取手动存档')
+                  setRetrying(false)
+                })
             }}
-            className="holo-btn holo-btn-gold rounded px-6 py-2 text-[12px] tracking-[0.24em]"
+            className="holo-btn holo-btn-gold rounded px-6 py-2 text-[12px] tracking-[0.24em] disabled:cursor-not-allowed disabled:opacity-50"
           >
             ↺ 回到停转前
           </button>

@@ -17,6 +17,7 @@
     "test:ct": "node scripts/visual/check-ct.mjs",
     "test:cu": "node scripts/visual/check-cu.mjs",
     "test:cv": "node scripts/visual/check-cv.mjs",
+    "test:cw": "node scripts/visual/check-cw.mjs",
     "lint": "eslint src",
     "format": "prettier --write src",
     "format:check": "prettier --check src",

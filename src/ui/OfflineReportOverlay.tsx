@@ -21,18 +21,20 @@ export default function OfflineReportOverlay() {
   const started = useGame((s) => s.started)
   const report = useGame((s) => s.offlineReport)
   const dismiss = useGame((s) => s.dismissOfflineReport)
+  const badEnding = useGame((s) => !!s.milestones?.badEnding)
 
   useEffect(() => {
-    if (!report) return
+    if (!report || badEnding) return
     document.exitPointerLock?.()
-  }, [report])
+  }, [report, badEnding])
 
-  if (!started || !report) return null
+  // 阶段 CW：坏结局终局屏（z-120）之上绝不再渲染 z-70 的隐形离线报告弹窗（防玩家看不见弹窗但 inputOwner 被吞成 'none'）
+  if (!started || !report || badEnding) return null
 
   const gains = Object.entries(report.gains)
 
   return (
-    <div className="absolute inset-0 z-[70] grid place-items-center bg-bg/75 p-4">
+    <div data-testid="offline-report-overlay" className="absolute inset-0 z-[70] grid place-items-center bg-bg/75 p-4">
       <motion.div
         initial={{ opacity: 0, y: 14, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
