@@ -346,7 +346,9 @@ try {
   })
   check(
     'V3d 恢复后跨 11 秒（2 个完整自动存档周期）时间线持续前进、坏结局不复发、磁盘槽 2 同步正常落盘',
-    stableAfter.memDay > restoredNow.day + 1 &&
+    // 无头软件渲染下长帧受 stepSimClock 单帧 8 步（1.0 游戏天）防雪崩截断影响，
+    // 11s 墙钟可能恰好推进 1.0 游戏天；断言 +0.5（4 量子）即可严格抓停摆/回冲且不被长帧截断误伤。
+    stableAfter.memDay > restoredNow.day + 0.5 &&
       stableAfter.memChapter === 5 &&
       stableAfter.memBad === false &&
       stableAfter.memStopped === false &&

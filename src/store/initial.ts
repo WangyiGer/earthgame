@@ -7,6 +7,7 @@
  */
 import { computeCapacities } from '../game/engine'
 import { emptyDispatch } from '../game/dispatch'
+import { MORALE_MAX } from '../game/pressure'
 import {
   BUILDING_MAP,
   EVENT_FIRST_DAY,
@@ -15,7 +16,7 @@ import {
 } from '../game/constants'
 import type { Facility, GameMode, GameState, ResourceKey } from '../game/types'
 import type { OfflineReport } from '../game/offline'
-import { restoreGameState, saveRepo } from '../persistence'
+import { restoreGameState, saveRepo, type DecodedSave } from '../persistence'
 import { readFxQuality, readLabelsEnabled } from '../persistence/prefs'
 
 /** loadInitial 在模块加载时执行，报告先落这里，再由 store 初始状态接管 */
@@ -101,6 +102,17 @@ export function buildState(mode: GameMode, started: boolean): GameState {
     offlineReport: null,
     // 下一阶段 · 后勤调度：采购配额按章重置（新档从第 1 章起算）
     dispatch: emptyDispatch(1),
+    // 阶段 CX：显式写出可选压力/叙事字段的中性健康初值！
+    // zustand set 为浅合并——若这些 key 不在 base 中，开新局或读无这些字段的老档时，上一局的
+    // 断供停摆（stress≥3→产能×0）、高月尘、低士气、抉择冷却、微陨石周期去重标记与旧电台台词会原样残留进新会话！
+    // 值为 undefined 的键经对象展开后仍是 own property，浅合并时同样能覆盖清除 store 旧值（JSON.stringify 落盘自动忽略 undefined）。
+    stress: { luna: 0, earth: 0 },
+    dust: 0,
+    morale: MORALE_MAX,
+    moraleChoice: null,
+    moraleChoiceDay: undefined,
+    lastImpactCycle: undefined,
+    radio: null,
   }
   const result: GameState = base
   result.offlineReport = null
@@ -118,21 +130,36 @@ export function freshInitial(): GameState {
  * 启动 / 切槽读档：持久化层解码迁移 → restoreGameState 合并 + 离线结算。
  * 损坏 / 缺失 / 不匹配 → 回默认新档；pendingOfflineReport 同步写入模块级变量。
  */
-export async function loadInitial(slot?: number, opts?: { skipOffline?: boolean }): Promise<GameState> {
+export interface LoadInitialResult {
+  state: GameState
+  /** 是否真实从存储/给定信封恢复成功（false 表示空槽、读取失败、解码失败或恢复异常——state 只是安全底座，绝不能当读档成功直接开局写盘！） */
+  loaded: boolean
+}
+
+/**
+ * 阶段 CX：带明确成败标志的读档底座。与旧 loadInitial 的区别是绝不把「回退 fresh 新档」伪装成「读档成功」。
+ * opts.decoded 显式传入（含 null）时直接复用调用方已读出的信封，消除二次读盘的 TOCTOU 竞态。
+ * skipOffline=true（检查点恢复）时令离线时间差为 0，精确回到快照天数与资源。
+ */
+export async function loadInitialChecked(
+  slot?: number,
+  opts?: { skipOffline?: boolean; decoded?: DecodedSave | null },
+): Promise<LoadInitialResult> {
   const base = freshInitial()
   pendingOfflineReport = null
-  if (typeof window === 'undefined') return base
+  if (typeof window === 'undefined') return { state: base, loaded: false }
   try {
-    const decoded = await saveRepo.read(slot ?? 0)
-    if (!decoded) return base
-    // 阶段 CW：检查点（prestop）恢复必须精确回到快照那一刻——skipOffline 时令离线时间差为 0，
-    // 避免检查点写入已过去几十分钟，恢复后被当成「离线挂机」结算并暗推上百游戏天/白送资源（报告还被隐藏）。
-    // 白名单清洗、容量重算、施工队列补全、章节里程碑合并仍照常执行。
+    const decoded = opts && 'decoded' in opts ? (opts.decoded ?? null) : await saveRepo.read(slot ?? 0)
+    if (!decoded) return { state: base, loaded: false }
     const now = opts?.skipOffline ? (decoded.savedAt ?? Date.now()) : Date.now()
     const { state, offlineReport } = restoreGameState(decoded, base, now)
     if (offlineReport) pendingOfflineReport = offlineReport
-    return state
+    return { state, loaded: true }
   } catch {
-    return base
+    return { state: base, loaded: false }
   }
+}
+
+export async function loadInitial(slot?: number, opts?: { skipOffline?: boolean }): Promise<GameState> {
+  return (await loadInitialChecked(slot, opts)).state
 }

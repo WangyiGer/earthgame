@@ -6998,3 +6998,63 @@ $env:CARGO_BUILD_JOBS='1'
   - 便携 `earthgame.exe`：`673589248` B（`673,589,248` B，`642.38` MiB），sha256 `ea75c7ebbfd3fdcd4bd971405e4b0623690e0c0d45fa082463101e098c302246`（与 CT/CU/CV 历史哈希黑名单比对确认换新，非旧版残留）；
   - NSIS `EarthGame_0.1.0_x64-setup.exe`：`669952879` B（`669,952,879` B，`638.92` MiB），sha256 `34bd38fca76c4b354d8095d3b5ceb661cdeb841f01d37300b9e83ce88629e23d`（同库黑名单校验确认换新）；
   - `dist` ↔ 独立 `vite build` 同源比对：`377/377 个文件 SHA256 100% 一致（文件名含内容 hash 的 JS/CSS 与全部 GLB/贴图/音频/WASM 全部逐一相等）`。
+
+## 324. 阶段 CX：读档防毁档、存档深度清洗与压力系统跨会话纯净性加固
+
+### 324.1 深度取证：实锤 5 组读档/会话安全缺陷与契约核对
+
+- **CX-1 存档清洗只洗顶层、嵌套裸奔（含 P0 主线程死循环与静默毁档）**：
+  - `phases` 走 `isObj` 原样拷贝：合法 JSON 文本写入 `"phases":{"luna":1e999}`（JSON 标准允许指数溢出字面量，`JSON.parse` 解析为 `Infinity`）可穿透信封解码直达 `engine.ts` 相位推进 `let ph = state.phases[p] + dtDays / cyc; while (ph >= 1) { ph -= 1 }`，因 `Infinity - 1 === Infinity` 触发**主线程永久死循环**，整个游戏卡死；
+  - `missions: {}` 使 `missions.done` 为 `undefined`（`restore.ts` 浅展开覆盖默认值，`??` 对 `{}` 内缺键不兜底），后续 `.includes` 抛 TypeError；
+  - `milestones: { badEnding: "false" }`（字符串真值）绕过严格布尔检查，令 `badEnding` 与 `!!badEnding` 判真造成**假坏结局锁档**；
+  - `techTree.unlockedTechs: 123`、`stats` 非对象、`morale: null`（null 在 JS `typeof` 中为 `'object'`，覆盖默认值后 `.toFixed`/数值运算异常）、非法 `starSystem` / `moraleChoice` 字符串、`stress` 嵌套脏值、`rocketCargo` 裸透传均未收敛；
+  - **`dust`（月尘，影响太阳能效率）虽在 `SAVE_PAYLOAD_FIELDS` 白名单内，但 `sanitizeSavePayload` 末尾唯独漏写 `out.dust`**，导致每次读档月尘被静默清零、太阳能效率凭空回满。
+- **CX-2 数组元素零校验导致离线读档崩溃并回退第 1 天新档（P0 毁档）**：
+  - `shipments: [null]` 在离线 `tickShipping` 访问 `s.arriveDay` 抛 TypeError；`shipments` 负 `amount` 到港时倒扣玩家资源、字符串 `amount` 在 `.toFixed(1)` 崩；
+  - `buildQueue` 的 `workRequired: Infinity` 永久卡死施工队列、`spent` 缺失导致 `spent.credits` TypeError；
+  - `activeEvents` 非法 `endDay`（Infinity / 字符串 / `endDay < startDay`）令事件永不平息、debuff 永久挂身；
+  - `log` 数组含 `null` 令 UI 渲染 `.text` 崩溃；`facilities` 混入未注册野 `defId` 或空 `uid` / 重复 `uid` 时，`settlePlanet` 的 `isFacilityComplete(f, BUILDING_MAP[f.defId])`（`f.phase >= def.phases`）抛 TypeError。
+- **CX-3 微陨石周期去重标记 `lastImpactCycle` 读档丢失**：该字段既不在 `SAVE_PAYLOAD_FIELDS` 也不在 `save` 落盘 payload，导致同一 28 天周期内读档后去重标记丢失，微陨石重复轰炸玩家设施；`save` 落盘同步补上 `lastImpactCycle`。
+- **CX-4 跨会话压力/月尘/抉择状态浅合并残留（P1）**：`buildState` 与 `sessionResetPatch` 均未初始化 `dust / stress / morale / moraleChoice / moraleChoiceDay / lastImpactCycle / radio`，zustand `set` 浅合并使上一局或读档前的断供停摆（`stress.luna >= 3` 产能乘 0）、高月尘、低士气、士气抉择冷却、微陨石周期去重标记与旧电台台词残留进新开局或后续会话。
+- **CX-5 读档失败伪装成「第 1 天新档开局」毁档（P0）与 TOCTOU 二次读盘窗口**：
+  - `loadInitial` 对空槽、坏 JSON、离线模拟或恢复抛错一律在 `catch` 中静默返回 `freshInitial()`（`day = 1, chapter = 1`），调用方无法区分「真空槽」与「有档但损坏」；`continueGame` 没有像 `loadSlot` 那样的 probe 预检，拿到 `freshInitial()` 后直接 `started: true` 开局，且因 `chapter < 5` 调用 `clearPrestop(target)` **把该槽最后一条停转前检查点也一并删掉**，随后 5 秒自动存档彻底冲掉原档；
+  - `loadSlot` 原本先 `read` 做 probe 再 `loadInitial` 二次 `read`，存在 TOCTOU 竞态窗口（两次读取之间文件被外部改写），且 `loadInitial` 内部 `catch` 回退仍会把异常吞成新档。
+- **核实后否决的改动（避免后人误改既有契约）**：
+  - ① 初始怀疑「离线模拟推进 `chapter / milestones / nextEventDay`」经核 `engine.ts` 为**误猜**：`if (!offline)` 分支已把 `tickEvents / tickMilestones / updateThrust / tickMissions / tickEmergency` 等全部隔离，离线仅推进生产、施工、物流与天数，不碰事件排期与里程碑，故不改；
+  - ② `sanitize` 的 `day` 经 `Math.floor` 取整是阶段 CU 既有单测 `saveSafetyCu.test.ts` 明确锁定的契约（`88.7 -> 88`），保留不改；
+  - ③ `sanitizeSavePayload` 层必须保留 `{ uid: 'f1', defId: 'solar' }` 等最小对象（CU 测试断言 `clean.facilities` 长度保留），因此职责分层：`sanitize` 只做结构健全与数值有限性收敛，**剔除未在 `BUILDING_MAP` 注册的野 `defId` 放在 `restoreGameState` 层执行**。
+
+### 324.2 修复落地、测试先红、反向变异与门禁验收
+
+- **分层修复内容**：
+  - `src/persistence/sanitize.ts` 全量深化：白名单加入 `lastImpactCycle` 并补写 `out.dust`（0..1 有限数收敛）；`phases` 双值均满足 `[0,1]` 有限才写入；`missions` 永远产出数组 `done` / `emergencyGranted`；`milestones` 只收布尔键与合法 `choice`；`techTree` 在 `unlockedTechs` 显式非数组时整体不写；`stress` 各值收敛非负有限数（显式非对象不写或补 0 按契约）、`morale` 拒绝 `null` 并收敛 `[0,100]`、`starSystem` / `moraleChoice` / `chapter` / `speed` 等枚举与数值严格校验、`uidSeq` / `buildSeq` / `lastImpactCycle` 采用 `Number.isInteger` 严格整数校验；新增 `sanitizeFacilities`（剔除 null / 非对象 / 空 `uid` / 重复 `uid` / 非有限或超 `±1000` 坐标、`planet` 按 `BUILDING_MAP` 纠正、`level` 收敛 1|2|3、`phase` 非负有限否则 0、`active` 布尔化、`damaged` 仅严格 `true` 保留）、`sanitizeBuildQueue`（剔除非法 `workRequired` 非正/非有限项、重复 id、`spent` 三元组缺失或脏值补 0、枚举收敛）、`sanitizeActiveEvents`（`endDay >= startDay` 有限、`id` 非空且长度 ≤64，不强绑 `EVENT_MAP` 以兼容自定义事件 id）、`sanitizeEventWarnings`、`sanitizeShipments`（`amount` 0..1e12、`arriveDay >= departDay` 均有限）、`sanitizeLog`（仅保留字符串 `text` 且截断 500 字符，`t`/`level` 收敛，总长度封顶 `LOG_LIMIT = 40`）与 `cleanMeta`（`rocketCargo` 只保留合法 `meteorClass` 与非空 `targetUid`）；
+  - `src/persistence/restore.ts`：`facilities` 增加 `.filter((f) => !!BUILDING_MAP[f.defId])` 剔除未注册野建筑，保证 `settlePlanet` 安全；
+  - `src/store/initial.ts`：`buildState` 显式初始化 `stress: { luna: 0, earth: 0 }, dust: 0, morale: MORALE_MAX, moraleChoice: null, moraleChoiceDay: undefined, lastImpactCycle: undefined, radio: null`（同步惠及新开局与 `sessionResetPatch` 路径）；新增导出 `LoadInitialResult` 与 `loadInitialChecked(slot?, opts?: { skipOffline?: boolean; decoded?: DecodedSave | null })`——区分「真空槽（`empty`）」「恢复异常/坏档（`failed`）」「成功恢复（`loaded`）」三态，支持外部传入已解码 `decoded` 信封复用避免二次读盘；原 `loadInitial` 保持原签名不变，委托 `loadInitialChecked` 取 `.state` 完全向后兼容；
+  - `src/store/slices/contracts.ts` 与 `saveSlice.ts`：`continueGame` 改为 `Promise<boolean>`，走 `loadInitialChecked`，仅 `loaded` 才 `started: true` 并按 `chapter < 5` 清检查点，失败返回 `false`、不清 prestop、不进入游戏；`loadSlot` 设置写屏障后**单次 `read`**，把 `decoded` 直接传给 `loadInitialChecked` 消除 TOCTOU 二次读盘，仅 `loaded` 提交状态并返回 `true`；`retryPreStop` 改为 `decodeSave(restored.raw, slot)` 后连同 `skipOffline: true` 一次性传给 `loadInitialChecked`（零二次读盘并检查 `loaded`）；`save` 解构与 payload 补入 `lastImpactCycle`；
+  - `src/ui/StartScreen.tsx`：「继续存档」按钮消费 `continueGame` 的布尔结果，成功清空 `rescueMsg`，失败在普通槽（`title-rescue-msg-standalone`）或坏结局槽（`title-rescue-msg`）如实显示「存档读取失败或已损坏，已保护原存档不被覆盖。可尝试恢复覆盖前备份或停转检查点。」。
+- **单元测试先红后绿（证明测试非永绿假断言）**：
+  - 新增 `src/persistence/__tests__/sanitizeCx.test.ts`（13 例）与 `src/store/__tests__/sessionCx.test.ts`（9 例），共 **22 条新用例**；
+  - 修复前先临时不导入尚未实现的 `loadInitialChecked` 跑「先红」：**21 个用例 20 失败、仅 1 通过**（唯一通过的是守护 CU `day` 取整契约的用例）；最典型实证：`loadSlot` 读取「离线 2h + `shipments:[null]` 的 `day=66` 存档」，修复前实测 `day` 变为 `1`（断言报 `expected 1 to be greater than 66`），实锤「进度被吞成第 1 天新档」；
+  - 修复中收紧 `uidSeq`/`buildSeq`/`lastImpactCycle` 为 `Number.isInteger` 严格整数，并补齐单侧相位攻击用例（`singleVarBad`：仅 `luna` 为 Infinity/负值/越界/字符串/NaN 而 `earth` 合法，及对称侧）后全绿；
+  - 最终 `npx vitest run` **72 个测试文件 / 736 条用例全部 PASS（exit 0）**（较 CW 70/714 净增 2 文件 +22 用例，原 714 条零回归），`npm run build`（`tsc -b` + `vite build`）exit 0，`npm run lint`（`eslint src`）与 `eslint scripts/visual/check-cx.mjs` 均 0 error / 0 warning。
+- **反向变异 10/10 击杀**（脚本 `.tmp/mutation-cx.py`，报告 `.tmp/cx-mutation-report.json`，每个变异在 `finally` 中按原始字节恢复并校验 SHA256 一致）：
+  - 覆盖 `phases` 放宽为 `typeof === 'number'`（首轮该变异曾存活，因原用例 `earth` 同时非法挡住了它；补入 `singleVarBad` 单侧攻击后成功击杀）、`dust` 漏写回归、`missions.done` 缺失不补数组、`shipments` 不过滤 null、`buildQueue` 不剔 Infinity、`facilities` 不剔野 defId（restore 层）、`lastImpactCycle` 不落盘、`stress` 不初始化残留、`continueGame` 失败仍开局、`loadSlot` 二次读盘/不回滚保护共 10 个关键变异点，最终 **10/10 全部 KILLED（MUT_EXIT = 0）**。
+- **生产包无头门禁 `npm run test:cx`（`scripts/visual/check-cx.mjs`，默认端口 4197——避开了浏览器/undici 禁用端口 4190 ManageSieve，自动拉起 `vite preview` 并自动清理）**：**15/15 PASS（`ok=true`，exit 0）**，页面异常 0、控制台 error 0（favicon 除外）：
+  - `X1a/X1b` 原始 JSON 文本 `phases.luna: 1e999`（真实 `Infinity`）穿透 `decodeSave` 后被清洗为有限相位，进入游戏后 `day` 正常推进且页面持续响应（直接证明主线程无 `while` 死循环）；
+  - `X2a–X2d` TOCTOU「标题屏显示有档（`canContinue=true`）、点击瞬间磁盘字节损坏」场景：点击「继续存档」后 `started` 保持 `false` 不开新局、磁盘原损坏字符串一字节未覆盖、生成 `.bak` 隔离备份、标题屏出现「已保护原存档不被覆盖」提示（实拍 `cx-01`）；空槽仅有 prestop 时 `continueGame(3)` 返回 `false` 且不删 prestop、不写主档；
+  - `X3a/X3b` 非空槽走 CW 覆盖确认开新局后，旧局注入的 `dust=0.85 / stress=6 / morale=12 / 抉择冷却 day=45 / lastImpactCycle=3 / 旧台词` 全部不跨会话残留（新局正常运行 1.75 天的月尘微增约 0.0075 与第 1 天开场电台属正常引擎行为）（实拍 `cx-02`）；
+  - `X4a–X4d` `dust=0.6` 读档精确保留、手动 `save` 后磁盘 `payload.lastImpactCycle === 0` 落盘闭环；离线 2h + `missions: {}` + `shipments: [null]` 污染档正常清洗恢复至真实的 `day=431`（第 26 天起离线推进）而非 `day=1` 新档，`missions.done` 为数组，`eventsEnabled === true` 且离线报告正常弹出、关闭后恢复正常（实拍 `cx-03`）；
+  - `X5a` `retryPreStop(2)` 精确恢复 40 分钟前的 `day=44` 停转前检查点（无离线暗推，进入时 `day=44` 起步）、清 `badEnding`、`speed=1`、CH.5 实景渲染正常（实拍 `cx-04`）；
+  - `X6a/X6b` 全流程 `pageerror=0`、`console.error=0`。
+- **人眼多模态逐张审图**：4 张实拍图（`screenshots/cx-optimize/cx-01-continue-toctou-protected.png`、`cx-02-new-run-clean-pressure.png`、`cx-03-sanitized-offline-restored.png`、`cx-04-prestop-exact-day-gameplay.png`）全部逐张人眼查看确认：`cx-01` 右上角 `READY` 稳态、琥珀色保护提示清晰无遮挡；`cx-02` 新开局 CH.1 初始资源干净无异常红警；`cx-03` CH.2 `T+431.25d` 事件预警系统正常运作；`cx-04` CH.5 `T+44.875d` 无终局屏压屏。
+- **关联回归门禁（全部实测 exit 0）**：`npm run test:cu` **13/13 PASS（exit 0）**；`npm run test:cw` 在并行 MSVC `rustc` 编译窗口首轮 14 项业务断言全 PASS、末项点击因与编译争抢 CPU 出现 CDP 首帧点击回执超时（快照显示已正常恢复 `started=true, day=47.5, badEnding=false`），打包结束独占资源窗口复跑 **18/18 PASS（exit 0）**；`npm run test:cv` 独占复跑 **17/17 PASS（exit 0）**——其中首轮 V3d 曾因 `memDay` 恰好推进 8 个量子（`1.000` 游戏天）擦边测试写死的 `> restoredNow.day + 1` 严格大于边界而失败（实测 `41.625 -> 42.625`，内存推进、坏结局清零与磁盘落盘全部正常；根因是 CT 的 `stepSimClock` 单帧 `SIM_MAX_CATCHUP_STEPS=8` 防雪崩截断在无头长帧下只补 8 步并丢弃溢出墙钟，CX 未改任何时钟代码），将 `check-cv.mjs` 的 V3d 断言放宽为 `memDay > restoredNow.day + 0.5`（4 量子，依然严格抓时钟停摆/回退，仅放宽单帧防雪崩截断带来的墙钟波动）后复跑 17/17 全过（V3d 实测 `41.5 -> 47.125`），`eslint scripts/visual/check-cv.mjs scripts/visual/check-cx.mjs` exit 0。
+- **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包；全部验证通过 Playwright 无头 Edge（系统 `msedge.exe` + D3D11/SwiftShader 参数）、只读文件/字节哈希与多模态看图完成。
+
+### 324.3 CX 封版二进制重打、替换与哈希
+
+- **构建与替换**：源码冻结后执行 `npm run build` 产出最终 CX `dist`（`dist/index.html` mtime 晚于全部 `src` ts/tsx/css/html 文件），再执行 MSVC `npx tauri build --bundles nsis --ci`（`tauri build` 退出码 `0`；`beforeBuildCommand` 为空，内嵌同一冻结 `dist`）。完成后替换三处便携 `earthgame.exe`（`D:\earthgame-cargo-target\release\earthgame.exe`、仓库 `release\earthgame.exe`、桌面快捷方式目标 `%LOCALAPPDATA%\EarthGame\earthgame.exe`）与两处 NSIS（构建产物目录与 `release\EarthGame_0.1.0_x64-setup.exe`），同步更新 `release/SHA256SUMS.txt`，桌面快捷方式 `移山计划·地月方舟.lnk` TargetPath 只读核对指向已安装目录 `earthgame.exe`。
+- **最终哈希与大小（`tauri build` 退出码 0 结束定格后实测）**：
+  - 便携 `earthgame.exe`：`673588224` B（`673,588,224` B，`642.38` MiB），sha256 `2a321a97f14f94d8e50e1dca3fb3b6cb7b5343d9c7e22556a3ed8ee68eb3a695`（与 CT/CU/CV/CW 历史哈希黑名单比对确认换新，非旧版残留）；
+  - NSIS `EarthGame_0.1.0_x64-setup.exe`：`669650836` B（`669,650,836` B，`638.63` MiB），sha256 `0cea3916e2cee67ce6b9eeef50e1036934cc1aacbf2e64a5cb3c073ca59eeec0`（同库黑名单校验确认换新）；
+  - `dist` ↔ 独立 `vite build`（输出至 `.tmp/dist-verify` 独立目录，不触碰封版 `dist`）同源比对：`377/377 个文件 SHA256 100% 一致（文件名含内容 hash 的 JS/CSS 与全部 GLB/贴图/音频/WASM 全部逐一相等）`。
+

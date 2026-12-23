@@ -3,8 +3,8 @@
  * 读写全部走持久化层 saveRepo（v3 信封 + 旧档迁移），不再直接碰 localStorage。
  */
 import { LOG_LIMIT } from '../../game/constants'
-import { saveRepo, type SavePayload } from '../../persistence'
-import { buildState, clearPendingOfflineReport, freshInitial, loadInitial } from '../initial'
+import { decodeSave, saveRepo, type SavePayload } from '../../persistence'
+import { buildState, clearPendingOfflineReport, freshInitial, loadInitialChecked } from '../initial'
 import type { GameActions, GetState, SetState } from './contracts'
 import { sessionResetPatch } from './sessionReset'
 
@@ -49,7 +49,7 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
           eventsEnabled, log, stats, mode, missions, milestones, activeEvents, eventWarnings,
           nextEventDay, shipments, shipBuffer, earthSpin,
           techTree, rocketCargo, arrivalSettled, buildQueue, buildSeq, starSystem,
-          stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch,
+          stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch, lastImpactCycle,
         } = s
         // T1-06：未显式指定槽位时跟随当前会话 activeSlot，使 5s 自动存档写入所选槽。
         // activeSlot=0 保持旧语义（写默认键 earthgame-save-v2），e2e-save 全量兼容。
@@ -59,7 +59,7 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
           eventsEnabled, log: log.slice(0, LOG_LIMIT), stats, mode, missions, milestones, activeEvents,
           eventWarnings, nextEventDay, shipments, shipBuffer, earthSpin,
           techTree, rocketCargo, arrivalSettled, buildQueue, buildSeq, starSystem,
-          stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch,
+          stress, dust, morale, moraleChoice, moraleChoiceDay, dispatch, lastImpactCycle,
         }
         const serialized = JSON.stringify(payload)
         if (ifChanged && lastWrittenPayload.get(effectiveSlot) === serialized) {
@@ -122,19 +122,22 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
     },
 
     continueGame: async (slot?: number) => {
-      if (get().started) return
+      if (get().started) return false
       const gen = (loadGeneration += 1)
       const target = slot ?? 0
       activeLoadCount += 1
       try {
         // 写队列屏障：让已在排队的写入先落盘，后续写入在 activeLoadCount>0 期间一律被拒
         await enqueueWrite(async () => undefined)
-        const base = await loadInitial(target)
+        // 阶段 CX：严格区分「真读到有效档」与「loadInitial 回退 fresh 新档」——
+        // 空槽/损坏档/读取失败绝不 started=true 开新局、绝不 clearPrestop 删检查点，5s 后自然也不会覆盖原档。
+        const { state: base, loaded } = await loadInitialChecked(target)
+        if (!loaded) return false
         // 读档期间玩家已开局 / 已返回标题 / 已发起更新的读档：本次迟到结果直接作废
-        if (gen !== loadGeneration || get().started) return
+        if (gen !== loadGeneration || get().started) return false
         // §CJ：读到 CH.5 之前的进度 = 玩家回到了更早的时间线，本槽上一条时间线的停转前检查点已作废（不动其他槽）
         if (base.chapter < 5) await saveRepo.clearPrestop(target)
-        if (gen !== loadGeneration || get().started) return
+        if (gen !== loadGeneration || get().started) return false
         lastWrittenPayload.delete(target)
         const hasOfflineReport = !!base.offlineReport
         // 阶段 CW：坏结局主档载入即同步锁 speed=0，不依赖 BadEndScene 挂载后的 useEffect 补设（消除中间窗口时钟推进）
@@ -148,6 +151,7 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
           playerMode: true,
           // 离线报告由 OfflineReportOverlay 独立渲染与让位输入（base.offlineReport 由上面展开保留，不被重置）
         })
+        return true
       } finally {
         activeLoadCount = Math.max(0, activeLoadCount - 1)
       }
@@ -159,15 +163,16 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
       const gen = (loadGeneration += 1)
       activeLoadCount += 1
       try {
-        // 1) 先探明目标槽确有有效存档：loadInitial 对空槽会回退 fresh 新档，绝不能因此误把空槽载入成新局覆盖当前进度
-        const probe = await saveRepo.read(slot)
-        if (gen !== loadGeneration) return false
-        if (!probe || !probe.payload) return false
-        // 2) 写队列屏障：排在后面的写入会被 activeLoadCount>0 拦截，排在前面的慢写入先全部落盘完毕再读
+        // 1) 写队列屏障（先于读盘）：排在后面的写入被 activeLoadCount>0 拦截，排在前面的慢写入全部落盘后再读
         await enqueueWrite(async () => undefined)
-        const base = await loadInitial(slot)
         if (gen !== loadGeneration) return false
-        if (!Array.isArray(base.facilities)) return false
+        // 2) 单次读取目标槽信封并直接复用（消除旧逻辑 probe 一次、loadInitial 再读一次的 TOCTOU 竞态与 IO 浪费）
+        const decoded = await saveRepo.read(slot)
+        if (gen !== loadGeneration) return false
+        if (!decoded || !decoded.payload) return false
+        const { state: base, loaded } = await loadInitialChecked(slot, { decoded })
+        if (gen !== loadGeneration) return false
+        if (!loaded || !Array.isArray(base.facilities)) return false
         // §CJ 与 continueGame 对齐：读到 CH.5 之前的进度视为回到更早时间线，仅作废本槽停转检查点
         if (base.chapter < 5) await saveRepo.clearPrestop(slot)
         if (gen !== loadGeneration) return false
@@ -219,11 +224,13 @@ export function createSaveSlice(set: SetState, get: GetState): SaveActions {
         if (!restored) return false
         const slot = restored.slot
         lastWrittenPayload.delete(slot)
-        // 检查点已写回当前槽位：走既有 loadInitial 迁移（保留白名单清洗/容量重算/队列补全），
-        // 但阶段 CW 起 skipOffline=true——检查点恢复必须精确回到快照天数与资源，绝不被离线收益暗推天数。
-        const base = await loadInitial(slot, { skipOffline: true })
+        // 检查点已写回当前槽位：直接复用 restorePrestop 返回并校验过的 prestop 原始字符串解码，
+        // 无需二次读盘（消除写回后读回前的 TOCTOU 窗口），且 skipOffline=true 精确回到快照天数与资源。
+        const decodedPrestop = decodeSave(restored.raw, slot)
+        if (!decodedPrestop) return false
+        const { state: base, loaded } = await loadInitialChecked(slot, { skipOffline: true, decoded: decodedPrestop })
         if (gen !== loadGeneration) return false
-        if (!base.facilities.length) return false
+        if (!loaded || !base.facilities.length) return false
         clearPendingOfflineReport()
         set({
           ...base,

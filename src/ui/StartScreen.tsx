@@ -150,8 +150,12 @@ export default function StartScreen() {
       if (el && (el.tagName === 'BUTTON' || el.tagName === 'A')) return
       if (!assetsReady) return
       e.preventDefault()
-      if (canContinue) void continueGame(selectedSlot || undefined)
-      else startNewGame('campaign', selectedSlot || undefined)
+      if (canContinue) {
+        void continueGame(selectedSlot || undefined).then((ok) => {
+          if (ok) setRescueMsg('')
+          else setRescueMsg('存档读取失败或已损坏，已保护原存档不被覆盖。可尝试恢复覆盖前备份或停转检查点。')
+        })
+      } else startNewGame('campaign', selectedSlot || undefined)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -489,7 +493,10 @@ export default function StartScreen() {
 
               <button
                 onClick={() => {
-                  void continueGame(selectedSlot || undefined)
+                  void continueGame(selectedSlot || undefined).then((ok) => {
+                    if (ok) setRescueMsg('')
+                    else setRescueMsg('存档读取失败或已损坏，已保护原存档不被覆盖。可尝试恢复覆盖前备份或停转检查点。')
+                  })
                 }}
                 disabled={!canContinue || !assetsReady}
                 title={

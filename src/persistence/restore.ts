@@ -7,7 +7,7 @@
 import { legacyTasksFromFacilities } from '../game/buildQueue'
 import { normalizeDispatch } from '../game/dispatch'
 import { effectiveChapter } from '../game/objectives'
-import { EVENT_FIRST_DAY } from '../game/constants'
+import { BUILDING_MAP, EVENT_FIRST_DAY } from '../game/constants'
 import { computeCapacities } from '../game/engine'
 import { simulateOffline, type OfflineReport } from '../game/offline'
 import type { GameState } from '../game/types'
@@ -59,7 +59,9 @@ export function restoreGameState(
     buildDefId: null,
     selectedUid: null,
     mode: parsed.mode ?? 'campaign',
-    facilities: (parsed.facilities ?? []).map((f) => ({ ...f })),
+    // 阶段 CX：在进入可运行 GameState 前剔除 BUILDING_MAP 未注册的野建筑（sanitize 层只做结构健全以兼容 CU 契约）；
+    // 野 defId 会使 settlePlanet 的 isFacilityComplete(f, BUILDING_MAP[f.defId]) 访问 def.phases 抛 TypeError，或污染 3D 场景。
+    facilities: (parsed.facilities ?? []).filter((f) => !!BUILDING_MAP[f.defId]).map((f) => ({ ...f })),
   }
   // 旧存档没有 buildQueue：把半成品设施补成队列任务，避免永久停在施工中。
   if (!parsed.buildQueue) {
