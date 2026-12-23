@@ -8,14 +8,18 @@ on:
 jobs:
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 仓库内含数百 MiB GLB 模型，浅克隆避免每次 CI 拉取全量 Git 历史
+          fetch-depth: 1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      # 工程门禁（AAA 报告 §7.5）：strict TS 0 错 + ESLint 0 错 + 单测覆盖≥80%
+      # 工程门禁（AAA 报告 §7.5）：strict TS 0 错 + ESLint 0 错 + 单测覆盖≥80% + vite build
       - run: npm run ci
-      # 构建验证（不含 e2e：无头浏览器门禁由本地 regression.mjs 承担）
-      - run: npx vite build --outDir .tmp/dist-ci --emptyOutDir
+      # 构建产物存在性核验（npm run ci 已完成 vite build，不再重复执行第二次全量构建）
+      - run: test -f dist/index.html
