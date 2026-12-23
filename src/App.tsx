@@ -138,6 +138,7 @@ export default function App() {
   const cinematicActive = !!cinematic
   const rideActive = useGame((s) => s.elevatorRide)
   const playerMode = useGame((s) => s.playerMode)
+  const cameraMode = useGame((s) => s.cameraMode)
   const travel = useGame((s) => s.travel)
   const moonFlight = useGame((s) => s.moonFlight)
   const gameState = useGame((s) => s.gameState)
@@ -647,10 +648,10 @@ export default function App() {
           {/* 地球电梯建成后：乘坐太空电梯触发（乘梯过场） */}
           {!playerMode && !cinematicActive && !rideActive && <ElevatorRideButton />}
           <PlayerHUD />
-          {/* 行走态设施告警：TopBar 隐藏后仍能在屏幕顶部看到停摆/受损。
-              §BI 坐火箭过场（含 EVA）期间隐藏 —— 否则「⚠ 太阳能舱阵列」会压在座舱 T+ 计时顶上
-              （该容器不在 CenterHud 的 data-walk-hide 里，此前实拍 bh-verify s2/s3/s4 全程可见）。 */}
-          {playerMode && planet === 'luna' && !inRocketSequence(gameState) && (
+          {/* 行走态设施告警：只在 cameraMode === 'WALK'（data-walk-hide 真正隐藏 CenterHud）时补精简条。
+              阶段 CV：旧条件用 playerMode，但开局/续玩常见 playerMode=true 且 cameraMode='ORBIT'（CenterHud 仍可见、
+              内部已流式渲染完整 <FacilityAlerts />）——固定 top-[132px] 既重复告警又会压住任务卡 stop-window-warning。 */}
+          {cameraMode === 'WALK' && planet === 'luna' && !inRocketSequence(gameState) && (
             <div className="pointer-events-none absolute left-1/2 top-[132px] z-30 -translate-x-1/2">
               <FacilityAlerts compact />
             </div>

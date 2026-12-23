@@ -66,9 +66,9 @@ export default function BootOverlay({ planet }: { planet: 'luna' | 'earth' }) {
 
   if (!started || view !== 'game' || gone) return null
 
-  // 真实探针阶段 → 进度（0..1）：每段 25%，不做假动画
+  // 真实探针阶段 → 进度（0..1）：每段 25%，不做假动画；取最高已达成里程碑保证单调推进不倒退
   const doneCount =
-    trace.chunkLoadedAt == null ? 0 : trace.firstMeshAt == null ? 1 : trace.firstFrameAt == null ? 2 : 3
+    trace.firstFrameAt != null ? 3 : trace.firstMeshAt != null ? 2 : trace.chunkLoadedAt != null ? 1 : 0
   const stepIndex = Math.min(doneCount, STEPS.length - 1)
   const label = doneCount === 0 ? '正在加载场景模块…' : doneCount === 1 ? '编译地形与光照…' : doneCount === 2 ? '渲染首帧…' : '场景就绪'
   const progress = doneCount === 3 ? 1 : (doneCount + 0.5) / 4
@@ -82,6 +82,8 @@ export default function BootOverlay({ planet }: { planet: 'luna' | 'earth' }) {
 
   return (
     <div
+      data-testid="boot-overlay"
+      data-fading={fading ? '1' : '0'}
       className={cx(
         'pointer-events-none absolute inset-0 z-10 transition-opacity duration-[450ms]',
         fading ? 'opacity-0' : 'opacity-100',

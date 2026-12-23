@@ -46,15 +46,19 @@ function InfoAccumulator() {
  */
 function BootFrameProbe() {
   const scene = useThree((s) => s.scene)
+  const started = useGame((s) => s.started)
   const frameFired = useRef(false)
   const meshFired = useRef(false)
+  // 阶段 CV：回到标题屏（started=false）时用 React useEffect 同步复位 ref。
+  // 标题屏期间 resolveFrameloop 把 R3F 切到 'never'，useFrame 完全停摆——若像旧代码那样把 ref 复位写在
+  // useFrame 里等 clickAt==null，标题屏期间一次都跑不到，frameFired 残留 true，下轮 startNewGame 同步进局时
+  // markBootClick 抢在首帧前把 clickAt 置非空，firstFrameAt 就永远不再打标，BootOverlay 永久卡 13% 遮罩。
+  useEffect(() => {
+    frameFired.current = false
+    meshFired.current = false
+  }, [started])
   useFrame(() => {
-    if (getBootTrace().clickAt == null) {
-      // 回到标题屏后探针痕迹已清零，本会话的首帧/ref 标记一并复位，下一轮进局重新计时
-      frameFired.current = false
-      meshFired.current = false
-      return
-    }
+    if (!started || getBootTrace().clickAt == null) return
     bumpFrame()
     if (!frameFired.current) {
       frameFired.current = true

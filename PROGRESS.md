@@ -6879,3 +6879,63 @@ $env:CARGO_BUILD_JOBS='1'
   - NSIS `EarthGame_0.1.0_x64-setup.exe`：`669342249` B（`638.33` MiB），sha256 `658ededd8159d1f90bd9d256f426eee81f37c13d11c55292e897c7127ed8cb60`（与 CT 旧版 `f76af560…` 不同，确认换新）；
   - `dist` ↔ 独立 `vite build` 同源比对：`377/377 个文件 SHA256 100% 一致（文件名含内容 hash 的 JS/CSS 与全部 GLB/贴图/音频/WASM 全部逐一相等）`。
 - **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包（含静默安装）；全部验证通过 Playwright 无头 Edge、只读文件/字节哈希与多模态看图完成。
+---
+
+## 322. 阶段 CV：跨会话状态一致性与坏结局/检查点重试闭环加固
+
+### 322.1 问题定界与既有契约保护
+
+- **预研实证避免误改**：经源码逐行核实，下列既有设计契约均正确，**保持不动**：
+  - `importSlot(json, slot?)` 本就支持双参，`SaveManagerPanel` 在导入与覆盖写前均已调 `backupBeforeOverwrite` 生成 `.prev` 安全备份；
+  - `backToTitle` 重置 `activeSlot: 0` 不会读错槽——`StartScreen` 自管 `selectedSlot` 默认 `pickLatestSlot(metas)` 选最近保存槽，读档走 `continueGame(selectedSlot)`；
+  - `retryPreStop` 在本槽无 prestop 且 `currentSlot !== 0` 时回退全局/槽 0 prestop 是既有明确契约（`saveSliceIsolation.test.ts:140-144` 断言 `activeSlot` 随 `restored.slot` 变为 0），恢复后自动存档写回同一 `activeSlot` 自洽；
+  - 坏结局入档并驻留终局屏是作者有意设计（`CinematicOverlay.tsx` 有 `if (badEnding && !cinematic)` 驻留兜底分支，`saveSlice.ts` 在 CH.5 首次 `save` 时锚定本槽 prestop）。
+- **本轮聚焦真实缺陷**：① 跨会话内存瞬态（镜头过渡、地月转移 `travel`、电梯 `elevatorRide`、月面飞行 `moonFlight`、舱门 `doors`、全息台、建造幽灵、过场队列等）在 `backToTitle` / `startNewGame` / `continueGame` / `loadSlot` / `retryPreStop` 各入口清理口径不一，返回标题后 3D 组件卸载导致 `endTravel` / `finishCameraTransition` 等回调永不执行，残留状态让 `deriveInputOwner` 把键鼠判给 `'none'` / `'cinematic'`（玩家进游戏后键鼠失灵、转移遮罩或幽灵模型残留）；② 慢读档异步 `continueGame` 无 `activeLoadCount` 写锁、无代际作废令牌，`retryPreStop` 无写锁与代际保护（慢恢复窗口可被 5 秒自动存档用坏结局内存回冲已恢复的槽，或两次快速切槽/中途开新局发生迟到覆盖）；③ 暂停返回标题不落盘最后一笔进度。
+
+### 322.2 核心代码修复
+
+- **统一会话瞬态基线 `src/store/slices/sessionReset.ts`**：新增纯数据工厂 `sessionResetPatch()`，每次返回全新引用（`doors: {}`、`cameraTarget: [0,0,0]`、`cinematicQueue: []` 等 28 个会话瞬态字段），刻意**不**包含 `started / speed / view / activeSlot / offlineReport / fxQuality`，由各入口保留自身差异语义（如 `continueGame` / `loadSlot` 保留离线结算报告 `base.offlineReport`，`retryPreStop` 显式清空 `offlineReport: null`）。在 `reset` / `startNewGame` / `backToTitle` / `loadSlot` / `retryPreStop` 的 set 中统一以 `...sessionResetPatch()` 打底，杜绝切会话残留。
+- **读档代际令牌 `loadGeneration` 与写锁全覆盖（`src/store/slices/saveSlice.ts`）**：
+  - 闭包新增 `let loadGeneration = 0`；`reset` / `startNewGame` / `backToTitle` 立即 `loadGeneration += 1` 使一切在途慢读档作废；
+  - `continueGame` 补齐 `gen` 令牌、`activeLoadCount` 写锁 `try/finally` 释放与 `enqueueWrite` 写队列屏障，每个 `await` 后检查 `gen !== loadGeneration || get().started` 防止迟到覆盖当前会话；保留 `chapter < 5` 清本槽 prestop 与 `speed: hasOfflineReport ? 0 : 1` 既有语义；
+  - `loadSlot` 补齐 `gen` 代际检查，每个 `await` 后若被更新的读档/新开局/返回标题作废则返回 `false`，成功载入返回 `true`；合并 `...base, ...sessionResetPatch(), started: true, activeSlot: slot, ...`；
+  - `retryPreStop` 补齐 `gen` 代际令牌与 `activeLoadCount` 写锁（堵住坏结局恢复窗口被自动存档回冲的竞态）、`enqueueWrite` 屏障、`finally` 释放锁（失败/中途返回标题也必释放），保留非 0 槽回退 `restorePrestop()` 原契约与 `clearPendingOfflineReport()`。
+- **暂停返回标题零丢进度兜底（`src/ui/PauseOverlay.tsx`）**：「返回标题」按钮（`data-testid="pause-back-title"`）新增 `leaving` 防重复点击态与 `data-saving` 属性，点击后先 `save()` 落盘当前进度再 `finally` 执行 `backToTitle()`（`PAUSED` 下 `day` 严格零推进，落盘无漂移）；坏结局页「返回标题」不走此路径，绝不把坏结局快照误写回检查点。
+
+### 322.3 实拍人眼复查驱动追加修复的 3 个真实 P1/P2 缺陷（第二轮闭环）
+
+首轮 `test:cv` 13/13 PASS 后，按 AGENTS.md 铁律多模态人眼实看 `cv-04` 抓到 3 处真实缺陷并全部定位根因修复：
+
+1. **P1 返回标题再进游戏偶发 `BootOverlay` 永久卡在 13% 遮住整个 3D 画面（时序竞态）**：
+   - **根因**：回标题时 `App.tsx` 同步 `resetBootTrace()` 清零 `trace`，而 `resolveFrameloop(view, started, pageVisible)` 在 `!started` 时把 R3F 帧循环切为 `'never'`；旧 `BootFrameProbe`（`SceneCanvas.tsx`）把 `frameFired / meshFired` ref 的复位放在 `useFrame` 里等 `clickAt == null` 执行——停帧期间 `useFrame` 一次不跑，ref 残留上一局的 `true`。再进游戏若是同步 `startNewGame`，`markBootClick` passive effect 抢在 R3F 恢复帧循环前把 `clickAt` 置非空，`useFrame` 首帧跳过复位分支而 `frameFired` 仍为 `true`，`markFirstFrame()` 永不再调 → `BootOverlay` 的淡出条件 `firstFrameAt` 永为 `null`，永久以 13% 深色 poster 遮住画面（而 DOM 层模拟时钟 `day` 照常推进）。此外 `markChunkLoaded` 只在 `LunaScene` 挂载 `useEffect` 调用，返回标题场景未重挂时 `chunkLoadedAt` 也为 `null`，进度条卡死第一步。
+   - **修复**：① `BootFrameProbe` 订阅 `started` 并用 React `useEffect([started])` 同步复位两个 ref（不受 `frameloop='never'` 停帧影响），`useFrame` 仅在 `started && clickAt != null` 时打标；② `bootTrace.ts` 的 `markFirstMesh()` / `markFirstFrame()` 在场景已出可见 Mesh/已提交首帧时若 `chunkLoadedAt` 为空则幂等补全（物理上场景已就绪必已加载模块）；③ `BootOverlay.tsx` `doneCount` 改为取最高已达成里程碑（单调递增不倒退），根节点加 `data-testid="boot-overlay"` 供无头门禁精确断言卸载。
+2. **P2 电台字幕连续切换时右下角多字幕同坐标重影**：`RadioPanel.tsx` 的 `<AnimatePresence>` 默认 `sync` 模式下连续切章/读档令多个 `fixed bottom-28 right-4` 的 `motion.div` 同时处于 `exit` 与 `enter` 叠在同一坐标半透明重叠。改为 `<AnimatePresence mode="wait">` 并加 `data-radio-line="1"`，保证任意时刻最多一条字幕在屏。
+3. **P2 非 WALK 态设施告警重复渲染且固定 `top-[132px]` 压住停转窗口预警文字**：`App.tsx` 旧条件用 `playerMode` 挂载精简版 `<FacilityAlerts compact />`，但开局/续玩默认 `playerMode=true` 且 `cameraMode='ORBIT'`，此时 `CenterHud` 并未被 `data-walk-hide` 隐藏、内部已流式渲染完整 `<FacilityAlerts />`——既双份告警，又把固定 132px 的精简版压在 `ObjectivePanel` 的 `stop-window-warning` 上。改为仅在 `cameraMode === 'WALK' && planet === 'luna' && !inRocketSequence(gameState)`（`CenterHud` 真正隐藏）时挂载精简告警。
+
+### 322.4 测试与无头门禁验收
+
+- **新增单元测试 17 例**：
+  - `src/store/__tests__/sessionCv.test.ts`（14 例）：基线引用隔离、5 个入口清脏瞬态、3 组慢读档迟到覆盖（慢 `continueGame` 遇新开局、慢 `loadSlot` 遇返回标题、快慢 `loadSlot(1)/(2)` 连点）、`retryPreStop` 恢复窗口 `save()` 被写锁拒绝防回冲（包装 `repo.restorePrestop` 精确注入竞态）、`retryPreStop` 中途返回标题/无检查点失败均 `finally` 释放写锁、`deriveInputOwner` 终态校验；
+  - `src/three/__tests__/bootTraceCv.test.ts`（3 例）：标题屏 `frameloop` 停帧与进局恢复契约、场景未重挂时首帧/首 Mesh 自动补全 `chunkLoadedAt`、探针打标幂等单调推进；
+  - **反向变异验证**：临时切回 HEAD 旧版 `saveSlice.ts` 跑 `sessionCv.test.ts` 实测 **11 failed / 3 passed（exit 1）**，证明 11 项核心用例非永绿假测试，恢复新版后 **14/14 PASS**。
+- **全量静态与单测门禁**：`npx vitest run` **68 文件 / 702 用例全部 PASS**（较 CU 66/685 净增 2 文件 +17 用例，原 685 条零回归）；`npx eslint src` **exit 0（0 warning）**；`npm run build` **exit 0**。
+- **新增生产包无头门禁 `npm run test:cv`（`scripts/visual/check-cv.mjs`，默认端口 4188 自动起停清理）**：**17/17 PASS（exit 0）**，页面异常 0、控制台 error 0（favicon 除外）。实测关键值：
+  - `V1b` 脏瞬态注入后返回标题：`cameraMode='ORBIT'`、`travel=null`、`elevatorRide=false`、`doorsCount=0`；
+  - `V1c` / `V1c-ui` 继续存档：`inputOwner='player'`、`travelOverlayInDom=false`、`bootOverlayInDom=false`；
+  - `V2b` 暂停改 `day=58.375` 未保存后点返回标题：磁盘槽精确写入 `day=58.375`（零漂移兜底保存）；
+  - `V3-boot` 同步 `startNewGame('campaign', 2)` 后 `BootOverlay` 30s 内完成首帧并彻底卸载（旧代码此处必现卡 13%）；
+  - `V3b/V3c/V3d` 真实触发槽 2 坏结局被自动存档写入主档（`day=59, chapter=6, badEnding=true`）后，点击「回到停转前」恢复到槽 2 `day=41.625, chapter=5, badEnding=false, activeSlot=2, speed=1`；跨 11 秒（>2 个自动存档周期）后内存 `day=47.125`、磁盘 `day=45.5` 正常同步落盘且 `badEnding=false`，槽 0 主档仍为 `58.375` 未污染；
+  - `V3d-ui` 非 WALK 模式 `compactCount=0`、`elementsFromPoint` 三点采样验证停转窗口预警 `warnCleanByPoint=true`（零压字）、`bootOverlayInDom=false`；
+  - `V4` 并发 `loadSlot(0)` + `loadSlot(2)` 实测 `ok0=false, ok2=true, activeSlot=2`（后发胜出）；
+  - `V5c` 电台字幕 70ms 间隔连续快切 5 次，MutationObserver 全程记录 DOM 并发字幕节点 `maxConcurrent=1`（零重影）。
+- **关联回归门禁**：`test:settings`（29/29）、`test:ct`（16/16）、`test:cu`（13/13）、`test:offline`（7/7）、`test:prod`（`ok:true`）全部在最终 CV 代码与冻结 `dist` 上重跑通过。
+- **人眼逐张看图验收**：`screenshots/cv-optimize/` 下 `cv-01-returned-to-title-clean.png`（标题屏干净无叠屏）、`cv-02-continued-clean-no-travel-overlay.png`（续玩月面实景正常无转移遮罩）、`cv-03-bad-ending-checkpoint-entry.png`（坏结局终局屏 `T+59d` 排版清晰）、`cv-04-prestop-restored-stable-play.png`（复拍后启动遮罩消失、CH.5 辐射红雾月面实景完整、停转窗口预警清晰无压字、右下林晚字幕单行无重影）全部经多模态 Read 实看确认合格。
+
+### 322.5 CV 封版二进制重打、替换与哈希
+
+- **构建与替换**：源码冻结后执行 `npm run build` 产出最终 CV `dist`（377 文件），再执行 MSVC `npx tauri build --bundles nsis --ci`（`tauri build` 退出码 `0`；内嵌同一 `dist`）。完成后替换三处便携 `earthgame.exe`（`D:\earthgame-cargo-target\release\earthgame.exe`、仓库 `release\earthgame.exe`、桌面快捷方式目标 `%LOCALAPPDATA%\EarthGame\earthgame.exe`）与两处 NSIS（构建产物目录与 `release\EarthGame_0.1.0_x64-setup.exe`），同步更新 `release/SHA256SUMS.txt`。
+- **最终哈希与大小（`tauri build` exit 0 结束定格后实测）**：
+  - 便携 `earthgame.exe`：`673585152` B（`673,585,152` B，`642.38` MiB），sha256 `89af7e3788396b6aed38bb47024c1d9670d0b49374fd53c70ae18d624fd5ff76`（与 CU 旧版 `d243ffd2…` 不同，确认换新）；
+  - NSIS `EarthGame_0.1.0_x64-setup.exe`：`669217240` B（`669,217,240` B，`638.22` MiB），sha256 `7bc9d6358aea605b6b4bd38e51577a496dc44536f1a8570c31cc8dbbc1ec96dc`（与 CU 旧版 `658ededd…` 不同，确认换新）；
+  - `dist` ↔ 独立 `vite build` 同源比对：`377/377 个文件 SHA256 100% 一致（文件名含内容 hash 的 JS/CSS 与全部 GLB/贴图/音频/WASM 全部逐一相等）`。
+- **安全红线遵守**：全程未使用桌面控制 / 键鼠注入 / 全屏截图 API，未启动 `earthgame.exe` GUI，未执行 NSIS 安装包；全部验证通过 Playwright 无头 Edge、只读文件/字节哈希与多模态看图完成。

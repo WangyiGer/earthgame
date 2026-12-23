@@ -23,12 +23,14 @@ export default function PauseOverlay() {
   const backToTitle = useGame((s) => s.backToTitle)
   const [muted, setMuted] = useState(isAudioMuted)
   const [saved, setSaved] = useState<boolean | null>(null)
+  const [leaving, setLeaving] = useState(false)
 
   // 每次进入暂停时同步真实静音状态，并复位保存结果提示（否则上次结果会一直留在按钮上）
   useEffect(() => {
     if (gameState === 'PAUSED') {
       setMuted(isAudioMuted())
       setSaved(null)
+      setLeaving(false)
     }
   }, [gameState, view])
 
@@ -99,9 +101,18 @@ export default function PauseOverlay() {
           <Button
             variant="danger"
             data-testid="pause-back-title"
+            disabled={leaving}
+            data-saving={leaving ? '1' : '0'}
             onClick={(e) => {
               e.stopPropagation()
-              backToTitle()
+              if (leaving) return
+              setLeaving(true)
+              // 阶段 CV：返回标题前先把距上次 5s 自动存档之间的进度落盘；保存失败也不把玩家困在暂停菜单
+              void Promise.resolve(save())
+                .catch(() => false)
+                .finally(() => {
+                  backToTitle()
+                })
             }}
             className="holo-cut px-3 py-1.5 tracking-[0.16em]"
           >

@@ -12,9 +12,12 @@ export default function RadioPanel() {
   const view = useGame((s) => s.view)
   if (!started || view !== 'game' || !radio) return null
   return (
-    <AnimatePresence>
+    // 阶段 CV：mode="wait" 保证上一条字幕完全退出后下一条才进入——
+    // 旧默认 sync 模式下连续切章/读档会同时挂载多个 fixed bottom-28 right-4 节点，同坐标叠字重影。
+    <AnimatePresence mode="wait">
       <motion.div
         key={radio.text}
+        data-radio-line="1"
         data-walk-hide
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}

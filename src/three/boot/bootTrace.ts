@@ -80,11 +80,15 @@ export function markChunkLoaded() {
 
 /** 场景树出现第一个可见 Mesh */
 export function markFirstMesh() {
+  // 阶段 CV：返回标题再进游戏若场景组件未卸载重挂（view/planet 未变），挂载 effect 不会再跑；
+  // 场景里已出现可见 Mesh 物理上证明 chunk 早已加载完成，此处幂等补全前置里程碑，保证步骤条连续推进。
+  if (trace.chunkLoadedAt == null) mark('chunkLoadedAt', 'chunk-ready-implied')
   mark('firstMeshAt', 'first-mesh')
 }
 
 /** Canvas 首个 useFrame 执行（首帧提交） */
 export function markFirstFrame() {
+  if (trace.chunkLoadedAt == null) mark('chunkLoadedAt', 'chunk-ready-implied')
   mark('firstFrameAt', 'first-frame')
 }
 
