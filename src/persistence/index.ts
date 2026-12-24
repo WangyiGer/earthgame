@@ -79,7 +79,7 @@ export const saveRepo: SaveRepository = {
   writePrestop: (slot, envelope) => withRepo((r) => r.writePrestop(slot, envelope)),
   hasPrestop: (slot) => withRepo((r) => r.hasPrestop(slot)),
   clearPrestop: (slot) => withRepo((r) => r.clearPrestop(slot)),
-  restorePrestop: (slot) => withRepo((r) => r.restorePrestop(slot)),
+  restorePrestop: (slot, opts) => withRepo((r) => r.restorePrestop(slot, opts)),
   readMeta: (slot) => withRepo((r) => r.readMeta(slot)),
   exportSlot: (slot) => withRepo((r) => r.exportSlot(slot)),
   importSlot: (json, slot) => withRepo((r) => r.importSlot(json, slot)),

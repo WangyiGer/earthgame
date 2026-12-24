@@ -82,8 +82,29 @@ export function restoreGameState(
   const savedAt = decoded.savedAt
   // 阶段 CW：坏结局终局档双保险跳过离线结算（offline.ts 内部亦有短路守卫），并显式清空可能随 payload 残留的旧离线报告
   if (savedAt && !merged.milestones?.badEnding) {
+    const dayBeforeOffline = merged.day
     const result = simulateOffline(merged, (now - savedAt) / 1000)
     merged = result.state
+    // 阶段 CY：离线只结算生产/施工/物流，不推进灾变时间表。simulateOffline 按 CW 契约原样还原离线前
+    // 的 activeEvents / eventWarnings，而 day 已净推进最多 405 游戏天——若不平移时间锚点，恢复后关闭离线报告
+    // 第一帧就会因 day >= atDay 跳过剩余预警期瞬间原地引爆、因 day >= endDay 瞬间平息活动事件、nextEventDay
+    // 过期立即连抽新事件。这里把灾变日程整体平移离线净推进天数 Δday，精确保留相对 day 的倒计时与剩余持续时长。
+    const deltaDay = merged.day - dayBeforeOffline
+    if (result.report && Number.isFinite(deltaDay) && deltaDay > 0) {
+      merged = {
+        ...merged,
+        activeEvents: merged.activeEvents.map((ev) => ({
+          ...ev,
+          startDay: ev.startDay + deltaDay,
+          endDay: ev.endDay + deltaDay,
+        })),
+        eventWarnings: merged.eventWarnings.map((w) => ({
+          ...w,
+          atDay: w.atDay + deltaDay,
+        })),
+        nextEventDay: Number.isFinite(merged.nextEventDay) ? merged.nextEventDay + deltaDay : merged.nextEventDay,
+      }
+    }
     merged.offlineReport = result.report
     offlineReport = result.report
   } else if (merged.milestones?.badEnding) {

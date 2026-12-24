@@ -57,7 +57,8 @@ export interface SaveRepository {
   writePrestop(slot: number, envelope: SaveEnvelope): Promise<void>
   hasPrestop(slot?: number): Promise<boolean>
   clearPrestop(slot?: number): Promise<void>
-  restorePrestop(slot?: number): Promise<{ slot: number; raw: string } | null>
+  /** 恢复检查点：默认写回目标槽主档（兼容原契约）；opts.writeBack=false 时只读返回检查点原文，绝不写主档 */
+  restorePrestop(slot?: number, opts?: { writeBack?: boolean }): Promise<{ slot: number; raw: string } | null>
   /** 标题屏元信息（失败/不存在 → { exists:false }） */
   readMeta(slot?: number): Promise<SaveMeta>
   /** 导出：当前槽位 → v3 信封 JSON 字符串（旧档自动升级后导出） */
@@ -172,7 +173,10 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
 
   const hasPrestop = async (slot = 0): Promise<boolean> => {
     try {
-      return (await locatePrestop(slot)) !== null
+      const found = await locatePrestop(slot)
+      // 阶段 CY：检查点必须可正常解码才算「已锚定」。损坏串返回 false（纯只读不写 .bak 不删键），
+      // 既避免 CH.5 的 save() 因 !hasPrestop 永假而永远无法覆盖自愈，也避免标题屏为坏检查点展示虚假自救按钮。
+      return found !== null && decodeSave(found.raw, UNKNOWN_SLOT) !== null
     } catch {
       return false
     }
@@ -216,7 +220,8 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     }
   }
 
-  const restorePrestop = async (slot?: number): Promise<{ slot: number; raw: string } | null> => {
+  const restorePrestop = async (slot?: number, opts?: { writeBack?: boolean }): Promise<{ slot: number; raw: string } | null> => {
+    const writeBack = opts?.writeBack !== false
     try {
       if (slot !== undefined) {
         // 显式指定槽位：只读本槽（含归属本槽的 legacy 回退），回写目标槽强制为该 slot，绝不写进别的槽
@@ -227,7 +232,7 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
           await quarantinePrestop(found.raw, found.key, slot)
           return null
         }
-        await storage.setItem(saveKeyForSlot(slot), found.raw)
+        if (writeBack) await storage.setItem(saveKeyForSlot(slot), found.raw)
         return { slot, raw: found.raw }
       }
       // 兼容无参调用：读 legacy / 槽 0 全局检查点，按 prestopSlot / envelope 归属槽写回
@@ -240,7 +245,7 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
         await quarantinePrestop(raw, STORAGE_KEYS.prestop, 0)
         return null
       }
-      await storage.setItem(saveKeyForSlot(owner), raw)
+      if (writeBack) await storage.setItem(saveKeyForSlot(owner), raw)
       return { slot: owner, raw }
     } catch {
       return null
@@ -255,8 +260,8 @@ export function createSaveRepository(storage: KeyValueStorage): SaveRepository {
     return {
       exists: true,
       slot,
-      chapter: typeof p.chapter === 'number' ? p.chapter : 1,
-      day: typeof p.day === 'number' ? p.day : 1,
+      chapter: typeof p.chapter === 'number' && Number.isFinite(p.chapter) ? Math.max(1, p.chapter) : 1,
+      day: typeof p.day === 'number' && Number.isFinite(p.day) ? Math.max(1, p.day) : 1,
       mode: decoded.mode,
       started: p.started !== false,
       savedAt: decoded.savedAt ?? undefined,

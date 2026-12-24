@@ -4,7 +4,7 @@
 玩家从月面基地起步，建立地月物流、点燃行星发动机、让地球停转、最终驾方舟启航。
 
 > 当前版本：**0.1.0 可玩桌面版**。已完成 10 章战役、地月物流、建造经营、失败/结局、港区与空间站流程，并通过生产构建和浏览器全链路验收。
-> 最新桌面封版：**2026-12-24 阶段 CX**（读档防毁档与存档深度清洗加固，便携 `earthgame.exe` sha256 前 8 位 `2a321a97`）。
+> 最新桌面封版：**2026-12-24 阶段 CY**（离线灾变时间锚点平移、检查点恢复防毁档自愈与信封元数据收敛，便携 `earthgame.exe` sha256 前 8 位 `458ef448`）。
 > 发布说明见 `docs/RELEASE-0.1.0-desktop.md`，开发记录见 `PROGRESS.md`。
 
 ## 技术栈
@@ -21,7 +21,7 @@
 npm install
 npm run dev        # http://localhost:5190（strictPort）
 npm run build      # tsc -b && vite build
-npm test           # vitest 核心纯函数单测（72 文件 / 736 用例）
+npm test           # vitest 核心纯函数单测（74 文件 / 751 用例）
 npm run test:e2e   # Playwright 启动/进入游戏冒烟
 npm run test:prod  # 生产包标题屏 → 开始远征冒烟（自动启动 preview）
 npm run test:settings # 设置/暂停/ESC/HUD/多视图无头交互验收（29 项断言，自动起停 preview）
@@ -30,6 +30,7 @@ npm run test:cu       # 阶段 CU 存档安全专项门禁（防回冲/覆盖确
 npm run test:cv       # 阶段 CV 跨会话状态/坏结局重试/启动遮罩与 HUD 叠字门禁（17 项断言）
 npm run test:cw       # 阶段 CW 离线事件纯净性/非空槽覆盖确认与恢复/坏结局标题自救门禁（18 项断言）
 npm run test:cx       # 阶段 CX 读档防毁档/嵌套深度清洗/压力跨会话清零门禁（15 项断言）
+npm run test:cy       # 阶段 CY 离线事件时间锚点/检查点防毁档自愈/备份写队列与信封元数据门禁（16 项断言）
 npm run test:offline  # 零外网拦截 + 本地 Draco WASM 真实解码门禁（7 项断言，自动起停 preview）
 ```
 

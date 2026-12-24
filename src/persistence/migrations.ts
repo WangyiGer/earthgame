@@ -26,6 +26,16 @@ function hasCoreFields(p: RawObj): boolean {
   return Array.isArray(p.facilities) && isObj(p.resources)
 }
 
+/**
+ * 阶段 CY：存档时间锚点必须是有限正毫秒时间戳。
+ * JSON 数字 1e999 会被 JSON.parse 解析成 Infinity；0 / 负数则是纪元前伪时间。
+ * 统一视为无效（回退 payload.savedAt 或 null → 不触发离线结算），避免 SaveMeta 泄漏 Infinity
+ * 令标题屏 fmtAgo 显示「刚刚」，或 encodeEnvelope 把 Infinity 序列化成 null 造成信封对象与落盘值不一致。
+ */
+function isValidSavedAt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0
+}
+
 /** v1 → v2：把单星球相位 phase 并入 phases.luna（保持旧档不丢进度） */
 function migrateV1ToV2(p: SavePayload): SavePayload {
   const out: SavePayload = { ...p }
@@ -53,12 +63,11 @@ export function encodeEnvelope(
   opts: { slot?: number; savedAt?: number; mode?: GameMode } = {},
 ): SaveEnvelope {
   const { savedAt: payloadSavedAt, ...rest } = payload
-  const savedAt =
-    typeof opts.savedAt === 'number'
-      ? opts.savedAt
-      : typeof payloadSavedAt === 'number'
-        ? payloadSavedAt
-        : Date.now()
+  const savedAt = isValidSavedAt(opts.savedAt)
+    ? opts.savedAt
+    : isValidSavedAt(payloadSavedAt)
+      ? payloadSavedAt
+      : Date.now()
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAt,
@@ -96,12 +105,11 @@ export function decodeSave(raw: string | null | undefined, slotHint = 0): Decode
     if (!hasCoreFields(env.payload as RawObj)) return null
     const version = env.schemaVersion
     const payload = migratePayload(env.payload, version)
-    const savedAt =
-      typeof env.savedAt === 'number'
-        ? env.savedAt
-        : typeof payload.savedAt === 'number'
-          ? payload.savedAt
-          : null
+    const savedAt = isValidSavedAt(env.savedAt)
+      ? env.savedAt
+      : isValidSavedAt(payload.savedAt)
+        ? payload.savedAt
+        : null
     const mode: GameMode = payload.mode === 'sandbox' || env.mode === 'sandbox' ? 'sandbox' : 'campaign'
     return {
       payload,
@@ -118,7 +126,7 @@ export function decodeSave(raw: string | null | undefined, slotHint = 0): Decode
   if (!hasCoreFields(obj)) return null
   const legacy = obj as SavePayload
   const isV1 = legacy.phases == null && typeof legacy.phase === 'number'
-  const savedAt = typeof legacy.savedAt === 'number' ? legacy.savedAt : null
+  const savedAt = isValidSavedAt(legacy.savedAt) ? legacy.savedAt : null
   const payload = migratePayload(legacy, isV1 ? 1 : 2)
   return {
     payload,
