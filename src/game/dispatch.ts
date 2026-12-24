@@ -15,7 +15,7 @@
  * 中性原则：两者都是玩家主动发起的一次性动作，不进 tick，不改任何产能与价格基线，
  * 因此既有经济回归（远征模拟、章节节奏）不受影响。
  */
-import { hasPrinter, materialNeed, planBuildAssignments, workersRequiredFor } from './buildQueue'
+import { hasPrinter, materialNeed, planBuildAssignments, taskWorkersRequired } from './buildQueue'
 import { BUILDING_MAP, LOG_LIMIT, PRINTER_DISCOUNT } from './constants'
 import { effectiveChapter } from './objectives'
 import type { BuildTask, DispatchState, Facility, GameState } from './types'
@@ -224,8 +224,7 @@ export function rushQuote(state: RushQuoteInput, taskId: string): RushQuote {
   }
   if (remain <= RUSH_EPS) return { ...quote, reason: 'already_done' }
   const assigned = planBuildAssignments(state)[task.id] ?? 0
-  const crewNeed =
-    task.actionType === 'build' ? workersRequiredFor(def.id) : Math.max(1, task.workersRequired)
+  const crewNeed = taskWorkersRequired(task, def.id)
   if (assigned < crewNeed) return { ...quote, reason: 'awaiting_workers' }
   if (state.resources.alloy < need.alloy || state.resources.components < need.components) {
     return { ...quote, reason: 'insufficient_materials' }
@@ -249,7 +248,9 @@ export function rushBuildTask(
 ): { state: GameState; result: RushResult } {
   const q = rushQuote(prev, taskId)
   if (!q.ok) return { state: prev, result: { ok: false, reason: q.reason ?? 'task_not_found' } }
-  const task = prev.buildQueue.find((t) => t.id === taskId)
+  // 阶段 CZ：只加速首个匹配槽位，异常重复 id 下不让第二个同 id 任务免费蹭进度
+  const taskIndex = prev.buildQueue.findIndex((t) => t.id === taskId)
+  const task = taskIndex >= 0 ? prev.buildQueue[taskIndex] : undefined
   if (!task) return { state: prev, result: { ok: false, reason: 'task_not_found' } }
   const workDone = Math.min(task.workRequired, task.workDone + q.days)
   const d = dispatchOf(prev)
@@ -262,8 +263,8 @@ export function rushBuildTask(
         alloy: prev.resources.alloy - q.alloy,
         components: prev.resources.components - q.components,
       },
-      buildQueue: prev.buildQueue.map((t) =>
-        t.id === taskId
+      buildQueue: prev.buildQueue.map((t, i) =>
+        i === taskIndex
           ? {
               ...t,
               workDone,

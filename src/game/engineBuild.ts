@@ -8,7 +8,7 @@ import { effectiveChapter } from './objectives'
 import { noBuildCheck } from './zones'
 import { emergencyRepairCost, plannedRepairCost, plannedRepairDays, plannedRepairWorkers } from './repair'
 import { isFacilityComplete as isComplete } from './workforce'
-import { findTaskForFacility, workersRequiredFor } from './buildQueue'
+import { findTaskForFacility, nextFreeTaskId, workersRequiredFor } from './buildQueue'
 import type { BuildingDef, Facility, GameState } from './types'
 
 /** 从给定 seq 生成 uid 并返回下一个 seq（uidSeq 持久化在 GameState，避免读档冲突） */
@@ -52,6 +52,8 @@ export function placementOk(def: BuildingDef, gx: number, gy: number): { ok: boo
 export function placeFacility(prev: GameState, defId: string, gx: number, gy: number): GameState {
   const def = BUILDING_MAP[defId]
   if (!def) return prev
+  // 阶段 CZ：非有限坐标（NaN/Infinity）会让 overlap/noBuildCheck/纬度判断全部穿透并扣掉拨款生成幽灵建筑
+  if (!Number.isFinite(gx) || !Number.isFinite(gy)) return prev
   const check = canBuild(prev, def)
   if (!check.ok) return prev
   const overlap = prev.facilities.some((f) => {
@@ -101,9 +103,9 @@ export function placeFacility(prev: GameState, defId: string, gx: number, gy: nu
     phase: 0, // 0 = 施工中，由建造队列推进
     active: false,
   }
-  const seq = Number.isFinite(prev.buildSeq) ? prev.buildSeq : 1
+  const { id: taskId, seq } = nextFreeTaskId(prev.buildQueue, prev.buildSeq)
   const task = {
-    id: `b${seq}`,
+    id: taskId,
     facilityUid: uid,
     planet: def.planet,
     actionType: 'build' as const,
@@ -166,7 +168,7 @@ export function upgradeFacility(prev: GameState, uid: string): GameState {
     alloy: prev.resources.alloy - alloy,
     components: prev.resources.components - components,
   }
-  const seq = Number.isFinite(prev.buildSeq) ? prev.buildSeq : 1
+  const { id: taskId, seq } = nextFreeTaskId(prev.buildQueue, prev.buildSeq)
   return {
     ...prev,
     resources,
@@ -174,7 +176,7 @@ export function upgradeFacility(prev: GameState, uid: string): GameState {
     buildQueue: [
       ...prev.buildQueue,
       {
-        id: `b${seq}`,
+        id: taskId,
         facilityUid: uid,
         planet: f.planet,
         actionType: 'upgrade' as const,
@@ -270,8 +272,7 @@ export function scheduleRepair(prev: GameState, uid: string): GameState {
       log: [{ t: prev.day, text: `${def.name} 计划维修材料不足（需 ${alloy} 合金 / ${credits}₵）`, level: 'warn' as const }, ...prev.log].slice(0, LOG_LIMIT),
     }
   }
-  let seq = Number.isFinite(prev.buildSeq) ? prev.buildSeq : 1
-  while (prev.buildQueue.some((t) => t.id === `b${seq}`)) seq += 1
+  const { id: taskId, seq } = nextFreeTaskId(prev.buildQueue, prev.buildSeq)
   return {
     ...prev,
     resources: {
@@ -283,7 +284,7 @@ export function scheduleRepair(prev: GameState, uid: string): GameState {
     buildQueue: [
       ...prev.buildQueue,
       {
-        id: `b${seq}`,
+        id: taskId,
         facilityUid: uid,
         planet: f.planet,
         actionType: 'repair' as const,

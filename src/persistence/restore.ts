@@ -4,15 +4,81 @@
  * 就是从 useStore.loadInitial 里搬出来的那段合并 / 补默认 / 重算容量 / 离线结算，
  * 行为逐行保持：老档缺字段以 fresh 初始态补齐，缺 savedAt 的 v1 老档不结算离线收益。
  */
-import { legacyTasksFromFacilities } from '../game/buildQueue'
+import { legacyTasksFromFacilities, workersRequiredFor } from '../game/buildQueue'
 import { normalizeDispatch } from '../game/dispatch'
 import { effectiveChapter } from '../game/objectives'
 import { BUILDING_MAP, EVENT_FIRST_DAY } from '../game/constants'
 import { computeCapacities } from '../game/engine'
 import { simulateOffline, type OfflineReport } from '../game/offline'
-import type { GameState } from '../game/types'
+import type { BuildTask, GameState } from '../game/types'
 import { sanitizeSavePayload } from './sanitize'
 import type { DecodedSave } from './schema'
+
+/**
+ * 阶段 CZ：施工队列与未完工设施对账闭环。
+ *  - 已有合法任务原样保留（id 重复时保留后续任务本身与投入、仅分配新唯一 id；build 任务的展示工位归一到权威定义）；
+ *  - 对所有 0 <= phase < total 且尚无 build 任务覆盖的未完工设施（含 phase===0 刚开工设施），补建等价 build 任务，
+ *    覆盖旧档无 buildQueue、显式 buildQueue:[]、脏任务被 sanitizeBuildQueue 剔除后留下孤儿工地三类场景；
+ *  - 最后校正 buildSeq，使其不低于队列现有 `b<正整数>` 的最大序号 + 1，杜绝后续入队撞 id。
+ */
+function reconcileBuildQueue(state: GameState): void {
+  const facByUid = new Map(state.facilities.map((f) => [f.uid, f]))
+  const usedIds = new Set<string>()
+  let seq = Number.isFinite(state.buildSeq) ? Math.max(1, Math.floor(state.buildSeq)) : 1
+
+  const alloc = (): string => {
+    while (usedIds.has(`b${seq}`)) seq += 1
+    const id = `b${seq}`
+    usedIds.add(id)
+    seq += 1
+    return id
+  }
+
+  const queue: BuildTask[] = []
+  for (const t of state.buildQueue) {
+    const fac = facByUid.get(t.facilityUid)
+    const base =
+      t.actionType === 'build' && fac ? { ...t, workersRequired: workersRequiredFor(fac.defId) } : t
+    if (usedIds.has(t.id)) {
+      queue.push({ ...base, id: alloc() })
+    } else {
+      usedIds.add(t.id)
+      queue.push(base)
+    }
+  }
+
+  // 未完工设施的「建造职责」只看是否已有 actionType==='build' 的任务覆盖（仅有 repair 任务不算覆盖，修好后还需继续施工）
+  const coveredBuildUids = new Set(
+    queue.filter((t) => t.actionType === 'build').map((t) => t.facilityUid),
+  )
+  for (const f of state.facilities) {
+    if (coveredBuildUids.has(f.uid)) continue
+    const def = BUILDING_MAP[f.defId]
+    if (!def) continue
+    const total = def.phases ?? 1
+    if (!Number.isFinite(f.phase) || f.phase < 0 || f.phase >= total) continue
+    const generated = legacyTasksFromFacilities({ ...state, facilities: [f] })[0]
+    if (!generated) continue
+    queue.push({ ...generated, id: alloc() })
+    coveredBuildUids.add(f.uid)
+  }
+
+  let maxNum = 0
+  for (const t of queue) {
+    const m = /^b(\d+)$/.exec(t.id)
+    if (m) {
+      const n = Number(m[1])
+      if (Number.isSafeInteger(n) && n > maxNum) maxNum = n
+    }
+  }
+  state.buildQueue = queue
+  state.buildSeq = Math.max(
+    Number.isFinite(state.buildSeq) ? Math.floor(state.buildSeq) : 1,
+    seq,
+    maxNum + 1,
+    1,
+  )
+}
 
 export interface RestoreResult {
   state: GameState
@@ -63,12 +129,8 @@ export function restoreGameState(
     // 野 defId 会使 settlePlanet 的 isFacilityComplete(f, BUILDING_MAP[f.defId]) 访问 def.phases 抛 TypeError，或污染 3D 场景。
     facilities: (parsed.facilities ?? []).filter((f) => !!BUILDING_MAP[f.defId]).map((f) => ({ ...f })),
   }
-  // 旧存档没有 buildQueue：把半成品设施补成队列任务，避免永久停在施工中。
-  if (!parsed.buildQueue) {
-    const legacy = legacyTasksFromFacilities(merged).map((t, i) => ({ ...t, id: `b${i + 1}` }))
-    merged.buildQueue = legacy
-    merged.buildSeq = Math.max(1, legacy.length + 1)
-  }
+  // 施工队列与未完工设施全量对账（旧档缺失、空队列、部分清洗剔除、重复 id 统一闭环）
+  reconcileBuildQueue(merged)
 
   // 后勤调度：旧档无该字段 / 坏档里的脏数据都收敛成可用状态（配额按当前章节重算）
   merged.dispatch = normalizeDispatch(parsed.dispatch, effectiveChapter(merged))

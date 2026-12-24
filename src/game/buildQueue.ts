@@ -61,6 +61,29 @@ export function workersRequiredFor(defId: string): number {
   return 1 + (def?.tier ?? 0)
 }
 
+/**
+ * 任务执行工位需求的唯一权威口径（调度分配 / tick 门槛 / UI 派生 / 赶工报价四处共用，阶段 CZ）：
+ * - build：按当前建筑定义重算 workersRequiredFor，杜绝旧档/脏档 workersRequired 字段偏差导致「分了工位却不够门槛」永久卡死或虚高多占；
+ * - repair / upgrade：Math.max(1, task.workersRequired)，杜绝 0 工位白嫖施工与「分配按 1、门槛按 0」分裂。
+ */
+export function taskWorkersRequired(
+  task: Pick<BuildTask, 'actionType' | 'workersRequired'>,
+  defId: string | undefined,
+): number {
+  if (task.actionType === 'build' && defId) return workersRequiredFor(defId)
+  return Math.max(1, task.workersRequired)
+}
+
+/** 从给定 seq 起分配一个未被队列占用的 `b<seq>` 任务 id，返回可用 id 与占用后的 seq（入队三入口与读档共用） */
+export function nextFreeTaskId(
+  buildQueue: readonly Pick<BuildTask, 'id'>[],
+  startSeq: number,
+): { id: string; seq: number } {
+  let seq = Number.isFinite(startSeq) ? Math.max(1, Math.floor(startSeq)) : 1
+  while (buildQueue.some((t) => t.id === `b${seq}`)) seq += 1
+  return { id: `b${seq}`, seq }
+}
+
 /** 月壤打印站是否完工（施工合金折扣的判据；赶工与 tick 共用同一口径） */
 export function hasPrinter(state: BuildTaskViewInput): boolean {
   return state.facilities.some((f) => {
@@ -76,7 +99,7 @@ function facilityIndex(state: BuildTaskViewInput): Map<string, number> {
   return index
 }
 
-/** 当前队列的工位分配（按顺序 + 分星球空闲工位推导，不落库） */
+/** 当前队列的工位分配（维修队优先 + 分星球空闲工位推导，不落库） */
 export function planBuildAssignments(state: BuildTaskViewInput): Record<string, number> {
   const assigned: Record<string, number> = {}
   const free: Record<PlanetId, number> = {
@@ -84,20 +107,24 @@ export function planBuildAssignments(state: BuildTaskViewInput): Record<string, 
     earth: freeWorkers(state, 'earth'),
   }
 
-  const uids = new Set(state.facilities.map((f) => f.uid))
   const facilityByUid = new Map(state.facilities.map((f) => [f.uid, f]))
-  for (const task of state.buildQueue) {
-    if (task.status === 'paused') continue
-    if (!uids.has(task.facilityUid)) continue
-    // 受损设施的建造/升级任务先让位给维修队；否则会把工位占住，维修永远排不上。
+  // 阶段 CZ 两阶段分配：维修队全局优先。原先仅让「受损设施自身的非维修任务」让位，
+  // 排在维修任务前面的普通建造仍会抢光空闲工位把紧急抢修饿死；现在维修整体优先于非维修，组内保持原相对顺序。
+  const ordered = [
+    ...state.buildQueue.filter((t) => t.status !== 'paused' && t.actionType === 'repair'),
+    ...state.buildQueue.filter((t) => t.status !== 'paused' && t.actionType !== 'repair'),
+  ]
+  for (const task of ordered) {
     const facility = facilityByUid.get(task.facilityUid)
-    if (facility?.damaged && task.actionType !== 'repair') continue
-    // 居住类设施自建不占施工队：存量任务里记的 workersRequired 是旧口径，这里按定义重算
-    if (task.actionType === 'build' && isCrewProvider(BUILDING_MAP[facility?.defId ?? ''])) {
+    if (!facility) continue
+    // 受损设施的建造/升级任务先让位给维修队；否则会把工位占住，维修永远排不上。
+    if (facility.damaged && task.actionType !== 'repair') continue
+    // 工位需求统一走 taskWorkersRequired（居住类建造返回 0，与执行端门槛严格一致）
+    const need = taskWorkersRequired(task, facility.defId)
+    if (need === 0) {
       assigned[task.id] = 0
       continue
     }
-    const need = Math.max(1, task.workersRequired)
     if (free[task.planet] < need) continue
     assigned[task.id] = need
     free[task.planet] -= need
@@ -150,7 +177,8 @@ export function tickBuildQueue(
     queue[i] = task
   }
 
-  const remove = new Set<string>()
+  // 按队列槽位下标记完工（阶段 CZ：防止异常同 id 任务在完工一个时被连带删除另一个）
+  const removeIndices = new Set<number>()
 
   for (let i = 0; i < queue.length; i++) {
     const task = queue[i]
@@ -161,9 +189,9 @@ export function tickBuildQueue(
     const facility = facilities[fi]
     const def = BUILDING_MAP[facility.defId]
     if (!def) continue
-    // 工位门槛：居住类设施的建造任务不占施工队（与 planBuildAssignments 同口径）
+    // 工位门槛：与 planBuildAssignments / buildTaskViews / rushQuote 统一走 taskWorkersRequired
     const assigned = assignments[task.id] ?? 0
-    const crewNeed = task.actionType === 'build' ? workersRequiredFor(def.id) : task.workersRequired
+    const crewNeed = taskWorkersRequired(task, def.id)
     if (assigned < crewNeed) continue
     // 建造/升级：目标设施受损 → 任务留在原位暂停，维修后下一帧自动恢复。
     // 维修任务：必须允许在 damaged=true 的设施上推进，这正是它的工作对象。
@@ -186,7 +214,7 @@ export function tickBuildQueue(
         patchFacility(task.facilityUid, { level })
         events.push(`${def.name} 升级 L${level}`)
       }
-      remove.add(task.id)
+      removeIndices.add(i)
     }
 
     if (remain <= 1e-6) {
@@ -223,8 +251,8 @@ export function tickBuildQueue(
     }
   }
 
-  if (remove.size) {
-    queue = queue.filter((t) => !remove.has(t.id))
+  if (removeIndices.size) {
+    queue = queue.filter((_, idx) => !removeIndices.has(idx))
     state.buildQueue = queue
   } else if (queue !== state.buildQueue) {
     state.buildQueue = queue
@@ -250,7 +278,7 @@ export function buildTaskViews(state: BuildTaskViewInput): BuildTaskView[] {
     const missingAlloy = Math.max(0, need.alloy - state.resources.alloy)
     const missingComponents = Math.max(0, need.components - state.resources.components)
     const assigned = assignments[task.id] ?? 0
-    const crewNeed = task.actionType === 'build' ? workersRequiredFor(def.id) : task.workersRequired
+    const crewNeed = taskWorkersRequired(task, def.id)
     let status: BuildTaskUiStatus = 'active'
     if (task.status === 'paused') status = 'paused'
     else if (task.actionType === 'repair') {
@@ -263,7 +291,9 @@ export function buildTaskViews(state: BuildTaskViewInput): BuildTaskView[] {
 
     return [
       {
-        task,
+        // 正常任务保持原引用（不破坏 memo）；仅当存量 workersRequired 与权威口径不一致时返回视图层副本，
+        // 使 UI 的「工位 assigned/task.workersRequired」分母与实际门槛一致（不改 state）。
+        task: task.workersRequired === crewNeed ? task : { ...task, workersRequired: crewNeed },
         name: def.name,
         enName: def.enName,
         progress: Math.min(1, task.workDone / Math.max(task.workRequired, 1e-6)),
@@ -290,8 +320,10 @@ export function cancelBuildTask(
   prev: GameState,
   taskId: string,
 ): { state: GameState; result: BuildQueueResult } {
-  const task = prev.buildQueue.find((t) => t.id === taskId)
-  if (!task) return { state: prev, result: { ok: false, reason: 'task_not_found' } }
+  // 阶段 CZ：只定位并移除首个匹配槽位，异常重复 id 下绝不连带删除其它未完成任务
+  const taskIndex = prev.buildQueue.findIndex((t) => t.id === taskId)
+  if (taskIndex < 0) return { state: prev, result: { ok: false, reason: 'task_not_found' } }
+  const task = prev.buildQueue[taskIndex]
   const facility = prev.facilities.find((f) => f.uid === task.facilityUid)
   if (!facility) return { state: prev, result: { ok: false, reason: 'facility_missing' } }
   const def = BUILDING_MAP[facility.defId]
@@ -306,7 +338,7 @@ export function cancelBuildTask(
     task.actionType === 'build'
       ? prev.facilities.filter((f) => f.uid !== task.facilityUid)
       : prev.facilities
-  const queue = prev.buildQueue.filter((t) => t.id !== taskId)
+  const queue = prev.buildQueue.filter((_, i) => i !== taskIndex)
   return {
     state: {
       ...prev,
@@ -333,8 +365,9 @@ export function toggleBuildTaskPause(
   prev: GameState,
   taskId: string,
 ): { state: GameState; result: BuildQueueResult } {
-  const task = prev.buildQueue.find((t) => t.id === taskId)
-  if (!task) return { state: prev, result: { ok: false, reason: 'task_not_found' } }
+  const taskIndex = prev.buildQueue.findIndex((t) => t.id === taskId)
+  if (taskIndex < 0) return { state: prev, result: { ok: false, reason: 'task_not_found' } }
+  const task = prev.buildQueue[taskIndex]
   const facility = prev.facilities.find((f) => f.uid === task.facilityUid)
   if (!facility) return { state: prev, result: { ok: false, reason: 'facility_missing' } }
   const def = BUILDING_MAP[facility.defId]
@@ -342,7 +375,7 @@ export function toggleBuildTaskPause(
   return {
     state: {
       ...prev,
-      buildQueue: prev.buildQueue.map((t) => (t.id === taskId ? { ...t, status: nextStatus } : t)),
+      buildQueue: prev.buildQueue.map((t, i) => (i === taskIndex ? { ...t, status: nextStatus } : t)),
       log: [
         {
           t: prev.day,
@@ -361,14 +394,15 @@ export function findTaskForFacility(state: GameState, uid: string): BuildTask | 
   return state.buildQueue.find((t) => t.facilityUid === uid)
 }
 
-/** 兼容旧存档：把已开工未完工的设施补成队列任务 */
+/** 兼容旧存档：把已开工未完工的设施（含 phase=0 刚开工）补成队列任务 */
 export function legacyTasksFromFacilities(state: GameState): BuildTask[] {
   const out: BuildTask[] = []
   for (const f of state.facilities) {
     const def = BUILDING_MAP[f.defId]
     if (!def) continue
     const total = def.phases ?? 1
-    if (f.phase <= 0 || f.phase >= total) continue
+    // 阶段 CZ：placeFacility 初始 phase=0 即施工中；原先 f.phase <= 0 把刚开工设施全部漏掉导致永久烂尾
+    if (!Number.isFinite(f.phase) || f.phase < 0 || f.phase >= total) continue
     out.push({
       id: `b${out.length + 1}`,
       facilityUid: f.uid,
@@ -377,7 +411,7 @@ export function legacyTasksFromFacilities(state: GameState): BuildTask[] {
       targetLevel: null,
       workDone: f.phase,
       workRequired: total,
-      workersRequired: 1 + def.tier,
+      workersRequired: workersRequiredFor(f.defId),
       status: 'queued',
       spent: {
         credits: def.cost.credits ?? 0,

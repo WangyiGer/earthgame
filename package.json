@@ -20,6 +20,7 @@
     "test:cw": "node scripts/visual/check-cw.mjs",
     "test:cx": "node scripts/visual/check-cx.mjs",
     "test:cy": "node scripts/visual/check-cy.mjs",
+    "test:cz": "node scripts/visual/check-cz.mjs",
     "lint": "eslint src",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
