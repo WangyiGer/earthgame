@@ -79,6 +79,11 @@ export function settlePlanet(
   let solarSupply = 0
   let steadySupply = 0
   let demand = 0
+  // 阶段 DA：耗料电厂（power<0 且带 consume）「核账即预扣、发电即记账」原子化。
+  // fuelPending 累计本轮已核准发电电厂的耗料，防止 N 座电厂各自检查同一份未扣减库存后全部满发、事后却只扣一座料；
+  // genFuel 记录每座核准电厂本 tick 实际应扣的冷却料，供产出循环原额入账，杜绝二次判定口径漂移（不打折、不倒扣、不漏扣）。
+  const fuelPending: Partial<Record<ResourceKey, number>> = {}
+  const genFuel = new Map<string, Partial<Record<ResourceKey, number>>>()
   for (const f of state.facilities) {
     if (f.planet !== p) continue
     const def = BUILDING_MAP[f.defId]
@@ -86,10 +91,22 @@ export function settlePlanet(
     const mul = levelMul(f.level)
     if (def.power < 0) {
       // 聚变等耗料电厂：缺冷却剂就停机，不再“缺料反而白嫖发电”。
-      // 电力结算发生在产出之前，此处 pending 为空（同 tick 产出不喂电厂）；
-      // 检查按满速率（不含 crew.ratio）计：发电量不随人力降载，输入检查也不能打折，
-      // 否则零工位时 need=0 会绕过检查、白嫖发电。
-      if (!consumablesOk(state, def, mul, rate, {})) continue
+      // 耗料电厂逐座互斥核账（同 tick 产出不喂电厂，也不挪用其他已核准电厂的冷却料）；
+      // 检查与实扣统一按满速率（不含 crew.ratio）计：发电量不随人力降载，冷却料消耗也绝不打折，
+      // 杜绝零工位时 need=0 绕过扣料、或多厂并发核账通过却事后扣不到料的白嫖发电。
+      if (def.consume) {
+        if (!consumablesOk(state, def, mul, rate, fuelPending)) continue
+        const used: Partial<Record<ResourceKey, number>> = {}
+        for (const [k, v] of Object.entries(def.consume)) {
+          const key = k as ResourceKey
+          const amount = (v as number) * mul * rate
+          used[key] = amount
+          fuelPending[key] = (fuelPending[key] ?? 0) - amount
+        }
+        genFuel.set(f.uid, used)
+      } else if (!consumablesOk(state, def, mul, rate, {})) {
+        continue
+      }
       if (def.id.includes('solar')) {
         if (daytime) solarSupply += -def.power * mul * mod.solar * dustEff(state)
       } else {
@@ -149,13 +166,19 @@ export function settlePlanet(
   // 沙盒不失败：耐久损毁是失败压力的一环，纯沙盒只降效/停摆、不损毁（与微陨石 / 坏结局同口径）。
   // 每次断供只在跨越阈值时击穿一次，抢修好的设施不会原地再坏。
   if (state.mode !== 'sandbox' && crossesDamageThreshold(prevStress, stress[p], state.day)) {
+    // 阶段 DA：写时复制（COW）。严禁原地 f.damaged = true 篡改传入 prev 的设施对象，
+    // 且必须替换 facilities 数组引用，确保订阅 s.facilities 的 React/zustand 组件立即重渲染、空间索引缓存安全失效。
+    const hitIds = new Set<string>()
     for (const f of state.facilities) {
       if (f.planet !== p || f.damaged || !isComplete(f, BUILDING_MAP[f.defId])) continue
       const cat = BUILDING_MAP[f.defId]?.category
       if (cat === 'industry' || cat === 'mining') {
-        f.damaged = true
+        hitIds.add(f.uid)
         events.push(`⚠ ${BUILDING_MAP[f.defId].name} 断供损毁，需紧急维修`)
       }
+    }
+    if (hitIds.size > 0) {
+      state.facilities = state.facilities.map((f) => (hitIds.has(f.uid) ? { ...f, damaged: true } : f))
     }
   }
 
@@ -167,6 +190,31 @@ export function settlePlanet(
     if (!isComplete(f, def)) continue
     activeMap[f.uid] = false
     if (f.damaged) continue
+    // 阶段 DA：耗料电厂在上方电力核账阶段已完成「发电与燃料」原子绑定——
+    // 核准发电的按 genFuel 原额扣料并置 active（电厂自保满发，不随电网断供阶梯扣料）；未核准的直接停机，绝不倒扣料。
+    if (def.power < 0 && def.consume) {
+      const used = genFuel.get(f.uid)
+      if (!used) {
+        if (state.eventsEnabled && Math.random() < dtDays * 0.06) {
+          events.push(`${def.name} 原料不足，已降载`)
+        }
+        continue
+      }
+      activeMap[f.uid] = true
+      for (const [k, amount] of Object.entries(used)) {
+        const key = k as ResourceKey
+        delta[key] = (delta[key] ?? 0) - (amount as number)
+      }
+      if (def.produce) {
+        const genMul = levelMul(f.level)
+        for (const [k, v] of Object.entries(def.produce)) {
+          if (k === 'crew') continue
+          const miningMul = def.category === 'mining' ? mod.mining : 1
+          delta[k as ResourceKey] = (delta[k as ResourceKey] ?? 0) + (v as number) * genMul * rate * miningMul
+        }
+      }
+      continue
+    }
     // §179 断供阶梯：真实断电（powered=false）时按 0.7→0 降效/停摆；电池缓冲期内（powered=true）不降效
     if (!powered && supplyMult(state, p) <= 0) continue
     // §176 邻接加成 + §177 电网半径：位置成为真实决策（无匹配邻接/近电源=1，不碰基线）

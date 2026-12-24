@@ -99,35 +99,52 @@ function facilityIndex(state: BuildTaskViewInput): Map<string, number> {
   return index
 }
 
-/** 当前队列的工位分配（维修队优先 + 分星球空闲工位推导，不落库） */
-export function planBuildAssignments(state: BuildTaskViewInput): Record<string, number> {
-  const assigned: Record<string, number> = {}
+/**
+ * 按队列槽位下标返回分配工位数（不落库）：
+ * -1 = 未分配/跳过（与历史 Record 不写 key 等价），0 = 0 工位需求已处理，>0 = 实际分配工位数。
+ * 执行端按下标读取，杜绝异常同 id 任务在 Record 里互相覆盖后「两条任务同时借同一份工位」。
+ */
+function computeAssignmentsByIndex(state: BuildTaskViewInput): number[] {
+  const byIndex = new Array<number>(state.buildQueue.length).fill(-1)
   const free: Record<PlanetId, number> = {
     luna: freeWorkers(state, 'luna'),
     earth: freeWorkers(state, 'earth'),
   }
 
   const facilityByUid = new Map(state.facilities.map((f) => [f.uid, f]))
-  // 阶段 CZ 两阶段分配：维修队全局优先。原先仅让「受损设施自身的非维修任务」让位，
-  // 排在维修任务前面的普通建造仍会抢光空闲工位把紧急抢修饿死；现在维修整体优先于非维修，组内保持原相对顺序。
+  // 阶段 CZ 两阶段分配：维修队全局优先，组内保持原相对顺序。
+  const indices = state.buildQueue.map((_, i) => i)
   const ordered = [
-    ...state.buildQueue.filter((t) => t.status !== 'paused' && t.actionType === 'repair'),
-    ...state.buildQueue.filter((t) => t.status !== 'paused' && t.actionType !== 'repair'),
+    ...indices.filter((i) => state.buildQueue[i].status !== 'paused' && state.buildQueue[i].actionType === 'repair'),
+    ...indices.filter((i) => state.buildQueue[i].status !== 'paused' && state.buildQueue[i].actionType !== 'repair'),
   ]
-  for (const task of ordered) {
+  for (const i of ordered) {
+    const task = state.buildQueue[i]
     const facility = facilityByUid.get(task.facilityUid)
     if (!facility) continue
     // 受损设施的建造/升级任务先让位给维修队；否则会把工位占住，维修永远排不上。
     if (facility.damaged && task.actionType !== 'repair') continue
+    // 阶段 DA：目标已修好的 repair 任务在视图层为 'paused'、赶工层为 'already_done'，此处同步不分配（assigned=0 < crewNeed 由执行端同一门槛拦截，三端同口径）
+    if (!facility.damaged && task.actionType === 'repair') continue
     // 工位需求统一走 taskWorkersRequired（居住类建造返回 0，与执行端门槛严格一致）
     const need = taskWorkersRequired(task, facility.defId)
     if (need === 0) {
-      assigned[task.id] = 0
+      byIndex[i] = 0
       continue
     }
     if (free[task.planet] < need) continue
-    assigned[task.id] = need
+    byIndex[i] = need
     free[task.planet] -= need
+  }
+  return byIndex
+}
+
+/** 当前队列的工位分配（维修队优先 + 分星球空闲工位推导，不落库） */
+export function planBuildAssignments(state: BuildTaskViewInput): Record<string, number> {
+  const byIndex = computeAssignmentsByIndex(state)
+  const assigned: Record<string, number> = {}
+  for (let i = 0; i < state.buildQueue.length; i++) {
+    if (byIndex[i] >= 0) assigned[state.buildQueue[i].id] = byIndex[i]
   }
   return assigned
 }
@@ -161,7 +178,8 @@ export function tickBuildQueue(
 
   // 打印站折扣每轮算一次，不再每任务扫一遍设施表
   const discount = hasPrinter(state) ? PRINTER_DISCOUNT : 1
-  const assignments = planBuildAssignments(state)
+  // 阶段 DA：执行端按下标取分配结果，异常重复 id 任务不会共享同一份工位名额
+  const assignmentsByIndex = computeAssignmentsByIndex(state)
 
   // 写时复制句柄
   let facilities = state.facilities
@@ -190,7 +208,7 @@ export function tickBuildQueue(
     const def = BUILDING_MAP[facility.defId]
     if (!def) continue
     // 工位门槛：与 planBuildAssignments / buildTaskViews / rushQuote 统一走 taskWorkersRequired
-    const assigned = assignments[task.id] ?? 0
+    const assigned = assignmentsByIndex[i] > 0 ? assignmentsByIndex[i] : 0
     const crewNeed = taskWorkersRequired(task, def.id)
     if (assigned < crewNeed) continue
     // 建造/升级：目标设施受损 → 任务留在原位暂停，维修后下一帧自动恢复。

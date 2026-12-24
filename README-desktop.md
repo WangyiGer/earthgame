@@ -3,21 +3,21 @@
 本仓库当前唯一工作区为 **`D:\WangyiGer\EarthGame`**，与 GitHub `WangyiGer/earthgame` 的 `main` 同步。
 工程沿革：`E:\earthgame`（硬件级坏块）→ `C:\earthgame-app`（2026-12-13 健康盘重建）→ `K:\earthgame`（2026-12-15 迁移）→ `D:\WangyiGer\EarthGame`（2026-12-16 起唯一工作区，K 盘已从本机移除）。
 
-## 当前状态（2026-12-24 阶段 CZ，D 盘实测）
+## 当前状态（2026-12-24 阶段 DA，D 盘实测）
 
 | 项 | 状态 |
 |---|---|
-| 分支 / 提交 | `main` 最新阶段 CZ 封版提交（含 §321 CU、§322 CV、§323 CW、§324 CX、§325 CY 与 §326 CZ 建造队列调度优先级、工位口径统一与读档工地一致性防毁闭环；GitHub API 同步后的提交 SHA 见仓库提交历史，工作树与 GitHub 内容一致） |
-| 源码 | `src/` 528 个 ts/tsx，`tsc -b` 0 报错（strict） |
-| 单元测试 | `vitest run`：76 个测试文件 / **767 条用例全通过**；Rust 存储单测 5/5 |
+| 分支 / 提交 | `main` 最新阶段 DA 封版提交（含 §321 CU、§322 CV、§323 CW、§324 CX、§325 CY、§326 CZ 与 §327 DA 耗料发电原子结算、受损节点一致性及维修/拆除资金链路加固；GitHub API 同步后的提交 SHA 见仓库提交历史，工作树与 GitHub 内容一致） |
+| 源码 | `src/` 530 个 ts/tsx，`tsc -b` 0 报错（strict） |
+| 单元测试 | `vitest run`：78 个测试文件 / **792 条用例全通过**；Rust 存储单测 5/5 |
 | 静态检查 | `eslint src`：**0 error / 0 warning** |
 | 覆盖率 | `vitest run --coverage`（`src/game/` 口径）：语句 94.25% / 分支 86.45% / 函数 98.08% / 行 97.00% |
-| 工程门禁 | `tsc -b` + `eslint src`（0 warning）+ `vitest run`（767/767）与 `npm run test:settings`（29/29）、`npm run test:ct`（16/16）、`npm run test:cu`（13/13）、`npm run test:cv`（17/17）、`npm run test:cw`（18/18）、`npm run test:cx`（15/15）、`npm run test:cy`（16/16）、`npm run test:cz`（15/15）、`npm run test:offline`（7/7）、`npm run test:prod` 全部通过 |
+| 工程门禁 | `tsc -b` + `eslint src`（0 warning）+ `vitest run`（792/792）与 `npm run test:settings`（29/29）、`npm run test:ct`（16/16）、`npm run test:cu`（13/13）、`npm run test:cv`（17/17）、`npm run test:cw`（18/18）、`npm run test:cx`（15/15）、`npm run test:cy`（16/16）、`npm run test:cz`（15/15）、`npm run test:da`（22/22）、`npm run test:offline`（7/7）、`npm run test:prod` 全部通过 |
 | 前端产物 | `dist/` 由 `vite build` 重建（约 0.84 GiB / 861.10 MiB，377 文件；代码构建约 3 s + 资产复制） |
 | 模型资产 | `public/models/` **241 个 GLB**（789.9 MiB ≈ 0.77 GiB；含 `CREDITS.md` 等共 251 文件 / 793.2 MiB），**唯一真源**，已随源码入库 |
 | 地形 WASM | `public/wasm/terrain_core.wasm` 34,151 B，`npm run build:terrain` 可复现（sha256 前 12 位 `960d41599a68`） |
 | 桌面壳 | Tauri 2，1600×900 深色窗口（最小 1280×720），窗口在 `src-tauri/src/main.rs` 用 `WebviewWindowBuilder` 创建；自定义 `invoke_handler` 注册 `load_storage_item` / `save_storage_item` / `remove_storage_item` / `get_storage_root` 四个存档文件命令（实现在 `src-tauri/src/storage_store.rs`） |
-| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-24 阶段 CZ 重打并覆盖安装目录，`673,588,736 B` ≈ `642.38 MiB`，sha256 `ee415532c09bd1b8ffac42d9a1ce129809ed5cfca1ca832a753f31f1103fe808`，含 §CK–CM、§314–§318 CS、§319 CT、§321 CU、§322 CV、§323 CW、§324 CX、§325 CY 与 §326 CZ 全部优化）；NSIS 安装包 `release\EarthGame_0.1.0_x64-setup.exe` 已同步为 CZ 构建（`669,538,299 B` ≈ `638.52 MiB`，sha256 `a9b0a54c7858e9486d840b073e4addfafe168ea9e91bbcbd21fb2a7f6f7807c7`；另有仓库便携副本 `release\earthgame.exe`，校验和见 `release\SHA256SUMS.txt`） |
+| 桌面入口 | `%USERPROFILE%\Desktop\移山计划·地月方舟.lnk` → `%LOCALAPPDATA%\EarthGame\earthgame.exe`（2026-12-24 阶段 DA 重打并覆盖安装目录，`673,589,248 B` ≈ `642.38 MiB`，sha256 `4c824e48143e654e9d1938306fbd4d0d09f72b351927b90b2a33281e26f44580`，含 §CK–CM、§314–§318 CS、§319 CT、§321 CU、§322 CV、§323 CW、§324 CX、§325 CY、§326 CZ 与 §327 DA 全部优化）；NSIS 安装包 `release\EarthGame_0.1.0_x64-setup.exe` 已同步为 DA 构建（`670,750,495 B` ≈ `639.68 MiB`，sha256 `c1e26b3a5bd5cc54100e3456633b5a1b1d8147567d34068640520b934dec5782`；另有仓库便携副本 `release\earthgame.exe`，校验和见 `release\SHA256SUMS.txt`） |
 
 ## 目录
 
@@ -57,6 +57,7 @@ npm run test:cu                  # 阶段 CU 存档安全专项门禁（防回�
 npm run test:cv                  # 阶段 CV 跨会话状态一致性与检查点重试门禁（17 项断言）
 npm run test:cw                  # 阶段 CW 离线事件纯净性/覆盖自救/坏结局恢复门禁（18 项断言）
 npm run test:offline             # 零外网拦截 + 本地 Draco WASM 真实解码门禁（7 项断言）
+npm run test:da                  # 阶段 DA 耗料发电原子结算/受损一致性/维修拆除资金链路门禁（22 项断言）
 ```
 
 Node 侧要求 Node 22（本机实测 v22.23.2 / npm 10.9.8）。

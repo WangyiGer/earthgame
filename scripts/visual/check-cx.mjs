@@ -287,16 +287,34 @@ try {
   await reloadToTitleClean(page)
   await page.locator('[data-testid="save-slots"] [data-slot="2"]').click()
   await sleep(300)
+  // 阶段 DA 时序根因治理（只收紧断言不放松）：原脚本在 started=true 后不立即停表，rAF 首帧会补算场景挂载积压墙钟，
+  // 使 dust 随正常在线月尘增长从 0.6 自然涨到 0.61（CZ 实测 0.6099999999999998 仅靠浮点尾差 <0.01 擦线），再跨 1 个步长即假败。
+  // 改为点击前订阅 started 跳变，在读档恢复提交的同一同步栈内先记录精确 dust 并立即 setSpeed(0) 冻结主时钟，容差收紧至 1e-9。
+  await page.evaluate(() => {
+    window.__cxDustCapture = null
+    let seenStarted = window.__game.getState().started
+    const unsub = window.__game.subscribe((s) => {
+      if (!seenStarted && s.started) {
+        seenStarted = true
+        const dustAtRestore = s.dust
+        const dayAtRestore = s.day
+        window.__game.getState().setSpeed(0)
+        window.__cxDustCapture = { dust: dustAtRestore, day: dayAtRestore }
+        unsub()
+      }
+    })
+  })
   await page.locator('button', { hasText: '继续存档' }).first().click({ timeout: 120_000 })
-  await page.waitForFunction(() => window.__game.getState().started === true, null, { timeout: 90_000 })
+  await page.waitForFunction(() => window.__game.getState().started === true && window.__game.getState().speed === 0, null, { timeout: 90_000 })
   const x4a = await page.evaluate(async (k) => {
+    const cap = window.__cxDustCapture
     const s = window.__game.getState()
-    const dustLoaded = s.dust
+    const dustLoaded = cap ? cap.dust : undefined
     await s.save(2)
     const env = JSON.parse(localStorage.getItem(k))
-    return { dustLoaded, savedImpactCycle: env.payload.lastImpactCycle, day: s.day }
+    return { dustLoaded, dustAfterStop: s.dust, savedImpactCycle: env.payload.lastImpactCycle, day: cap ? cap.day : s.day }
   }, SLOT_KEY(2))
-  check('X4a dust=0.6 读档精确保留不再清零', Math.abs((x4a.dustLoaded ?? 0) - 0.6) < 0.01, x4a)
+  check('X4a dust=0.6 读档精确保留不再清零', x4a.dustLoaded === 0.6 && Math.abs((x4a.dustAfterStop ?? 1) - 0.6) < 1e-9, x4a)
   check('X4b save 落盘包含 lastImpactCycle=0（周期去重标记持久化闭环）', x4a.savedImpactCycle === 0, { savedImpactCycle: x4a.savedImpactCycle })
 
   // 改造成离线 2h + 恶意/脏 missions={}、shipments=[null] 的存储现场

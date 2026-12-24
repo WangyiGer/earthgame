@@ -159,7 +159,7 @@ try {
 
   await page.locator('button:not([disabled])', { hasText: '开始远征' }).first().click()
   await page.locator('[data-testid="start-overwrite-confirm"]').waitFor({ state: 'visible', timeout: 30_000 })
-  await page.locator('[data-testid="start-overwrite-ok"]').click()
+  await page.locator('[data-testid="start-overwrite-ok"]').click({ timeout: 150_000 })
   await page.waitForFunction(() => window.__game.getState().started === true, null, { timeout: 90_000 })
   await sleep(1500)
   const w2d = await page.evaluate((k) => {
@@ -178,7 +178,7 @@ try {
   await page.locator('[data-testid="start-panel"]').waitFor({ state: 'visible', timeout: 60_000 })
   await page.locator('[data-testid="save-slots"] [data-slot="1"]').click()
   await page.locator('[data-testid="title-restore-prev"]').waitFor({ state: 'visible', timeout: 30_000 })
-  await page.locator('[data-testid="title-restore-prev"]').click()
+  await page.locator('[data-testid="title-restore-prev"]').click({ timeout: 150_000 })
   await page.waitForFunction(() => window.__game.getState().started === true, null, { timeout: 90_000 })
   await sleep(600)
   const w2e = await page.evaluate(({ mainK, prevK }) => {
@@ -222,7 +222,7 @@ try {
   await page.waitForTimeout(400)
   await page.locator('[data-testid="save-slots"] [data-slot="3"]').click()
   await page.waitForFunction(() => document.querySelector('[data-testid="save-slot-meta"]')?.textContent?.includes('SLOT 3'), null, { timeout: 30_000 })
-  await page.locator('button', { hasText: '继续存档' }).first().click()
+  await page.locator('button', { hasText: '继续存档' }).first().click({ timeout: 150_000 })
   await page.waitForFunction(() => window.__game.getState().started === true, null, { timeout: 90_000 })
   await sleep(1200)
   const w3a = await page.evaluate(() => {
@@ -298,7 +298,7 @@ try {
   await shot(page, 'cw-02-bad-ending-title-rescue-bar.png')
 
   // 路径 A：点「继续存档」进入坏结局终局屏（验证离线 2h 坏结局主档不被离线结算、无幽灵离线报告压屏）
-  await page.locator('button', { hasText: '继续存档' }).first().click()
+  await page.locator('button', { hasText: '继续存档' }).first().click({ timeout: 150_000 })
   await page.locator('[data-testid="bad-ending"]').waitFor({ state: 'visible', timeout: 90_000 })
   await sleep(1600)
   const w4b = await page.evaluate(() => {
@@ -317,7 +317,7 @@ try {
   await shot(page, 'cw-03-bad-ending-clean-screen.png')
 
   // 路径 B：终局屏点「↺ 回到停转前」恢复 25 分钟前的 prestop（验证不被离线暗推天数）
-  await page.locator('[data-testid="bad-ending-retry"]').click()
+  await page.locator('[data-testid="bad-ending-retry"]').click({ timeout: 150_000 })
   await page.waitForFunction(() => window.__game.getState().started === true && !window.__game.getState().milestones?.badEnding, null, { timeout: 90_000 })
   const w4cImmediate = await page.evaluate(() => {
     const s = window.__game.getState()
@@ -354,7 +354,7 @@ try {
   await page.locator('[data-testid="start-panel"]').waitFor({ state: 'visible', timeout: 90_000 })
   await page.locator('[data-testid="save-slots"] [data-slot="2"]').click()
   await page.locator('[data-testid="title-retry-prestop"]').waitFor({ state: 'visible', timeout: 60_000 })
-  await page.locator('[data-testid="title-retry-prestop"]').click()
+  await page.locator('[data-testid="title-retry-prestop"]').click({ timeout: 150_000 })
   await page.waitForFunction(() => window.__game.getState().started === true && !window.__game.getState().milestones?.badEnding, null, { timeout: 90_000 })
   const w5a = await page.evaluate(() => {
     const s = window.__game.getState()

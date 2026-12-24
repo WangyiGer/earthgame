@@ -178,8 +178,13 @@ function tickShipping(state: GameState, dtDays: number, events: string[]) {
     state.shipments = remain
   }
 
-  // 弹射出货
-  const drivers = countComplete(state, 'luna_massdriver')
+  // 弹射出货（阶段 DA：只统计已完工且未受损的质量加速器——受损设施不耗电不占人力，也不得继续弹射出货）
+  let drivers = 0
+  for (const f of state.facilities) {
+    if (f.defId !== 'luna_massdriver' || f.damaged) continue
+    const def = BUILDING_MAP[f.defId]
+    if (def && isComplete(f, def)) drivers += 1
+  }
   if (!drivers) return
   const exportable = state.resources.he3 - SHIP_HE3_RESERVE
   // §190 M2 物流距离吞吐衰减：远址加速器降吞吐，货运中继站可投资解法（近址=1）

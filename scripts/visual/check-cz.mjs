@@ -301,9 +301,15 @@ try {
   // 注入运行期旧口径任务字段（未经读档归一的存量/热更残留），验证 buildTaskViews/plan/tick 运行时统一防线
   await page.evaluate(() => {
     const s = window.__game.getState()
+    // 阶段 DA 场景确定性治理（不改任何断言）：读档后到此处 setSpeed(0) 之间墙钟帧数不定，
+    // 原 fixture 曾使 workDone 随机停在 2.375~2.75（CZ 首跑 cz-report.json 亦留存 2.75 失败）；
+    // 停在 2.75 时后续 advance(0.4) 会使工地正常完工出队，导致 Z2b after=-1 且 Z2d 队列无既有 b1、撞号场景坍塌。
+    // 在注入 workersRequired=1 的同时将测试工地确定复位至 workDone=0 / phase=0（speed=0 停表），
+    // 确保 advance(0.4) 恒测纯增量 0.4（远离 workRequired=3 完工线）且 Z2d 队列恒保留旧 b1 真实检验顺延。
     window.__game.setState({
       speed: 0,
-      buildQueue: s.buildQueue.map((t) => (t.facilityUid === 'z2-ex' ? { ...t, workersRequired: 1 } : t)),
+      buildQueue: s.buildQueue.map((t) => (t.facilityUid === 'z2-ex' ? { ...t, workersRequired: 1, workDone: 0 } : t)),
+      facilities: s.facilities.map((f) => (f.uid === 'z2-ex' ? { ...f, phase: 0 } : f)),
     })
   })
   await sleep(400)

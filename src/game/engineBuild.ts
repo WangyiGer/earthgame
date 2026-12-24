@@ -9,7 +9,14 @@ import { noBuildCheck } from './zones'
 import { emergencyRepairCost, plannedRepairCost, plannedRepairDays, plannedRepairWorkers } from './repair'
 import { isFacilityComplete as isComplete } from './workforce'
 import { findTaskForFacility, nextFreeTaskId, workersRequiredFor } from './buildQueue'
-import type { BuildingDef, Facility, GameState } from './types'
+import type { BuildingDef, BuildSpend, Facility, GameState } from './types'
+
+/** 与 buildQueue 取消任务同口径的单任务 50% 退款（先逐任务向下取整，保证「逐条取消再拆」与「直接拆」分毫不差） */
+const halfRefund = (spent: BuildSpend): BuildSpend => ({
+  credits: Math.floor(spent.credits * 0.5),
+  alloy: Math.floor(spent.alloy * 0.5),
+  components: Math.floor(spent.components * 0.5),
+})
 
 /** 从给定 seq 生成 uid 并返回下一个 seq（uidSeq 持久化在 GameState，避免读档冲突） */
 export function nextUid(seq: number): { uid: string; next: number } {
@@ -199,11 +206,24 @@ export function demolishFacility(prev: GameState, uid: string): GameState {
   if (!f) return prev
   const def = BUILDING_MAP[f.defId]
   const complete = isComplete(f, def)
-  const task = prev.buildQueue.find((t) => t.facilityUid === uid)
+  // 阶段 DA：同一设施可合法并存多条队列任务（如 upgrade/build + repair，含读档补齐任务）；
+  // 拆除会清掉该设施全部任务，退款也必须逐任务结算 50% 后求和，绝不只退 find 到的首条而吞掉其余预付款。
+  const relatedTasks = prev.buildQueue.filter((t) => t.facilityUid === uid)
+  const taskRefund = relatedTasks.reduce(
+    (acc, t) => {
+      const r = halfRefund(t.spent)
+      return {
+        credits: acc.credits + r.credits,
+        alloy: acc.alloy + r.alloy,
+        components: acc.components + r.components,
+      }
+    },
+    { credits: 0, alloy: 0, components: 0 },
+  )
   const scrapAlloy = complete ? Math.floor((def.cost.alloy ?? 0) * 0.3) : 0
-  const refundAlloy = scrapAlloy + Math.floor((task?.spent.alloy ?? 0) * 0.5)
-  const refundCredits = Math.floor((task?.spent.credits ?? 0) * 0.5)
-  const refundComponents = Math.floor((task?.spent.components ?? 0) * 0.5)
+  const refundAlloy = scrapAlloy + taskRefund.alloy
+  const refundCredits = taskRefund.credits
+  const refundComponents = taskRefund.components
   return {
     ...prev,
     resources: {
@@ -239,15 +259,37 @@ export function repairFacility(prev: GameState, uid: string): GameState {
       log: [{ t: prev.day, text: `${def.name} 紧急维修材料不足（需 ${alloy} 合金 / ${credits}₵）`, level: 'warn' as const }, ...prev.log].slice(0, LOG_LIMIT),
     }
   }
+  // 阶段 DA：紧急维修修好后，该设施队列中已预付的计划维修任务同步退订，并按取消规则退还 50% 预付款；
+  // 否则任务残留会在已完好的建筑上继续占用队列/工位或弹出「恢复运转」假日志，玩家也会双倍付费。
+  const repairTasks = prev.buildQueue.filter((t) => t.facilityUid === uid && t.actionType === 'repair')
+  let rebateCredits = 0
+  let rebateAlloy = 0
+  let rebateComponents = 0
+  for (const t of repairTasks) {
+    const r = halfRefund(t.spent)
+    rebateCredits += r.credits
+    rebateAlloy += r.alloy
+    rebateComponents += r.components
+  }
+  const rebateNote = repairTasks.length
+    ? `；退订计划维修返还 ${rebateAlloy} 合金 / ${rebateCredits}₵${rebateComponents > 0 ? ` / ${rebateComponents} 组件` : ''}`
+    : ''
   return {
     ...prev,
     resources: {
       ...prev.resources,
-      alloy: prev.resources.alloy - alloy,
-      credits: prev.resources.credits - credits,
+      alloy: prev.resources.alloy - alloy + rebateAlloy,
+      credits: prev.resources.credits - credits + rebateCredits,
+      components: prev.resources.components + rebateComponents,
     },
     facilities: prev.facilities.map((x) => (x.uid === uid ? { ...x, damaged: false } : x)),
-    log: [{ t: prev.day, text: `紧急维修完成：${def.name}（−${alloy} 合金 / −${credits}₵）`, level: 'info' as const }, ...prev.log].slice(0, LOG_LIMIT),
+    buildQueue: repairTasks.length
+      ? prev.buildQueue.filter((t) => !(t.facilityUid === uid && t.actionType === 'repair'))
+      : prev.buildQueue,
+    log: [
+      { t: prev.day, text: `紧急维修完成：${def.name}（−${alloy} 合金 / −${credits}₵）${rebateNote}`, level: 'info' as const },
+      ...prev.log,
+    ].slice(0, LOG_LIMIT),
   }
 }
 
